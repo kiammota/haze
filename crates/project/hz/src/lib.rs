@@ -15,6 +15,7 @@ mod format;
 mod limits;
 mod zip_layout;
 mod opaque;
+pub mod recovery;
 
 use zip_layout::validate_zip_layout;
 
@@ -229,13 +230,9 @@ fn safe_name(name: &str) -> bool {
             }
             let upper = text.to_uppercase();
             let stem = upper.split('.').next().unwrap_or(&upper);
-            if matches!(stem, "CON" | "PRN" | "AUX" | "NUL")
+            !(matches!(stem, "CON" | "PRN" | "AUX" | "NUL")
                 || stem.starts_with("COM") && stem.as_bytes().get(3).is_some_and(u8::is_ascii_digit)
-                || stem.starts_with("LPT") && stem.as_bytes().get(3).is_some_and(u8::is_ascii_digit)
-            {
-                return false;
-            }
-            true
+                || stem.starts_with("LPT") && stem.as_bytes().get(3).is_some_and(u8::is_ascii_digit))
         }
         _ => false,
     })
@@ -443,59 +440,114 @@ struct PreparedAsset {
     metadata: Option<AudioMetadata>,
 }
 
-fn prepare_asset(asset: &Asset) -> PreparedAsset {
+fn prepare_asset(asset: &Asset, cancelled: &dyn Fn() -> bool) -> Result<PreparedAsset, String> {
+    check_cancelled(cancelled)?;
+    let fallback = || -> Result<PreparedAsset, String> {
+        let mut data = Vec::with_capacity(asset.data.len());
+        copy_cancelled(&mut asset.data.as_slice(), &mut data, cancelled)?;
+        Ok(PreparedAsset { data, metadata: None })
+    };
     if std::path::Path::new(&asset.source_path)
         .extension()
         .is_none_or(|extension| !extension.eq_ignore_ascii_case("wav"))
     {
-        return PreparedAsset { data: asset.data.clone(), metadata: None };
+        return fallback();
     }
     let Ok(mut reader) = hound::WavReader::new(asset.data.as_slice()) else {
-        return PreparedAsset { data: asset.data.clone(), metadata: None };
+        return fallback();
     };
     let spec = reader.spec();
     if spec.sample_format == hound::SampleFormat::Float {
-        return PreparedAsset { data: asset.data.clone(), metadata: None };
+        return fallback();
     }
     if spec.channels == 0 || spec.sample_rate == 0 || spec.bits_per_sample == 0 {
-        return PreparedAsset { data: asset.data.clone(), metadata: None };
+        return fallback();
     }
-    let Ok(samples) = reader.samples::<i32>().collect::<Result<Vec<_>, _>>() else {
-        return PreparedAsset { data: asset.data.clone(), metadata: None };
-    };
+    let mut samples = Vec::new();
+    for (index, sample) in reader.samples::<i32>().enumerate() {
+        if index.is_multiple_of(65536) {
+            check_cancelled(cancelled)?;
+        }
+        let Ok(sample) = sample else { return fallback() };
+        samples.push(sample);
+    }
     use flacenc::component::BitRepr;
     use flacenc::error::Verify;
     let mut config = flacenc::config::Encoder::default();
+    config.multithread = false;
     config.block_size = 4096;
     config.subframe_coding.use_lpc = true;
     config.subframe_coding.qlpc.lpc_order = 8;
     config.stereo_coding.use_midside = spec.channels == 2;
     let Ok(config) = config.into_verified() else {
-        return PreparedAsset { data: asset.data.clone(), metadata: None };
+        return fallback();
     };
-    let source = flacenc::source::MemSource::from_samples(
-        &samples,
-        usize::from(spec.channels),
-        usize::from(spec.bits_per_sample),
-        spec.sample_rate as usize,
-    );
-    let Ok(stream) = flacenc::encode_with_fixed_block_size(&config, source, config.block_size) else {
-        return PreparedAsset { data: asset.data.clone(), metadata: None };
+    // The encoder reads one block at a time. Check cancellation between blocks, including
+    // when processing a single long recording.
+    struct Samples<'a> {
+        samples: &'a [i32],
+        channels: usize,
+        bits: usize,
+        rate: usize,
+        position: usize,
+        cancelled: &'a dyn Fn() -> bool,
+    }
+    impl flacenc::source::Source for Samples<'_> {
+        fn channels(&self) -> usize {
+            self.channels
+        }
+        fn bits_per_sample(&self) -> usize {
+            self.bits
+        }
+        fn sample_rate(&self) -> usize {
+            self.rate
+        }
+        fn len_hint(&self) -> Option<usize> {
+            Some(self.samples.len() / self.channels)
+        }
+        fn read_samples<F: flacenc::source::Fill>(
+            &mut self,
+            block_size: usize,
+            dest: &mut F,
+        ) -> Result<usize, flacenc::error::SourceError> {
+            if (self.cancelled)() {
+                return Err(flacenc::error::SourceError::from_io_error(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "Project saving cancelled",
+                )));
+            }
+            let end = self.position.saturating_add(block_size.saturating_mul(self.channels)).min(self.samples.len());
+            dest.fill_interleaved(&self.samples[self.position..end])?;
+            let frames = (end - self.position) / self.channels;
+            self.position = end;
+            Ok(frames)
+        }
+    }
+    let source = Samples {
+        samples: &samples,
+        channels: usize::from(spec.channels),
+        bits: usize::from(spec.bits_per_sample),
+        rate: spec.sample_rate as usize,
+        position: 0,
+        cancelled,
     };
+    let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size);
+    check_cancelled(cancelled)?;
+    let Ok(stream) = stream else { return fallback() };
     let mut sink = flacenc::bitsink::ByteSink::new();
     if stream.write(&mut sink).is_err() {
-        return PreparedAsset { data: asset.data.clone(), metadata: None };
+        return fallback();
     }
     let mut data = sink.as_slice().to_vec();
     if data.len() < 42 || &data[..4] != b"fLaC" || data[4] & 0x7f != 0 || data[5..8] != [0, 0, 34] {
-        return PreparedAsset { data: asset.data.clone(), metadata: None };
+        return fallback();
     }
     // The encoder uses fixed-block frame numbers. For a short final block it reports the
     // shortened length as the minimum, which makes strict FLAC readers interpret the stream
     // as variable-block. STREAMINFO must describe the fixed block size for this stream.
     let block_size = [data[10], data[11]];
     data[8..10].copy_from_slice(&block_size);
-    PreparedAsset {
+    Ok(PreparedAsset {
         data,
         metadata: Some(AudioMetadata {
             codec: "flac".into(),
@@ -503,7 +555,7 @@ fn prepare_asset(asset: &Asset) -> PreparedAsset {
             channels: spec.channels,
             bits_per_sample: spec.bits_per_sample,
         }),
-    }
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -530,6 +582,8 @@ pub fn write_atomic(
         &[],
         true,
         &HazeMetadata::default(),
+        &|| false,
+        None,
     )
     .map(|_| ())
 }
@@ -559,6 +613,8 @@ pub fn write_atomic_v2(
         &[],
         true,
         &HazeMetadata::default(),
+        &|| false,
+        None,
     )
 }
 
@@ -588,6 +644,8 @@ pub fn write_atomic_complete(
         automations,
         true,
         &HazeMetadata::default(),
+        &|| false,
+        None,
     )
 }
 
@@ -618,7 +676,132 @@ pub fn write_atomic_complete_with_metadata(
         automations,
         true,
         metadata,
+        &|| false,
+        None,
     )
+}
+
+/// Writes a project atomically, checking for cancellation while preparing the temporary file.
+/// Once replacement begins, the save completes or reports an I/O error. A cancelled save leaves the destination intact.
+#[allow(clippy::too_many_arguments)]
+pub fn write_atomic_complete_with_metadata_cancelled(
+    target: &Path,
+    haze_version: &str,
+    project_id: &str,
+    ppq: u16,
+    bpm: Option<f64>,
+    project: &[u8],
+    plugin_states: &[PluginState],
+    assets: &[Asset],
+    patterns: &[CompactPattern],
+    automations: &[CompactAutomation],
+    metadata: &HazeMetadata,
+    cancelled: impl Fn() -> bool,
+) -> Result<WriteMetrics, String> {
+    write_atomic_impl(
+        target,
+        haze_version,
+        project_id,
+        ppq,
+        bpm,
+        project,
+        plugin_states,
+        assets,
+        patterns,
+        automations,
+        true,
+        metadata,
+        &cancelled,
+        None,
+    )
+}
+
+/// Writes only if the destination still has the identity captured when the save was requested.
+#[allow(clippy::too_many_arguments)]
+pub fn write_atomic_complete_with_metadata_checked(
+    target: &Path,
+    haze_version: &str,
+    project_id: &str,
+    ppq: u16,
+    bpm: Option<f64>,
+    project: &[u8],
+    plugin_states: &[PluginState],
+    assets: &[Asset],
+    patterns: &[CompactPattern],
+    automations: &[CompactAutomation],
+    metadata: &HazeMetadata,
+    cancelled: impl Fn() -> bool,
+    expected: Option<TargetIdentity>,
+) -> Result<WriteMetrics, String> {
+    write_atomic_impl(
+        target,
+        haze_version,
+        project_id,
+        ppq,
+        bpm,
+        project,
+        plugin_states,
+        assets,
+        patterns,
+        automations,
+        true,
+        metadata,
+        &cancelled,
+        Some(expected),
+    )
+}
+
+fn check_cancelled(cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+    if cancelled() { Err("Project saving cancelled".into()) } else { Ok(()) }
+}
+
+/// Detect another writer replacing or editing the destination while this save is being prepared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TargetIdentity {
+    len: u64,
+    modified: std::time::SystemTime,
+    #[cfg(unix)]
+    file_id: (u64, u64),
+}
+
+/// Identifies the current file at a save destination, or its absence.
+pub fn target_identity(target: &Path) -> Result<Option<TargetIdentity>, String> {
+    let metadata = match std::fs::metadata(target) {
+        Ok(metadata) if metadata.is_file() => metadata,
+        Ok(_) => return Err("HZ destination is not a file".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    #[cfg(unix)]
+    let file_id = {
+        use std::os::unix::fs::MetadataExt;
+        (metadata.dev(), metadata.ino())
+    };
+    Ok(Some(TargetIdentity {
+        len: metadata.len(),
+        modified: metadata.modified().map_err(|error| error.to_string())?,
+        #[cfg(unix)]
+        file_id,
+    }))
+}
+
+/// Copies bounded blocks so cancellation is observed during large chunk writes.
+fn copy_cancelled(
+    reader: &mut impl Read,
+    writer: &mut impl Write,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<u64, String> {
+    let mut buffer = [0u8; 64 * 1024];
+    let mut copied = 0u64;
+    loop {
+        check_cancelled(cancelled)?;
+        let count = reader.read(&mut buffer).map_err(|error| error.to_string())?;
+        if count == 0 {
+            return Ok(copied);
+        }
+        writer.write_all(&buffer[..count]).map_err(|error| error.to_string())?;
+        copied += count as u64;
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -635,10 +818,26 @@ fn write_atomic_impl(
     automations: &[CompactAutomation],
     incremental: bool,
     metadata: &HazeMetadata,
+    cancelled: &dyn Fn() -> bool,
+    expected: Option<Option<TargetIdentity>>,
 ) -> Result<WriteMetrics, String> {
+    check_cancelled(cancelled)?;
+    let original_identity = target_identity(target)?;
+    if expected.is_some_and(|identity| identity != original_identity) {
+        return Err("Project destination changed externally while saving".into());
+    }
     let started = std::time::Instant::now();
     let mut metrics = WriteMetrics::default();
-    let old_manifest_and_index = if incremental { read_manifest_and_index(target).ok() } else { None };
+    // An unreadable or newer project must never be treated as a new file. In particular,
+    // doing so would replace it without preserving its format-specific migration backup.
+    let old_manifest_and_index = if incremental && original_identity.is_some() {
+        Some(
+            read_manifest_and_index(target)
+                .map_err(|error| format!("Cannot safely overwrite the existing HZ project: {error}"))?,
+        )
+    } else {
+        None
+    };
     // Version 1 used ZIP-level compression, whereas version 2 stores its own
     // encoded payloads. Re-encode legacy chunks instead of reusing their index.
     let old_index =
@@ -665,6 +864,7 @@ fn write_atomic_impl(
     {
         return Err("HZ holds too many plugin or asset chunks".into());
     }
+    let project_hash = checksum::sha256_hex_cancelled(project, cancelled)?;
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     // The guard owns only a file created by this save. In particular, a name
@@ -673,6 +873,7 @@ fn write_atomic_impl(
         tempfile::Builder::new().prefix(".haze-").suffix(".part").tempfile_in(parent).map_err(|e| e.to_string())?;
     let (file, temp) = temp_file.into_parts();
     let result = (|| {
+        check_cancelled(cancelled)?;
         if let Ok(metadata) = std::fs::metadata(target) {
             file.set_permissions(metadata.permissions()).map_err(|error| error.to_string())?;
         }
@@ -703,11 +904,12 @@ fn write_atomic_impl(
             ppq,
             bpm,
         };
+        validate_manifest(&manifest)?;
         let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
         if manifest_bytes.len() > 4 * 1024 * 1024 {
             return Err("HZ manifest exceeds the safe size limit".into());
         }
-        write_entry(&mut zip, MANIFEST, &manifest_bytes, &mut chunks, "manifest", 1)?;
+        write_entry(&mut zip, MANIFEST, &manifest_bytes, &mut chunks, "manifest", 1, cancelled)?;
         let mut project_metadata = serde_json::json!({
             "schema": "haze.meta.project", "schema_version": 1, "revision": 1,
             "lineage": {"derived_from": null}
@@ -754,7 +956,7 @@ fn write_atomic_impl(
                 serde_json::json!({
                     "schema": "haze.meta.content",
                     "schema_version": 1,
-                    "source_sha256": sha256_hex(project)
+                    "source_sha256": project_hash
                 }),
             ),
             (
@@ -800,6 +1002,7 @@ fn write_atomic_impl(
             Ok(())
         };
         for entry in &metadata.entries {
+            check_cancelled(cancelled)?;
             register_name(&entry.name)?;
             supplied_metadata.insert(entry.name.as_str(), entry.value.clone());
         }
@@ -811,6 +1014,7 @@ fn write_atomic_impl(
         }
         let mut meta_total = 0u64;
         for (name, generated) in &default_metadata {
+            check_cancelled(cancelled)?;
             // A newer version may use an unknown encoding even for a standard metadata chunk.
             if metadata.profile == ExportProfile::Full
                 && metadata.opaque_chunks.iter().any(|chunk| chunk.entry.name == *name)
@@ -839,7 +1043,7 @@ fn write_atomic_impl(
             if meta_total > limits::LIMITS.max_meta_total_bytes {
                 return Err("HZ metadata exceeds the safe size limit".into());
             }
-            write_entry(&mut zip, name, &bytes, &mut chunks, "metadata", 1)?;
+            write_entry(&mut zip, name, &bytes, &mut chunks, "metadata", 1, cancelled)?;
         }
         let remaining = supplied_metadata
             .into_iter()
@@ -848,6 +1052,7 @@ fn write_atomic_impl(
             })
             .chain(supplied_opaque.into_iter().map(|(name, bytes)| Ok((name, bytes.to_vec()))));
         for entry in remaining {
+            check_cancelled(cancelled)?;
             let (name, bytes) = entry?;
             if bytes.len() as u64 > limits::LIMITS.max_metadata_json_bytes {
                 return Err("HZ metadata JSON exceeds the safe size limit".into());
@@ -856,7 +1061,7 @@ fn write_atomic_impl(
             if meta_total > limits::LIMITS.max_meta_total_bytes {
                 return Err("HZ metadata exceeds the safe size limit".into());
             }
-            write_entry(&mut zip, name, &bytes, &mut chunks, "metadata", 1)?;
+            write_entry(&mut zip, name, &bytes, &mut chunks, "metadata", 1, cancelled)?;
         }
         write_entry_incremental(
             &mut zip,
@@ -868,6 +1073,7 @@ fn write_atomic_impl(
             &old_entries,
             &mut reused_archive,
             &mut metrics,
+            cancelled,
         )?;
         let preserved_cache = |name: &str| {
             metadata.profile == ExportProfile::Full
@@ -875,7 +1081,7 @@ fn write_atomic_impl(
         };
         if !patterns.is_empty() && !preserved_cache("model/patterns.hzn") {
             let compact = encode_compact_patterns(patterns);
-            let source_hash = sha256_hex(project);
+            let source_hash = project_hash.clone();
             write_entry_incremental(
                 &mut zip,
                 "model/patterns.hzn",
@@ -886,6 +1092,7 @@ fn write_atomic_impl(
                 &old_entries,
                 &mut reused_archive,
                 &mut metrics,
+                cancelled,
             )?;
             if let Some(chunk) = chunks.last_mut() {
                 chunk.source_sha256 = Some(source_hash);
@@ -893,7 +1100,7 @@ fn write_atomic_impl(
         }
         if !automations.is_empty() && !preserved_cache("model/automations.hza") {
             let compact = encode_compact_automations(automations);
-            let source_hash = sha256_hex(project);
+            let source_hash = project_hash.clone();
             write_entry_incremental(
                 &mut zip,
                 "model/automations.hza",
@@ -904,21 +1111,23 @@ fn write_atomic_impl(
                 &old_entries,
                 &mut reused_archive,
                 &mut metrics,
+                cancelled,
             )?;
             if let Some(chunk) = chunks.last_mut() {
                 chunk.source_sha256 = Some(source_hash);
             }
         }
 
-        let mut plugin_dedup = BTreeMap::<String, (PluginState, usize)>::new();
-        for (order, state) in plugin_states.iter().enumerate() {
+        let mut plugin_dedup = BTreeMap::<String, &PluginState>::new();
+        for state in plugin_states {
+            check_cancelled(cancelled)?;
             if state.data.len() as u64 > MAX_CHUNK_BYTES {
                 return Err("HZ plugin state exceeds the safe size limit".into());
             }
-            let hash = sha256_hex(&state.data);
-            plugin_dedup.entry(hash).or_insert_with(|| (state.clone(), order));
+            let hash = checksum::sha256_hex_cancelled(&state.data, cancelled)?;
+            plugin_dedup.entry(hash).or_insert(state);
         }
-        for (hash, (state, _)) in plugin_dedup {
+        for (hash, state) in plugin_dedup {
             let name = format!("plugins/{hash}.state");
             write_entry_incremental(
                 &mut zip,
@@ -930,10 +1139,12 @@ fn write_atomic_impl(
                 &old_entries,
                 &mut reused_archive,
                 &mut metrics,
+                cancelled,
             )?;
         }
         let mut plugin_index = Vec::with_capacity(plugin_states.len());
         for state in plugin_states {
+            check_cancelled(cancelled)?;
             plugin_index.push(serde_json::json!({
                 "plugin_id": state.plugin_id,
                 "format": state.format,
@@ -941,21 +1152,22 @@ fn write_atomic_impl(
                 "vendor": state.vendor,
                 "version": state.version,
                 "architecture": state.architecture,
-                "sha256": sha256_hex(&state.data)
+                "sha256": checksum::sha256_hex_cancelled(&state.data, cancelled)?
             }));
         }
         let plugin_index_bytes = serde_json::to_vec_pretty(&plugin_index).map_err(|e| e.to_string())?;
-        write_entry(&mut zip, "plugins/index.json", &plugin_index_bytes, &mut chunks, "plugin-index", 1)?;
+        write_entry(&mut zip, "plugins/index.json", &plugin_index_bytes, &mut chunks, "plugin-index", 1, cancelled)?;
 
         let mut asset_dedup = BTreeMap::<String, (PreparedAsset, String, &str)>::new();
         let mut asset_hashes = Vec::with_capacity(assets.len());
         for asset in assets {
+            check_cancelled(cancelled)?;
             if asset.data.len() as u64 > limits::LIMITS.max_asset_bytes {
                 return Err("HZ asset exceeds the safe size limit".into());
             }
-            let original_hash = sha256_hex(&asset.data);
+            let original_hash = checksum::sha256_hex_cancelled(&asset.data, cancelled)?;
             if !asset_dedup.contains_key(&original_hash) {
-                let prepared = prepare_asset(asset);
+                let prepared = prepare_asset(asset, cancelled)?;
                 if prepared.data.len() as u64 > MAX_CHUNK_BYTES {
                     return Err("HZ asset exceeds the safe size limit".into());
                 }
@@ -966,7 +1178,7 @@ fn write_atomic_impl(
                 } else {
                     "raw"
                 };
-                let stored_hash = sha256_hex(&prepared.data);
+                let stored_hash = checksum::sha256_hex_cancelled(&prepared.data, cancelled)?;
                 asset_dedup.insert(original_hash.clone(), (prepared, stored_hash, extension));
             }
             asset_hashes.push(original_hash);
@@ -983,6 +1195,7 @@ fn write_atomic_impl(
                 &old_entries,
                 &mut reused_archive,
                 &mut metrics,
+                cancelled,
             )?;
         }
         let asset_index: Vec<_> = assets
@@ -1022,15 +1235,16 @@ fn write_atomic_impl(
             })
             .collect();
         let asset_index_bytes = serde_json::to_vec_pretty(&asset_index).map_err(|e| e.to_string())?;
-        write_entry(&mut zip, "assets/index.json", &asset_index_bytes, &mut chunks, "asset-index", 1)?;
+        write_entry(&mut zip, "assets/index.json", &asset_index_bytes, &mut chunks, "asset-index", 1, cancelled)?;
 
         if metadata.profile == ExportProfile::Full {
             let mut names: std::collections::BTreeSet<_> = chunks.iter().map(|entry| entry.name.clone()).collect();
             for chunk in &metadata.opaque_chunks {
+                check_cancelled(cancelled)?;
                 if !names.insert(chunk.entry.name.clone()) {
                     return Err(format!("Duplicate HZ chunk: {}", chunk.entry.name));
                 }
-                opaque::write_opaque(&mut zip, chunk, &mut chunks)?;
+                opaque::write_opaque(&mut zip, chunk, &mut chunks, cancelled)?;
             }
         }
         if chunks.len().saturating_add(1) > MAX_ENTRIES
@@ -1044,11 +1258,12 @@ fn write_atomic_impl(
 
         let index = Index { format_version: FORMAT_VERSION, chunks };
         let index_bytes = serde_json::to_vec_pretty(&index).map_err(|e| e.to_string())?;
+        check_cancelled(cancelled)?;
         if index_bytes.len() > 16 * 1024 * 1024 {
             return Err("HZ index exceeds the safe size limit".into());
         }
         let mut index_chunks = Vec::new();
-        write_entry(&mut zip, INDEX, &index_bytes, &mut index_chunks, "index", 1)?;
+        write_entry(&mut zip, INDEX, &index_bytes, &mut index_chunks, "index", 1, cancelled)?;
         let file = zip.finish().map_err(|e| e.to_string())?;
         file.sync_all().map_err(|e| e.to_string())?;
         Ok(metrics)
@@ -1059,11 +1274,17 @@ fn write_atomic_impl(
     if temp.metadata().map_err(|e| e.to_string())?.len() > MAX_FILE_BYTES {
         return Err("HZ project file exceeds the safe size limit".into());
     }
-    validate_zip_layout(&temp)?;
+    // Check the new manifest and index with the reader's limits before replacing any existing file.
+    read_manifest_and_index(&temp)?;
+    // This is the commit point. Backup creation and replacement are completed together once started.
+    check_cancelled(cancelled)?;
+    if target_identity(target)? != original_identity {
+        return Err("Project destination changed externally while saving".into());
+    }
     if old_manifest_and_index.as_ref().is_some_and(|(manifest, _)| manifest.format_version < FORMAT_VERSION) {
         preserve_migration_source(target)?;
     }
-    crate_replace(target, &temp)?;
+    crate_replace(target, &temp, original_identity)?;
     metrics.elapsed_ms = started.elapsed().as_millis();
     Ok(metrics)
 }
@@ -1075,21 +1296,27 @@ fn write_entry(
     chunks: &mut Vec<ChunkEntry>,
     kind: &str,
     version: u32,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<(), String> {
+    check_cancelled(cancelled)?;
     if !safe_name(name) {
         return Err(format!("unsafe HZ entry name: {name}"));
     }
     let must_stay_structured =
         name == MANIFEST || name == INDEX || name.ends_with("/index.json") || name == "index.json";
-    let (payload, codec) = if bytes.len() >= 256 && !must_stay_structured {
-        let encoded = compression::encode_zstd(bytes, 3).map_err(|e| e.to_string())?;
+    let (payload, codec): (std::borrow::Cow<'_, [u8]>, _) = if bytes.len() >= 256 && !must_stay_structured {
+        let encoded = compression::encode_zstd(bytes, 3, cancelled)?;
         // Readers reject non-asset chunks with excessive expansion. Never write a chunk
         // that our own safety limits would later refuse to open.
         let within_ratio = kind == "asset"
             || bytes.len() as u64 / (encoded.len() as u64).max(1) <= limits::LIMITS.max_decompression_ratio;
-        if encoded.len() + 16 < bytes.len() && within_ratio { (encoded, "zstd") } else { (bytes.to_vec(), "stored") }
+        if encoded.len() + 16 < bytes.len() && within_ratio {
+            (std::borrow::Cow::Owned(encoded), "zstd")
+        } else {
+            (std::borrow::Cow::Borrowed(bytes), "stored")
+        }
     } else {
-        (bytes.to_vec(), "stored")
+        (std::borrow::Cow::Borrowed(bytes), "stored")
     };
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Stored)
@@ -1097,15 +1324,15 @@ fn write_entry(
         .unix_permissions(0o600)
         .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
     zip.start_file(name, options).map_err(|e| e.to_string())?;
-    zip.write_all(&payload).map_err(|e| e.to_string())?;
+    copy_cancelled(&mut payload.as_ref(), zip, cancelled)?;
     chunks.push(ChunkEntry {
         name: name.into(),
         kind: kind.into(),
         version,
         compressed_size: payload.len() as u64,
         uncompressed_size: bytes.len() as u64,
-        crc32: crc32(&payload),
-        sha256: (!bytes.is_empty()).then(|| sha256_hex(bytes)),
+        crc32: checksum::crc32_cancelled(&payload, cancelled)?,
+        sha256: Some(checksum::sha256_hex_cancelled(bytes, cancelled)?),
         codec: codec.into(),
         source_sha256: None,
         extra: BTreeMap::new(),
@@ -1124,54 +1351,98 @@ fn write_entry_incremental(
     old_entries: &BTreeMap<&str, &ChunkEntry>,
     reused_archive: &mut Option<ZipArchive<File>>,
     metrics: &mut WriteMetrics,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<(), String> {
-    let hash = sha256_hex(bytes);
+    check_cancelled(cancelled)?;
+    let hash = checksum::sha256_hex_cancelled(bytes, cancelled)?;
     let old_entry = old_entries.get(name).copied().filter(|entry| {
         entry.sha256.as_deref() == Some(hash.as_str())
             && entry.uncompressed_size == bytes.len() as u64
             && entry.compressed_size <= MAX_CHUNK_BYTES
     });
-    if let (Some(old_entry), Some(archive)) = (old_entry, reused_archive.as_mut())
-        && let Ok(mut old) = archive.by_name(name)
-        && old.size() == old_entry.compressed_size
-        && old.crc32() == old_entry.crc32
-    {
-        if !safe_name(name) {
-            return Err(format!("unsafe HZ entry name: {name}"));
+    if let (Some(old_entry), Some(archive)) = (old_entry, reused_archive.as_mut()) {
+        let can_reuse = match archive.by_name(name) {
+            Ok(mut old) if old.size() == old_entry.compressed_size && old.crc32() == old_entry.crc32 => {
+                // The index and ZIP CRC can both be forged. Verify the decoded data before reusing it.
+                if let Err(error) = verify_reused_payload(&mut old, &old_entry.codec, bytes, cancelled) {
+                    check_cancelled(cancelled)?;
+                    return Err(format!("Invalid reused HZ chunk {name}: {error}"));
+                }
+                true
+            }
+            _ => false,
+        };
+        if can_reuse {
+            let mut old = archive.by_name(name).map_err(|error| error.to_string())?;
+            if !safe_name(name) {
+                return Err(format!("unsafe HZ entry name: {name}"));
+            }
+            let options = SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Stored)
+                .large_file(old_entry.compressed_size >= u32::MAX as u64)
+                .unix_permissions(0o600)
+                .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
+            zip.start_file(name, options).map_err(|error| error.to_string())?;
+            // Reading to EOF also checks the ZIP entry's CRC. On failure the temporary
+            // project is discarded, leaving the original intact.
+            let copied = copy_cancelled(&mut (&mut old).take(old_entry.compressed_size + 1), zip, cancelled)?;
+            if copied != old_entry.compressed_size {
+                return Err(format!("unexpected size for reused HZ entry: {name}"));
+            }
+            chunks.push(ChunkEntry {
+                name: name.into(),
+                kind: kind.into(),
+                version,
+                compressed_size: copied,
+                uncompressed_size: bytes.len() as u64,
+                crc32: old_entry.crc32,
+                sha256: Some(hash),
+                codec: old_entry.codec.clone(),
+                source_sha256: old_entry.source_sha256.clone(),
+                extra: old_entry.extra.clone(),
+            });
+            metrics.reused_chunks += 1;
+            return Ok(());
         }
-        let options = SimpleFileOptions::default()
-            .compression_method(CompressionMethod::Stored)
-            .large_file(old_entry.compressed_size >= u32::MAX as u64)
-            .unix_permissions(0o600)
-            .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
-        zip.start_file(name, options).map_err(|error| error.to_string())?;
-        // Reading to EOF also checks the ZIP entry's CRC. On failure the temporary
-        // project is discarded, leaving the original intact.
-        let copied = std::io::copy(&mut (&mut old).take(old_entry.compressed_size + 1), zip)
-            .map_err(|error| error.to_string())?;
-        if copied != old_entry.compressed_size {
-            return Err(format!("unexpected size for reused HZ entry: {name}"));
-        }
-        chunks.push(ChunkEntry {
-            name: name.into(),
-            kind: kind.into(),
-            version,
-            compressed_size: copied,
-            uncompressed_size: bytes.len() as u64,
-            crc32: old_entry.crc32,
-            sha256: Some(hash),
-            codec: old_entry.codec.clone(),
-            source_sha256: old_entry.source_sha256.clone(),
-            extra: old_entry.extra.clone(),
-        });
-        metrics.reused_chunks += 1;
-        return Ok(());
     }
-    write_entry(zip, name, bytes, chunks, kind, version)?;
+    write_entry(zip, name, bytes, chunks, kind, version, cancelled)?;
     metrics.rewritten_chunks += 1;
     Ok(())
 }
 
+/// Verifies an indexed payload without allocating another copy of a potentially large chunk.
+fn verify_reused_payload(
+    stored: &mut impl Read,
+    codec: &str,
+    expected: &[u8],
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(), String> {
+    fn compare(mut decoded: impl Read, expected: &[u8], cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+        let mut buffer = [0u8; 64 * 1024];
+        for part in expected.chunks(buffer.len()) {
+            check_cancelled(cancelled)?;
+            decoded.read_exact(&mut buffer[..part.len()]).map_err(|error| error.to_string())?;
+            if buffer[..part.len()] != *part {
+                return Err("payload differs from current data".into());
+            }
+        }
+        check_cancelled(cancelled)?;
+        if decoded.read(&mut buffer[..1]).map_err(|error| error.to_string())? != 0 {
+            return Err("payload is longer than the current data".into());
+        }
+        Ok(())
+    }
+    match codec {
+        "stored" | "deflate" => compare(stored, expected, cancelled),
+        "zstd" => {
+            let decoder = zstd::stream::read::Decoder::new(stored).map_err(|error| error.to_string())?;
+            compare(decoder, expected, cancelled)
+        }
+        other => Err(format!("unsupported codec {other}")),
+    }
+}
+
+#[cfg(test)]
 fn crc32(bytes: &[u8]) -> u32 {
     checksum::crc32(bytes)
 }
@@ -1208,7 +1479,15 @@ fn preserve_migration_source(target: &Path) -> Result<(), String> {
     preserve().map_err(|error| format!("Could not preserve the original HZ project before migration: {error}"))
 }
 
-fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
+fn crate_replace(target: &Path, temp: &Path, expected: Option<TargetIdentity>) -> Result<(), String> {
+    let check = || {
+        if target_identity(target)? != expected {
+            Err("Project destination changed externally while saving".to_string())
+        } else {
+            Ok(())
+        }
+    };
+    check()?;
     if target.exists() {
         let backup = target.with_extension("hz.bak");
         let backup_temp = temp.with_extension("backup-part");
@@ -1226,6 +1505,7 @@ fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
                 dest.set_permissions(source.metadata()?.permissions())?;
                 dest.sync_all()?;
             }
+            check().map_err(std::io::Error::other)?;
             std::fs::rename(&backup_temp, &backup)?;
             Ok(())
         })();
@@ -1236,6 +1516,7 @@ fn crate_replace(target: &Path, temp: &Path) -> Result<(), String> {
             return Err(format!("Could not create HZ backup: {error}"));
         }
     }
+    check()?;
     std::fs::rename(temp, target).map_err(|error| error.to_string())?;
     #[cfg(unix)]
     if let Some(parent) = target.parent().and_then(|path| File::open(path).ok()) {
@@ -1541,7 +1822,12 @@ fn read_chunk_limited<R: Read + Seek>(
     if decoded.len() as u64 > limit || decoded.len() as u64 != entry.uncompressed_size {
         return Err(format!("HZ chunk {} size mismatch", entry.name));
     }
-    if sha256_hex(&decoded) != entry.sha256.as_deref().unwrap_or_default() {
+    // Early writers omitted the hash for empty chunks. Their contents are unambiguous.
+    let valid_hash = match entry.sha256.as_deref() {
+        Some(hash) => sha256_hex(&decoded) == hash,
+        None => decoded.is_empty(),
+    };
+    if !valid_hash {
         return Err(format!("HZ chunk {} SHA-256 mismatch", entry.name));
     }
     let verify = zip.by_name(&entry.name).map_err(|e| e.to_string())?;
@@ -1661,6 +1947,10 @@ mod tests {
             assert!(read_manifest_and_index(&future).is_err());
             assert!(read_metadata(&future).is_err());
             assert!(AssetReader::open(&future).is_err());
+            let original = std::fs::read(&future).unwrap();
+            assert!(write_atomic_v2(&future, "test", "test", 96, None, b"replacement", &[], &[], &[]).is_err());
+            assert_eq!(std::fs::read(&future).unwrap(), original, "future projects remain untouched");
+            assert!(!future.with_extension("hz.bak").exists());
         }
     }
 
@@ -1850,6 +2140,190 @@ mod tests {
         assert!(write_atomic_v2(&target, "test", "project-id", 96, None, &project, &[], &[], &[]).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), corrupt);
         assert!(!target.with_extension("hz.bak").exists());
+    }
+
+    #[test]
+    fn hz_incremental_save_rejects_a_forged_index() {
+        for compressed in [false, true] {
+            let original = temp(if compressed { "forged-zstd" } else { "forged-stored" });
+            let project = if compressed { vec![42; 1024] } else { b"original project".to_vec() };
+            write_atomic_v2(&original, "test", "project-id", 96, None, &project, &[], &[], &[]).unwrap();
+            let forged = original.with_file_name("forged.hz");
+            let (_, mut index) = read_manifest_and_index(&original).unwrap();
+            let chunk = index.chunks.iter_mut().find(|chunk| chunk.name == PROJECT_CHUNK).unwrap();
+            assert_eq!(chunk.codec, if compressed { "zstd" } else { "stored" });
+            let altered = vec![43; project.len()];
+            let payload = if compressed { compression::encode_zstd(&altered, 3, &|| false).unwrap() } else { altered };
+            // Keep the original SHA-256 in the index while matching the replacement payload's ZIP CRC.
+            chunk.crc32 = crc32(&payload);
+            chunk.compressed_size = payload.len() as u64;
+            let index_bytes = serde_json::to_vec_pretty(&index).unwrap();
+            {
+                let mut input = ZipArchive::new(File::open(&original).unwrap()).unwrap();
+                let mut output = ZipWriter::new(File::create(&forged).unwrap());
+                for i in 0..input.len() {
+                    let mut entry = input.by_index(i).unwrap();
+                    let name = entry.name().unwrap().into_owned();
+                    let mut bytes = Vec::new();
+                    entry.read_to_end(&mut bytes).unwrap();
+                    let bytes = match name.as_str() {
+                        PROJECT_CHUNK => payload.as_slice(),
+                        INDEX => index_bytes.as_slice(),
+                        _ => &bytes,
+                    };
+                    output
+                        .start_file(name, SimpleFileOptions::default().compression_method(CompressionMethod::Stored))
+                        .unwrap();
+                    output.write_all(bytes).unwrap();
+                }
+                output.finish().unwrap();
+            }
+            let before = std::fs::read(&forged).unwrap();
+            assert!(read_project(&forged).is_err());
+            assert!(write_atomic_v2(&forged, "test", "project-id", 96, None, &project, &[], &[], &[]).is_err());
+            assert_eq!(std::fs::read(&forged).unwrap(), before);
+            assert!(!forged.with_extension("hz.bak").exists());
+        }
+    }
+
+    #[test]
+    fn cancelling_a_save_preserves_the_project_and_previous_backup() {
+        use std::cell::Cell;
+
+        let target = temp("cancel-save");
+        write_atomic(&target, "test", "project-id", 96, None, b"original", &[], &[]).unwrap();
+        let original = std::fs::read(&target).unwrap();
+        let backup = target.with_extension("hz.bak");
+        std::fs::write(&backup, b"previous backup").unwrap();
+        let checks = Cell::new(0);
+        let cancelled = || {
+            let writing = std::fs::read_dir(target.parent().unwrap()).unwrap().any(|entry| {
+                let name = entry.unwrap().file_name();
+                let name = name.to_string_lossy();
+                name.starts_with(".haze-") && name.ends_with(".part")
+            });
+            if writing {
+                checks.set(checks.get() + 1);
+            }
+            checks.get() >= 10
+        };
+        let error = write_atomic_complete_with_metadata_cancelled(
+            &target,
+            "test",
+            "project-id",
+            96,
+            None,
+            b"changed",
+            &[],
+            &[],
+            &[],
+            &[],
+            &HazeMetadata::default(),
+            cancelled,
+        )
+        .unwrap_err();
+        assert_eq!(error, "Project saving cancelled");
+        assert_eq!(std::fs::read(&target).unwrap(), original);
+        assert_eq!(std::fs::read(backup).unwrap(), b"previous backup");
+        assert!(
+            !std::fs::read_dir(target.parent().unwrap())
+                .unwrap()
+                .any(|entry| { entry.unwrap().file_name().to_string_lossy().ends_with(".part") })
+        );
+    }
+
+    #[test]
+    fn a_destination_created_during_save_is_preserved() {
+        let target = temp("external-change");
+        let created = std::cell::Cell::new(false);
+        let cancelled = || {
+            if !created.get()
+                && std::fs::read_dir(target.parent().unwrap()).unwrap().any(|entry| {
+                    let name = entry.unwrap().file_name();
+                    let name = name.to_string_lossy();
+                    name.starts_with(".haze-") && name.ends_with(".part")
+                })
+            {
+                std::fs::write(&target, b"another process's project").unwrap();
+                created.set(true);
+            }
+            false
+        };
+        let error = write_atomic_complete_with_metadata_cancelled(
+            &target,
+            "test",
+            "project-id",
+            96,
+            None,
+            b"new project",
+            &[],
+            &[],
+            &[],
+            &[],
+            &HazeMetadata::default(),
+            cancelled,
+        )
+        .unwrap_err();
+        assert!(created.get());
+        assert!(error.contains("changed externally"), "{error}");
+        assert_eq!(std::fs::read(&target).unwrap(), b"another process's project");
+        assert!(!target.with_extension("hz.bak").exists());
+    }
+
+    #[test]
+    fn a_stale_snapshot_cannot_replace_a_newer_project() {
+        let target = temp("stale-snapshot");
+        write_atomic(&target, "test", "project-id", 96, None, b"first", &[], &[]).unwrap();
+        let expected = target_identity(&target).unwrap();
+        write_atomic(&target, "test", "project-id", 96, None, &[42; 4096], &[], &[]).unwrap();
+        let current = std::fs::read(&target).unwrap();
+        let backup = target.with_extension("hz.bak");
+        let previous_backup = std::fs::read(&backup).unwrap();
+        assert_ne!(target_identity(&target).unwrap(), expected);
+        let error = write_atomic_complete_with_metadata_checked(
+            &target,
+            "test",
+            "project-id",
+            96,
+            None,
+            b"stale",
+            &[],
+            &[],
+            &[],
+            &[],
+            &HazeMetadata::default(),
+            || false,
+            expected,
+        )
+        .unwrap_err();
+        assert!(error.contains("changed externally"), "{error}");
+        assert_eq!(std::fs::read(&target).unwrap(), current);
+        assert_eq!(std::fs::read(backup).unwrap(), previous_backup);
+    }
+
+    #[test]
+    fn invalid_save_parameters_do_not_replace_a_valid_project() {
+        let target = temp("invalid-save-parameters");
+        write_atomic(&target, "test", "project-id", 96, None, b"original", &[], &[]).unwrap();
+        let original = std::fs::read(&target).unwrap();
+        for (ppq, bpm) in [(0, None), (96, Some(-1.0)), (96, Some(f64::NAN))] {
+            assert!(write_atomic(&target, "test", "project-id", ppq, bpm, b"replacement", &[], &[]).is_err());
+            assert_eq!(std::fs::read(&target).unwrap(), original);
+        }
+        assert!(!target.with_extension("hz.bak").exists());
+    }
+
+    #[test]
+    fn cancellation_interrupts_a_large_chunk_copy() {
+        let checks = std::cell::Cell::new(0);
+        let cancelled = || {
+            checks.set(checks.get() + 1);
+            checks.get() > 2
+        };
+        let mut input = std::io::Cursor::new(vec![7; 512 * 1024]);
+        let mut output = Vec::new();
+        assert_eq!(copy_cancelled(&mut input, &mut output, &cancelled).unwrap_err(), "Project saving cancelled");
+        assert_eq!(output.len(), 2 * 64 * 1024);
     }
 
     #[test]
@@ -2175,7 +2649,7 @@ mod tests {
         let target = temp("replace-failure");
         let missing = target.with_extension("missing.part");
         std::fs::write(&target, b"current project").unwrap();
-        assert!(crate_replace(&target, &missing).is_err());
+        assert!(crate_replace(&target, &missing, target_identity(&target).unwrap()).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), b"current project");
         assert_eq!(std::fs::read(target.with_extension("hz.bak")).unwrap(), b"current project");
     }
@@ -2202,7 +2676,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "manual HZ container benchmark"]
     fn hz_container_benchmark() {
         let target = temp("benchmark");
         let project = vec![42u8; 8 * 1024 * 1024];

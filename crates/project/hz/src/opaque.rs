@@ -112,6 +112,7 @@ pub(crate) fn write_opaque(
     zip: &mut ZipWriter<File>,
     chunk: &OpaqueChunk,
     entries: &mut Vec<ChunkEntry>,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<(), String> {
     let entry = &chunk.entry;
     if !safe_name(&entry.name) || is_managed(entry) || entry.compressed_size > MAX_CHUNK_BYTES {
@@ -125,8 +126,7 @@ pub(crate) fn write_opaque(
         .unix_permissions(0o600)
         .last_modified_time(DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0).unwrap_or_default());
     zip.start_file(&entry.name, options).map_err(|error| error.to_string())?;
-    let copied =
-        std::io::copy(&mut (&mut *payload).take(entry.compressed_size), zip).map_err(|error| error.to_string())?;
+    let copied = crate::copy_cancelled(&mut (&mut *payload).take(entry.compressed_size), zip, cancelled)?;
     if copied != entry.compressed_size {
         return Err(format!("Optional HZ chunk {} size mismatch", entry.name));
     }
