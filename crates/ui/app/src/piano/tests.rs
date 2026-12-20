@@ -12,7 +12,7 @@ fn scale_highlighting_shades_rows() {
     assert_eq!(highlight_spans(&app.state), vec![(0, scale_keys(0, 2)), (bar, scale_keys(12, 9))]);
     assert_eq!(label_root(&app.state), 2);
 
-    let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     app.act(Action::ToggleWin(Win::PianoRoll));
     app.paint(&mut c, None);
     app.paint(&mut c, None);
@@ -531,7 +531,8 @@ fn auto_zoom_in_piano_roll() {
         let mid = (g.y_of(66) + g.y_of(48) + g.row) / 2.0;
         assert!((mid - grid.cy()).abs() <= g.row, "the range is centred: {mid} in {grid:?}");
         // The grid opened is where the window paints it.
-        if let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) {
+        {
+            let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
             app.paint(&mut c, None);
             assert_eq!(app.piano_grid, Some(grid));
         }

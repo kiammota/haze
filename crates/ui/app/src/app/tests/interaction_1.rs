@@ -32,7 +32,7 @@ fn the_audio_editor_button_opens_tesla_on_the_master() {
 #[test]
 fn browser_middle_click_sends_a_sample() {
     use crate::views::browser::{rows, Item};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("os_middle_send_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -61,7 +61,7 @@ fn browser_middle_click_sends_a_sample() {
 
 #[test]
 fn tempo_wheel_steps_and_clamps() {
-    let Ok(mut canvas) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut canvas = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut canvas, None);
     let r = hit_rect(&app, &Action::Tempo);
@@ -85,7 +85,7 @@ fn tempo_wheel_steps_and_clamps() {
 
 #[test]
 fn tempo_drag_locks_the_cursor() {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut a, None);
     let r = hit_rect(&app, &Action::Tempo);
@@ -105,7 +105,7 @@ fn tempo_drag_locks_the_cursor() {
 /// A right click on the tempo display opens its menu (spec: ui/tempo-menu.md Â§1), and its rows act.
 #[test]
 fn the_tempo_display_right_click_opens_its_menu() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     let r = hit_rect(&app, &Action::Tempo);
@@ -121,7 +121,7 @@ fn the_tempo_display_right_click_opens_its_menu() {
 
 #[test]
 fn tempo_drag_steps_by_the_digit_it_starts_on() {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut a, None);
     let y = hit_rect(&app, &Action::Tempo).cy();
@@ -143,7 +143,7 @@ fn tempo_drag_steps_by_the_digit_it_starts_on() {
 /// Holding the mouse on a toolbar window button lights it orange; releasing restores it.
 #[test]
 fn pressed_button_look() {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut a, None);
     // A window button whose press changes nothing in the toolbar (the plugin picker would cover the screen).
@@ -170,7 +170,7 @@ fn pressed_button_look() {
 
 #[test]
 fn buttons_act_on_release() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     // A button: nothing on the press, its work on the release over it.
@@ -227,11 +227,11 @@ fn scroll_repaint_matches_full() {
 fn popup_menus_appear_by_time() {
     use crate::playlist::{Cmd, PItem, Popup};
     let size = (1280, 800);
-    let (Ok(mut c), Ok(mut whole), Ok(mut want)) =
-        (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
-    else {
-        return;
-    };
+    let (mut c, mut whole, mut want) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     // At Playful its captions go on entering (`captions_enter_and_the_menu_behind_goes_see_through`).
     crate::anim::set_level(crate::anim::Level::Polished);
     let mut app = App::new(None);
@@ -320,9 +320,10 @@ fn popup_menus_appear_by_time() {
 fn the_drag_tag_swings_and_settles() {
     use crate::views::browser::{rows, Item};
     let size = (1600, 900);
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
-        return;
-    };
+    let (mut c, mut whole) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.plugins.effects = vec![crate::plugin_db::fake("A long effect name", host::Kind::Effect)];
@@ -374,9 +375,10 @@ fn escape_cancels_a_browser_drag() {
     use crate::views::browser::{rows, Item};
     use crate::keys::{Key, NamedKey};
     let size = (1600, 900);
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
-        return;
-    };
+    let (mut c, mut whole) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -433,7 +435,7 @@ fn escape_cancels_a_browser_drag() {
 /// Scroll bars: left-drag scrolls one axis, right-drag both (piano roll), middle-drag grabs.
 #[test]
 fn scrollbar_drags() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll];
     frame(&mut app, &mut c, None);
@@ -540,7 +542,7 @@ fn scrollbar_drags() {
 #[test]
 fn a_graph_editor_drag_is_one_undo_step() {
     let mut app = App::new(None);
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     app.state.raise(Win::ChannelRack);
     app.state.rack.graph_open = true;
     app.state.selected_channel = 0;
@@ -587,9 +589,10 @@ fn closing_menus_and_the_palette_fade() {
     use crate::playlist::{self as pl, PItem, Popup};
     use crate::keys::{Key, NamedKey};
     let size = (1280, 800);
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
-        return;
-    };
+    let (mut c, mut whole) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;

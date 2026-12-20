@@ -4,7 +4,7 @@ use super::*;
 /// the plugin window, select slot, mixer-track drag, add, resize; drags repaint like full frames.
 #[test]
 fn channel_rack_window() {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     frame(&mut app, &mut a, None);
@@ -136,7 +136,7 @@ fn channel_rack_window() {
 /// Event panel: the Repeat lane and the channel control lanes (spec: ui/piano-roll.md Â§7a, Â§7b).
 #[test]
 fn event_panel_repeat_and_channel_lanes() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll];
     app.state.selected_channel = 0;
@@ -207,7 +207,7 @@ fn type_in_value_toolbar_and_mixer() {
     use crate::playlist::EditTarget;
     use crate::typein::Target;
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::Mixer];
@@ -280,7 +280,7 @@ fn type_in_value_toolbar_and_mixer() {
 #[test]
 fn tall_tracks_leave_the_title_bar_clickable() {
     use crate::playlist::{self as pl, PickKind, PlTool};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -342,7 +342,7 @@ fn mixer_shots() {
     use crate::mixer as mx;
     let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
     let dir = std::path::PathBuf::from(dir);
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::Mixer];
@@ -388,7 +388,7 @@ fn mixer_shots() {
 fn plugin_palette_adds_plugins_where_they_belong() {
     use crate::plugin_palette::{self as pal, PalAct, Row};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.plugins = crate::plugins::Plugins::builtins();
@@ -459,7 +459,7 @@ fn plugin_palette_adds_plugins_where_they_belong() {
 #[test]
 fn dropdown_submenu_changes_declicking_of_selected_channels() {
     use views::menus::{DECLICK_LABEL, TOOLS_MENU};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.plugins = crate::plugins::Plugins::default();
@@ -574,7 +574,7 @@ fn add_effect_submenu_fills_the_selected_track() {
     use crate::playlist::Cmd;
     use crate::plugin_menu::PlugCmd;
     use views::menus::ADD_MENU;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.plugins = crate::plugins::Plugins::builtins();
@@ -670,7 +670,7 @@ fn rack_follows_time_signatures() {
 
     // Drawn: in the 6/8 project the steps alternate in pairs; the 3/8 pattern's mini roll shades its two bars, each
     // half the width.
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     app.state.session.project.project_mut_for_test().bar = Some((6, 2));
     app.state.raise(Win::ChannelRack);
     frame(&mut app, &mut c, None);
@@ -698,7 +698,7 @@ fn rack_follows_time_signatures() {
 #[test]
 fn rack_preview_mute_button_and_preview_under_the_steps() {
     let mut app = App::new(None);
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     app.state.rack_roll_view = true;
     app.state.rack_size.0 = views::rack::DEFAULT_SIZE.0 + 320.0;
     let ch = app.state.session.project.channels[1].index;

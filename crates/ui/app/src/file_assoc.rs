@@ -546,7 +546,7 @@ mod tests {
     /// hint.
     #[test]
     fn the_check_on_the_settings_page() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.state.settings.folded.extend(["Display", "Language", "Input", "Undo history"]);

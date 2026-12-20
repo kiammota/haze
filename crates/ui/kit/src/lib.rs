@@ -2121,7 +2121,7 @@ mod tests {
 
     #[test]
     fn gpu_draw_capture_is_opt_in() {
-        let Ok(mut c) = Canvas::new(32, 24, 1.0) else { return };
+        let mut c = Canvas::new(32, 24, 1.0).expect("create test canvas");
         c.fill_rect(Rect::new(1.0, 1.0, 8.0, 8.0), Color::rgb(0xff0000));
         assert!(c.take_gpu_draws().is_empty(), "CPU-only frames must not collect GPU commands");
 
@@ -2134,7 +2134,7 @@ mod tests {
     /// rounding of the cell): `text_mid` and a cell centred on the same line put a label in the same place.
     #[test]
     fn caps_are_centred_on_the_text_cell() {
-        let Ok(mut c) = Canvas::new(10, 10, 2.0) else { return };
+        let mut c = Canvas::new(10, 10, 2.0).expect("create test canvas");
         for size in [10u16, 12, 13, 14, 15, 17, 21] {
             let f = Font::new(size);
             let (caps, cell) = (c.cap_mid(f), c.line_height(f) / 2.0);
@@ -2145,7 +2145,7 @@ mod tests {
     /// A layer at 0 shows what was there, at 1 what was painted, in between a mix; only the damage region changes.
     #[test]
     fn layers_fade_what_is_painted() {
-        let Ok(mut c) = Canvas::new(10, 4, 1.0) else { return };
+        let mut c = Canvas::new(10, 4, 1.0).expect("create test canvas");
         let px = |c: &Canvas, x: usize| c.pixmap.data()[x * 4];
         c.fill_rect(Rect::new(0.0, 0.0, 10.0, 4.0), Color::rgb(0x000000));
         for (alpha, want) in [(0.0, 0), (1.0, 200), (0.5, 100)] {
@@ -2168,7 +2168,7 @@ mod tests {
     /// picture drawn turned half a turn about its centre lands mirrored, and drawn at an opacity mixes.
     #[test]
     fn sprites_are_taken_and_turned() {
-        let Ok(mut c) = Canvas::new(20, 10, 1.0) else { return };
+        let mut c = Canvas::new(20, 10, 1.0).expect("create test canvas");
         let px = |c: &Canvas, x: usize, y: usize| -> [u8; 4] {
             c.pixmap.data()[(y * 20 + x) * 4..][..4].try_into().unwrap()
         };
@@ -2191,7 +2191,7 @@ mod tests {
 
     #[test]
     fn present_copy_is_xrgb() {
-        let Ok(mut c) = Canvas::new(7, 3, 1.0) else { return };
+        let mut c = Canvas::new(7, 3, 1.0).expect("create test canvas");
         c.fill_rect(Rect::new(0.0, 0.0, 7.0, 3.0), Color::rgb(0x123456));
         c.fill_rect(Rect::new(2.0, 1.0, 3.0, 1.0), Color::rgb(0xfedcba));
         let mut out = vec![0u32; 9 * 4];
@@ -2205,7 +2205,7 @@ mod tests {
     /// `rescale` paints at another scale inside the same clip (device bounds); `unscale` comes back.
     #[test]
     fn rescale_paints_at_another_scale() {
-        let Ok(mut c) = Canvas::new(20, 10, 1.0) else { return };
+        let mut c = Canvas::new(20, 10, 1.0).expect("create test canvas");
         let px = |c: &Canvas, x: usize, y: usize| c.pixmap.data()[(y * 20 + x) * 4];
         c.push_clip(Rect::new(0.0, 0.0, 6.0, 10.0));
         let old = c.rescale(2.0);
@@ -2237,7 +2237,7 @@ mod tests {
             }
         };
         for scale in [1.0f32, 1.5] {
-            let Ok(mut c) = Canvas::new(w, h, scale) else { return };
+            let mut c = Canvas::new(w, h, scale).expect("create test canvas");
             // At 150 % the area (3.4, 2.2)-(13.4, 12.2) rounds to device (5, 3)-(20, 18), cut to the canvas.
             let r = Rect::new(3.4, 2.2, 10.0, 10.0);
             let (x0, y0, x1, y1) = shift_area(r, scale, (w, h));
@@ -2288,7 +2288,7 @@ mod tests {
     /// `paint_bounds` is the clip cut by the frame's region, in logical pixels.
     #[test]
     fn paint_bounds_follow_the_region() {
-        let Ok(mut c) = Canvas::new(100, 80, 2.0) else { return };
+        let mut c = Canvas::new(100, 80, 2.0).expect("create test canvas");
         assert_eq!(c.paint_bounds(), Some(Rect::new(0.0, 0.0, 50.0, 40.0)));
         c.begin_region(&[Rect::new(10.0, 5.0, 4.0, 3.0), Rect::new(30.0, 20.0, 2.0, 2.0)]);
         assert_eq!(c.paint_bounds(), Some(Rect::new(10.0, 5.0, 22.0, 17.0)));
@@ -2357,7 +2357,8 @@ mod tests {
     /// frame: the drag tag and the menus are drawn this way.
     #[test]
     fn a_small_shape_comes_back_from_a_cleared_layer() {
-        let (Ok(mut direct), Ok(mut layered)) = (Canvas::new(60, 40, 1.0), Canvas::new(60, 40, 1.0)) else { return };
+        let mut direct = Canvas::new(60, 40, 1.0).expect("create test canvas");
+        let mut layered = Canvas::new(60, 40, 1.0).expect("create test canvas");
         let card = Rect::new(8.0, 8.0, 41.0, 21.0);
         for c in [&mut direct, &mut layered] {
             c.fill_rect(Rect::new(0.0, 0.0, 60.0, 40.0), Color::rgb(0x204060));
@@ -2381,7 +2382,7 @@ mod tests {
     /// A layer shown at an opacity under a small repaint keeps only what that repaint can change, and shows it right.
     #[test]
     fn a_big_layer_under_a_small_repaint_keeps_little() {
-        let Ok(mut c) = Canvas::new(100, 100, 1.0) else { return };
+        let mut c = Canvas::new(100, 100, 1.0).expect("create test canvas");
         c.fill_rect(Rect::new(0.0, 0.0, 100.0, 100.0), Color::rgb(0x000000));
         c.begin_region(&[Rect::new(10.0, 10.0, 4.0, 4.0)]);
         let l = c.begin_layer(Rect::new(0.0, 0.0, 100.0, 100.0), false);
@@ -2404,7 +2405,8 @@ mod tests {
     fn column_colours_draw_the_same_shape() {
         let pts = [(3.2, 20.0), (9.7, 4.4), (18.1, 15.3), (29.6, 2.8), (33.0, 24.5), (12.4, 27.1)];
         for scale in [1.0, 1.5] {
-            let (Ok(mut a), Ok(mut b)) = (Canvas::new(40, 30, scale), Canvas::new(40, 30, scale)) else { return };
+            let mut a = Canvas::new(40, 30, scale).expect("create test canvas");
+            let mut b = Canvas::new(40, 30, scale).expect("create test canvas");
             for c in [&mut a, &mut b] {
                 c.fill_rect(Rect::new(0.0, 0.0, 40.0, 30.0), Color::rgb(0x202020));
             }
@@ -2414,7 +2416,7 @@ mod tests {
             b.polyline_columns(&pts, 1.6, &mut |_| Color::rgb(0x405060));
             assert!(a.pixmap.data() == b.pixmap.data(), "scale {scale}");
         }
-        let Ok(mut c) = Canvas::new(40, 30, 1.0) else { return };
+        let mut c = Canvas::new(40, 30, 1.0).expect("create test canvas");
         c.fill_rect(Rect::new(0.0, 0.0, 40.0, 30.0), Color::rgb(0x000000));
         c.fill_polygon_columns(&[(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)], &mut |x| {
             if x < 20.0 { Color::rgb(0xff0000) } else { Color::rgb(0x0000ff) }
@@ -2426,14 +2428,14 @@ mod tests {
     #[test]
     fn moved_shapes_reuse_their_coverage() {
         // The same circle 7 px further right draws the same pixels 7 px further right, from the cache.
-        let Ok(mut c) = Canvas::new(60, 30, 1.0) else { return };
+        let mut c = Canvas::new(60, 30, 1.0).expect("create test canvas");
         c.fill_rect(Rect::new(0.0, 0.0, 60.0, 30.0), Color::rgb(0x000000));
         c.fill_circle(10.3, 12.6, 6.0, Color::rgb(0xffffff));
         let n = c.shapes.len();
         c.fill_circle(17.3, 12.6, 6.0, Color::rgb(0xffffff));
         assert_eq!(c.shapes.len(), n, "found in the cache");
         let red = |c: &Canvas, x: usize, y: usize| c.pixmap.pixels()[y * 60 + x].red();
-        let Ok(mut d) = Canvas::new(60, 30, 1.0) else { return };
+        let mut d = Canvas::new(60, 30, 1.0).expect("create test canvas");
         d.fill_rect(Rect::new(0.0, 0.0, 60.0, 30.0), Color::rgb(0x000000));
         d.fill_circle(17.3, 12.6, 6.0, Color::rgb(0xffffff));
         for y in 0..30 {
@@ -2471,12 +2473,12 @@ mod tests {
     #[test]
     fn covered_rects_are_left_for_later() {
         // A fill under a cover leaves the covered pixels; the rest is filled as without it.
-        let Ok(mut c) = Canvas::new(40, 30, 1.5) else { return };
+        let mut c = Canvas::new(40, 30, 1.5).expect("create test canvas");
         c.fill_rect(Rect::new(0.0, 0.0, 40.0, 30.0), Color::rgb(0x000000));
         c.set_cover(Some(Rect::new(5.0, 4.0, 10.0, 8.0)));
         c.fill_rect_gradient(Rect::new(2.0, 2.0, 20.0, 15.0), Color::rgb(0x204060), Color::rgb(0x6080a0), 0.0);
         c.set_cover(None);
-        let Ok(mut d) = Canvas::new(40, 30, 1.5) else { return };
+        let mut d = Canvas::new(40, 30, 1.5).expect("create test canvas");
         d.fill_rect(Rect::new(0.0, 0.0, 40.0, 30.0), Color::rgb(0x000000));
         d.fill_rect_gradient(Rect::new(2.0, 2.0, 20.0, 15.0), Color::rgb(0x204060), Color::rgb(0x6080a0), 0.0);
         let w = 40;
@@ -2494,7 +2496,7 @@ mod tests {
     #[test]
     fn regions_clip_to_each_rect_once() {
         // Two overlapping damage rects: an alpha fill blends once where they overlap, nothing outside them.
-        let Ok(mut c) = Canvas::new(30, 10, 1.0) else { return };
+        let mut c = Canvas::new(30, 10, 1.0).expect("create test canvas");
         c.fill_rect(Rect::new(0.0, 0.0, 30.0, 10.0), Color::rgb(0x000000));
         c.begin_region(&[
             Rect::new(2.0, 0.0, 10.0, 10.0),
@@ -2514,7 +2516,7 @@ mod tests {
     fn region_rects_that_barely_touch_stay_apart() {
         // A wide strip and a tall bar sharing one device column (fractional edges): no bounding box, every pixel of
         // either painted once, nothing else.
-        let Ok(mut c) = Canvas::new(120, 100, 1.0) else { return };
+        let mut c = Canvas::new(120, 100, 1.0).expect("create test canvas");
         c.fill_rect(Rect::new(0.0, 0.0, 120.0, 100.0), Color::rgb(0x000000));
         let (strip, bar) = (Rect::new(10.3, 5.0, 90.0, 10.0), Rect::new(100.3, 0.0, 12.0, 90.0));
         c.begin_region(&[strip, bar, Rect::new(40.0, 60.0, 4.0, 4.0)]);
@@ -2565,7 +2567,7 @@ mod tests {
     fn cells_tile_at_fractional_scales() {
         // 1 px columns side by side (a meter) cover every device pixel once at 150 %; thin rects would leave gaps.
         for (scale, w) in [(1.5, 30), (1.25, 25), (1.75, 35), (2.0, 40)] {
-            let Ok(mut c) = Canvas::new(w, 2, scale) else { return };
+            let mut c = Canvas::new(w, 2, scale).expect("create test canvas");
             c.fill_rect(Rect::new(0.0, 0.0, 20.0, 2.0), Color::rgb(0x000000));
             for x in 0..20 {
                 c.fill_cell(Rect::new(x as f32, 0.0, 1.0, 1.0), Color::rgb(0x808080).with_alpha(128));
@@ -2578,23 +2580,23 @@ mod tests {
     #[test]
     fn images_are_filtered_and_one_to_one_is_exact() {
         let px: Vec<u32> = (0..16).map(|i| if i % 2 == 0 { 0x000000 } else { 0xffffff }).collect();
-        let Ok(mut c) = Canvas::new(16, 1, 1.0) else { return };
+        let mut c = Canvas::new(16, 1, 1.0).expect("create test canvas");
         c.image(Rect::new(0.0, 0.0, 16.0, 1.0), 16, 1, &px);
         let got: Vec<u8> = c.pixmap.pixels().iter().map(|p| p.red()).collect();
         assert_eq!(got, (0..16).map(|i| if i % 2 == 0 { 0 } else { 255 }).collect::<Vec<_>>(), "1:1 copies");
         // At a whole-pixel offset, cut by the canvas edges: still a copy.
-        let Ok(mut c) = Canvas::new(8, 2, 1.0) else { return };
+        let mut c = Canvas::new(8, 2, 1.0).expect("create test canvas");
         let grid: Vec<u32> = (0..12).map(|i| i * 0x0a0b0c).collect();
         c.image(Rect::new(5.0, -1.0, 4.0, 3.0), 4, 3, &grid);
         let mut out = vec![0u32; 16];
         c.copy_to_xrgb(&mut out);
         assert_eq!((out[5], out[7], out[8 + 6]), (grid[4], grid[6], grid[9]));
         // Half size: each device pixel averages a black and a white source pixel.
-        let Ok(mut c) = Canvas::new(8, 1, 0.5) else { return };
+        let mut c = Canvas::new(8, 1, 0.5).expect("create test canvas");
         c.image(Rect::new(0.0, 0.0, 16.0, 2.0), 16, 1, &px);
         assert!(c.pixmap.pixels().iter().all(|p| (127..=128).contains(&p.red())), "box average when shrinking");
         // 150 %: enlarged pixels blend, no uneven doubling.
-        let Ok(mut c) = Canvas::new(24, 1, 1.5) else { return };
+        let mut c = Canvas::new(24, 1, 1.5).expect("create test canvas");
         c.image(Rect::new(0.0, 0.0, 16.0, 1.0), 16, 1, &px);
         assert!(c.pixmap.pixels().iter().any(|p| p.red() > 20 && p.red() < 235), "linear when enlarging");
     }
@@ -2611,7 +2613,7 @@ mod tests {
 
     #[test]
     fn paints_text_and_shapes() {
-        let Ok(mut c) = Canvas::new(200, 50, 1.0) else { return }; // no system font: skip
+        let mut c = Canvas::new(200, 50, 1.0).expect("create test canvas");
         c.clear(Color::rgb(0x000000));
         c.fill_rrect(Rect::new(5.0, 5.0, 20.0, 20.0), 3.0, Color::rgb(0xff0000));
         let w = c.text(Font::new(14), 40.0, 10.0, Color::rgb(0xffffff), "Haze");

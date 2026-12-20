@@ -346,7 +346,7 @@ mod tests {
     /// volume or panning, at its value, over the audio clip, below it; one undo step each.
     #[test]
     fn audio_clip_automate_volume_and_panning() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (mut a, i) = app(&mut c);
         let audio = pl::clips(&a.state.session)[i];
         let model::ClipSource::Channel(ch) = audio.source else { panic!("an audio clip") };
@@ -390,7 +390,7 @@ mod tests {
     /// buttons and a row per target.
     #[test]
     fn target_links_add_delete_locate() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (mut a, i) = app(&mut c);
         pl::run(&mut a, Cmd::ClipAutomate(i, false));
         let made = a.state.session.project.channels.last().unwrap().index;
@@ -441,7 +441,7 @@ mod tests {
     /// project's clips; Accept makes the control one of the chosen clip's targets.
     #[test]
     fn link_to_controller_with_an_existing_clip() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (mut a, i) = app(&mut c);
         pl::run(&mut a, Cmd::ClipAutomate(i, false));
         let made = a.state.session.project.channels.last().unwrap().index;
@@ -477,7 +477,7 @@ mod tests {
     /// shows its rows from the first, and its buttons act on its own row.
     #[test]
     fn target_links_selection_is_each_clips_own() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (mut a, i) = app(&mut c);
         let ((one, _), (two, _)) = two_clips(&mut a, i);
         for t in 1..=5 {
@@ -499,7 +499,7 @@ mod tests {
     /// another automation clip's), or the mixer on the target's track.
     #[test]
     fn locate_shows_a_channel_window_and_the_mixer() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (mut a, i) = app(&mut c);
         let ((one, _), (two, row_two)) = two_clips(&mut a, i);
         assert_eq!(link(&mut a.state, one, target::channel(two, target::CHANNEL_VOLUME)), None);
@@ -527,7 +527,7 @@ mod tests {
     /// spec: ui/automation-targets.md §3: with + on, a control pressed with the mouse joins the clip.
     #[test]
     fn target_links_add_takes_a_pressed_control() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (mut a, i) = app(&mut c);
         pl::run(&mut a, Cmd::ClipAutomate(i, false));
         let made = a.state.session.project.channels.last().unwrap().index;
@@ -553,7 +553,7 @@ mod tests {
     #[test]
     fn link_to_controller_remove_conflicts() {
         use crate::remote::{RAct, RCmd};
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (mut a, i) = app(&mut c);
         let ((one, _), (two, _)) = two_clips(&mut a, i);
         let knob = crate::typein::Target::Knob(KnobId::ChanPan(0));
@@ -592,7 +592,7 @@ mod tests {
     /// group.
     #[test]
     fn link_box_with_internal_controller_stays_on_screen() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (mut a, i) = app(&mut c);
         pl::run(&mut a, Cmd::ClipAutomate(i, false));
         a.state.screen = (1920.0, 1080.0);
@@ -608,7 +608,7 @@ mod tests {
     /// spec: ui/automation-targets.md §2: a double-click on an automation clip opens its window; one click does not.
     #[test]
     fn automation_clip_double_click_opens_its_window() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (mut a, i) = app(&mut c);
         pl::run(&mut a, Cmd::ClipAutomate(i, false));
         let made = a.state.session.project.channels.last().unwrap().index;

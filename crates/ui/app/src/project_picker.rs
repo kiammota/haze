@@ -161,7 +161,7 @@ mod tests {
     /// plugin menu (spec §2 Opening).
     #[test]
     fn ways_in() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = app();
         app.paint(&mut c, None);
         let f8 = Key::Named(NamedKey::F8);

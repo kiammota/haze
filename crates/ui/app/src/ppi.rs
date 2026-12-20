@@ -167,7 +167,7 @@ mod tests {
     /// grey, orange while dragged.
     #[test]
     fn the_ppi_ruler_on_the_settings_page() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.display_scale = 1.5;
         app.open_settings(settings::GENERAL);
@@ -222,7 +222,7 @@ mod tests {
     /// At 200 % the bar is as long in device pixels: 400 / 2 logical px, and a drag moves N by the device pixels.
     #[test]
     fn the_ppi_ruler_at_200_percent() {
-        let Ok(mut c) = Canvas::new(3840, 2160, 2.0) else { return };
+        let mut c = Canvas::new(3840, 2160, 2.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.display_scale = 2.0;
         app.open_settings(settings::GENERAL);

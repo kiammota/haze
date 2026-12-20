@@ -7,7 +7,7 @@ fn piano_shortcuts() {
     use crate::piano_tools::NCmd;
     use crate::playlist::Cmd;
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::PianoRoll];

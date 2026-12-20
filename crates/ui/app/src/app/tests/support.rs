@@ -117,7 +117,7 @@ fn pick(app: &mut App, c: &mut Canvas, label: &str) {
 
 
 fn window_move_resize_in(design: Design) {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     app.theme = design_theme(design, false);
@@ -283,9 +283,9 @@ mod piano_keys {
     ];
 
     /// The piano roll alone with the project on channel 0, Line snap (24 ticks), the typing keyboard off and the mouse
-    /// over the grid; painted once, as the arrows need the grid. None where no canvas can be made.
+    /// over the grid; painted once, as the arrows need the grid.
     fn setup() -> Option<(App, Canvas)> {
-        let mut c = Canvas::new(1920, 1080, 1.0).ok()?;
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.z = vec![Win::PianoRoll];
@@ -647,8 +647,8 @@ struct ClipBench {
 
 impl ClipBench {
     fn new() -> Option<Self> {
-        let size = || Canvas::new(1920, 1080, 1.0);
-        let (Ok(mut c), Ok(whole), Ok(mut gone)) = (size(), size(), size()) else { return None };
+        let size = || Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+        let (mut c, whole, mut gone) = (size(), size(), size());
         let (mut app, _, g, bar) = ruler_app(&mut c);
         frame(&mut app, &mut gone, None);
         Some(Self { app, c, whole, gone, g, bar })

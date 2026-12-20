@@ -170,7 +170,7 @@ mod tests {
     /// File ▸ Backup: Autosave and Location are live combos, Maximum a live value box the wheel moves within 1 to 999.
     #[test]
     fn the_file_page() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::FILE);
         app.paint(&mut c, None);

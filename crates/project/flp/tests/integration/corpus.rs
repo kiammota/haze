@@ -12,7 +12,7 @@ use flp::{FlpFile, check_alignment};
 #[test]
 fn corpus_roundtrip_and_alignment() {
     let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else {
-        eprintln!("HAZE_FLP_CORPUS not set; skipping corpus test");
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=HAZE_FLP_CORPUS_unset");
         return;
     };
     let list = std::fs::read_to_string(&list)

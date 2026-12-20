@@ -14,13 +14,13 @@ import tempfile
 import time
 from pathlib import Path
 
-from eng.scripts.common.process import ROOT, start_process, stop_tree, write_json
-from eng.scripts.test.environment import NO_MODAL
+from eng.scripts.common.process import start_process, stop_tree, write_json
+from eng.scripts.validation.platform_smoke import run_smoke
 
 
-def isolated_environment(runtime: Path, *, display=None, wayland=None, retry=False):
+def isolated_environment(runtime: Path, *, display=None, wayland=None, fail_wayland=False):
     env = os.environ.copy()
-    for name in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY", "HAZE_INTERNAL_X11_RETRY",
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY", "HAZE_INTERNAL_X11_RETRY", "HAZE_QA_FAIL_WAYLAND",
                  "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "XDG_CURRENT_DESKTOP", "HYPRLAND_INSTANCE_SIGNATURE"):
         env.pop(name, None)
     env["XDG_RUNTIME_DIR"] = str(runtime)
@@ -28,8 +28,8 @@ def isolated_environment(runtime: Path, *, display=None, wayland=None, retry=Fal
         env["DISPLAY"] = display
     if wayland:
         env["WAYLAND_DISPLAY"] = wayland
-    if retry:
-        env["HAZE_INTERNAL_X11_RETRY"] = "1"
+    if fail_wayland:
+        env["HAZE_QA_FAIL_WAYLAND"] = "1"
     return env
 
 
@@ -51,20 +51,6 @@ def display_number(path):
         return ":" + value if value.isdigit() else None
     except (OSError, IndexError):
         return None
-
-
-def run_smoke(env, timeout):
-    command = ["cargo", "test", "--locked", "-p", "shell", "--test", "platform_smoke", "--", "--nocapture"]
-    env = dict(env)
-    env.update(NO_MODAL)
-    env.setdefault("CARGO_BUILD_JOBS", "2")
-    process = start_process(command, cwd=ROOT, env=env)
-    try:
-        code = process.wait(timeout=timeout)
-        if code:
-            raise RuntimeError(f"Platform smoke test failed ({code})")
-    finally:
-        stop_tree(process)
 
 
 def run_displays(timeout, startup_timeout, steps):
@@ -94,19 +80,24 @@ def run_displays(timeout, startup_timeout, steps):
                 cases = (
                     ("x11", isolated_environment(runtime, display=display), "x11"),
                     ("wayland", isolated_environment(runtime, wayland="wayland-haze-qa"), "wayland"),
-                    ("x11-retry", isolated_environment(runtime, display=display, wayland="wayland-haze-qa", retry=True), "x11"),
+                    ("x11-retry", isolated_environment(runtime, display=display, wayland="wayland-haze-qa", fail_wayland=True), "x11"),
                 )
+                failures = []
                 for name, env, backend in cases:
                     print(f"Testing {name}", flush=True)
-                    env["HAZE_QA_BACKEND"] = backend
                     started = time.monotonic()
-                    step = {"name": name, "status": "failed"}
+                    step = {"name": name, "backend": backend, "outcome": "FAIL"}
                     steps.append(step)
                     try:
-                        run_smoke(env, timeout)
-                        step["status"] = "passed"
+                        run_smoke(backend, env, timeout, require_retry=name == "x11-retry")
+                        step["outcome"] = "PASS"
+                    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+                        step["reason"] = str(error)
+                        failures.append(name)
                     finally:
                         step["seconds"] = round(time.monotonic() - started, 3)
+                if failures:
+                    raise RuntimeError("Failed Linux window tests: " + ", ".join(failures))
         except (OSError, RuntimeError, TimeoutError, subprocess.TimeoutExpired):
             for path in (x_log, w_log):
                 if path.exists():
@@ -144,7 +135,7 @@ def main(argv=None):
         interrupted = True
     finally:
         if args.report:
-            write_json(args.report, {"status": "failed" if error else "passed", "steps": steps, "error": error})
+            write_json(args.report, {"outcome": "FAIL" if error else "PASS", "steps": steps, "error": error})
     return 130 if interrupted else int(error is not None)
 
 

@@ -297,7 +297,7 @@ mod tests {
     /// their places below the band.
     #[test]
     fn toolbars_scaling_scales_the_top_band() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.show_browser = true;
         app.paint(&mut c, None);
@@ -347,7 +347,7 @@ mod tests {
     /// Pop-ups scaling, rows 19 px at Main on a 100 % window) and the tempo's digits; repaints cover the scaled panels.
     #[test]
     fn band_controls_are_hit_where_drawn() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         set_choice(&TOOLBARS_SCALING, 5);
         app.paint(&mut c, None);
@@ -432,7 +432,7 @@ mod tests {
                 k,
             )
         };
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.paint(&mut c, None);
         assert_eq!(more(&app), None);
@@ -463,7 +463,7 @@ mod tests {
 
         // Main on a narrower window: the same rule (the CPU panel fits, the last buttons don't).
         set_choice(&TOOLBARS_SCALING, 0);
-        let Ok(mut narrow) = Canvas::new(1002, 800, 1.0) else { return };
+        let mut narrow = Canvas::new(1002, 800, 1.0).expect("create test canvas");
         app.invalidate();
         app.paint(&mut narrow, None);
         let (r, _) = more(&app).expect("the arrow");

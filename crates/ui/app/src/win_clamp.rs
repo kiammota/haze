@@ -197,7 +197,7 @@ mod tests {
     /// whole px: the floating playlist painted at a fractional place tripped its scroll parts' debug assertion.
     #[test]
     fn dragged_windows_land_on_whole_px() {
-        let Ok(mut c) = Canvas::new(1400, 800, 1.0) else { return };
+        let mut c = Canvas::new(1400, 800, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.screen = (1400.0, 800.0);
         app.state.raise(Win::Playlist);
@@ -285,8 +285,8 @@ mod tests {
         assert_eq!(bar_on_screens(bar(5000, 5000), &[]), (5000, 5000));
     }
 
-    fn canvas(w: u32, h: u32) -> Option<Canvas> {
-        Canvas::new(w, h, 1.0).ok()
+    fn canvas(w: u32, h: u32) -> Canvas {
+        Canvas::new(w, h, 1.0).expect("create test canvas")
     }
 
     /// An app with the floating windows open: Playlist, Piano roll and Mixer floating, the Channel rack, the first
@@ -359,7 +359,7 @@ mod tests {
     /// workspace: 31 px at the left and right, its top 15 px above the bottom, never above the top.
     #[test]
     fn dragged_windows_keep_their_part() {
-        let Some(mut c) = canvas(1920, 1080) else { return };
+        let mut c = canvas(1920, 1080);
         let mut app = app_with_windows(&mut c);
         let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
         for w in WINDOWS {
@@ -379,7 +379,7 @@ mod tests {
     /// of the title bar in it that isn't a button starts a move, and dragging it brings the window back.
     #[test]
     fn the_kept_strip_drags_back() {
-        let Some(mut c) = canvas(1920, 1080) else { return };
+        let mut c = canvas(1920, 1080);
         let mut app = app_with_windows(&mut c);
         // Without the browser the workspace starts at the screen's left edge: only the strip is visible there.
         app.state.show_browser = false;
@@ -421,7 +421,7 @@ mod tests {
     #[test]
     fn into_workspace_brings_every_window_back() {
         use crate::views::menus::{item_at, works, INTO_WORKSPACE_LABEL, VIEW};
-        let Some(mut c) = canvas(1920, 1080) else { return };
+        let mut c = canvas(1920, 1080);
         let mut app = app_with_windows(&mut c);
         let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
         drag(&mut app, &mut c, Win::Playlist, all, (-5000.0, 0.0));
@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(rect(&app, Win::Playlist).x, work.x, "off the left: at the workspace's left edge");
         assert_eq!(rect(&app, Win::PianoRoll), Rect::new(600.0, 200.0, 700.0, 400.0), "inside: left alone");
         // A channel rack bigger than a small workspace shrinks to it in whole steps and rows.
-        let Some(mut small) = canvas(1000, 600) else { return };
+        let mut small = canvas(1000, 600);
         app.state.rack_size = (1500.0, 900.0);
         app.paint(&mut small, None);
         app.menu_item(VIEW, i);
@@ -477,7 +477,7 @@ mod tests {
         use crate::prefs::{check, set_check, DONT_LIMIT_WINDOWS};
         const { assert!(!DONT_LIMIT_WINDOWS.default) };
         assert!(!check(&DONT_LIMIT_WINDOWS));
-        let Some(mut c) = canvas(1920, 1080) else { return };
+        let mut c = canvas(1920, 1080);
         let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
         let moves = [(-5000.0, 0.0), (9000.0, 0.0), (0.0, 5000.0), (0.0, -5000.0)];
         let mut ends = Vec::new();
@@ -502,13 +502,13 @@ mod tests {
     /// Spec "Haze": a smaller main window or a wider browser keeps every window's part in the workspace.
     #[test]
     fn a_shrinking_workspace_keeps_the_part() {
-        let Some(mut c) = canvas(1920, 1080) else { return };
+        let mut c = canvas(1920, 1080);
         let mut app = app_with_windows(&mut c);
         let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
         for w in WINDOWS {
             drag(&mut app, &mut c, w, all, (9000.0, 5000.0));
         }
-        let Some(mut small) = canvas(1200, 700) else { return };
+        let mut small = canvas(1200, 700);
         app.paint(&mut small, None);
         let work = app.state.work_rect();
         assert_eq!(work.right(), 1200.0);

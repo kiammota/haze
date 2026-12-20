@@ -12,7 +12,7 @@ fn frame_damage(app: &mut App, c: &mut Canvas, damage: Option<Option<Vec<Rect>>>
 }
 
 fn scroll_repaint_in(design: Design) {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     // Rounded (Lemon) windows: their corners are not part of what scrolling keeps (spec: ui/lemon-design.md Â§3).
@@ -194,7 +194,7 @@ fn scroll_repaint_in(design: Design) {
 fn scroll_moves_at(wav: &std::path::Path, scale: f32, design: Design) {
     use crate::playlist as pl;
     let (w, h) = ((1920.0 * scale).round() as u32, (1080.0 * scale).round() as u32);
-    let Ok(mut a) = Canvas::new(w, h, scale) else { return };
+    let mut a = Canvas::new(w, h, scale).expect("create test canvas");
     let mut b = Canvas::new(w, h, scale).unwrap();
     let mut app = App::new(None);
     app.theme = design_theme(design, false);

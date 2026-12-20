@@ -101,7 +101,7 @@ fn audio_settings_transport_checks() {
     use crate::prefs::{self, PLAY_TRUNCATED_ON_TRANSPORT as TRUNCATED, RESET_PLUGINS_ON_TRANSPORT as RESET};
     use crate::transport::Starts;
     use crate::views::settings::{SAct, AUDIO};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     assert_eq!((prefs::check(&TRUNCATED), prefs::check(&RESET)), (true, false), "the defaults");
     assert_eq!(
         Starts::from_prefs(&crate::settings_file::store()),
@@ -193,7 +193,7 @@ fn auto_name_channels_on_every_sample_path() {
 #[test]
 fn a_held_press_slides_the_mixer_selection_across_strips() {
     use crate::mixer::MHit;
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
     app.state.z = vec![Win::Mixer];
@@ -218,7 +218,7 @@ fn a_held_press_slides_the_mixer_selection_across_strips() {
 #[test]
 fn mixer_shift_wheel_moves_and_ctrl_shift_sweeps() {
     use crate::mixer::MHit;
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
     app.state.z = vec![Win::Mixer];
@@ -266,7 +266,7 @@ fn mixer_shift_wheel_moves_and_ctrl_shift_sweeps() {
 #[test]
 fn mixer_eq_fader_and_knobs_edit_the_track() {
     use crate::knobs::KnobId;
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
     app.state.z = vec![Win::Mixer];
@@ -304,7 +304,7 @@ fn mixer_eq_fader_and_knobs_edit_the_track() {
 fn mixer_eq_graph_drags_the_nearest_band() {
     use crate::knobs::KnobId;
     use crate::mixer::MHit;
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
@@ -361,7 +361,7 @@ fn mixer_eq_graph_drags_the_nearest_band() {
 #[test]
 fn knobs_drag_and_wheel() {
     use crate::knobs::KnobId;
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
@@ -406,7 +406,7 @@ fn knobs_drag_and_wheel() {
 #[test]
 fn mixer_knob_alt_press_resets() {
     use crate::knobs::KnobId;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
     app.state.z = vec![Win::Mixer];
@@ -433,7 +433,7 @@ fn mixer_knob_alt_press_resets() {
 /// `103%  0.8dB  1.09`, and a run of notches is one undo step (spec: ui/mixer.md Â§4).
 #[test]
 fn wheel_moves_a_mixer_fader() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::Mixer];
@@ -462,7 +462,7 @@ fn wheel_moves_a_mixer_fader() {
 #[test]
 fn every_knob_and_fader_resets() {
     use crate::knobs::{Control, KnobId};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
@@ -556,11 +556,11 @@ fn knobs_and_faders_glide() {
     use crate::knobs::KnobId;
     use crate::prefs::{set_slider, SMOOTHING};
     let size = (1600, 900);
-    let (Ok(mut c), Ok(mut whole), Ok(mut want)) =
-        (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
-    else {
-        return;
-    };
+    let (mut c, mut whole, mut want) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -667,7 +667,7 @@ fn knobs_and_faders_glide() {
 fn plugin_palette_with_many_plugins_keeps_its_size() {
     use crate::plugin_palette::{self as pal, PalAct};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1366, 768, 1.0) else { return };
+    let mut c = Canvas::new(1366, 768, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::builtins();
     for i in 0..300 {

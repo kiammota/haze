@@ -558,7 +558,10 @@ fn versions_and_kinds() {
 /// `OS_VST2_PLUGIN=<plugin file>`: lists it, creates its first plugin, plays a block and saves / restores its state.
 #[test]
 fn hosts_a_plugin_from_env() {
-    let Some(path) = std::env::var_os("OS_VST2_PLUGIN").map(PathBuf::from) else { return };
+    let Some(path) = std::env::var_os("OS_VST2_PLUGIN").map(PathBuf::from) else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_VST2_PLUGIN_unset");
+        return;
+    };
     let m = Module::load(&path).expect("load");
     for d in m.plugins() {
         eprintln!("{} {:?} {} by {} ({}) {:?}", d.id, d.kind, d.name, d.vendor, d.version, d.features);
@@ -578,4 +581,5 @@ fn hosts_a_plugin_from_env() {
         eprintln!("state: {} bytes", s.len());
         assert!(p.load_state(&s));
     }
+    eprintln!("HAZE_TEST_PASS case=hosts_a_plugin_from_env");
 }

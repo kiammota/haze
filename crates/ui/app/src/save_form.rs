@@ -697,7 +697,7 @@ mod tests {
     /// entries over everything.
     #[test]
     fn the_forms_are_drawn() {
-        let Ok(mut c) = ui::Canvas::new(1280, 900, 1.0) else { return };
+        let mut c = ui::Canvas::new(1280, 900, 1.0).expect("create test canvas");
         let dir = scratch("paint");
         let mut app = App::new(None);
         app.open_save_form(None);

@@ -24,7 +24,7 @@ fn layout_menu_width_variants() {
         assert_eq!(on, Mark::Radio(true), "{l} ticked");
         let d = docks(&a.state);
         // Painted: the strip and its hit rect take the width, the LED sits on the centred knob column.
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let ws = &mut a.state.wins[crate::app::Win::Mixer.slot().unwrap()];
         (ws.maxed, ws.rect) = (false, ui::Rect::new(100.0, 100.0, 900.0, 500.0));
         a.state.z = vec![crate::app::Win::Mixer];
@@ -46,7 +46,7 @@ fn layout_menu_width_variants() {
     assert_eq!((row.x, row.w, row.y, row.bottom()), (12.0, STRIP_W - 4.0, 402.0, 400.0 + NAME_ROW));
     let led_at = |a: &mut App, l: u8| {
         run(a, MCmd::Layout(l));
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return None };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         a.paint(&mut c, None);
         let led =
             a.hits.iter().rev().find(|x| x.action == crate::app::Action::Mix(MHit::Led(1))).map(|x| x.rect).unwrap();
@@ -90,7 +90,7 @@ fn docking_and_threading_entries() {
     assert_eq!(d.place(7), Some((1, 4.0 * STRIP_W + SEP_W)));
     assert_eq!(d.widths, [STRIP_W, 14.0 * STRIP_W + SEP_W, STRIP_W]);
     // Painted: the right-docked strip at the right end of the strips, the left-docked one after the master.
-    let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let ws = &mut a.state.wins[crate::app::Win::Mixer.slot().unwrap()];
     (ws.maxed, ws.rect) = (false, ui::Rect::new(100.0, 100.0, 900.0, 500.0));
     a.state.z = vec![crate::app::Win::Mixer];

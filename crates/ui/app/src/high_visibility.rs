@@ -72,7 +72,8 @@ mod tests {
         assert!(!check(&HIGH_VISIBILITY) && !on(), "off by default");
         let mut app = App::new(None);
         let row = Action::Settings(SAct::Check(HIGH_VISIBILITY.label));
-        if let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) {
+        {
+            let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
             app.open_settings(settings::GENERAL);
             app.paint(&mut c, None);
             assert!(app.hits.iter().any(|h| h.action == row), "the row is live");

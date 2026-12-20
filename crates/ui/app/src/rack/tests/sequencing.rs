@@ -501,7 +501,7 @@ fn select_first_channel_with_notes_when_the_pattern_changes() {
 #[test]
 fn step_buttons_with_both_mouse_buttons_off() {
     use crate::prefs::{check, BOTH_MOUSE_BUTTONS};
-    let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     assert!(!check(&BOTH_MOUSE_BUTTONS), "off by default");
     for (right, start, want, row) in [
         (false, vec![], vec![2], "left click on an off step: on"),
@@ -534,7 +534,7 @@ fn step_buttons_with_both_mouse_buttons_off() {
 #[test]
 fn step_buttons_with_both_mouse_buttons_on() {
     use crate::prefs::{set_check, BOTH_MOUSE_BUTTONS};
-    let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     set_check(&BOTH_MOUSE_BUTTONS, true);
     for (right, start, want, row) in [
         (false, vec![], vec![2], "left click on an off step: on"),

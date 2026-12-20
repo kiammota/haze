@@ -6,7 +6,7 @@ use super::*;
 fn playlist_editing() {
     use crate::playlist::{self as pl, PlTool};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -265,7 +265,7 @@ fn playlist_edit_shortcuts_multiple_clips() {
 fn playlist_selection_navigation_and_slice_shortcuts() {
     use crate::keys::{Key, NamedKey};
     use crate::playlist as pl;
-    let Ok(mut canvas) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut canvas = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.playlist.reset();
@@ -322,7 +322,7 @@ fn playlist_selection_navigation_and_slice_shortcuts() {
 fn playlist_keybinds() {
     use crate::playlist::{self as pl, Snap};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -600,7 +600,7 @@ fn playlist_keybinds() {
 fn playlist_shots() {
     use crate::playlist as pl;
     let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.playlist.reset();
@@ -683,7 +683,7 @@ fn playlist_shots() {
 fn automation_clip_window_sets_range_and_lfo() {
     use crate::knobs::{KnobId, LfoKnob};
     use views::menus::{item_at, ADD_MENU};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let entry = |label: &str| (0..).find(|&i| item_at(ADD_MENU, i).is_some_and(|it| it.label == label)).unwrap();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());

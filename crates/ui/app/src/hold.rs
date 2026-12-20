@@ -249,7 +249,7 @@ mod tests {
     /// slide; the release keeps the type it has (slide, then porta on a second note). Each is one undo step.
     #[test]
     fn a_held_new_note_cycles_its_type() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         set_check(&CLICK_AND_HOLD, true);
         let mut app = piano_app(&mut c);
         let k = mid_key(&app);
@@ -314,7 +314,7 @@ mod tests {
     /// which stays. A move after the pick-up takes the copy along. Undo removes the copy in one step.
     #[test]
     fn a_held_note_is_cloned() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         set_check(&CLICK_AND_HOLD, true);
         let mut app = piano_app(&mut c);
         let (x, y) = grid_point(&app, 2, mid_key(&app));
@@ -371,7 +371,7 @@ mod tests {
     /// their keys and copies nothing.
     #[test]
     fn shift_drag_clones_notes() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = piano_app(&mut c);
         let k = mid_key(&app);
         let (x, y) = grid_point(&app, 2, k);
@@ -446,7 +446,7 @@ mod tests {
     /// new note keeps its type.
     #[test]
     fn a_move_cancels_the_hold() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         set_check(&CLICK_AND_HOLD, true);
         let mut app = piano_app(&mut c);
         let (x, y) = grid_point(&app, 2, mid_key(&app));
@@ -477,7 +477,7 @@ mod tests {
     fn nothing_happens_with_the_check_off() {
         assert!(!prefs::check(&CLICK_AND_HOLD), "off by default");
         assert_eq!(prefs::find_check("Click-and-hold gestures"), Some(&CLICK_AND_HOLD));
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = piano_app(&mut c);
         let (x, y) = grid_point(&app, 2, mid_key(&app));
         press(&mut app, x, y);
@@ -518,7 +518,7 @@ mod tests {
     /// undo removes the copy. Held on empty grid: only the usual clip placed on the press.
     #[test]
     fn a_held_clip_is_cloned() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         set_check(&CLICK_AND_HOLD, true);
         let (mut app, (x, y)) = playlist_app(&mut c);
         let orig = pl::clips(&app.state.session)[0];

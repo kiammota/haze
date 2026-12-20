@@ -12,7 +12,7 @@ fn project_settings_set_as_time_division() {
         Row, SAct, BEATS_PER_BAR, DENOMINATOR, NUMERATOR, PROJECT, SET_AS, SET_AS_DIVISION, SET_AS_SIGNATURE,
         STEPS_PER_BEAT,
     };
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
@@ -171,7 +171,7 @@ fn project_settings_show_the_unplayed_settings() {
 fn project_settings_automatic_crossfades() {
     use crate::prefs::{self, AUTO_CROSSFADES_NEW};
     use crate::views::settings::{Row, SAct, CROSSFADES_CHECK, PROJECT};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     assert!(prefs::check(&AUTO_CROSSFADES_NEW), "on by default");
     assert_eq!(default_project(&crate::settings_file::store()).auto_crossfades, Some(true));
     let mut app = App::new(None);
@@ -241,7 +241,7 @@ fn project_settings_automatic_crossfades() {
 fn misc_settings_auto_name_checks() {
     use crate::prefs::{self, AUTO_NAME_CHANNELS as CHANNELS, AUTO_NAME_EFFECT_SLOTS as SLOTS};
     use crate::views::settings::{SAct, GENERAL};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     assert_eq!((prefs::check(&CHANNELS), prefs::check(&SLOTS)), (true, false), "the defaults");
     let mut app = App::new(None);
     app.open_settings(GENERAL);
@@ -268,7 +268,7 @@ fn misc_settings_auto_name_checks() {
 fn project_settings_panning_law() {
     use crate::playlist::Mark;
     use crate::views::settings::{SAct, PANNING_LAW, PROJECT};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
@@ -335,7 +335,7 @@ fn project_settings_panning_law() {
 #[test]
 fn tempo_and_time_settings_are_undo_steps() {
     use crate::control::command::{TEMPO, TIME_SIGNATURE};
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut a, None);
     let r = hit_rect(&app, &Action::Tempo);
@@ -399,7 +399,7 @@ fn tempo_and_time_settings_are_undo_steps() {
 /// lights, meters); each such frame must equal a full repaint of the same state.
 #[test]
 fn playback_repaint_matches_full() {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -551,7 +551,7 @@ fn tempo_tapper_typing_and_touch_keys_tap() {
 fn tempo_tapper_flash_repaints_the_pad() {
     use std::time::{Duration, Instant};
     for design in Design::ALL {
-        let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
         let mut app = App::new(None);
         app.theme = design_theme(design, false);

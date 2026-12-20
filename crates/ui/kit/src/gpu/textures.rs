@@ -405,7 +405,7 @@ mod tests {
     fn glyph_pages_upload_and_reuse_on_a_headless_device() {
         let instance = wgpu::Instance::default();
         let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
-            eprintln!("No headless GPU adapter available");
+            eprintln!("HAZE_TEST_SKIP kind=hardware reason=gpu_adapter_unavailable");
             return;
         };
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
@@ -489,7 +489,7 @@ mod tests {
     fn raster_upload_reuses_texture_and_preserves_frame_snapshots() {
         let instance = wgpu::Instance::default();
         let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
-            eprintln!("No GPU adapter available, raster upload test skipped");
+            eprintln!("HAZE_TEST_SKIP kind=hardware reason=gpu_adapter_unavailable");
             return;
         };
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();

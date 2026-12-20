@@ -34,7 +34,7 @@ use ui::Canvas;
 /// Text gives each tab a quarter of the strip, Icons the 36 px tabs again; one of the three is marked.
 #[test]
 fn tabs_show_icons_or_names() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     let tab_w = |app: &mut App, c: &mut Canvas| {
         app.paint(c, None);
@@ -124,7 +124,7 @@ fn labels(app: &App) -> Vec<String> {
 /// plugin windows' and mixer slots' "Add to plugin database (flag as favorite)" star the plugin.
 #[test]
 fn favorites() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = folder("browser_favs", &["Kick 01.wav", "readme.txt"]);
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::builtins();
@@ -178,7 +178,7 @@ fn favorites() {
 /// Reread structure reads the index again; the cross clears the search.
 #[test]
 fn search_finds_files_in_closed_folders() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = folder("browser_find", &["A/Bzz/Qzx Kick.wav", "A/Bzz/notes.txt", "Other/Snare.wav"]);
     let mut app = App::new(None);
     app.state.browser_folders.push(dir.clone());
@@ -227,7 +227,7 @@ fn search_finds_files_in_closed_folders() {
 /// step that takes them all back.
 #[test]
 fn several_samples_drop_as_one_undo_step() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = folder("browser_drop_many", &["A.wav", "B.wav", "C.wav"]);
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
@@ -313,7 +313,7 @@ fn enter_belongs_to_an_open_box() {
 #[test]
 fn browser_shots() {
     let Some(out) = std::env::var_os("OS_SHOT_DIR").map(std::path::PathBuf::from) else { return };
-    let Ok(mut c) = Canvas::new(1280, 900, 1.0) else { return };
+    let mut c = Canvas::new(1280, 900, 1.0).expect("create test canvas");
     let dir = folder(
         "browser_shots",
         &["Drums/Kicks/Big Kick.wav", "Drums/Kicks/Kick Tail.wav", "Drums/Snares/Kick Snare Combo.wav", "readme.txt"],

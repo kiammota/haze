@@ -519,7 +519,7 @@ mod tests {
         assert_eq!(v, NOTCH_48);
         assert!((share(10.0, 128.0) - 0.195).abs() < 0.001, "k at 128: {}", share(10.0, 128.0));
 
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 128);
         app.eased(|app| app.scroll_set(Scroll::PlaylistY, 48.0));
@@ -540,7 +540,7 @@ mod tests {
     /// Smoothing 0: the wheel scrolls at once, nothing eases. At 128 the same notch ends in the same place.
     #[test]
     fn zero_is_instant() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 0);
         app.wheel(-1.0, -1.0, false, false);
@@ -563,7 +563,7 @@ mod tests {
     /// and ends where two notches at once end.
     #[test]
     fn a_notch_during_an_ease_retargets_it() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let y = Axis::Bar(Scroll::PlaylistY);
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 0);
@@ -647,7 +647,7 @@ mod tests {
     /// long as a notch in (the stages move in log(zoom)).
     #[test]
     fn a_time_zoom_eases() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let w = TimeZoom::Playlist;
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 0);
@@ -684,7 +684,7 @@ mod tests {
     /// Animations Off: the zoom jumps whatever Smoothing says; a scroll still eases (Smoothing alone governs it).
     #[test]
     fn at_off_a_zoom_jumps() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         crate::anim::set_level(Level::Off);
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 128);
@@ -705,7 +705,7 @@ mod tests {
     /// and ends where two notches at once end (the scroll within a pixel: anchored at the time drawn under the mouse).
     #[test]
     fn a_notch_during_a_zoom_retargets_it() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let w = TimeZoom::Playlist;
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 0);
@@ -736,7 +736,7 @@ mod tests {
     /// sideways notch, which eases on from there). An ease of the other axis goes on.
     #[test]
     fn a_press_or_a_jump_ends_a_zoom() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let w = TimeZoom::Playlist;
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 128);
@@ -785,7 +785,7 @@ mod tests {
     /// its target.
     #[test]
     fn the_piano_rolls_zoom_eases() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let w = TimeZoom::Piano;
         let mut app = piano_app(&mut c);
         set_slider(&SMOOTHING, 0);
@@ -839,7 +839,7 @@ mod tests {
     /// the one the ease is taking there. A press stops the ease where it is; a press on a scroll arrow doesn't.
     #[test]
     fn hits_follow_the_drawn_view() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 128);
         app.wheel(0.0, -1.0, false, false);
@@ -875,7 +875,7 @@ mod tests {
     /// A scroll arrow pressed during its ease steps on from the target: two quick presses go two steps.
     #[test]
     fn scroll_arrows_step_on_from_the_target() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.z = vec![Win::PianoRoll];
         app.paint(&mut c, None);
@@ -901,7 +901,7 @@ mod tests {
     /// at 512 a vertical notch eases two track heights down.
     #[test]
     fn the_ease_goes_as_far_as_the_scrolling_speed() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 128);
         set_slider(&prefs::VERTICAL_SCROLLING_SPEED, 512);
@@ -918,7 +918,7 @@ mod tests {
     #[test]
     fn the_smoothing_slider_works() {
         use crate::views::settings::{SAct, GENERAL};
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(GENERAL);
         app.paint(&mut c, None);
@@ -944,7 +944,7 @@ mod tests {
     /// An axis moved by something else during its ease (a drag, a jump) ends the ease there.
     #[test]
     fn a_jump_ends_the_ease() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = playlist_app(&mut c);
         set_slider(&SMOOTHING, 128);
         app.wheel(-1.0, 0.0, false, false);

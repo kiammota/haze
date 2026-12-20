@@ -16,9 +16,14 @@ use flp::project::{apply, is_legacy, load, upgrade};
 use model::Rgb;
 
 fn corpus() -> Option<Vec<String>> {
-    let list = std::env::var_os("HAZE_FLP_CORPUS")?;
+    let Some(list) = std::env::var_os("HAZE_FLP_CORPUS") else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=HAZE_FLP_CORPUS_unset");
+        return None;
+    };
     let text = std::fs::read_to_string(list).expect("corpus list readable");
-    Some(text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
+    let paths: Vec<String> = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+    assert!(!paths.is_empty(), "corpus list is empty");
+    Some(paths)
 }
 
 /// A file's bytes as the app opens it: one of an older generation converted to the current layout.
@@ -147,6 +152,9 @@ fn edits_survive_a_write_read_cycle() {
         assert_eq!(reread.patterns, expected.patterns, "{path}");
         checked += 1;
     }
+    if checked == 0 {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_matching_FL26_files");
+    }
     eprintln!("{checked} FL 26 files: edits survived write/read");
 }
 
@@ -265,6 +273,9 @@ fn control_points_survive_edits() {
         assert_eq!(file2.to_bytes().unwrap(), bytes, "{path}: removing the points restores the file");
         checked += 1;
     }
+    if checked == 0 {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_patterns_with_notes_and_no_controls");
+    }
     eprintln!("{checked} files: control points added, rewritten and removed");
 }
 
@@ -367,6 +378,9 @@ fn new_pattern_blocks_are_added() {
         }
         checked += 1;
     }
+    if checked == 0 {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_files_with_channels");
+    }
     eprintln!("{checked} files: new pattern blocks added");
 }
 
@@ -376,7 +390,10 @@ fn new_pattern_blocks_are_added() {
 #[ignore]
 fn new_pattern_file() {
     use model::{ControlPoint, Note, Pattern, Rgb};
-    let (Some(i), Some(o)) = (std::env::var_os("OS_IN"), std::env::var_os("OS_OUT")) else { return };
+    let (Some(i), Some(o)) = (std::env::var_os("OS_IN"), std::env::var_os("OS_OUT")) else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_IN_or_OS_OUT_unset");
+        return;
+    };
     let mut file = FlpFile::parse(&std::fs::read(i).unwrap()).unwrap();
     let mut project = load(&file).unwrap();
     let max = project.patterns.iter().map(|p| p.number).max().unwrap_or(0);
@@ -913,6 +930,9 @@ fn every_automation_link_is_read() {
         assert_eq!(load(&file).unwrap().automations, project.automations, "{path}");
         files += 1;
     }
+    if files == 0 {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_files_with_multi_target_automation");
+    }
     eprintln!("{files} files with clips on several targets rewritten ({several} found)");
 }
 
@@ -953,6 +973,9 @@ fn every_controller_link_is_read() {
         let file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
         assert_eq!(file.events().count(), count - 1 - usize::from(gone.formula.is_some()), "{path}");
         assert_eq!(load(&file).unwrap().controller_links, project.controller_links, "{path}");
+    }
+    if total == 0 {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_controller_links");
     }
     eprintln!("{total} controller links ({formulas} with a formula) in {files} files");
 }

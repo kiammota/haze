@@ -184,7 +184,7 @@ mod tests {
     /// (spec: ui/mixer-selection.md §2). One undo step.
     #[test]
     fn save_preset_as_dragged_onto_a_strip_copies_the_slot() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         let index = effect_on_2(&mut a);
         a.state.selected_mixer = 2;
@@ -237,7 +237,7 @@ mod tests {
     /// step.
     #[test]
     fn slot_dropped_on_a_slot_row_goes_into_that_slot() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         effect_on_2(&mut a);
         let name = slot(&a, 2, 0);
@@ -278,7 +278,7 @@ mod tests {
     /// A strip takes the drop only inside itself: the mixer's title bar above a strip's column is no strip.
     #[test]
     fn strip_at_needs_the_point_inside_the_strip() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         paint(&mut a, &mut c);
         let r = rect(&a, &Action::Mix(MHit::Strip(5)));
@@ -296,7 +296,7 @@ mod tests {
     /// Released on a strip of a multi-selection, every selected track gets a copy in its first free slot.
     #[test]
     fn slot_dropped_on_a_selection_goes_to_every_selected_track() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         effect_on_2(&mut a);
         track_mut(&mut a.state.session, 6).unwrap().slots[0] = track(&a.state.session, 2).unwrap().slots[0].clone();
@@ -327,7 +327,7 @@ mod tests {
     /// becomes current; one undo step (spec: ui/mixer-selection.md §3).
     #[test]
     fn sample_dropped_on_a_strip_makes_a_sampler_routed_there() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let dir = std::env::temp_dir().join(format!("os_slot_drag_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("Grv Clap 03.wav");

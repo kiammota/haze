@@ -10,12 +10,22 @@
 use super::*;
 use ::host::Library as _;
 
-/// `<target>/bundled/<name>.vst3` of this test's own build folder, or of the usual ones.
+/// `<target>/bundled/<name>.vst3` in the configured, build, or usual workspace target folders.
 fn bundle(name: &str) -> Option<PathBuf> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    // target*/debug/deps/x.exe -> target*
-    let own = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.parent()?.parent()?.to_path_buf()));
-    own.into_iter()
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).expect("workspace root");
+    let configured = std::env::var_os("CARGO_TARGET_DIR").filter(|p| !p.is_empty()).map(|p| {
+        let p = PathBuf::from(p);
+        if p.is_absolute() {
+            p
+        } else {
+            root.join(p)
+        }
+    });
+    let exe = std::env::current_exe().ok();
+    let ancestors = exe.as_deref().into_iter().flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf);
+    configured
+        .into_iter()
+        .chain(ancestors)
         .chain(["target-dev", "target"].map(|t| root.join(t)))
         .map(|t| t.join("bundled").join(format!("{name}.vst3")))
         .find(|p| p.exists())
@@ -23,7 +33,7 @@ fn bundle(name: &str) -> Option<PathBuf> {
 
 fn module(name: &str) -> Option<Arc<Module>> {
     let Some(p) = bundle(name) else {
-        eprintln!("{name}.vst3 not built; skipped");
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=vst3_bundle_not_built name={name}");
         return None;
     };
     Some(Module::load(&p).expect("load"))
@@ -307,6 +317,7 @@ fn hosts_an_effect() {
     let loud = run(&mut *p);
     assert!(loud > flat * 4.0, "+18 dB main level (peak {loud} vs {flat})");
     assert_eq!(p.latency(), 0);
+    eprintln!("HAZE_TEST_PASS case=hosts_an_effect");
 }
 
 /// Automation (`HostedEffect::param_fx`, by list index) reaches the processor at its frame offset, the controller
@@ -501,8 +512,12 @@ fn rate_changes_reactivate_on_idle() {
 /// `OS_VST3_PLUGIN=<path>`: any VST 3 plug-in loads, activates, processes a block and saves its state.
 #[test]
 fn hosts_a_plugin_from_env() {
-    let Some(path) = std::env::var_os("OS_VST3_PLUGIN") else { return };
+    let Some(path) = std::env::var_os("OS_VST3_PLUGIN") else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_VST3_PLUGIN_unset");
+        return;
+    };
     let m = Module::load(Path::new(&path)).expect("load");
+    assert!(!m.plugins().is_empty(), "a plugin");
     for d in m.plugins() {
         eprintln!("{} | {} | {} | {:?} | {:?}", d.uid(), d.name, d.vendor, d.kind, d.features);
         let shared = m.clone().create(&d.id).expect("create");
@@ -528,6 +543,7 @@ fn hosts_a_plugin_from_env() {
             assert!(p.load_state(&s));
         }
     }
+    eprintln!("HAZE_TEST_PASS case=hosts_a_plugin_from_env");
 }
 
 /// A plug-in whose edit controller is a class of its own, the layout of most VST 3 plug-ins (`mock.rs`).

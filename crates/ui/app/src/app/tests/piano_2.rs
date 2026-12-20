@@ -4,7 +4,7 @@ use super::*;
 #[test]
 #[ignore]
 fn app_erased_notes_stop_playing() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll];
     app.state.selected_channel = 0;
@@ -70,7 +70,7 @@ fn app_erased_notes_stop_playing() {
 /// Â±4800 cents, the bar and the arrows agree, and points drawn after scrolling take the scrolled value.
 #[test]
 fn pitch_lane_scrolls() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll];
     app.state.selected_channel = 0;
@@ -115,7 +115,7 @@ fn pitch_lane_scrolls() {
 /// opened from the arranger shows its first channel with notes, not the one shown last.
 #[test]
 fn ghost_note_double_right_click_and_pattern_open() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::PianoRoll];
@@ -177,7 +177,7 @@ fn ghost_note_double_right_click_and_pattern_open() {
 /// a Ctrl+click on a note selects that note only; without Ctrl the tool draws as before.
 #[test]
 fn piano_ctrl_drag_selects_in_draw() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll];
     app.state.selected_channel = 0;
@@ -238,7 +238,7 @@ fn piano_ctrl_drag_selects_in_draw() {
 #[test]
 fn piano_tools() {
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll];
     app.state.selected_channel = 0;
@@ -404,7 +404,7 @@ fn piano_duplicate_follows_the_time_selection() {
 #[test]
 fn piano_target_channel() {
     use crate::playlist::Mark;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::PianoRoll];
@@ -502,7 +502,7 @@ fn piano_snap() {
     use crate::piano_tools::NCmd;
     use crate::playlist::{Cmd, Mark, Snap};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::PianoRoll];

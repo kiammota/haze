@@ -716,7 +716,7 @@ mod tests {
     #[test]
     fn records_channel_knobs() {
         use model::ControlPoint;
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = app();
         let ch = app.state.session.project.channels[1].index;
         crate::piano::set_control(&mut app.state.session, ch, ControlPoint::VOLUME, 70, 1000);
@@ -804,7 +804,7 @@ mod tests {
     #[test]
     fn option_buttons_menus_and_keys() {
         use crate::keys::Key;
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = app();
         app.paint(&mut c, None);
         for o in [Opt::Wait, Opt::Precount, Opt::Blend] {
@@ -899,7 +899,7 @@ mod tests {
     /// entries toggle program settings (spec §2 The button, What to record, Right-click menu).
     #[test]
     fn button_and_menu() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = app();
         crate::settings_file::set_flag("rec_ask", true);
         app.paint(&mut c, None);

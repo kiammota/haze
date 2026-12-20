@@ -8,7 +8,7 @@ fn midi_shot() {
     use crate::views::settings::{SAct, MIDI};
     let Some(out) = std::env::var_os("OS_MIDI_SHOT") else { return };
     let out = std::path::PathBuf::from(out);
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.midi = crate::midi_in::MidiIn::open(&crate::settings_file::store(), || {});
     app.open_settings(MIDI);

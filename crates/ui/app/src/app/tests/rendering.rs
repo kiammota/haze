@@ -5,7 +5,7 @@ use super::*;
 fn text_shot() {
     let Some(out) = std::env::var_os("OS_TEXT_SHOT") else { return };
     let scale: f32 = std::env::var("OS_TEXT_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
-    let Ok(mut c) = Canvas::new((1600.0 * scale) as u32, (900.0 * scale) as u32, scale) else { return };
+    let mut c = Canvas::new((1600.0 * scale) as u32, (900.0 * scale) as u32, scale).expect("create test canvas");
     let mut app = App::new(None);
     app.invalidate();
     frame(&mut app, &mut c, None);
@@ -15,7 +15,7 @@ fn text_shot() {
 #[test]
 fn monitor_shot() {
     let Some(out) = std::env::var_os("OS_MONITOR_SHOT") else { return };
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     for mode in [crate::monitor::Mode::Spectrum, crate::monitor::Mode::Scope] {
         app.state.monitor = crate::monitor::Monitor::default();
@@ -49,7 +49,7 @@ fn monitor_shot() {
 #[test]
 fn faint_text_is_warned_and_fixed() {
     use crate::views::settings::{SAct, FIX_TEXT, THEME};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("lemon-theme-faint-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
@@ -86,7 +86,7 @@ fn animations_combo_picks_a_level() {
     use crate::anim::Level;
     use crate::playlist::Mark;
     use crate::views::settings::{ANIMATIONS, GENERAL, SAct};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.open_settings(GENERAL);
     frame(&mut app, &mut c, None);
@@ -125,7 +125,7 @@ fn animations_combo_picks_a_level() {
 /// the damage rect may round by a level or two in tiny-skia's masked pipeline).
 #[test]
 fn partial_repaint_matches_full() {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return }; // no system font: skip
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     app.state.z = vec![Win::Mixer, Win::ChannelRack];
@@ -165,7 +165,7 @@ fn partial_repaint_matches_full() {
 /// follows the mouse, the other end keeps its time, and the ends show the resize cursor.
 #[test]
 fn bar_ends_zoom() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::Playlist];
     frame(&mut app, &mut c, None);
@@ -249,9 +249,10 @@ fn bar_ends_zoom() {
 #[test]
 fn a_paint_before_the_tick_keeps_what_moves() {
     let size = (1600, 900);
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
-        return;
-    };
+    let (mut c, mut whole) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     let button = hit_rect(&app, &Action::Metronome);
@@ -288,7 +289,7 @@ fn dialog_shots() {
     use crate::dialog::{fake, spans, Answer, Kind, Msg, Then};
     let Some(out) = std::env::var_os("OS_SHOT_DIR") else { return };
     let out = std::path::PathBuf::from(out);
-    let Ok(mut c) = Canvas::new(1280, 800, 1.0) else { return };
+    let mut c = Canvas::new(1280, 800, 1.0).expect("create test canvas");
     fake::live(true);
     let dir = std::env::temp_dir().join(format!("os_dialog_shots_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -372,7 +373,7 @@ fn dialog_shots() {
 /// channel mer").
 #[test]
 fn hint_bar_wraps_long_hints() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.toolbar.hint_bar = true;
     // The hint bar's second line, with `text` as the message (the mouse over the bar, which has no hint).
@@ -399,7 +400,7 @@ fn hint_bar_wraps_long_hints() {
 #[test]
 fn moved_panels_paint_the_same() {
     use crate::toolbar::{Layout, Panel};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.mouse_move(1300.0, 600.0);
@@ -441,7 +442,7 @@ fn header_shot() {
     use views::menus::{ADD_MENU, MENUS, PATTERNS, VIEW};
     let Some(out) = std::env::var_os("OS_HEADER_SHOT") else { return };
     let out = std::path::PathBuf::from(out);
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.set_pattern(1);

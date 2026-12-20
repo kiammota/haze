@@ -3,13 +3,12 @@
 # This file is part of Haze.
 
 import os
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from eng.scripts.validation.linux_backends import display_number, isolated_environment, run_smoke, wait_ready
+from eng.scripts.validation.linux_backends import display_number, isolated_environment, wait_ready
 
 
 class LinuxBackendTests(unittest.TestCase):
@@ -19,10 +18,11 @@ class LinuxBackendTests(unittest.TestCase):
                     "XDG_CURRENT_DESKTOP": "Hyprland", "XDG_SESSION_DESKTOP": "Hyprland",
                     "HYPRLAND_INSTANCE_SIGNATURE": "user-session"}
         with patch.dict(os.environ, existing, clear=True):
-            env = isolated_environment(Path("/private"), display=":99", wayland="qa", retry=True)
+            env = isolated_environment(Path("/private"), display=":99", wayland="qa", fail_wayland=True)
             self.assertEqual(env["DISPLAY"], ":99")
             self.assertEqual(env["WAYLAND_DISPLAY"], "qa")
-            self.assertEqual(env["HAZE_INTERNAL_X11_RETRY"], "1")
+            self.assertNotIn("HAZE_INTERNAL_X11_RETRY", env)
+            self.assertEqual(env["HAZE_QA_FAIL_WAYLAND"], "1")
             self.assertNotIn("WAYLAND_SOCKET", env)
             self.assertNotIn("XAUTHORITY", env)
             for name in ("XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "XDG_CURRENT_DESKTOP", "HYPRLAND_INSTANCE_SIGNATURE"):
@@ -41,14 +41,16 @@ class LinuxBackendTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "7"):
             wait_ready(process, lambda: True, 1)
 
-    def test_smoke_timeout_cleans_up(self):
-        process = Mock()
-        process.wait.side_effect = subprocess.TimeoutExpired("cargo", 1)
-        with patch("eng.scripts.validation.linux_backends.start_process", return_value=process), \
-             patch("eng.scripts.validation.linux_backends.stop_tree") as stop:
-            with self.assertRaises(subprocess.TimeoutExpired):
-                run_smoke({}, 1)
-            stop.assert_called_once_with(process)
+    def test_linux_harness_never_runs_on_other_hosts(self):
+        from eng.scripts.validation import linux_backends
+
+        for host in ("win32", "darwin"):
+            with patch.object(linux_backends.sys, "platform", host), \
+                 patch.object(linux_backends, "run_displays") as displays:
+                with self.assertRaises(SystemExit) as error:
+                    linux_backends.main([])
+                self.assertEqual(error.exception.code, 2)
+                displays.assert_not_called()
 
 
 if __name__ == "__main__":

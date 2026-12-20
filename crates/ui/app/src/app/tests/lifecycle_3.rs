@@ -236,7 +236,7 @@ fn transport_states_and_modes() {
 fn time_display_modes() {
     use crate::clock::{Mode, RATES};
     use crate::playlist::Mark;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     frame(&mut app, &mut c, None);

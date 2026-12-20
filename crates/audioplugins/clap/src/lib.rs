@@ -3016,15 +3016,21 @@ mod tests {
 
     /// Loads the bundled Lemon Sampler (built by `cargo run -p bundle-plugins`) when it is there.
     fn lemon_sampler() -> Option<Arc<Library>> {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        // This test's own build folder (target*/debug/deps/x.exe -> target*), then the usual ones.
-        let own = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.parent()?.parent()?.to_path_buf()));
-        for t in own.into_iter().chain(["target-dev", "target"].map(|t| root.join(t))) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).expect("workspace root");
+        let configured = std::env::var_os("CARGO_TARGET_DIR").filter(|p| !p.is_empty()).map(|p| {
+            let p = PathBuf::from(p);
+            if p.is_absolute() { p } else { root.join(p) }
+        });
+        // Search ancestors without assuming a particular profile or target-triple layout.
+        let exe = std::env::current_exe().ok();
+        let ancestors = exe.as_deref().into_iter().flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf);
+        for t in configured.into_iter().chain(ancestors).chain(["target-dev", "target"].map(|t| root.join(t))) {
             let p = t.join("bundled").join("Lemon Sampler.clap");
             if p.exists() {
                 return Some(Library::load(&p).expect("load"));
             }
         }
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=Lemon_Sampler_clap_not_built");
         None
     }
 
@@ -3484,10 +3490,7 @@ mod tests {
 
     #[test]
     fn hosts_lemon_sampler() {
-        let Some(lib) = lemon_sampler() else {
-            eprintln!("Lemon Sampler.clap not built; skipped");
-            return;
-        };
+        let Some(lib) = lemon_sampler() else { return };
         let d = &lib.plugins[0];
         assert_eq!(d.name, "Lemon Sampler");
         assert!(d.is_instrument());
@@ -3523,7 +3526,10 @@ mod tests {
     /// The effect gets the track's audio as its input; a unity-gain effect gives it back unchanged.
     #[test]
     fn hosts_an_effect() {
-        let Some(path) = std::env::var_os("OS_CLAP_FX") else { return };
+        let Some(path) = std::env::var_os("OS_CLAP_FX") else {
+            eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_CLAP_FX_unset");
+            return;
+        };
         let lib = Library::load(std::path::Path::new(&path)).expect("load");
         let d = lib.plugins.iter().find(|d| d.is_effect()).expect("an audio effect");
         let mut p = Plugin::new(&lib, &d.id).unwrap();
@@ -3538,6 +3544,7 @@ mod tests {
         }
         let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.1, "{} passes the input through (peak {peak})", d.name);
+        eprintln!("HAZE_TEST_PASS case=hosts_an_effect");
     }
 
     /// The whole path Haze uses: a pattern on a plugin channel, played by the engine through the hosted .clap.

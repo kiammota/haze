@@ -234,7 +234,7 @@ mod tests {
     /// chosen one; undeclared controls stay greyed out.
     #[test]
     fn declared_controls_work_on_the_settings_page() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
@@ -300,7 +300,7 @@ mod tests {
     /// were opened; clicks find their entries. Main follows the window.
     #[test]
     fn pop_ups_scaling_scales_menus() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn small_scrollbars_in_editors() {
         use crate::app::{Scroll, Win};
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut seen = Vec::new();
         for on in [false, true] {
             set_check(&SMALL_SCROLLBARS, on);
@@ -414,7 +414,7 @@ mod tests {
         assert_eq!((index(&COLORFUL_WAVEFORMS), choice(&COLORFUL_WAVEFORMS)), (0, "Off"));
         assert_eq!(find_combo("Colorful waveforms"), Some(&COLORFUL_WAVEFORMS));
         assert_eq!(COLORFUL_WAVEFORMS.choices, ["Off", "Color map", "Multiband"]);
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
@@ -499,7 +499,7 @@ mod tests {
         assert_eq!(CURSORS_SCALING.choices, MAIN_GUI_SCALING.choices);
         assert_eq!(LEGACY_SCALING.choices, ["Main", "100%", "200%", "300%", "400%"]);
 
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.state.settings.folded.extend([
@@ -578,7 +578,7 @@ mod tests {
         );
         assert_eq!(find_combo("Optimize for"), Some(&OPTIMIZE_FOR));
 
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
@@ -624,7 +624,7 @@ mod tests {
             (Some(&TRANSPARENT_MENUS), Some(&TRANSPARENT_WINDOWS))
         );
 
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
@@ -664,7 +664,7 @@ mod tests {
         );
         assert!(settings::thick_lines_live(2.0) && settings::thick_lines_live(2.5) && settings::thick_lines_live(4.0));
         let key = Action::Settings(SAct::Check(THICK_LINES.label));
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
@@ -678,7 +678,7 @@ mod tests {
             .expect("its hint");
         click(&mut app, &mut c, greyed);
         assert!(!check(&THICK_LINES), "a click changes nothing");
-        let Ok(mut c) = Canvas::new(3840, 2160, 2.0) else { return };
+        let mut c = Canvas::new(3840, 2160, 2.0).expect("create test canvas");
         app.invalidate();
         app.paint(&mut c, None);
         let r = hit_rect(&app, &key);
@@ -717,7 +717,7 @@ mod tests {
         );
         assert_eq!(choice(&RESAMPLING_QUALITY), "24-point sinc");
 
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::AUDIO);
         app.paint(&mut c, None);
@@ -768,7 +768,7 @@ mod tests {
     /// follows the mouse, the wheel moves it by 32 a notch; the handle shows the value.
     #[test]
     fn scrolling_speed_sliders_work() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.state.settings.folded.extend(["Display", "Language"]);
@@ -851,7 +851,7 @@ mod tests {
     /// open project's insert tracks, one a notch, and a click says so.
     #[test]
     fn browser_preview_track_box() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::AUDIO);
         app.paint(&mut c, None);
@@ -909,7 +909,7 @@ mod tests {
     /// preview track, and the metronome's switch (shared with the playing engines) follows it.
     #[test]
     fn metronome_track_box() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::AUDIO);
         app.paint(&mut c, None);
@@ -941,7 +941,7 @@ mod tests {
     #[test]
     fn invert_pencil_buttons_is_stored_and_shown() {
         assert!(!check(&INVERT_PENCIL_BUTTONS));
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let key = Action::Settings(SAct::Check(INVERT_PENCIL_BUTTONS.label));
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
@@ -969,7 +969,7 @@ mod tests {
     #[test]
     fn recording_page_shares_the_record_settings() {
         use crate::record::Opt;
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::RECORDING);
         app.paint(&mut c, None);

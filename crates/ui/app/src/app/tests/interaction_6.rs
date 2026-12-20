@@ -8,7 +8,7 @@ fn the_mode_combo_on_windows_devices() {
     use crate::audio_cfg::{AudioCfg, Set, SMALLEST};
     use crate::device::Periods;
     use crate::views::settings::{page, Row, SAct, AUDIO, BUFFER_LENGTH, MODE};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.open_settings(AUDIO);
     let rows = |app: &App| page(AUDIO, &app.state).into_iter().flat_map(|g| g.rows).collect::<Vec<_>>();

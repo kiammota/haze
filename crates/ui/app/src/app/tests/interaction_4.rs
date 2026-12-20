@@ -9,7 +9,7 @@ fn tempo_tapper_window() {
     use crate::tapper::TapAct;
     use views::menus::{bar_model, Mark, VIEW};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     let view = hit_rect(&app, &Action::Menu(VIEW));
@@ -137,7 +137,7 @@ fn tempo_tapper_window() {
 #[test]
 fn browser_tree_and_drag() {
     use crate::views::browser::{rows, Item};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -252,7 +252,7 @@ fn browser_sample_preview_project() {
 fn browser_container_shift_drops_onto_a_slot() {
     use crate::mixer::{run, MCmd, MHit};
     use crate::views::browser::{rows, Item};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.reset_hosted();
@@ -292,7 +292,7 @@ fn browser_container_shift_drops_onto_a_slot() {
 #[test]
 fn browser_dropped_folder() {
     use crate::views::browser::{rows, Item};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("os_browser_test_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("Kicks")).unwrap();
@@ -335,7 +335,7 @@ fn browser_dropped_folder() {
 fn browser_arrow_keys_walk_the_tree() {
     use crate::views::browser::{rows, Item};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("os_browser_arrows_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("Kicks")).unwrap();
@@ -405,7 +405,7 @@ fn browser_arrow_keys_walk_the_tree() {
 #[test]
 fn browser_row_menu() {
     use crate::views::browser::{disk_key, rows, Item, Row};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("os_browser_menu_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -478,7 +478,7 @@ fn browser_row_menu() {
 /// from the default width to half the window; a double click gives the default width back.
 #[test]
 fn browser_splitter_resizes_the_browser() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     let split = hit_rect(&app, &Action::BrowserSplitter);
@@ -516,7 +516,7 @@ fn browser_splitter_resizes_the_browser() {
 #[test]
 fn browser_sample_shows_its_waveform_panel() {
     use crate::views::browser::{disk_key, rows};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("os_browser_wave_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("Sub")).unwrap();
@@ -611,7 +611,7 @@ fn browser_sample_shows_its_waveform_panel() {
 #[test]
 fn browser_selection_shows_left_gutter_arrow_on_single_row() {
     use crate::views::browser::{disk_key, rows};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("haze-browser-arrow-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -655,7 +655,7 @@ fn browser_selection_shows_left_gutter_arrow_on_single_row() {
 #[test]
 fn browser_long_labels_scroll_while_hovered() {
     use crate::views::browser::{disk_key, rows};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("os_browser_marquee_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -693,7 +693,7 @@ fn browser_long_labels_scroll_while_hovered() {
 fn browser_menu_and_search() {
     use crate::views::browser::{rows, Item};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.project.project_mut_for_test().patterns.push(model::Pattern {

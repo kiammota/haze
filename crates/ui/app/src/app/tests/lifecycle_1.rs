@@ -310,7 +310,7 @@ fn project_lifecycle_save_recent_reopen_and_flp_import() {
 /// the real one.
 #[test]
 fn theme_picture_covers_the_workspace() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("lemon-theme-picture-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("pics")).unwrap();
@@ -394,14 +394,13 @@ fn theme_options_toggle_the_applied_theme() {
     app.load_theme_file_ex(&file, false);
     let lit = night.replace("Lightmode=0", "Lightmode=1");
     assert_eq!(app.theme.base, theme::fl::palette(&FlTheme::parse(&lit)));
-    if let Ok(mut c) = Canvas::new(1920, 1080, 1.0) {
+    {
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         app.open_settings(THEME);
         frame(&mut app, &mut c, None);
         assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check("Light mode"))));
         let r = hit_rect(&app, &Action::Settings(SAct::Check(NOTE_COLORS_CHECK)));
         click(&mut app, &mut c, r);
-    } else {
-        app.settings_act(SAct::Check(NOTE_COLORS_CHECK));
     }
     let want = format!("{night}OverrideClips=1\r\n");
     assert_eq!(saved(), want);
@@ -466,7 +465,8 @@ fn skins_and_themes_are_chosen_apart() {
     app.shift = false;
     assert_eq!(app.design(), Design::Citrus);
     // The page draws both lists of tiles with their hits.
-    if let Ok(mut c) = Canvas::new(1920, 1080, 1.0) {
+    {
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         frame(&mut app, &mut c, None);
         for a in [SAct::Skin(0), SAct::Skin(1), SAct::Preset(0), SAct::Preset(PRESETS.len() + 1)] {
             hit_rect(&app, &Action::Settings(a));
@@ -484,7 +484,7 @@ fn user_themes_are_saved_renamed_and_deleted() {
     use crate::playlist::ThemeCmd;
     use crate::views::settings::{SAct, SAVE_PRESET, THEME};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("lemon-theme-library-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
@@ -559,7 +559,7 @@ fn user_themes_are_saved_renamed_and_deleted() {
 fn theme_changes_undo_and_redo() {
     use crate::views::settings::{SAct, THEME};
     use crate::keys::Key;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("lemon-theme-undo-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
@@ -612,7 +612,7 @@ fn theme_adjustments_edit_the_applied_theme() {
     use crate::theme_adjust::{knob_value, KNOBS, METERS};
     use crate::views::settings::{SAct, THEME};
     use theme::{presets::PRESETS, FlTheme};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("lemon-theme-adjust-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));

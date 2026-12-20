@@ -148,7 +148,7 @@ fn switch_audio_clip_channels_stretch_method() {
     use crate::playlist::{self as pl, Cmd, Mark};
     use model::stretch_mode as sm;
     use views::menus::{CLIPS_ALL_LABEL, CLIPS_SEL_LABEL, MENUS, TOOLS_MENU};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     let wav = std::env::temp_dir().join(format!("app-switch-{}.wav", std::process::id()));
@@ -510,7 +510,7 @@ fn playlist_time_markers() {
     app.state.playlist.range = None;
 
     // Every kind's tab paints, with the Start marker's darker pre-roll.
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let kinds = [
         M::PLAIN,
         M::MARKER_LOOP,
@@ -548,7 +548,8 @@ fn playlist_key_markers() {
     assert_eq!((labels[18], labels[54]), ("Major (Ionian)", "Other Whole Tone"));
     assert_eq!((list.items[1].mark, list.items[16].mark), (Mark::Radio(true), Mark::Check(true)));
     // It paints in two columns: the scales start right of the root notes, at the top.
-    if let Ok(mut c) = Canvas::new(1920, 1080, 1.0) {
+    {
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         app.state.playlist.popup.as_mut().expect("open").y = 100.0;
         frame(&mut app, &mut c, None);
         let (root, scale) = (hit_rect(&app, &Action::PlPopup(1)), hit_rect(&app, &Action::PlPopup(15)));

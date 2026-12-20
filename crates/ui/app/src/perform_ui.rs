@@ -1086,7 +1086,8 @@ mod tests {
             matches!(app.state.dialogs.last().map(|m| &m.body), Some(Body::Markers(f)) if *f == MarkerForm::default())
         );
         // The count's box opens its list (where a canvas can be made).
-        if let Ok(mut c) = ui::Canvas::new(1280, 800, 1.0) {
+        {
+            let mut c = ui::Canvas::new(1280, 800, 1.0).expect("create test canvas");
             app.paint(&mut c, None);
             app.act(crate::app::Action::Dlg(DHit::MarkerValue(false)));
             let pop = app.state.playlist.popup.take().expect("the count's list");

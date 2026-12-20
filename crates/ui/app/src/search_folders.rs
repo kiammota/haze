@@ -294,7 +294,7 @@ mod tests {
     /// has its folder button, the filled ones their cells (spec).
     #[test]
     fn the_list_shows_the_dropped_folders() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (root, dirs) = folders("list", &["Zebra", "Apple"]);
         let mut app = App::new(None);
         app.drop_file(dirs[0].clone());
@@ -349,7 +349,7 @@ mod tests {
     #[test]
     fn the_folder_button_adds_and_replaces() {
         use crate::dialog::fake;
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (root, dirs) = folders("pick", &["One", "Two", "Three"]);
         let mut app = App::new(None);
         file_page(&mut app, &mut c);
@@ -378,7 +378,7 @@ mod tests {
     /// folder's name back; Esc drops what was typed (spec: "OSTest" moved its root).
     #[test]
     fn a_browser_name_relabels_and_sorts_its_root() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (root, dirs) = folders("name", &["Rendered", "Sliced audio", "Packs"]);
         let mut app = App::new(None);
         for d in &dirs {
@@ -420,7 +420,7 @@ mod tests {
     /// anything else changes nothing.
     #[test]
     fn emptying_a_folder_cell_removes_the_row() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let (root, dirs) = folders("remove", &["Keep", "Gone", "New"]);
         let mut app = App::new(None);
         app.drop_file(dirs[0].clone());

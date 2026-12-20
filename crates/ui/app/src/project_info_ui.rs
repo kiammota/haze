@@ -410,7 +410,7 @@ mod tests {
     /// edited.
     #[test]
     fn clicks_edit_and_accept() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = app();
         let click = |app: &mut App, c: &mut ui::Canvas, a: Action| {
             app.paint(c, None);
@@ -551,7 +551,7 @@ mod tests {
     /// the button; the picked genre is saved like a typed one (event 206; spec: flp/events/project-info.md).
     #[test]
     fn genre_button_opens_the_menu() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = app();
         let click_at = |app: &mut App, r: ui::Rect| {
             app.mouse_move(r.cx(), r.cy());
@@ -717,7 +717,7 @@ mod tests {
         app.reset_work_time();
         assert!(app.unsaved());
         // The painted button: live, below the footer's first lines and right-aligned with the boxes.
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = self::app();
         app.paint(&mut c, None);
         let b = app
@@ -767,7 +767,8 @@ mod tests {
         );
         app.open_for_test(path.clone());
         assert!(app.state.credits.song_box);
-        if let Ok(mut c) = ui::Canvas::new(1920, 1040, 1.0) {
+        {
+            let mut c = ui::Canvas::new(1920, 1040, 1.0).expect("create test canvas");
             app.state.settings.open = false;
             app.paint(&mut c, None);
             let h = app.hits.iter().rev().find(|h| h.action == Action::SongInfo).expect("Song info box");

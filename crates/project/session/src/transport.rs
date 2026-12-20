@@ -4103,26 +4103,27 @@ mod tests {
         project.tempo = Some(130.0);
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
-        assert!(wait_for_device(|| t.seconds() > 0.0 && (!t.sounding().is_empty() || t.peaks().0 > 0.0)), "playing");
+        assert!(wait_for_device(|| t.seconds() > 0.0 && t.has_master_signal()), "playing");
         project.patterns[0].notes.clear();
         t.update(&project);
         commands_applied(&t);
-        // The sampler's fallback tone lasts 1.5 s and can ring after its note is deleted.
-        // Allow that tail and queued blocks, then check a full 1.85 s pattern loop in device frames.
-        crate::device::sim::capture_audio(true);
-        let mut audio = Vec::new();
-        let collected = wait_for_device(|| {
-            audio.extend(crate::device::sim::take_audio());
-            audio.len() >= 48_000 * 2 * 36 / 10
-        });
-        crate::device::sim::capture_audio(false);
-        assert!(collected, "the simulated device continued after the notes were deleted");
+        // The sampler's 1.5 s fallback tone can ring after its note is deleted. Count this transport's
+        // device frames, since the simulated device's global capture also receives other transports.
+        let start = t.paced().expect("the device has played a block").read.1;
+        let rate = u64::from(t.sample_rate());
+        let tail_end = start + rate * 16 / 10;
+        let played = |frame| t.paced().is_some_and(|p| p.read.1 >= frame);
+        assert!(wait_for_device(|| played(tail_end)), "the device played through the tail");
+        // The master peak accumulators retain every block, including when this test thread is delayed.
+        let peak = || {
+            f32::from_bits(t.shared.mixer_master_l.swap(0, Ordering::AcqRel))
+                .max(f32::from_bits(t.shared.mixer_master_r.swap(0, Ordering::AcqRel)))
+        };
+        peak();
+        assert!(wait_for_device(|| played(tail_end + rate * 2)), "the device played a full pattern loop");
         assert!(t.sounding().is_empty(), "deleted notes still sounding: {:?}", t.sounding());
-        let last_audible = audio.iter().rposition(|v| v.abs() > 1e-5);
-        assert!(
-            last_audible.is_none_or(|i| i < 48_000 * 2 * 16 / 10),
-            "deleted notes produced audio after the release: last audible sample {last_audible:?}"
-        );
+        let after_tail = peak();
+        assert!(after_tail <= 1e-5, "deleted notes produced audio after the release: peak {after_tail}");
     }
 
     /// A mixer fader edit silences a ringing note within a few blocks on the simulated device.

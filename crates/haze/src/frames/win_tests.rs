@@ -1903,8 +1903,10 @@ fn vst3_window_shots() {
 fn native_window_shots() {
     let fl = paths::default_fl_dir();
     let dir = std::env::var_os("OS_SHOT_DIR").map(std::path::PathBuf::from);
+    let mut checked = 0;
     for name in ["Fruity Balance", "Fruity Parametric EQ 2", "Fruity Delay 3", "Fruity Limiter"] {
         let Some(dll) = native::find_plugin(&fl, name) else { continue };
+        checked += 1;
         let lib = native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
         let a = Available { desc: lib.plugins()[0].clone(), lib };
         let mut pl = {
@@ -1967,6 +1969,9 @@ fn native_window_shots() {
             pump(&mut host, &mut pl, 100);
         }
     }
+    if checked == 0 {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=fl_native_plugins_not_installed");
+    }
 }
 
 /// One installed native effect (`OS_NATIVE_ONE=<folder name>`) through the app's whole path: created and
@@ -1978,7 +1983,10 @@ fn native_window_shots() {
 #[cfg(feature = "fl-native")]
 fn native_effect_lifecycle() {
     use std::sync::atomic::{AtomicBool, Ordering};
-    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else { return };
+    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_NATIVE_ONE_unset");
+        return;
+    };
     let fl = paths::default_fl_dir();
     let dll = native::find_plugin(&fl, &name).expect("plugin installed");
     let lib = native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
@@ -1994,8 +2002,7 @@ fn native_effect_lifecycle() {
     let key = fx_key(1, 0);
     eprintln!("STEP create");
     if let Err(e) = pl.create_effect(1, 0, 0, None) {
-        eprintln!("RESULT refused: {e}");
-        return;
+        panic!("native effect refused: {e}");
     }
     let fx = pl.effects()[0].2.clone();
     let stop = Arc::new(AtomicBool::new(false));
@@ -2070,7 +2077,10 @@ fn native_effect_lifecycle() {
 #[ignore]
 #[cfg(feature = "fl-native")]
 fn native_plugins_of_an_opened_project() {
-    let Some(flp) = std::env::var_os("OS_NATIVE_FLP").map(PathBuf::from) else { return };
+    let Some(flp) = std::env::var_os("OS_NATIVE_FLP").map(PathBuf::from) else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_NATIVE_FLP_unset");
+        return;
+    };
     native::set_enabled(true);
     let mut app = app::app::App::new(None);
     app.state.session.plugins = Plugins::scan();
@@ -2148,7 +2158,10 @@ fn native_plugins_of_an_opened_project() {
 #[ignore]
 #[cfg(feature = "fl-native")]
 fn native_generator_from_the_rack_menu_plays_in_an_export() {
-    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else { return };
+    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_NATIVE_ONE_unset");
+        return;
+    };
     // SAFETY: test-only, run alone; `HAZE_NATIVE` is read only by the scan.
     unsafe { std::env::set_var("HAZE_NATIVE", "1") };
     let mut a = app::app::App::new(None);
@@ -2229,7 +2242,10 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
 #[ignore]
 #[cfg(feature = "fl-native")]
 fn native_generator_lifecycle() {
-    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else { return };
+    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_NATIVE_ONE_unset");
+        return;
+    };
     let fl = paths::default_fl_dir();
     let dll = native::find_plugin(&fl, &name).expect("plugin installed");
     let lib = native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
@@ -2244,8 +2260,7 @@ fn native_generator_lifecycle() {
     let mut host = native_host();
     eprintln!("STEP create");
     if let Err(e) = pl.create(0, 0) {
-        eprintln!("RESULT refused: {e}");
-        return;
+        panic!("native generator refused: {e}");
     }
     let inst = pl.instruments()[0].1.clone();
     // Held for half a second, then two seconds to end: (peak while held, peak in the last 100 ms, all finite).
@@ -2329,6 +2344,7 @@ fn native_generator_lifecycle() {
 fn native_plugins_listed_when_opted_in() {
     let fl = paths::default_fl_dir();
     if !fl.join("Plugins").join("Fruity").join("Effects").is_dir() {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=fl_studio_not_installed");
         return;
     }
     // SAFETY: test-only; `HAZE_NATIVE` is read only by this scan path.

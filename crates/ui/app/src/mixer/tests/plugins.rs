@@ -34,7 +34,7 @@ fn plugin_windows_select_their_mixer_track() {
     a.select_window_track(1);
     assert_eq!(a.state.selected_mixer, 5, "no such track: nothing changes");
     // Scrolled into the mixer's view.
-    let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let ws = &mut a.state.wins[Win::Mixer.slot().unwrap()];
     (ws.maxed, ws.rect) = (false, ui::Rect::new(100.0, 100.0, 560.0, 400.0));
     a.state.z = vec![Win::Mixer];

@@ -3,7 +3,7 @@ use super::*;
 /// Piano roll edits repaint only damaged regions; the result must match a full repaint.
 #[test]
 fn piano_damage_matches_full() {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll, Win::ChannelRack];
@@ -111,7 +111,7 @@ fn piano_damage_matches_full() {
 fn piano_shots() {
     let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
     let dir = std::path::PathBuf::from(dir);
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::PianoRoll];
@@ -253,7 +253,7 @@ fn open_pattern_in_project_browser() {
 /// the spin arrow (macOS test of #61: "Lemon Sampler" read "mon Sampler").
 #[test]
 fn pattern_box_keeps_the_start_of_long_names() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.set_pattern(1);
@@ -289,7 +289,7 @@ fn pattern_time_signature() {
     use model::TimeMarker;
     use views::menus::{item_at, works, MENUS, PATTERNS};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.set_pattern(1);
@@ -532,7 +532,7 @@ fn pattern_length_follows_its_time_signature() {
     // A named signature marker still shows its name after the signature.
     assert_eq!(marker_label(&TimeMarker { name: "Verse".into(), ..sig(0, 3, 4) }), "3/4 Verse");
     // The piano roll draws the 3/8 grid.
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     crate::timesig::set_start(&mut app.state, 1, 3, 8);
     frame(&mut app, &mut c, None);
 }
@@ -545,7 +545,7 @@ fn pattern_length_follows_its_time_signature() {
 fn monophonic_painting_in_piano_roll() {
     use crate::prefs::{set_check, MONO_PAINTING};
     use model::Note;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let note = |ch: u16, key: u16, at: u32, len: u32| Note { key, length: len, ..Note::step(ch, at) };
     let keys = |app: &App, ch: u16| {
         let mut v: Vec<(u16, u32)> =

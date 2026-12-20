@@ -75,7 +75,8 @@ mod tests {
         assert!(path_text(&crate::settings_file::store()).starts_with(&root.to_string_lossy().into_owned()));
         assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("FL Studio factory content folder: ")));
         // The File page shows it, with Reset and the folder button working; Reset goes back to the install found.
-        if let Ok(mut c) = Canvas::new(1920, 1080, 1.0) {
+        {
+            let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
             app.open_settings(FILE);
             app.state.settings.folded.extend(["Backup", "Plugins", "User data folder", "Browser extra search folders"]);
             app.paint(&mut c, None);
@@ -90,8 +91,6 @@ mod tests {
             app.mouse_up();
             app.paint(&mut c, None);
             assert!(!app.hits.iter().any(|h| h.action == reset), "greyed once nothing is chosen");
-        } else {
-            app.set_factory_folder(None);
         }
         assert_eq!(
             (chosen(&crate::settings_file::store()), dir(&crate::settings_file::store())),

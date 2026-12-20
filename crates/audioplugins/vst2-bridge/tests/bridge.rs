@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use engine::Instrument as _;
+use engine::{HostedEffect as _, Instrument as _};
 use host::{Library as _, ParamEvent, Plugin as _};
 use vst2::{id_text, Module, Plugin};
 
@@ -25,6 +25,20 @@ fn module() -> Arc<Module> {
 
 fn plugin(m: &Arc<Module>) -> Plugin {
     Plugin::new(m, &id_text(vst2_bridge::testplug::UNIQUE_ID)).expect("create")
+}
+
+fn transport(tempo: f64) -> engine::TransportInfo {
+    engine::TransportInfo {
+        playing: true,
+        tempo,
+        frame: 0,
+        beats: 0.0,
+        bar_start: 0.0,
+        bar: 0,
+        numerator: 4,
+        denominator: 4,
+        looping: None,
+    }
 }
 
 #[test]
@@ -43,21 +57,77 @@ fn the_bridged_plugin_is_listed_as_itself() {
 fn notes_parameters_and_the_transport_cross_the_bridge() {
     let m = module();
     let mut p = plugin(&m);
+    // Offline rendering is synchronous. Live processing reports a bridge delay, tested separately below.
+    p.set_offline(true);
     assert!(p.activate(48000));
+    assert_eq!(p.latency(), 0);
     assert_eq!(p.param_count(), 1);
     assert_eq!(p.param_value(0), Some(0.5));
     let (mut l, mut r) = (vec![0.0f32; 256], vec![0.0f32; 256]);
     p.process(48000, &mut l, &mut r);
     // The transport the host gives (120 BPM) reaches the plugin: its output carries tempo / 1000.
     assert!((l[100] - 0.12).abs() < 1e-6, "{}", l[100]);
+    p.transport(&transport(140.0));
     p.note_on(0, 60, 1.0);
     p.process(48000, &mut l, &mut r);
-    assert!((l[100] - 0.37).abs() < 1e-6 && (r[100] - 0.37).abs() < 1e-6, "{} {}", l[100], r[100]);
+    assert!((l[100] - 0.39).abs() < 1e-6 && (r[100] - 0.39).abs() < 1e-6, "{} {}", l[100], r[100]);
     p.note_off(0, 60);
     p.process(48000, &mut l, &mut r);
-    assert!((l[100] - 0.12).abs() < 1e-6, "the note ended: {}", l[100]);
+    assert!((l[100] - 0.14).abs() < 1e-6, "the note ended: {}", l[100]);
     assert!(p.set_param(0, 0.25));
     assert_eq!(p.param_value(0), Some(0.25));
+    l.fill(1.0);
+    r.fill(1.0);
+    p.process_fx(48000, &mut l, &mut r);
+    assert!((l[100] - 0.39).abs() < 1e-6 && (r[100] - 0.39).abs() < 1e-6, "the gain reached the plugin");
+}
+
+#[test]
+fn live_notes_parameters_and_transport_arrive_at_the_reported_latency() {
+    const BLOCK: usize = 256;
+
+    // The control-channel state read waits for the live worker's submitted blocks to finish.
+    // This keeps the test independent of OS scheduling while leaving live playback enabled.
+    fn block(p: &mut Plugin, l: &mut [f32; BLOCK], r: &mut [f32; BLOCK]) {
+        l.fill(1.0);
+        r.fill(1.0);
+        p.process_fx(48000, l, r);
+        assert!(p.save_state().is_some(), "the helper answered the control fence");
+    }
+    fn check(l: &[f32], r: &[f32], expected: f32) {
+        assert!(l.iter().chain(r).all(|v| (v - expected).abs() < 1e-6), "expected {expected}, got {} / {}", l[0], r[0]);
+    }
+
+    let m = module();
+    let mut p = plugin(&m);
+    assert!(p.activate(48000));
+    let latency = p.latency() as usize;
+    assert!(latency > 0 && latency.is_multiple_of(BLOCK), "live bridge latency: {latency}");
+    let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
+
+    p.transport(&transport(120.0));
+    block(&mut p, &mut l, &mut r);
+    check(&l, &r, 0.0);
+    p.transport(&transport(140.0));
+    p.note_on(0, 60, 1.0);
+    p.param(0, 0, 0.25);
+    block(&mut p, &mut l, &mut r);
+    check(&l, &r, 0.0);
+    p.transport(&transport(160.0));
+    p.note_off(0, 60);
+    p.param(0, 0, 0.75);
+    block(&mut p, &mut l, &mut r);
+    check(&l, &r, 0.0);
+
+    for _ in 3..latency / BLOCK {
+        block(&mut p, &mut l, &mut r);
+        check(&l, &r, 0.0);
+    }
+    // Input gain + held-note offset + tempo/1000, in the order the three blocks were submitted.
+    for expected in [0.62, 0.64, 0.91] {
+        block(&mut p, &mut l, &mut r);
+        check(&l, &r, expected);
+    }
 }
 
 #[test]
@@ -150,7 +220,7 @@ fn a_helper_that_cannot_load_its_plugin_says_why() {
 fn a_32_bit_plugin_runs() {
     let (helper, file) = (std::env::var_os("OS_VST2_BRIDGE32"), std::env::var_os("OS_VST2_PLUGIN32"));
     if helper.is_none() && file.is_none() {
-        eprintln!("32-bit plugin test requires OS_VST2_BRIDGE32 and OS_VST2_PLUGIN32");
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_VST2_BRIDGE32_and_OS_VST2_PLUGIN32_unset");
         return;
     }
     let (helper, file) = (helper.expect("OS_VST2_BRIDGE32"), file.expect("OS_VST2_PLUGIN32"));

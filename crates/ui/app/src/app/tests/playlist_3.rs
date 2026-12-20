@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn playlist_tool_wheel_and_select_box() {
     use crate::playlist::{self as pl, PlTool};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, g, bar) = ruler_app(&mut c);
     pl::arr_mut(&mut app.state.session).clips.clear();
     for (t, track) in [(0, 0), (2 * bar, 0), (0, 1), (2 * bar, 1), (4 * bar, 2)] {
@@ -121,7 +121,7 @@ fn playlist_tool_wheel_and_select_box() {
 #[test]
 fn audio_clip_make_unique_and_as_sample() {
     use crate::playlist as pl;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, _) = ruler_app(&mut c);
     let wav = std::env::temp_dir().join(format!("app-unique-{}.wav", std::process::id()));
     // A ramp: its second half is louder than its first.
@@ -172,7 +172,7 @@ fn audio_clip_make_unique_and_as_sample() {
 /// click does not; a pattern clip opens its pattern in the piano roll (spec: ui/playlist.md Â§9, Â§2b).
 #[test]
 fn audio_clip_double_click_opens_its_sampler() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, ruler, g, bar) = ruler_app(&mut c);
     let wav = std::env::temp_dir().join(format!("app-clip-dblclick-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
@@ -570,7 +570,10 @@ fn a_clip_drawn_with_other_edges_keeps_its_content() {
 #[test]
 fn double_clicked_clips_flash_their_twins() {
     use model::{Clip, ClipSource};
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(1920, 1080, 1.0), Canvas::new(1920, 1080, 1.0)) else { return };
+    let (mut c, mut whole) = (
+        Canvas::new(1920, 1080, 1.0).expect("create test canvas"),
+        Canvas::new(1920, 1080, 1.0).expect("create test canvas"),
+    );
     let (mut app, _, g, bar) = ruler_app(&mut c);
     let clips = &mut crate::edit::playlist::arr_mut(&mut app.state.session).clips;
     clips.push(Clip::new(0, bar, 3, ClipSource::Pattern(1)));
@@ -647,7 +650,7 @@ fn pattern_selector_sets_the_clip_source() {
 #[test]
 fn audio_clip_double_click_follows_manage_shortcuts() {
     use crate::shortcuts::{Form, CLIP_CHANNEL, CLIP_PROPERTIES};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, g, _) = ruler_app(&mut c);
     let wav = std::env::temp_dir().join(format!("app-clip-dblclick-sc-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 96000]).unwrap();
@@ -689,7 +692,7 @@ fn audio_clip_double_click_follows_manage_shortcuts() {
 #[test]
 #[ignore]
 fn ruler_click_takes_a_playing_pattern_to_the_song() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, ruler, g, bar) = ruler_app(&mut c);
     let ch = app.state.session.project.channels[0].index;
     app.state.session.project.project_mut_for_test().patterns = vec![Pattern {

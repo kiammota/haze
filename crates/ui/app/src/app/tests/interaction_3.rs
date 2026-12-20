@@ -8,7 +8,7 @@ fn unsaved_changes_are_asked_in_the_window() {
     use crate::dialog::{fake, DHit, Next};
     use crate::views::menus::FILE_NEW;
     use crate::keys::NamedKey;
-    let Ok(mut c) = Canvas::new(1280, 800, 1.0) else { return };
+    let mut c = Canvas::new(1280, 800, 1.0).expect("create test canvas");
     fake::live(true);
     // Saving a project never saved goes to the file dialog without Haze's Save as form (`crate::save_form`).
     crate::prefs::set_choice(&crate::prefs::ASK_DATA_FOLDER, crate::save_form::DONT_ASK);
@@ -91,7 +91,7 @@ fn file_dialog_browses_and_answers() {
     use crate::filedlg::{Mode, ROW_H};
     use crate::views::menus::FILE_OPEN;
     use crate::keys::NamedKey;
-    let Ok(mut c) = Canvas::new(1280, 800, 1.0) else { return };
+    let mut c = Canvas::new(1280, 800, 1.0).expect("create test canvas");
     fake::live(true);
     let dir = std::env::temp_dir().join(format!("os_dialog_browse_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -177,7 +177,7 @@ fn file_dialog_browses_and_answers() {
 #[test]
 fn wheel_steps_through_menu_rows() {
     use crate::playlist::{Cmd, PItem, Popup};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     let items = vec![
         PItem::new("A", Cmd::Nothing),
@@ -241,7 +241,7 @@ fn wheel_steps_through_menu_rows() {
 #[test]
 fn wide_menus_scroll_sideways() {
     use crate::playlist::{Cmd, PItem, Popup};
-    let Ok(mut c) = Canvas::new(800, 600, 1.0) else { return };
+    let mut c = Canvas::new(800, 600, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     let mut items: Vec<PItem> = (0..300).map(|i| PItem::new(format!("Entry {i}"), Cmd::Nothing)).collect();
     items[0] = PItem::sub("More", vec![PItem::new("Inner", Cmd::Nothing)]);
@@ -377,7 +377,7 @@ fn point_menu_copies_and_pastes_values() {
 #[test]
 fn metronome_button_menu_and_sound() {
     use engine::metronome::Sound;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     let was = crate::metronome::on();
@@ -442,7 +442,7 @@ fn metronome_button_menu_and_sound() {
 /// switch (the button lit while on); right-click on the button toggles continuous scrolling.
 #[test]
 fn auto_scrolling_button_and_menu() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     assert!(!crate::autoscroll::on());
@@ -471,7 +471,7 @@ fn auto_scrolling_button_and_menu() {
 /// playlist's scroll is drawn by moving pixels: each frame must equal a full repaint.
 #[test]
 fn auto_scrolling_follows_the_playhead() {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -562,7 +562,7 @@ fn cpu_panel_menu_and_performance_monitor() {
     use crate::perf::{Col, PerfAct};
     use std::time::{Duration, Instant};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     let r = hit_rect(&app, &Action::CpuPanel);

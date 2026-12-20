@@ -4,6 +4,7 @@
 
 """Execute named engineering checks with bounded processes and structured reports."""
 
+import json
 import os
 import platform
 import shutil
@@ -27,6 +28,8 @@ class Step:
     skip: str | None = None
     env: dict[str, str] = field(default_factory=dict)
     required: bool = True
+    rust_results: bool = False
+    python_results: bool = False
 
 
 def revision():
@@ -75,7 +78,39 @@ def run_steps(steps, *, label, timeout, report_path=None, context=None, download
                 code = run_logged(step.command, cwd=ROOT, output=output / step.name, timeout=timeout,
                                   env=dict(os.environ, **step.env))
                 item.update(status="passed" if code == 0 else "failed", exit_code=code)
+                if step.rust_results:
+                    from eng.scripts.test.results import rust_results
+
+                    log = (output / step.name).with_suffix(".stdout.log")
+                    if log.is_file():
+                        with log.open(encoding="utf-8", errors="replace") as stream:
+                            counts = rust_results(stream)
+                        item["test_results"] = counts
+                        if code == 0 and (not counts["suites"] or not counts["PASS"] or counts["FAIL"]):
+                            item.update(status="failed", reason="No executed Rust tests passed")
+                    elif code == 0:
+                        item.update(status="failed", reason="Missing Rust test output")
+                if step.python_results:
+                    log = (output / step.name).with_suffix(".stdout.log")
+                    try:
+                        with log.open(encoding="utf-8", errors="replace") as stream:
+                            lines = (line.removeprefix("HAZE_PYTHON_RESULTS ").strip() for line in stream
+                                     if line.startswith("HAZE_PYTHON_RESULTS "))
+                            counts = json.loads(next(lines))
+                        item["test_results"] = counts
+                        if code == 0 and (not counts["PASS"] or counts["FAIL"]):
+                            item.update(status="failed", reason="No successful Python test results")
+                    except (OSError, StopIteration, ValueError, KeyError):
+                        if code == 0:
+                            item.update(status="failed", reason="Missing Python test results")
                 if code:
+                    if step.rust_results and log.is_file():
+                        from eng.scripts.test.results import failure_details
+
+                        with log.open(encoding="utf-8", errors="replace") as stream:
+                            details = failure_details(stream)
+                        if details:
+                            print(details, file=sys.stderr, flush=True)
                     for suffix in (".stdout.log", ".stderr.log"):
                         log = (output / step.name).with_suffix(suffix)
                         if log.is_file():
@@ -84,8 +119,13 @@ def run_steps(steps, *, label, timeout, report_path=None, context=None, download
                 interrupted = True
                 item.update(status="not_run", reason="Interrupted")
         statuses[step.name] = item["status"]
+        item["outcome"] = {"passed": "PASS", "failed": "FAIL", "blocked": "SKIP", "not_run": "SKIP"}[item["status"]]
         report["steps"].append(item)
         print(f"{step.name}: {item['status']}" + (f" ({item['reason']})" if "reason" in item else ""), flush=True)
+        if "test_results" in item:
+            counts = item["test_results"]
+            print("Tests " + ", ".join(f"{key}={counts[key]}" for key in
+                                       ("PASS", "FAIL", "SKIP", "HARDWARE_REQUIRED")), flush=True)
         write_json(output / "report.json", report)
         if report_path:
             write_json(Path(report_path), report)

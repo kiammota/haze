@@ -121,7 +121,7 @@ fn audio_clips_fit_the_bars_beat() {
 #[test]
 fn playlist_paints_other_bars() {
     use crate::playlist as pl;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, _) = ruler_app(&mut c);
     app.state.session.project.project_mut_for_test().bar = Some((3, 2));
     pl::add_marker(
@@ -195,7 +195,7 @@ fn playlist_renders_play_hosted_plugins() {
 fn playlist_quantize_and_export_tracks() {
     use crate::playlist as pl;
     use model::{Clip, ClipSource};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, bar) = ruler_app(&mut c);
     let ppq = u32::from(app.state.session.project.ppq);
     app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::Step);
@@ -238,7 +238,7 @@ fn playlist_quantize_and_export_tracks() {
 fn playlist_arrangements() {
     use crate::playlist as pl;
     use model::{Clip, ClipSource};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, bar) = ruler_app(&mut c);
     pl::place(&mut app.state, 0, 0);
     let first = app.state.session.project.arrangement().unwrap().number;
@@ -302,7 +302,10 @@ fn playlist_arrangements() {
 #[test]
 fn clip_handles_fade_in_and_out() {
     use crate::playlist as pl;
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(1920, 1080, 1.0), Canvas::new(1920, 1080, 1.0)) else { return };
+    let (mut c, mut whole) = (
+        Canvas::new(1920, 1080, 1.0).expect("create test canvas"),
+        Canvas::new(1920, 1080, 1.0).expect("create test canvas"),
+    );
     let (mut app, _, _, _) = ruler_app(&mut c);
     app.state.playlist_bar_w = 400.0;
     let wav = std::env::temp_dir().join(format!("app-handle-fades-{}.wav", std::process::id()));
@@ -355,7 +358,10 @@ fn clip_handles_fade_in_and_out() {
 #[test]
 fn loading_clips_sweep() {
     use crate::playlist as pl;
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(1920, 1080, 1.0), Canvas::new(1920, 1080, 1.0)) else { return };
+    let (mut c, mut whole) = (
+        Canvas::new(1920, 1080, 1.0).expect("create test canvas"),
+        Canvas::new(1920, 1080, 1.0).expect("create test canvas"),
+    );
     let (mut app, _, _, _) = ruler_app(&mut c);
     app.state.playlist_bar_w = 400.0;
     let wav = std::env::temp_dir().join(format!("app-loading-sweep-{}.wav", std::process::id()));
@@ -410,7 +416,7 @@ fn loading_clips_sweep() {
 #[test]
 fn audio_clip_fade_handles() {
     use crate::playlist as pl;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, _) = ruler_app(&mut c);
     app.state.playlist_bar_w = 400.0;
     let wav = std::env::temp_dir().join(format!("app-clip-fades-{}.wav", std::process::id()));
@@ -479,7 +485,7 @@ fn automatic_crossfades_follow_the_clips() {
     use crate::playlist as pl;
     use crate::views::settings::{SAct, CROSSFADES_CHECK};
     use model::crossfade::{ms, tension_for_mid};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, _) = ruler_app(&mut c);
     app.state.playlist_bar_w = 400.0;
     app.state.session.project.project_mut_for_test().auto_crossfades = Some(true);
@@ -539,7 +545,7 @@ fn automatic_crossfades_follow_the_clips() {
     // The crossfade's handle, hit where it is drawn at every scale: dragged up 18 px it moves the later clip's
     // gain at the middle by 18/120; the earlier clip's fade-out takes the negative tension; one undo step.
     for k in [1.0f32, 1.5, 2.0] {
-        let Ok(mut ck) = Canvas::new((1920.0 * k) as u32, (1080.0 * k) as u32, k) else { return };
+        let mut ck = Canvas::new((1920.0 * k) as u32, (1080.0 * k) as u32, k).expect("create test canvas");
         app.invalidate();
         frame(&mut app, &mut ck, None);
         let g = pl::PGeom::new(&app.state, app.pl_grid().unwrap());
@@ -613,7 +619,7 @@ fn automatic_crossfades_follow_the_clips() {
 #[test]
 fn playlist_track_groups() {
     use crate::playlist as pl;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, _) = ruler_app(&mut c);
     pl::run(&mut app, pl::Cmd::TrackGroup(1));
     pl::run(&mut app, pl::Cmd::TrackGroup(2));
@@ -639,7 +645,7 @@ fn playlist_track_groups() {
 #[test]
 fn playlist_track_transparency_menu_is_undoable() {
     use crate::playlist as pl;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, _) = ruler_app(&mut c);
     pl::arr_mut(&mut app.state.session);
     let menu = pl::track_menu(&app.state, 2, 500.0, 200.0);
@@ -661,7 +667,7 @@ fn playlist_track_transparency_menu_is_undoable() {
 #[test]
 fn playlist_alt_led_takes_the_group() {
     use crate::playlist as pl;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, _) = ruler_app(&mut c);
     pl::run(&mut app, pl::Cmd::TrackGroup(1));
     pl::run(&mut app, pl::Cmd::TrackGroup(2));

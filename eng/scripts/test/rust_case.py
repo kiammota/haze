@@ -19,6 +19,7 @@ def main(argv=None):
     parser.add_argument("--package", required=True)
     parser.add_argument("--filter", required=True)
     parser.add_argument("--ignored", action="store_true")
+    parser.add_argument("--marker", help="Require this case's explicit success marker")
     parser.add_argument("--timeout", type=float, default=1800)
     args = parser.parse_args(argv)
     command = ["cargo", "test", "--locked", "-p", args.package, "--lib", args.filter, "--", "--nocapture"]
@@ -32,7 +33,10 @@ def main(argv=None):
     print(result.stdout, end="")
     print(result.stderr, end="", file=sys.stderr)
     count = re.search(r"test result: ok\. (\d+) passed; (\d+) failed", result.stdout)
-    if result.returncode or not count or int(count[1]) < 1 or int(count[2]) != 0:
+    output = result.stdout + "\n" + result.stderr
+    marker = f"HAZE_TEST_PASS case={args.marker}" if args.marker else None
+    if (result.returncode or not count or int(count[1]) < 1 or int(count[2]) != 0
+            or "HAZE_TEST_SKIP " in output or (marker and marker not in output.splitlines())):
         print("The requested Rust test did not pass", file=sys.stderr)
         return 1
     return 0

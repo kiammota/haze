@@ -56,7 +56,7 @@ mod tests {
     /// twice that at 512, nothing at 0; the sideways wheel the same with the horizontal speed.
     #[test]
     fn the_playlist_scrolls_at_the_speeds() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = playlist(&mut c);
         let row = app.state.playlist.row_h;
         let step = pl_notch(&mut app, -1.0, 0.0, false).0;
@@ -75,7 +75,7 @@ mod tests {
     /// Shift+wheel (sideways) keeps its own step whatever the speeds; Ctrl+wheel zooms as at the default.
     #[test]
     fn shift_wheel_and_zoom_ignore_the_speeds() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = playlist(&mut c);
         speeds(256, 256);
         let shifted = pl_notch(&mut app, 0.0, -1.0, true);
@@ -135,7 +135,7 @@ mod tests {
     /// six at 512, none at 0; the sideways wheel the same with the horizontal speed.
     #[test]
     fn the_piano_roll_scrolls_at_the_speeds() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = piano(&mut c);
         speeds(256, 256);
         let row = app.state.piano.row_h;

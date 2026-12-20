@@ -148,7 +148,7 @@ fn split_by_channel() {
 fn plugin_manager_folders_scan_and_table() {
     use crate::views::settings::{Plug, SAct, COMBINE_CHECK, PLUGINS};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::builtins();
     app.state.plugdb.rebuild(&app.state.session.plugins);
@@ -252,7 +252,7 @@ fn vst2_plugins_through_the_app() {
     let Some(dir) = std::env::var_os("OS_VST2_DIR").map(PathBuf::from) else { return };
     let dir32 = std::env::var_os("OS_VST2_DIR32").map(PathBuf::from);
     let shots = std::env::var_os("OS_SHOT_DIR").map(PathBuf::from);
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut a = App::new(None);
     a.state.session.project = crate::locked::Locked::new(test_project());
     a.state.session.plugins = crate::plugins::Plugins::builtins();
@@ -595,7 +595,7 @@ fn vst2_plugins_through_the_app() {
 fn show_asio_panel_works_while_a_driver_is_open() {
     use crate::audio_cfg::{AudioCfg, Set};
     use crate::views::settings::{SAct, AUDIO, BUFFER_LENGTH, SHOW_ASIO_PANEL};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.open_settings(AUDIO);
     let shown = |app: &App| {
@@ -660,7 +660,7 @@ fn audio_shot() {
     let Some(out) = std::env::var_os("OS_AUDIO_SHOT") else { return };
     let out = std::path::PathBuf::from(out);
     let Some(driver) = crate::device::asio_drivers().into_iter().next() else { return };
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     AudioCfg::default().with(Set::Asio(driver)).apply();
     let mut app = App::new(None);
     // The driver opens with the audio thread; the page then shows its buffer length.

@@ -21,6 +21,8 @@ from eng.scripts.test.environment import NO_MODAL
 
 def rust_case(package, name, *, ignored=False):
     command = python_module("eng.scripts.test.rust_case", "--package", package, "--filter", name)
+    if package in ("clap", "vst2", "vst3"):
+        command.extend(["--marker", name])
     if ignored:
         command.append("--ignored")
     return command
@@ -38,7 +40,7 @@ def make_steps(args, *, system=None, commit=None, data=None):
     steps = [
         Step("format", ["cargo", "fmt", "--all", "--", "--check"]),
         Step("syntax", python_module("eng.scripts.validation.syntax")),
-        Step("python", python_module("unittest", "discover", "-s", "eng/tests", "-p", "test_*.py")),
+        Step("python", python_module("eng.scripts.test.python_suite"), python_results=True),
     ]
     scope = ["-p", "haze"] if args.profile == "quick" else ["--workspace", "--all-targets"]
     steps.append(Step("check", [cargo[0], "check", *cargo[1:], "--jobs", jobs, *scope]))
@@ -46,15 +48,16 @@ def make_steps(args, *, system=None, commit=None, data=None):
         return steps
     if args.profile == "standard":
         steps.append(Step("project_tests", ["cargo", "test", "--locked", "--jobs", jobs,
-                                            "-p", "hz", "-p", "flp", "-p", "session"], env=NO_MODAL))
+                                            "-p", "hz", "-p", "flp", "-p", "session", "--", "--show-output"],
+                          env=NO_MODAL, rust_results=True))
         return steps
 
     steps.extend([
         Step("clippy", ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--jobs", jobs,
                         "--", "-D", "warnings"]),
         Step("plugins", python_module("eng.scripts.package.plugins"), requires=["cargo"]),
-        Step("rust_tests", ["cargo", "test", "--locked", "--workspace", "--jobs", jobs],
-             depends=["plugins"], env=NO_MODAL),
+        Step("rust_tests", ["cargo", "test", "--locked", "--workspace", "--jobs", jobs, "--", "--show-output"],
+             depends=["plugins"], env=NO_MODAL, rust_results=True),
         Step("notices", python_module("eng.scripts.validation.notices", "--check"), requires=["cargo"]),
         Step("watermark", python_module("eng.scripts.validation.watermark")),
     ])
@@ -74,8 +77,7 @@ def make_steps(args, *, system=None, commit=None, data=None):
         steps.append(Step("native_linux", python_module("eng.scripts.validation.linux_backends"),
                           requires=["cargo", "Xvfb", "weston"]))
     else:
-        steps.append(Step("native_" + native, ["cargo", "test", "--locked", "-p", "shell", "--test",
-                                              "platform_smoke", "--jobs", jobs],
+        steps.append(Step("native_" + native, python_module("eng.scripts.validation.platform_smoke", "--backend", native),
                           env={**NO_MODAL, "HAZE_QA_BACKEND": native}))
     if args.profile != "release":
         return steps

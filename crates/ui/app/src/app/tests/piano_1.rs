@@ -6,7 +6,7 @@ use super::*;
 fn monitor_columns_tile_at_fractional_scales() {
     use crate::monitor::{k, Mode, COLS};
     for scale in [1.0, 1.25, 1.5, 1.75] {
-        let Ok(mut c) = Canvas::new((1920.0 * scale) as u32, (1080.0 * scale) as u32, scale) else { return };
+        let mut c = Canvas::new((1920.0 * scale) as u32, (1080.0 * scale) as u32, scale).expect("create test canvas");
         let mut app = App::new(None);
         app.state.monitor.mode = Mode::Spectrum;
         app.state.monitor.bars_db = [app.state.monitor.cfg.v[k::DB_TOP]; COLS];
@@ -53,7 +53,7 @@ fn monitor_columns_tile_at_fractional_scales() {
 fn project_settings_time_signature_and_truncated_notes() {
     use crate::playlist::Mark;
     use crate::views::settings::{SAct, DENOMINATOR, NUMERATOR, PROJECT, TRUNCATED_CHECK};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
@@ -157,7 +157,7 @@ fn project_settings_timebase_rescales() {
     use crate::playlist::Mark;
     use crate::views::settings::{SAct, PROJECT, TIMEBASE, TIMEBASES};
     use model::{Arrangement, Clip, ClipSource, TimeMarker};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
@@ -279,7 +279,7 @@ fn held_keys_name_their_chord() {
 /// the clips it stays (spec: ui/auto-scrolling.md Â§5, issue 192).
 #[test]
 fn piano_roll_follows_in_song_mode() {
-    let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     crate::edit::playlist::arr_mut(&mut app.state.session).clips.clear();
@@ -642,7 +642,7 @@ fn right_modifiers_in_the_piano_roll_keep_the_notes() {
 /// The piano roll's scroll-bar arrows step their axis (spec: ui/piano-roll.md Â§1a).
 #[test]
 fn piano_scroll_arrows_step() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll];
     frame(&mut app, &mut c, None);
@@ -698,7 +698,7 @@ fn app_deleted_notes_stop_playing() {
 /// Â§7, "Drag in the event panel").
 #[test]
 fn event_panel_click_sets_the_note_already_playing() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll];
     app.state.selected_channel = 0;

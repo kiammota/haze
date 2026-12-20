@@ -277,7 +277,8 @@ mod tests {
         let p = app.state.playlist.popup.as_ref().unwrap();
         assert_eq!((p.items[0].mark, p.items[1].children[0].mark), (Mark::Radio(false), Mark::Radio(true)));
         // The settings page's combo shows the pick and opens the tree.
-        if let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) {
+        {
+            let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
             app.state.playlist.popup = None;
             app.state.settings.folded.extend([
                 "Display",

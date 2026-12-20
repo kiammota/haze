@@ -345,7 +345,7 @@ fn delete_channel_remembers_ok_and_skips_the_box_when_off() {
     use crate::patterns::Hit;
     use model::Clip;
     use ui::Canvas;
-    let Ok(mut c) = Canvas::new(1280, 800, 1.0) else { return };
+    let mut c = Canvas::new(1280, 800, 1.0).expect("create test canvas");
     let press = |app: &mut App, c: &mut Canvas, h: Hit| {
         app.paint(c, None);
         let r = app.hits.iter().rev().find(|x| x.action == Action::Pat(h)).map(|x| x.rect).expect("drawn");

@@ -1129,7 +1129,7 @@ mod tests {
     #[test]
     fn menus_appear_by_time() {
         anim::set_clock(true);
-        let Ok(mut c) = Canvas::new(200, 200, 1.0) else { return };
+        let mut c = Canvas::new(200, 200, 1.0).expect("create test canvas");
         let mut m = Motion::default();
         let r = Rect::new(20.0, 20.0, 100.0, 80.0);
         let d = m.menu_begin(&mut c, Slot::Popup, 1, r, (20.0, 20.0), 1.0);

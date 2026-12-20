@@ -306,7 +306,7 @@ mod tests {
         let e = items[at].clone();
         a.state.playlist.popup =
             Some(crate::playlist::Popup { x: 300.0, y: 100.0, items, sub: Some(at), scroll: [0; 2] });
-        let Ok(mut c) = ui::Canvas::new(1600, 900, 1.0) else { return };
+        let mut c = ui::Canvas::new(1600, 900, 1.0).expect("create test canvas");
         a.invalidate();
         a.paint(&mut c, None);
         let row = |label: &str| {
@@ -488,7 +488,7 @@ mod tests {
     /// one's value; after a Shift+drag a plain drag moves from the levels kept before it.
     #[test]
     fn fader_drags_on_a_selection() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         a.state.z = vec![crate::app::Win::Mixer];
         let set = |a: &mut App, t: u16, v: f64| {
@@ -660,7 +660,7 @@ mod tests {
     /// spec: ui/mixer-selection.md §4: a locked track's LED is a padlock, green while the track is on, grey muted.
     #[test]
     fn mute_lock_paints_a_padlock() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         a.state.z = vec![crate::app::Win::Mixer];
         let mut shot = |a: &mut App| {

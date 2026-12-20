@@ -191,7 +191,7 @@ mod tests {
     /// strip's right edge.
     #[test]
     fn routing_cables_and_lines_between_tracks_paint() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         // Track 1 sends to track 3 as well as to the master: two cables leave it.
         select(&mut a.state, 1, false);
@@ -229,7 +229,7 @@ mod tests {
     /// plain and colours only the header band. Names at top: the name moves up its column.
     #[test]
     fn colorful_mixer_and_names_at_top_paint() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         a.state.selected_mixer = 1;
         track_mut(&mut a.state.session, 4).unwrap().color = Some(Rgb::new(220, 30, 30));

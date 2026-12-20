@@ -163,7 +163,7 @@ fn run(case: &Case) -> Result<f64, String> {
 #[test]
 fn slot_effects_null_against_fl_exports() {
     let Some(dir) = std::env::var_os("OS_FX_NULL") else {
-        eprintln!("OS_FX_NULL not set: the null test against FL's exports is skipped");
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=OS_FX_NULL_unset");
         return;
     };
     let mut cases: Vec<PathBuf> = std::fs::read_dir(&dir)
@@ -174,6 +174,7 @@ fn slot_effects_null_against_fl_exports() {
     cases.sort();
     assert!(!cases.is_empty(), "no *.case files in {}", PathBuf::from(&dir).display());
     let mut failed = Vec::new();
+    let mut judged = 0;
     for path in &cases {
         let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let case = match parse(path) {
@@ -188,10 +189,19 @@ fn slot_effects_null_against_fl_exports() {
             Ok(db) if case.plugin == "Fruity Chorus" && case.phases.is_none() => {
                 println!("{name}: {db:.1} dB (phases unknown, not judged)")
             }
-            Ok(db) if db <= case.limit_db => println!("{name}: {db:.1} dB"),
-            Ok(db) => failed.push(format!("{name}: {db:.1} dB, over {:.1}", case.limit_db)),
+            Ok(db) if db <= case.limit_db => {
+                judged += 1;
+                println!("{name}: {db:.1} dB");
+            }
+            Ok(db) => {
+                judged += 1;
+                failed.push(format!("{name}: {db:.1} dB, over {:.1}", case.limit_db));
+            }
             Err(e) => failed.push(format!("{name}: {e}")),
         }
     }
     assert!(failed.is_empty(), "{} of {} cases failed:\n{}", failed.len(), cases.len(), failed.join("\n"));
+    if judged == 0 {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_judgable_fx_exports");
+    }
 }

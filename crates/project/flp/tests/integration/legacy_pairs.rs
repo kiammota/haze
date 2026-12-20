@@ -14,14 +14,22 @@ use flp::project::{apply, load, upgrade};
 use model::{ClipSource, Project};
 
 fn pairs() -> Option<Vec<(String, String)>> {
-    let list = std::env::var_os("HAZE_FLP_PAIRS")?;
+    let Some(list) = std::env::var_os("HAZE_FLP_PAIRS") else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=HAZE_FLP_PAIRS_unset");
+        return None;
+    };
     let text = std::fs::read_to_string(list).expect("pair list readable");
-    Some(
-        text.lines()
-            .filter_map(|l| l.split_once('\t'))
-            .map(|(a, b)| (a.trim().to_string(), b.trim().to_string()))
-            .collect(),
-    )
+    let pairs: Vec<_> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| {
+            let (a, b) = l.split_once('\t').expect("pair list lines must contain a tab");
+            assert!(!a.trim().is_empty() && !b.trim().is_empty(), "pair paths must not be empty");
+            (a.trim().to_string(), b.trim().to_string())
+        })
+        .collect();
+    assert!(!pairs.is_empty(), "pair list is empty");
+    Some(pairs)
 }
 
 /// The parts of a project a resave keeps, each as text to compare.

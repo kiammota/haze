@@ -245,7 +245,7 @@ fn clip_points_follow_the_events() {
 /// makes an automation clip channel linked to the control, one undo step (§1, §3, §5).
 #[test]
 fn edit_events_draw_and_turn_into_clip() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     let knob = Action::Knob(KnobId::ChanVol(0));
@@ -288,7 +288,7 @@ fn edit_events_draw_and_turn_into_clip() {
 /// back, and closing that one closes the window.
 #[test]
 fn edit_automation_in_a_window() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut d = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());

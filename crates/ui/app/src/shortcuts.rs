@@ -342,7 +342,7 @@ mod tests {
     /// Apply keeps it and closes, and the settings window comes back each time (spec).
     #[test]
     fn the_window_reset_all_apply_and_close() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn f8_keys_follow_the_applied_shortcuts() {
         use crate::keys::{Key, NamedKey};
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.paint(&mut c, None);
         let f8 = Key::Named(NamedKey::F8);

@@ -104,7 +104,7 @@ fn type_in_value() {
     use crate::playlist::EditTarget;
     use crate::typein::{Target, TiAct};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::ChannelRack];
@@ -213,7 +213,7 @@ fn global_snap() {
     use crate::playlist::{self as pl, Cmd, Mark, Snap};
     use crate::snap::EditorSnap;
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::PianoRoll];
@@ -380,7 +380,7 @@ fn global_snap() {
 fn enable_groups_switch() {
     use crate::playlist as pl;
     use crate::keys::Key;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.playlist.reset();
@@ -466,7 +466,7 @@ fn enable_groups_switch() {
 fn song_position_slider() {
     use crate::song_pos_ui::PANEL;
     use crate::song_pos_ui::handle_x;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project.project_mut_for_test().arrangements = vec![model::Arrangement {
         number: 1,
@@ -538,7 +538,7 @@ fn song_position_slider() {
 /// mixer track box and a knob. A turn the other way starts counting again, and so does another control.
 #[test]
 fn quarter_notches_step_once_a_notch() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.set_pattern(1);

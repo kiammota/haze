@@ -6,7 +6,7 @@ use super::*;
 fn cpu_panel_and_audio_settings() {
     use crate::audio_cfg::AudioCfg;
     use crate::views::settings::{SAct, AUDIO, BUFFER_LENGTH, OUTPUT_DEVICE, SAMPLE_RATE};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     let r = hit_rect(&app, &Action::CpuPanel);
@@ -647,7 +647,7 @@ fn channel_misc_save_and_reopen() {
 #[test]
 fn browser_effect_drops_into_a_mixer_slot() {
     use crate::views::browser::{rows, Item};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.plugins.effects = vec![crate::plugin_db::fake("Test FX", host::Kind::Effect)];
@@ -675,7 +675,7 @@ fn browser_effect_drops_into_a_mixer_slot() {
 fn wheel_moves_a_mixer_effect() {
     use crate::mixer::{run, MCmd, MHit};
     use crate::edit::mixer::slot_name;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.plugins.effects =
@@ -707,7 +707,7 @@ fn wheel_moves_a_mixer_effect() {
 /// the cursor. Without Shift, or over the steps, no channel moves.
 #[test]
 fn shift_wheel_moves_a_channel() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     let order = |app: &App| {

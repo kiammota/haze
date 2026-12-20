@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn tiny_windows_do_not_panic() {
     for (w, h) in [(1, 1), (120, 28), (400, 120), (800, 300), (1920, 140)] {
-        let Ok(mut c) = Canvas::new(w, h, 1.0) else { return };
+        let mut c = Canvas::new(w, h, 1.0).expect("create test canvas");
         for z in [vec![Win::Mixer, Win::ChannelRack], vec![Win::Playlist], vec![Win::PianoRoll, Win::Plugin]] {
             let mut app = App::new(None);
             app.state.z = z;
@@ -20,7 +20,7 @@ fn tiny_windows_do_not_panic() {
 /// double click to hide and bring back the panel, the vertical resize cursor.
 #[test]
 fn event_panel_splitter() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::PianoRoll];
     frame(&mut app, &mut c, None);
@@ -82,7 +82,7 @@ fn event_panel_splitter() {
 /// Collapse closes them.
 #[test]
 fn browser_title_icons() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.browser_tab = 2;
@@ -106,7 +106,7 @@ fn browser_title_icons() {
 #[test]
 fn close_all_windows() {
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     let all = vec![Win::Playlist, Win::Mixer, Win::Plugin, Win::ChannelRack, Win::Perf, Win::Tapper, Win::PianoRoll];
     let f12 = Key::Named(NamedKey::F12);
@@ -179,7 +179,7 @@ fn browser_commands_jump_into_the_browser() {
     use crate::views::browser::{project_root, rows, section_key, PLUGIN_TAB, PROJECT_TAB};
     use views::menus::{item_at, works, ADD_MENU, MENUS, TOOLS_MENU, VIEW};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     let index = |m: usize, label: &str| {
@@ -294,7 +294,7 @@ fn toolbar_buttons_left_and_right() {
         app.mouse_up();
         frame(app, c, None);
     }
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     frame(&mut app, &mut c, None);
@@ -378,7 +378,7 @@ fn toolbar_buttons_left_and_right() {
 #[test]
 fn menu_entries_fit_their_columns() {
     use views::menus::{label_now, shortcut_now, Kind, MENUS};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.rack.sel = [0, 1].into();
@@ -412,7 +412,7 @@ fn menu_entries_fit_their_columns() {
 #[test]
 fn the_settings_window_moves_by_its_title_bar() {
     use views::settings::SAct;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.settings.open = true;
     frame(&mut app, &mut c, None);
@@ -451,7 +451,7 @@ fn toolbars_menu() {
     use crate::views::toolbar::{band, hint_bar_rect, Opts};
     use views::menus::{item_at, submenu, toolbar_items, works, MENUS, VIEW};
     use crate::keys::{Key, NamedKey};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     frame(&mut app, &mut c, None);
@@ -606,7 +606,7 @@ fn toolbars_menu() {
 #[test]
 fn toolbar_editor_moves_panels() {
     use crate::toolbar::{BarHit, Layout, Panel, Tile};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.wins[0].maxed = false;
@@ -666,7 +666,7 @@ fn toolbar_presets() {
     use crate::playlist::Mark;
     use crate::toolbar::{BarHit, Layout, Panel, PRESETS};
     use views::menus::{pick, FILE_SAVE};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("lemon-toolbar-presets-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));

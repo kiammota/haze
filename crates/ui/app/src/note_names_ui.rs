@@ -48,7 +48,7 @@ mod tests {
     #[test]
     fn piano_keys_hint_name_and_number() {
         use crate::app::{Action, App, Win};
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.z = vec![Win::PianoRoll];
         app.paint(&mut c, None);

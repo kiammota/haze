@@ -38,7 +38,7 @@ fn misc_settings_meter_scale_and_automation_clips() {
     use crate::mixer::MHit;
     use crate::prefs::{self, ALTERNATE_METER_SCALE as ALT, AUTOMATION_AT_PLAYBACK_POSITION as AT_POS};
     use crate::views::settings::{SAct, GENERAL};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     assert_eq!((prefs::check(&ALT), prefs::check(&AT_POS)), (false, true), "the defaults");
     let mut app = App::new(None);
     app.open_settings(GENERAL);
@@ -156,11 +156,11 @@ fn the_palettes_rows_go_to_a_new_arrangement() {
     use crate::plugin_menu::Target;
     use crate::plugin_palette::{Kind, PalAct};
     let size = (1280, 800);
-    let (Ok(mut c), Ok(mut whole), Ok(mut want)) =
-        (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
-    else {
-        return;
-    };
+    let (mut c, mut whole, mut want) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     for name in ["Alpha Synth", "Beta Synth"] {
         app.state.session.plugins.available.push(db::fake(name, host::Kind::Instrument));
@@ -250,7 +250,7 @@ fn audio_clip_channels_use_lemon_sampler() {
 /// An M4A (AAC or ALAC) dropped on the playlist becomes an audio clip there, as a WAV does.
 #[test]
 fn dropped_m4a_becomes_an_audio_clip() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::Playlist];
     frame(&mut app, &mut c, None);
@@ -272,7 +272,7 @@ fn dropped_m4a_becomes_an_audio_clip() {
 /// The external file-drop ghost and the committed clip use the same snapped Playlist destination.
 #[test]
 fn external_audio_drag_preview_matches_the_committed_clip_position() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::Playlist];
     frame(&mut app, &mut c, None);
@@ -301,7 +301,7 @@ fn external_audio_drag_preview_matches_the_committed_clip_position() {
 #[cfg(target_os = "linux")]
 #[test]
 fn wayland_uri_payload_reaches_playlist_audio_clip_import() {
-    let Ok(mut canvas) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut canvas = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.z = vec![Win::Playlist];
     frame(&mut app, &mut canvas, None);
@@ -599,7 +599,7 @@ fn mixer_knobs_and_master_pitch_create_automation_clips() {
     use crate::knobs::KnobId;
     use crate::playlist::{self as pl, Cmd};
     use model::target;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.project.project_mut_for_test().mixer[3].name = Some("Delay".into());
@@ -681,7 +681,7 @@ fn alt_right_on_a_clip_keeps_it() {
 /// selection (right-drag) keeps PAT (spec: ui/playlist.md Â§7, as FL does).
 #[test]
 fn ruler_click_switches_to_song_mode() {
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, ruler, g, bar) = ruler_app(&mut c);
     assert!(!app.state.song_mode());
     ruler_press(&mut app, &mut c, g.x_of(bar as f32) + 1.0, g.x_of(3.0 * bar as f32), ruler.cy(), true);
@@ -705,7 +705,7 @@ fn ruler_click_switches_to_song_mode() {
 #[test]
 fn playlist_stretch_mode() {
     use crate::playlist as pl;
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, _) = ruler_app(&mut c);
     app.state.playlist_bar_w = 200.0;
     app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::None);
@@ -762,7 +762,7 @@ fn playlist_stretch_mode() {
 fn playlist_colorful_waveforms() {
     use crate::playlist as pl;
     use crate::prefs::{set_choice, COLORFUL_WAVEFORMS};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let (mut app, _, _, _) = ruler_app(&mut c);
     app.state.playlist_bar_w = 200.0;
     let wav = std::env::temp_dir().join(format!("app-colorful-{}.wav", std::process::id()));

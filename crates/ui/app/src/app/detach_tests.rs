@@ -5,7 +5,7 @@ fn allow_native_windows() -> crate::app::windows::policy::NativeAllowedOverride 
 }
 
 fn main_paint(app: &mut App) -> Option<Canvas> {
-    let mut c = Canvas::new(1600, 900, 1.0).ok()?;
+    let mut c = Canvas::new(1600, 900, 1.0).expect("create test canvas");
     app.invalidate();
     app.paint(&mut c, None);
     Some(c)
@@ -148,7 +148,7 @@ fn popups_go_to_the_surface_they_were_opened_from() {
     app.state.raise(Win::Mixer);
     app.set_detached(Win::Mixer, true);
     let (w, h) = app.state.detached_size(Win::Mixer).unwrap();
-    let Ok(mut c) = Canvas::new(w as u32, h as u32, 1.0) else { return };
+    let mut c = Canvas::new(w as u32, h as u32, 1.0).expect("create test canvas");
     app.paint_detached(Win::Mixer, &mut c);
     app.on_surface(Win::Mixer, |a| {
         a.mouse_move(w / 2.0, h / 2.0);
@@ -185,7 +185,7 @@ fn the_channel_rack_detaches_too() {
     let area = views::rack::paint_area(&app.state);
     assert_eq!((w, h), (area.w, area.h));
     assert_eq!(app.detached_origin(Win::ChannelRack).map(|r| (r.x, r.y)), Some((area.x, area.y)));
-    let Ok(mut c) = Canvas::new(w as u32, h as u32, 1.0) else { return };
+    let mut c = Canvas::new(w as u32, h as u32, 1.0).expect("create test canvas");
     app.paint_detached(Win::ChannelRack, &mut c);
     assert_eq!(app.state.rack_pos, pos, "its place in the main window is kept");
     let sc = screen(&app, Win::ChannelRack);
@@ -225,7 +225,7 @@ fn keyboard_popups_go_to_the_window_with_the_keyboard() {
     app.state.raise(Win::Mixer);
     app.set_detached(Win::Mixer, true);
     let (w, h) = app.state.detached_size(Win::Mixer).unwrap();
-    let Ok(mut c) = Canvas::new(w as u32, h as u32, 1.0) else { return };
+    let mut c = Canvas::new(w as u32, h as u32, 1.0).expect("create test canvas");
     app.paint_detached(Win::Mixer, &mut c);
     assert_eq!(app.state.overlay_on, None, "no click in it yet");
     app.key_on(Some(Win::Mixer), &Key::Named(NamedKey::F2), false, false);
@@ -329,7 +329,7 @@ fn a_scroll_bar_holds_the_cursor_in_a_detached_window() {
     app.state.raise(Win::Mixer);
     app.set_detached(Win::Mixer, true);
     app.set_detached_size(Win::Mixer, (500.0, 400.0));
-    let Ok(mut c) = Canvas::new(500, 400, 1.0) else { return };
+    let mut c = Canvas::new(500, 400, 1.0).expect("create test canvas");
     app.paint_detached(Win::Mixer, &mut c);
     let Some(bar) = screen(&app, Win::Mixer).bars.first().cloned() else { panic!("the mixer's scroll bar") };
     app.mouse_move(3.0, 3.0);

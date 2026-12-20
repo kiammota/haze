@@ -149,7 +149,8 @@ fn the_containers_window() {
     );
 
     // Painted: the knobs, the menu buttons and Add effect are in the window.
-    if let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) {
+    {
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         a.state.raise(Win::Container);
         a.paint(&mut c, None);
         let win = crate::views::container::rect(&a.state);

@@ -288,7 +288,7 @@ mod tests {
     /// is kept in the settings; the next time the entry shows its dim tick and dim text.
     #[test]
     fn a_toggle_closes_the_menu_and_is_kept() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(crate::views::settings::GENERAL);
         app.state.settings.folded.extend(["Display", "Language", "Input", "Undo history"]);
@@ -316,7 +316,7 @@ mod tests {
     /// small project's save says nothing.
     #[test]
     fn the_size_notice_after_a_save() {
-        let Ok(mut c) = Canvas::new(1280, 800, 1.0) else { return };
+        let mut c = Canvas::new(1280, 800, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         let text = "This project file is 120 MB, over the 100 MB warning set in Settings > General > Project data size warning.";
         app.size_notice(120 * MB);

@@ -208,7 +208,7 @@ mod tests {
     /// moves the note, the release ends it (spec §2).
     #[test]
     fn opens_and_plays() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
         app.state.selected_channel = 1;

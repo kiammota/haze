@@ -217,7 +217,7 @@ fn formula_controller_nulls_against_fl_exports() {
 /// Runs every case of the directory `var` names.
 fn run_dir(var: &str) {
     let Some(dir) = std::env::var_os(var) else {
-        eprintln!("{var} not set: the null test against FL's exports is skipped");
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason={var}_unset");
         return;
     };
     let mut cases: Vec<PathBuf> = std::fs::read_dir(&dir)
@@ -228,6 +228,7 @@ fn run_dir(var: &str) {
     cases.sort();
     assert!(!cases.is_empty(), "no *.case files in {}", PathBuf::from(&dir).display());
     let mut failed = Vec::new();
+    let mut judged = 0;
     for path in &cases {
         let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let case = match parse(path) {
@@ -239,10 +240,19 @@ fn run_dir(var: &str) {
         };
         match run(&case) {
             Ok((d, k)) if !case.judge => println!("{name}: {d:.2e} over {k} ticks (not judged)"),
-            Ok((d, k)) if d <= case.limit && k > 0 => println!("{name}: {d:.2e} over {k} ticks"),
-            Ok((d, k)) => failed.push(format!("{name}: {d:.2e} over {k} ticks, limit {:.0e}", case.limit)),
+            Ok((d, k)) if d <= case.limit && k > 0 => {
+                judged += 1;
+                println!("{name}: {d:.2e} over {k} ticks");
+            }
+            Ok((d, k)) => {
+                judged += 1;
+                failed.push(format!("{name}: {d:.2e} over {k} ticks, limit {:.0e}", case.limit));
+            }
             Err(e) => failed.push(format!("{name}: {e}")),
         }
     }
     assert!(failed.is_empty(), "{} of {} cases failed:\n{}", failed.len(), cases.len(), failed.join("\n"));
+    if judged == 0 {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=no_judgeable_controller_exports");
+    }
 }

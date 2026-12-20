@@ -275,7 +275,7 @@ mod tests {
     /// ticks it and the button is lit while it is on (spec "The switch").
     #[test]
     fn ctrl_e_the_menu_and_the_button_toggle_it() {
-        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.paint(&mut c, None);
         assert!(!on(&crate::settings_file::store()), "off at start");

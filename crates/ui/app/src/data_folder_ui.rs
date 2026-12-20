@@ -461,7 +461,7 @@ mod tests {
     /// samples greyed without a data folder; the hints as the spec has them.
     #[test]
     fn the_project_page_group() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let dir = scratch("page");
         let mut app = App::new(None);
         app.open_settings(settings::PROJECT);
@@ -707,7 +707,7 @@ mod tests {
     /// The Rename form is drawn with its parts; its buttons and checks take clicks.
     #[test]
     fn the_rename_form_is_drawn() {
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let dir = scratch("rename_ui");
         let mut app = saved_with_folder(&dir, "p");
         app.open_settings(settings::PROJECT);

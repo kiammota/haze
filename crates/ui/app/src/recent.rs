@@ -251,7 +251,7 @@ mod tests {
     fn file_menu_section() {
         use crate::app::Action;
         use crate::views::menus::{self, Kind, FILE_EXIT, FILE_EXPORT_MIDI, RECENT_MORE};
-        let Ok(mut c) = ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.menu_open = Some(0);
         app.paint(&mut c, None);

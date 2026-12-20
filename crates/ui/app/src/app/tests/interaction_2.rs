@@ -9,9 +9,10 @@ fn a_browser_drag_lights_where_it_would_drop() {
     use crate::mixer::MHit;
     use crate::views::browser::{rows, Item};
     let size = (1600, 900);
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
-        return;
-    };
+    let (mut c, mut whole) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -101,9 +102,10 @@ fn toolbar_buttons_and_slot_arrows_fade() {
     use crate::anim::Level;
     use crate::mixer::MHit;
     let size = (1600, 900);
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
-        return;
-    };
+    let (mut c, mut whole) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -178,11 +180,11 @@ fn toolbar_buttons_and_slot_arrows_fade() {
 fn a_dropdown_settles_on_what_no_motion_paints() {
     use crate::anim::Level;
     let size = (1280, 800);
-    let (Ok(mut c), Ok(mut whole), Ok(mut still)) =
-        (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
-    else {
-        return;
-    };
+    let (mut c, mut whole, mut still) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.mouse_move(1200.0, 790.0);
     frame(&mut app, &mut c, None);
@@ -247,11 +249,11 @@ fn captions_enter_and_the_menu_behind_goes_see_through() {
     use crate::motion::Slot;
     use crate::playlist::{Cmd, PItem, Popup};
     let size = (1280, 800);
-    let (Ok(mut c), Ok(mut whole), Ok(mut want)) =
-        (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0))
-    else {
-        return;
-    };
+    let (mut c, mut whole, mut want) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.mouse_move(5.0, 790.0);
     frame(&mut app, &mut c, None);
@@ -336,9 +338,10 @@ fn inactive_windows_go_see_through() {
     use crate::anim::Level;
     use crate::prefs::TRANSPARENT_WINDOWS;
     let size = (1600, 900);
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
-        return;
-    };
+    let (mut c, mut whole) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -402,7 +405,7 @@ fn a_detached_windows_fade_goes_on_past_its_paints() {
     let mut app = App::new(None);
     app.set_detached(Win::Mixer, true);
     let (w, h) = app.state.detached_size(Win::Mixer).expect("a size");
-    let Ok(mut c) = Canvas::new(w as u32, h as u32, 1.0) else { return };
+    let mut c = Canvas::new(w as u32, h as u32, 1.0).expect("create test canvas");
     app.state.z = vec![Win::Playlist];
     crate::prefs::set_choice(&TRANSPARENT_WINDOWS, 1);
     crate::anim::set_clock(true);
@@ -433,7 +436,7 @@ fn nothing_of_the_drag_tag_shows_above_its_card() {
     use crate::anim::Level;
     use crate::motion::TAG_PIN;
     use crate::views::browser::{rows, Item};
-    let Ok(mut c) = Canvas::new(1600, 900, 1.0) else { return };
+    let mut c = Canvas::new(1600, 900, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -477,9 +480,10 @@ fn a_scroll_under_a_falling_tag_leaves_nothing_behind() {
     use crate::views::browser::{rows, Item};
     use crate::keys::{Key, NamedKey};
     let size = (1600, 900);
-    let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else {
-        return;
-    };
+    let (mut c, mut whole) = (
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+        Canvas::new(size.0, size.1, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.file = None;
@@ -544,9 +548,10 @@ fn a_scroll_under_a_falling_tag_leaves_nothing_behind() {
 
 #[test]
 fn scrolling_under_a_save_toast_matches_a_full_repaint() {
-    let (Ok(mut partial), Ok(mut whole)) = (Canvas::new(1200, 800, 1.0), Canvas::new(1200, 800, 1.0)) else {
-        return;
-    };
+    let (mut partial, mut whole) = (
+        Canvas::new(1200, 800, 1.0).expect("create test canvas"),
+        Canvas::new(1200, 800, 1.0).expect("create test canvas"),
+    );
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.z = vec![Win::Playlist];
@@ -573,7 +578,7 @@ fn scrolling_under_a_save_toast_matches_a_full_repaint() {
 #[test]
 fn settings_scroll_bars_drag() {
     use crate::views::settings::{GENERAL, PLUGINS};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     let drag = |app: &mut App, c: &mut Canvas, t: Scroll, dy: f32| {
         frame(app, c, None);
@@ -646,7 +651,7 @@ fn close_shortcut_closes_dialog_windows_first() {
 fn settings_window() {
     use crate::views::menus::{item_at, OPTIONS_MENU};
     use crate::views::settings::{SAct, FILE, GENERAL, MIDI, NATIVE_HOST_CHECK, PLUGINS, PROJECT, TABS, THEME};
-    let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     let audio = (0..40).find(|&i| item_at(OPTIONS_MENU, i).is_some_and(|it| it.label == "Audio settings")).unwrap();

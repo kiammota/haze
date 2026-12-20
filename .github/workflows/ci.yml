@@ -39,7 +39,7 @@ jobs:
       # libclang: the time stretcher's bindings are generated at build time (the Windows image ships LLVM, the macOS one Xcode's).
       - name: Install Linux packages
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config xvfb weston libxkbcommon-x11-0
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config xvfb weston libxkbcommon-x11-0 pulseaudio
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -98,7 +98,7 @@ jobs:
         run: python -m eng package app
 
       - name: Test
-        run: python -m eng test --suite rust --workspace --no-fail-fast --timeout 7200
+        run: python -m eng test --suite rust --workspace --no-fail-fast --bundled-plugins --timeout 7200 --report artifacts/rust-validation.json
 
       - name: Validate development scripts
         run: python -m eng test --suite python --report artifacts/script-validation.json
@@ -110,7 +110,32 @@ jobs:
       # on both Linux protocols without requiring a physical desktop.
       - name: Smoke test X11 and Wayland
         if: runner.os == 'Linux'
-        run: python -m eng.scripts.validation.linux_backends
+        run: python -m eng.scripts.validation.linux_backends --report artifacts/window-validation.json
+
+      # These checks create a native window on the hosted desktop and verify
+      # its backend, cursor, surface presentation, and window events.
+      - name: Smoke test Windows
+        if: runner.os == 'Windows'
+        env:
+          HAZE_QA_BACKEND: windows
+        run: python -m eng.scripts.validation.platform_smoke --backend windows --report artifacts/window-validation.json
+
+      - name: Smoke test macOS
+        if: runner.os == 'macOS'
+        env:
+          HAZE_QA_BACKEND: macos
+        run: python -m eng.scripts.validation.platform_smoke --backend macos --report artifacts/window-validation.json
+
+      # Device enumeration is safe on hosted runners. Physical playback and
+      # loopback require hardware and are explicitly recorded as unvalidated.
+      - name: Probe native audio capabilities
+        run: python -m eng.scripts.validation.native_audio --report artifacts/audio-validation.json
+
+      # A private null sink and monitor exercise real software streams without
+      # opening the runner's physical audio devices or user sound session.
+      - name: Test Linux virtual audio round trip
+        if: runner.os == 'Linux'
+        run: python -m eng.scripts.validation.linux_audio --report artifacts/virtual-audio-validation.json
 
       # What only the release workflow builds: a nightly's and a tagged release's settings still compile.
       - name: Check a nightly
@@ -124,3 +149,19 @@ jobs:
         env:
           HAZE_CHANNEL: stable
           HAZE_VERSION: 0.1.0
+
+      - name: Summarize platform validation
+        if: always()
+        run: python -m eng.scripts.validation.ci_summary --directory artifacts
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation-${{ matrix.name }}
+          path: |
+            artifacts/rust-validation.json
+            artifacts/script-validation.json
+            artifacts/window-validation.json
+            artifacts/audio-validation.json
+            artifacts/virtual-audio-validation.json
+          if-no-files-found: warn
