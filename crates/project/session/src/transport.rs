@@ -4103,19 +4103,26 @@ mod tests {
         project.tempo = Some(130.0);
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
-        wait_for(|| t.seconds() > 0.0 && (!t.sounding().is_empty() || t.peaks().0 > 0.0));
-        assert!(t.seconds() > 0.0 && (!t.sounding().is_empty() || t.peaks().0 > 0.0), "playing");
+        assert!(wait_for_device(|| t.seconds() > 0.0 && (!t.sounding().is_empty() || t.peaks().0 > 0.0)), "playing");
         project.patterns[0].notes.clear();
         t.update(&project);
-        std::thread::sleep(Duration::from_millis(300));
-        let mut loud = 0;
-        for _ in 0..40 {
-            std::thread::sleep(Duration::from_millis(50));
-            if !t.sounding().is_empty() {
-                loud += 1;
-            }
-        }
-        assert_eq!(loud, 0, "deleted notes still sounding");
+        commands_applied(&t);
+        // The sampler's fallback tone lasts 1.5 s and can ring after its note is deleted.
+        // Allow that tail and queued blocks, then check a full 1.85 s pattern loop in device frames.
+        crate::device::sim::capture_audio(true);
+        let mut audio = Vec::new();
+        let collected = wait_for_device(|| {
+            audio.extend(crate::device::sim::take_audio());
+            audio.len() >= 48_000 * 2 * 36 / 10
+        });
+        crate::device::sim::capture_audio(false);
+        assert!(collected, "the simulated device continued after the notes were deleted");
+        assert!(t.sounding().is_empty(), "deleted notes still sounding: {:?}", t.sounding());
+        let last_audible = audio.iter().rposition(|v| v.abs() > 1e-5);
+        assert!(
+            last_audible.is_none_or(|i| i < 48_000 * 2 * 16 / 10),
+            "deleted notes produced audio after the release: last audible sample {last_audible:?}"
+        );
     }
 
     /// A mixer fader edit silences a ringing note within a few blocks on the simulated device.
@@ -4136,8 +4143,20 @@ mod tests {
         let track = project.channels[4].mixer_track;
         project.mixer.iter_mut().find(|m| m.index == track).unwrap().volume = Some(0.0);
         t.update(&project);
-        std::thread::sleep(Duration::from_millis(100));
-        assert_eq!(t.peaks(), (0.0, 0.0), "fader at zero is silent within 100 ms");
+        commands_applied(&t);
+        // The device may run fewer callbacks than wall time suggests on a busy runner. Measure queued audio in
+        // device frames after the edit reaches the audio thread, then require sustained silence within 100 ms.
+        crate::device::sim::record(Vec::new());
+        let at = t.seconds();
+        let advanced = wait_for_device(|| t.seconds() >= at + 0.15);
+        let recording = crate::device::sim::take();
+        assert!(advanced, "the simulated device continued after the fader edit");
+        let silent_from = recording.blocks.iter().rposition(|block| block.peak > 0.0).map_or(0, |i| i + 1);
+        assert!(
+            silent_from <= (48_000 * 100 / 1_000usize).div_ceil(256),
+            "fader at zero was not silent within 100 ms of device output: {silent_from} blocks"
+        );
+        assert!(recording.blocks.len() >= silent_from + 4, "silence persisted for at least four device blocks");
     }
 
     /// Live notes: into the live engine while stopped, into the playback while playing; note off
@@ -4152,19 +4171,39 @@ mod tests {
         t.note_on(4, 60, 100);
         // The live engine feeds the monitor tap once it plays.
         let mut b = vec![0.0f32; 64];
-        wait_for(|| t.tap(&mut b) > 0);
+        assert!(wait_for_device(|| t.tap(&mut b) > 0), "live engine plays");
         t.note_off(4, 60);
+        commands_applied(&t);
         assert_eq!(t.take_error(), None, "live engine started");
         assert!(t.tap(&mut b) > 0, "live engine plays");
         t.play(&project, PlayMode::Pattern(1), 0.0);
-        wait_for(|| t.seconds() > 0.0);
+        assert!(wait_for_device(|| t.seconds() > 0.0), "playback started");
         t.note_on(4, 67, 100);
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(t.sounding().contains(&(4, 67)), "held while playing: {:?}", t.sounding());
-        assert!(t.peaks().0 > 0.01, "heard while playing");
+        commands_applied(&t);
+        assert!(
+            wait_for_device(|| t.sounding().contains(&(4, 67)) && t.peaks().0 > 0.01),
+            "held and heard while playing: {:?}, {:?}",
+            t.sounding(),
+            t.peaks()
+        );
+        crate::device::sim::capture_audio(true);
         t.note_off(4, 67);
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(t.sounding().is_empty() && t.peaks() == (0.0, 0.0), "released: {:?}", t.peaks());
+        commands_applied(&t);
+        let _ = crate::device::sim::take_audio();
+        let mut audio = Vec::new();
+        let collected = wait_for_device(|| {
+            audio.extend(crate::device::sim::take_audio());
+            audio.len() >= 48_000 * 2 / 5
+        });
+        crate::device::sim::capture_audio(false);
+        assert!(collected, "the simulated device continued after note off");
+        assert!(audio[48_000 * 2 / 10..].iter().all(|v| v.abs() <= 1e-5), "released audio stayed silent");
+        assert!(
+            wait_for_device(|| t.sounding().is_empty() && t.peaks() == (0.0, 0.0)),
+            "released: {:?}, {:?}",
+            t.sounding(),
+            t.peaks()
+        );
     }
 
     /// Linux: while a project plays, the feeder and the device callback run at real-time priority (`crate::rt`; needs an
