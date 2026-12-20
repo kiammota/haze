@@ -50,6 +50,9 @@ class PlatformValidationTests(unittest.TestCase):
         self.assertNotIn("if:", steps["Probe native audio capabilities"])
         self.assertIn("if: runner.os == 'Linux'", steps["Install Linux packages"])
         self.assertIn("if: runner.os == 'Linux'", steps["Test Linux virtual audio round trip"])
+        order = list(steps)
+        for name in ("Validate development scripts", "Smoke test X11 and Wayland", "Smoke test Windows", "Smoke test macOS"):
+            self.assertLess(order.index(name), order.index("Build"))
 
     def test_backend_selection_and_native_host_guard(self):
         self.assertEqual(platform_smoke.native_backend("Windows"), "windows")

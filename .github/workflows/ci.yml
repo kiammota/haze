@@ -55,6 +55,27 @@ jobs:
       - name: Fetch
         run: cargo fetch --locked
 
+      # Run portable scripts and desktop checks before the expensive workspace
+      # builds so runner-specific failures are visible early.
+      - name: Validate development scripts
+        run: python -m eng test --suite python --report artifacts/script-validation.json
+
+      - name: Smoke test X11 and Wayland
+        if: runner.os == 'Linux'
+        run: python -m eng.scripts.validation.linux_backends --report artifacts/window-validation.json
+
+      - name: Smoke test Windows
+        if: runner.os == 'Windows'
+        env:
+          HAZE_QA_BACKEND: windows
+        run: python -m eng.scripts.validation.platform_smoke --backend windows --report artifacts/window-validation.json
+
+      - name: Smoke test macOS
+        if: runner.os == 'macOS'
+        env:
+          HAZE_QA_BACKEND: macos
+        run: python -m eng.scripts.validation.platform_smoke --backend macos --report artifacts/window-validation.json
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
@@ -100,31 +121,8 @@ jobs:
       - name: Test
         run: python -m eng test --suite rust --workspace --no-fail-fast --bundled-plugins --timeout 7200 --report artifacts/rust-validation.json
 
-      - name: Validate development scripts
-        run: python -m eng test --suite python --report artifacts/script-validation.json
-
       - name: Check third-party notices
         run: python -m eng.scripts.validation.notices --check
-
-      # Exercise real window creation, cursor application, and buffer presentation
-      # on both Linux protocols without requiring a physical desktop.
-      - name: Smoke test X11 and Wayland
-        if: runner.os == 'Linux'
-        run: python -m eng.scripts.validation.linux_backends --report artifacts/window-validation.json
-
-      # These checks create a native window on the hosted desktop and verify
-      # its backend, cursor, surface presentation, and window events.
-      - name: Smoke test Windows
-        if: runner.os == 'Windows'
-        env:
-          HAZE_QA_BACKEND: windows
-        run: python -m eng.scripts.validation.platform_smoke --backend windows --report artifacts/window-validation.json
-
-      - name: Smoke test macOS
-        if: runner.os == 'macOS'
-        env:
-          HAZE_QA_BACKEND: macos
-        run: python -m eng.scripts.validation.platform_smoke --backend macos --report artifacts/window-validation.json
 
       # Device enumeration is safe on hosted runners. Physical playback and
       # loopback require hardware and are explicitly recorded as unvalidated.
