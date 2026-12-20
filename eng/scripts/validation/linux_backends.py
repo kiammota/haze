@@ -20,7 +20,8 @@ from eng.scripts.test.environment import NO_MODAL
 
 def isolated_environment(runtime: Path, *, display=None, wayland=None, retry=False):
     env = os.environ.copy()
-    for name in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY", "HAZE_INTERNAL_X11_RETRY"):
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY", "HAZE_INTERNAL_X11_RETRY",
+                 "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "XDG_CURRENT_DESKTOP", "HYPRLAND_INSTANCE_SIGNATURE"):
         env.pop(name, None)
     env["XDG_RUNTIME_DIR"] = str(runtime)
     if display:

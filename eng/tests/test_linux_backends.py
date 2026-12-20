@@ -15,7 +15,9 @@ from eng.scripts.validation.linux_backends import display_number, isolated_envir
 class LinuxBackendTests(unittest.TestCase):
     def test_environment_isolated_from_existing_desktop(self):
         existing = {"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0", "WAYLAND_SOCKET": "4",
-                    "XAUTHORITY": "/user/auth", "HAZE_INTERNAL_X11_RETRY": "1"}
+                    "XAUTHORITY": "/user/auth", "HAZE_INTERNAL_X11_RETRY": "1", "XDG_SESSION_TYPE": "wayland",
+                    "XDG_CURRENT_DESKTOP": "Hyprland", "XDG_SESSION_DESKTOP": "Hyprland",
+                    "HYPRLAND_INSTANCE_SIGNATURE": "user-session"}
         with patch.dict(os.environ, existing, clear=True):
             env = isolated_environment(Path("/private"), display=":99", wayland="qa", retry=True)
             self.assertEqual(env["DISPLAY"], ":99")
@@ -23,6 +25,8 @@ class LinuxBackendTests(unittest.TestCase):
             self.assertEqual(env["HAZE_INTERNAL_X11_RETRY"], "1")
             self.assertNotIn("WAYLAND_SOCKET", env)
             self.assertNotIn("XAUTHORITY", env)
+            for name in ("XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "XDG_CURRENT_DESKTOP", "HYPRLAND_INSTANCE_SIGNATURE"):
+                self.assertNotIn(name, env)
             self.assertNotIn("DISPLAY", isolated_environment(Path("/private"), wayland="qa"))
             self.assertEqual(os.environ["DISPLAY"], ":0")
 
