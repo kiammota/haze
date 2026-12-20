@@ -1152,7 +1152,7 @@ fn builtin_lemon_sampler_takes_a_sample() {
     let mp3 = fixture_mp3();
     assert!(pl.load_sample(0, &mp3));
     assert_eq!(pl.sampler_path(0).as_deref(), Some(mp3.as_str()));
-    let st = pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap();
+    let st = pl.state(0).unwrap();
     let v: serde_json::Value = serde_json::from_slice(&st[8..]).unwrap();
     assert_eq!(v["params"]["envvol_on"], serde_json::json!({"bool": true}), "other settings kept");
     // And it sounds.
@@ -1342,7 +1342,7 @@ fn builtin_lemon_sampler_takes_the_stretch_settings() {
     pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &ch))).unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
     let params = |pl: &Plugins| {
-        let st = pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap();
+        let st = pl.state(0).unwrap();
         serde_json::from_slice::<serde_json::Value>(&st[8..]).unwrap()["params"].clone()
     };
     let f = |v: &serde_json::Value| v["f32"].as_f64().unwrap();
@@ -1398,7 +1398,7 @@ fn builtin_lemon_sampler_takes_the_sample_settings() {
     };
     let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
     let saved = |pl: &Plugins, row| {
-        let st = pl.hosted[&row].plugin.lock().unwrap().save_state().unwrap();
+        let st = pl.state(row).unwrap();
         serde_json::from_slice::<serde_json::Value>(&st[8..]).unwrap()
     };
     let f = |v: &serde_json::Value| v["f32"].as_f64().unwrap();

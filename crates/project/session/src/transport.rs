@@ -589,6 +589,9 @@ enum Cmd {
     /// Tests: the open device fails as if it went away.
     #[cfg(test)]
     FailDevice,
+    /// Tests can wait until the audio thread has applied preceding commands.
+    #[cfg(test)]
+    Barrier(Sender<()>),
 }
 
 /// Where an export is (`Transport::export_status`).
@@ -2257,6 +2260,10 @@ impl Audio {
             }
             #[cfg(test)]
             Cmd::FailDevice => self.device.fail("test"),
+            #[cfg(test)]
+            Cmd::Barrier(done) => {
+                let _ = done.send(());
+            }
             Cmd::Export(project, mode, rate, job) => self.export(&project, mode, rate, &job),
         }
     }
@@ -3184,6 +3191,22 @@ mod tests {
         while !ready() && start.elapsed() < Duration::from_secs(3) {
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    /// Wait for commands already sent to the audio thread, independent of device scheduling.
+    fn commands_applied(t: &Transport) {
+        let (tx, rx) = mpsc::channel();
+        t.tx.send(Cmd::Barrier(tx)).expect("audio thread is running");
+        rx.recv_timeout(Duration::from_secs(10)).expect("audio thread applied commands");
+    }
+
+    /// Wait for a condition on the simulated device without assuming its callback follows wall time exactly.
+    fn wait_for_device(mut ready: impl FnMut() -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !ready() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        ready()
     }
 
     /// Tests that play on the simulated device (`device::sim`) take turns: there is one for the program.
@@ -4198,14 +4221,22 @@ mod tests {
         wait_for(|| t.seconds() >= 0.2);
         assert!(t.seconds() >= 0.2, "playing: {}", t.seconds());
         t.pause();
-        std::thread::sleep(Duration::from_millis(100));
+        commands_applied(&t);
+        // Pause fades the engine, then its held ticks must reach the device's queue. The UI state changes
+        // immediately, so waiting on `paused()` alone cannot establish that the position has settled.
+        let held_at_device = || t.shared.pace.lock().is_ok_and(|p| p.is_some_and(|p| p.from == p.to));
+        assert!(wait_for_device(held_at_device), "the device reached a held tick");
         let at = t.seconds();
         let tick = t.tick();
-        std::thread::sleep(Duration::from_millis(400));
+        let block = t.shared.master_block.load(Ordering::Acquire);
+        assert!(
+            wait_for_device(|| t.shared.master_block.load(Ordering::Acquire) >= block.saturating_add(20)),
+            "the device continued processing held ticks"
+        );
         assert!(t.paused() && (t.seconds() - at).abs() < 1e-9 && (t.tick() - tick).abs() < 1e-9, "position held");
         assert_eq!(t.peaks(), (0.0, 0.0), "silent");
         t.resume();
-        std::thread::sleep(Duration::from_millis(300));
+        assert!(wait_for_device(|| t.seconds() > at + 0.1), "the device resumed from the held position");
         assert!(!t.paused() && t.playing() && t.seconds() > at + 0.1, "resumed from {at}: {}", t.seconds());
         t.pause();
         t.stop();
@@ -4853,13 +4884,20 @@ mod tests {
         });
         let t = Transport::new(None);
         t.play(&project, PlayMode::Pattern(1), 0.0);
-        wait_for(|| t.has_master_signal());
-        assert!(t.has_master_signal(), "the reverb was fed");
+        assert!(wait_for_device(|| t.seconds() >= 0.25 && t.has_master_signal()), "the reverb was fed");
         crate::device::sim::capture_audio(true);
         t.stop();
-        sleep(200);
-        let audio = crate::device::sim::take_audio();
+        commands_applied(&t);
+        // Discard any samples captured before Stop was applied. Count the device's output frames instead of
+        // sleeping for 200 ms, since a busy CI runner may schedule fewer callbacks during that interval.
+        let _ = crate::device::sim::take_audio();
+        let mut audio = Vec::new();
+        let collected = wait_for_device(|| {
+            audio.extend(crate::device::sim::take_audio());
+            audio.len() >= 48_000 * 2 / 5
+        });
         crate::device::sim::capture_audio(false);
+        assert!(collected, "the simulated device continued after Stop");
         // Skip the queued playback and channel fade. The reverb should still sound on its own.
         let after_fade = audio.get(48_000 * 2 / 10..).expect("simulated output continued");
         assert!(after_fade.iter().any(|v| v.abs() > 1e-5), "built-in reverb rings after Stop");
