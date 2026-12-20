@@ -33,8 +33,23 @@ session = { path = "crates/project/session" }
 thiserror = "2"
 
 [profile.dev]
-opt-level = 3
+opt-level = 0
 debug = "line-tables-only"
 
-[profile.dev.package."*"]
-opt-level = 3
+# Keep the audio hot paths representative during interactive development.
+[profile.dev.package.dsp]
+opt-level = 2
+
+[profile.dev.package.engine]
+opt-level = 2
+
+[profile.dev.package.hazeum]
+opt-level = 2
+
+# Use this profile for listening and real-time profiling of the whole app.
+[profile.audio-dev]
+inherits = "dev"
+opt-level = 2
+
+[profile.audio-dev.package."*"]
+opt-level = 2
