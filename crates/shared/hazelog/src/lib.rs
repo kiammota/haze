@@ -139,10 +139,10 @@ impl Logger {
     /// Drains the queue and joins the output thread. Safe to call more than once.
     pub fn shutdown(&self) {
         self.shared.stopping.store(true, Ordering::Release);
-        if let Ok(mut worker) = self.worker.lock() {
-            if let Some(worker) = worker.take() {
-                let _ = worker.join();
-            }
+        if let Ok(mut worker) = self.worker.lock()
+            && let Some(worker) = worker.take()
+        {
+            let _ = worker.join();
         }
     }
 

@@ -1537,7 +1537,7 @@ impl Canvas {
 
     /// Copy the frame into a `0x00RRGGBB` buffer (softbuffer's format).
     pub fn copy_to_xrgb(&self, out: &mut [u32]) {
-        for (o, p) in out.iter_mut().zip(self.pixmap.data().chunks_exact(4)) {
+        for (o, p) in out.iter_mut().zip(self.pixmap.data().as_chunks::<4>().0.iter()) {
             *o = (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]);
         }
     }
@@ -2232,7 +2232,7 @@ mod tests {
         };
         // Every pixel a different colour.
         let paint = |c: &mut Canvas| {
-            for (i, p) in c.pixmap.data_mut().chunks_exact_mut(4).enumerate() {
+            for (i, p) in c.pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 p.copy_from_slice(&[(i % 251) as u8, (i / 251) as u8, (i * 7 % 253) as u8, 255]);
             }
         };
@@ -2617,6 +2617,6 @@ mod tests {
         let w = c.text(Font::new(14), 40.0, 10.0, Color::rgb(0xffffff), "Haze");
         assert!(w > 0.0 && w < 160.0);
         assert_eq!(w, c.text_width(Font::new(14), "Haze"));
-        assert!(c.pixmap.data().chunks_exact(4).any(|p| p[0] > 200 && p[1] > 200));
+        assert!(c.pixmap.data().as_chunks::<4>().0.iter().any(|p| p[0] > 200 && p[1] > 200));
     }
 }

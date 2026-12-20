@@ -15,6 +15,9 @@
 
 use std::path::PathBuf;
 
+mod resources;
+pub use resources::bundled_resources;
+
 /// The folder's own name inside the platform's per-user settings folder.
 const APP: &str = "Haze";
 /// Its name before the rename to Haze (`legacy_dir`).
@@ -123,11 +126,11 @@ mod tests {
     #[test]
     fn the_folder_is_named_after_the_app() {
         // Whatever the platform resolves to, the last part is ours (unless overridden).
-        if std::env::var_os("HAZE_USER_DIR").is_none() {
-            if let Some(d) = user_dir() {
-                assert_eq!(d.file_name().and_then(|n| n.to_str()), Some(APP));
-                assert!(d.is_absolute());
-            }
+        if std::env::var_os("HAZE_USER_DIR").is_none()
+            && let Some(d) = user_dir()
+        {
+            assert_eq!(d.file_name().and_then(|n| n.to_str()), Some(APP));
+            assert!(d.is_absolute());
         }
         assert_eq!(
             user_file("monitor.txt").map(|f| f.file_name().unwrap().to_owned()),

@@ -198,11 +198,11 @@ impl Filter {
             1..=5 => {
                 let [b0, b1, b2, a1, a2] = self.coef.map(f64::from);
                 let stages = if self.kind == 5 { 2 } else { 1 };
-                for frame in buf.chunks_exact_mut(2) {
+                for frame in buf.as_chunks_mut::<2>().0 {
                     for (ch, s) in frame.iter_mut().enumerate() {
                         let mut x = *s;
-                        for stage in 0..stages {
-                            let m = &mut self.st[stage][ch];
+                        for stage in self.st.iter_mut().take(stages) {
+                            let m = &mut stage[ch];
                             let y = (f64::from(x) * b0 + (((m[1] * b2 + m[0] * b1) - m[2] * a1) - m[3] * a2)) as f32;
                             *m = [f64::from(x), m[0], f64::from(y), m[2]];
                             x = y;
@@ -214,7 +214,7 @@ impl Filter {
             6 | 7 => {
                 let stages = if self.kind == 7 { 2 } else { 1 };
                 let f = self.f;
-                for frame in buf.chunks_exact_mut(2) {
+                for frame in buf.as_chunks_mut::<2>().0 {
                     for (ch, s) in frame.iter_mut().enumerate() {
                         let mut x = *s;
                         for stage in 0..stages {
@@ -230,7 +230,7 @@ impl Filter {
             }
             _ => {
                 if self.on {
-                    for (j, frame) in buf.chunks_exact_mut(2).enumerate() {
+                    for (j, frame) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                         let c = self.c + (self.done + j as u64) as f64 * self.step;
                         for (ch, s) in frame.iter_mut().enumerate() {
                             let m = &mut self.st[0][ch];

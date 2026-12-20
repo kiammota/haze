@@ -241,7 +241,7 @@ impl TrackEq {
                 band.coef = design(band.kind, band.settings, rate);
                 band.dirty = false;
             }
-            for f in buf.chunks_exact_mut(2) {
+            for f in buf.as_chunks_mut::<2>().0 {
                 f[0] = band.run(0, f[0]);
                 f[1] = band.run(1, f[1]);
             }

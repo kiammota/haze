@@ -931,7 +931,7 @@ impl State {
         let (buffer, pixels) = pool
             .create_buffer(width, height, stride, sctk::reexports::client::protocol::wl_shm::Format::Argb8888)
             .ok()?;
-        for (rgba, bgra) in icon.rgba.chunks_exact(4).zip(pixels.chunks_exact_mut(4)) {
+        for (rgba, bgra) in icon.rgba.as_chunks::<4>().0.iter().zip(pixels.as_chunks_mut::<4>().0) {
             let alpha = u16::from(rgba[3]);
             bgra[0] = ((u16::from(rgba[2]) * alpha + 127) / 255) as u8;
             bgra[1] = ((u16::from(rgba[1]) * alpha + 127) / 255) as u8;

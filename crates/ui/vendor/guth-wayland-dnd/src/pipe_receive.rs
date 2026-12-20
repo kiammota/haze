@@ -60,14 +60,14 @@ impl ReceivePool {
         }
         self.shared
             .active
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |active| (active < TRANSFER_LIMIT).then_some(active + 1))
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |active| (active < TRANSFER_LIMIT).then_some(active + 1))
             .map_err(|_| io::Error::new(io::ErrorKind::WouldBlock, "Too many incoming file reads"))?;
         // Reserve each read's full allowance before creating its thread. A
         // collection of individually bounded senders must also stay bounded.
         if self
             .shared
             .bytes
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |bytes| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |bytes| {
                 bytes.checked_add(limit).filter(|total| *total <= ACTIVE_BYTES_LIMIT)
             })
             .is_err()

@@ -144,7 +144,7 @@ where
                     }
                     Err(_) => stereo.fill(0.0),
                 }
-                for (frame, s) in out.chunks_mut(channels).zip(stereo.chunks_exact(2)) {
+                for (frame, s) in out.chunks_mut(channels).zip(stereo.as_chunks::<2>().0.iter()) {
                     for (c, slot) in frame.iter_mut().enumerate() {
                         let v = match c {
                             0 => s[0],

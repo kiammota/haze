@@ -320,7 +320,7 @@ fn design(band: Band, rate: f64) -> Design {
         }
         d.len = 2 * n;
     } else {
-        for i in 0..n {
+        for (i, value) in d.values[..n].iter_mut().enumerate() {
             let cut = matches!(band.shape, Shape::LowCut | Shape::HighCut);
             let q = if cut && n > 1 {
                 // Butterworth pole pairs, scaled by the requested resonance.
@@ -329,7 +329,7 @@ fn design(band: Band, rate: f64) -> Design {
             } else {
                 band.q
             };
-            d.values[i] = section(band.shape, band.frequency, band.gain_db / n as f64, q, rate);
+            *value = section(band.shape, band.frequency, band.gain_db / n as f64, q, rate);
         }
         d.len = n;
     }

@@ -202,7 +202,7 @@ mod portable {
 
         pub fn start(&mut self, ahead: &[f32], _speed: f64) {
             self.input.clear();
-            self.input.extend(ahead.chunks_exact(2).map(|p| [p[0], p[1]]));
+            self.input.extend(ahead.as_chunks::<2>().0.iter().copied());
             self.cursor = 0;
             self.tail.clear();
         }
@@ -212,7 +212,7 @@ mod portable {
         }
 
         pub fn process(&mut self, input: &[f32], left: &mut [f32], right: &mut [f32]) {
-            self.input.extend(input.chunks_exact(2).map(|p| [p[0], p[1]]));
+            self.input.extend(input.as_chunks::<2>().0.iter().copied());
             let n = left.len().min(right.len());
             let segment_frames = n.saturating_mul(2);
             let last_start = self.input.len().saturating_sub(

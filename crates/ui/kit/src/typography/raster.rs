@@ -206,8 +206,8 @@ mod tests {
         let draws = canvas.take_gpu_draws();
         let DrawCommand::TextRun(command) = &draws.commands()[0] else { panic!("expected text") };
         assert_eq!(&command.run, &*large);
-        assert!(canvas.pixmap.data().chunks_exact(4).any(|p| p[3] > 0));
-        for (i, p) in canvas.pixmap.data().chunks_exact(4).enumerate() {
+        assert!(canvas.pixmap.data().as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+        for (i, p) in canvas.pixmap.data().as_chunks::<4>().0.iter().enumerate() {
             let (x, y) = (i % 160, i / 160);
             if !(8..68).contains(&x) || !(6..56).contains(&y) {
                 assert_eq!(p[3], 0, "pixel outside clip at {x},{y}");
