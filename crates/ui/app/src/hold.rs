@@ -156,7 +156,9 @@ impl App {
             }
         }
         let first = p.notes.len();
-        p.notes.extend(orig.iter().map(|&(_, o)| o));
+        // A picked-up copy must not compete with the original for its id if
+        // it is dragged to an earlier position.
+        p.notes.extend(orig.iter().map(|&(_, o)| Note { id: model::Id::NONE, ..o }));
         // Copies of grouped notes make groups of their own (spec: ui/piano-note-groups.md §2).
         crate::note_groups::regroup_copies(&mut p.notes, first);
         let copies: Vec<(usize, Note)> = (first..).zip(p.notes[first..].iter().copied()).collect();
@@ -334,6 +336,10 @@ mod tests {
         assert!(app.hold.is_none());
         app.mouse_up();
         let ns = notes(&app);
+        assert_ne!(orig.id.0, 0);
+        assert_eq!(ns[0].id.0, orig.id.0);
+        assert_ne!(ns[1].id.0, 0);
+        assert_ne!(ns[1].id.0, orig.id.0);
         assert_eq!(ns[0], orig, "the original stays");
         assert_eq!((ns[1].position, ns[1].key), (orig.position + unit, orig.key), "one snap step later");
         assert_eq!(Note { position: orig.position, ..ns[1] }, orig, "a copy of it");
@@ -385,6 +391,11 @@ mod tests {
         app.mouse_move(x + 4.0 * step, y + 2.0 * g.row);
         app.mouse_up();
         app.shift = false;
+        let copied = notes(&app);
+        assert_ne!(a.id.0, 0);
+        assert_eq!(copied[0].id.0, a.id.0);
+        assert_ne!(copied[1].id.0, 0);
+        assert_ne!(copied[1].id.0, a.id.0);
         assert_eq!(
             notes(&app),
             vec![a, Note { position: a.position + 4 * unit, ..a }],

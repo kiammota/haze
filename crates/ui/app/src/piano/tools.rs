@@ -713,7 +713,18 @@ pub fn apply_as(s: &mut State, f: impl FnOnce(&State, Vec<Note>) -> Vec<Note>, s
     let had_sel = !s.piano.selection(s.pattern(), Some(ch)).is_empty();
     let all = piano::notes(&s.session);
     let picked: Vec<Note> = idx.iter().filter_map(|&i| all.get(i).copied()).collect();
-    let out = f(s, picked.clone());
+    let mut out = f(s, picked.clone());
+    // Tools such as Chop, Strum and Arpeggiate can produce several notes
+    // from one source. Only the first keeps its identity. The session assigns
+    // fresh ids to the remaining pieces when it settles the edit.
+    let selected: std::collections::HashSet<usize> = idx.iter().copied().collect();
+    let mut used: std::collections::HashSet<u32> =
+        all.iter().enumerate().filter(|(i, n)| !selected.contains(i) && !n.id.is_none()).map(|(_, n)| n.id.0).collect();
+    for note in &mut out {
+        if !note.id.is_none() && !used.insert(note.id.0) {
+            note.id = model::Id::NONE;
+        }
+    }
     if out == picked {
         return false;
     }
@@ -721,7 +732,8 @@ pub fn apply_as(s: &mut State, f: impl FnOnce(&State, Vec<Note>) -> Vec<Note>, s
         piano::snapshot_as(&mut s.session, name);
     }
     let p = piano::pattern_mut(&mut s.session);
-    let mut notes: Vec<Note> = p.notes.iter().enumerate().filter(|(i, _)| !idx.contains(i)).map(|(_, n)| *n).collect();
+    let mut notes: Vec<Note> =
+        p.notes.iter().enumerate().filter(|(i, _)| !selected.contains(i)).map(|(_, n)| *n).collect();
     let start = notes.len();
     notes.extend(out);
     let end = notes.len();

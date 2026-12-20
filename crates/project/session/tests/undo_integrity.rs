@@ -106,6 +106,30 @@ fn piano_notes_controls_and_routing_are_one_atomic_step() {
 }
 
 #[test]
+fn channel_scoped_set_notes_does_not_take_an_untouched_note_id() {
+    let mut s = fixture();
+    let pattern = s.project.patterns[0].id.0;
+    let channel = s.project.channels[0].id.0;
+    let untouched = s.project.patterns[0].notes[1];
+    let original = s.project.patterns[0].notes[0].id.0;
+    let before = snapshot(&s);
+    // Copy a note from another channel into the channel being replaced.
+    let mut copy = NoteIn::of(&untouched, channel);
+    copy.position = 48;
+    let result = apply(&mut s, vec![Command::SetNotes { pattern, channel: Some(channel), notes: vec![copy] }]);
+    let copy_id = u32::try_from(result[0]["notes"][0].as_u64().unwrap()).unwrap();
+    assert_ne!(copy_id, 0);
+    assert_ne!(copy_id, untouched.id.0);
+    assert_ne!(copy_id, original);
+    let notes = &s.project.patterns[0].notes;
+    assert_eq!(notes.len(), 2);
+    assert_eq!(notes[0].id.0, copy_id);
+    assert_eq!(notes[1].id.0, untouched.id.0);
+    let after = snapshot(&s);
+    round_trip(&mut s, before, after);
+}
+
+#[test]
 fn playlist_gesture_preserves_clip_identity_and_undoes_as_one_step() {
     let mut s = fixture();
     let pattern = s.project.patterns[0].id.0;

@@ -178,6 +178,72 @@ fn slice_shift_paste_mute() {
 }
 
 #[test]
+fn paste_before_source_keeps_original_identity_through_undo_and_redo() {
+    let mut app = app();
+    let s = &mut app.state;
+    let i = add_note(s, 4, 96, 60);
+    session::control::settle_in(&mut s.session);
+    let source = notes(&s.session)[i];
+    assert!(!source.id.is_none());
+    s.session.history.reset();
+
+    paste(s, &[source], 0);
+    session::history::settle(&mut s.session);
+    session::control::settle_in(&mut s.session);
+    // Check numeric ids explicitly because model::Id equality ignores them.
+    let copy_id = notes(&s.session).iter().find(|n| n.position == 0).unwrap().id.0;
+    let original_id = notes(&s.session).iter().find(|n| n.position == 96).unwrap().id.0;
+    assert_ne!(copy_id, 0);
+    assert_ne!(copy_id, original_id);
+    assert_eq!(original_id, source.id.0);
+
+    assert!(session::history::undo_in(&mut s.session).is_some());
+    assert_eq!(notes(&s.session).len(), 1);
+    assert_eq!(notes(&s.session)[0].id.0, source.id.0);
+    assert!(session::history::redo_in(&mut s.session).is_some());
+    assert_eq!(notes(&s.session).iter().find(|n| n.position == 0).unwrap().id.0, copy_id);
+    assert_eq!(notes(&s.session).iter().find(|n| n.position == 96).unwrap().id.0, source.id.0);
+}
+
+#[test]
+fn slicing_and_chopping_assign_new_ids_to_the_later_pieces() {
+    let mut app = app();
+    let s = &mut app.state;
+    let i = add_note(s, 4, 0, 60);
+    pattern_mut(&mut s.session).notes[i].length = 96;
+    session::control::settle_in(&mut s.session);
+    let original = notes(&s.session)[i].id.0;
+    assert_ne!(original, 0);
+    s.session.history.reset();
+
+    assert_eq!(slice(s, 48), 1);
+    session::history::settle(&mut s.session);
+    session::control::settle_in(&mut s.session);
+    let split = notes(&s.session)[1].id.0;
+    assert_eq!(notes(&s.session)[0].id.0, original);
+    assert_ne!(split, 0);
+    assert_ne!(split, original);
+
+    s.piano.clear_selection();
+    assert!(crate::piano_tools::apply_as(
+        s,
+        |_, ns| crate::piano_tools::chop_from_start(ns, 24),
+        Some("Piano roll chop"),
+    ));
+    session::history::settle(&mut s.session);
+    session::control::settle_in(&mut s.session);
+    let ids: std::collections::HashSet<_> = notes(&s.session).iter().map(|n| n.id.0).collect();
+    assert_eq!(ids.len(), 4);
+    assert!(!ids.contains(&0));
+    assert_eq!(notes(&s.session)[0].id.0, original);
+    assert_eq!(notes(&s.session)[2].id.0, split);
+    assert!(session::history::undo_in(&mut s.session).is_some());
+    assert_eq!(notes(&s.session).iter().map(|n| n.id.0).collect::<Vec<_>>(), [original, split]);
+    assert!(session::history::redo_in(&mut s.session).is_some());
+    assert_eq!(notes(&s.session).iter().map(|n| n.id.0).collect::<std::collections::HashSet<_>>(), ids);
+}
+
+#[test]
 fn add_sort_select_undo() {
     let mut a = app();
     let s = &mut a.state;

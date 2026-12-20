@@ -232,7 +232,9 @@ pub fn slice(s: &mut State, tick: u32) -> usize {
     for &i in &cut {
         let n = p.notes[i];
         p.notes[i].length = tick - n.position;
-        p.notes.push(Note { position: tick, length: n.position + n.length - tick, ..n });
+        // The second half is a new note. Keeping the source id can make it take
+        // the original's identity when the session assigns ids after the edit.
+        p.notes.push(Note { position: tick, length: n.position + n.length - tick, id: model::Id::NONE, ..n });
     }
     s.piano.clear_selection();
     finish_edit(s);
@@ -283,7 +285,7 @@ pub fn paste(s: &mut State, clip: &[Note], at: u32) {
     let p = pattern_mut(&mut s.session);
     let start = p.notes.len();
     for n in clip {
-        p.notes.push(Note { position: n.position - first + at, channel: ch, ..*n });
+        p.notes.push(Note { position: n.position - first + at, channel: ch, id: model::Id::NONE, ..*n });
     }
     // Copies of grouped notes make groups of their own (spec: ui/piano-note-groups.md §2).
     crate::note_groups::regroup_copies(&mut p.notes, start);

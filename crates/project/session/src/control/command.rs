@@ -3354,8 +3354,15 @@ impl Command {
                 let notes = notes_of(&s.project, &notes, &s.project.patterns[place].notes)?;
                 let only =
                     channel.map(|c| channel_row(&s.project, c).map(|r| s.project.channels[r].index)).transpose()?;
-                let held: std::collections::HashSet<u32> =
-                    s.project.patterns[place].notes.iter().map(|n| n.id.0).filter(|&i| i != 0).collect();
+                // Only notes being replaced can keep their ids. Notes on other
+                // channels remain in the pattern and must retain theirs.
+                let held: std::collections::HashSet<u32> = s.project.patterns[place]
+                    .notes
+                    .iter()
+                    .filter(|n| only.is_none_or(|c| n.channel == c))
+                    .map(|n| n.id.0)
+                    .filter(|&i| i != 0)
+                    .collect();
                 let (notes, ids) = with_ids(s, notes, &held);
                 let p = &mut s.project.for_command(&COMMAND_WRITE).patterns[place];
                 p.notes.retain(|n| only.is_some_and(|c| n.channel != c));
