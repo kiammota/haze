@@ -960,7 +960,7 @@ fn command_line_flags() {
 #[test]
 fn saving_asks_the_user_unless_headless() {
     let mut a = app();
-    let path = std::env::temp_dir().join(format!("lemon-control-save-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("lemon-control-save-{}.hz", std::process::id()));
     let mut c = rpc::Client { name: "Helper".into(), level: Level::Edit, saves: false, token: None };
     a.state.dialogs.clear();
     let r = a.rpc(&mut c, "save", &json!({"path": path})).ok().unwrap();
@@ -970,11 +970,10 @@ fn saving_asks_the_user_unless_headless() {
         crate::dialog::Reply::Button(crate::dialog::Answer::Yes),
     );
     assert!(path.exists(), "saved once the user said yes");
-    let _ = std::fs::remove_file(&path);
     let mut c = rpc::Client { name: "Script".into(), level: Level::Edit, saves: true, token: None };
     let r = a.rpc(&mut c, "save", &json!({"path": path})).ok().unwrap();
     assert_eq!(r["saved"], json!(path.display().to_string()));
-    let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let saved = crate::app::read_saved_project_for_test(&path);
     assert_eq!(saved.channels.len(), a.state.session.project.channels.len());
     let _ = std::fs::remove_file(&path);
 }

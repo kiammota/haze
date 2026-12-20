@@ -739,17 +739,18 @@ fn playlist_stretch_mode() {
     // Saved with a new project's audio clip channel.
     app.key(&crate::keys::Key::Character("y".into()), true, false);
     app.state.session.project.project_mut_for_test().channels[row].sound.set_stretch_multiplier(2.0);
-    let path = std::env::temp_dir().join(format!("app-stretch-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("app-stretch-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
     let ch = back.channels.iter().find(|c| c.kind == ChannelKind::AudioClip).expect("the audio clip channel");
     assert_eq!(ch.sound.stretch, [0, 0, 10000, 0]);
     // And changed in that existing file (its event 215 patched).
-    let mut app2 = App::new(Some(path.clone()));
+    let mut app2 = App::new(None);
+    app2.open_for_test(path.clone());
     let row2 = app2.state.session.project.channels.iter().position(|c| c.kind == ChannelKind::AudioClip).unwrap();
     app2.state.session.project.project_mut_for_test().channels[row2].sound.set_stretch_multiplier(0.5);
     app2.save_to(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
     assert_eq!(back.channels[row2].sound.stretch, [0, 0, (-10000i32) as u32, 0]);
     let _ = (std::fs::remove_file(&path), std::fs::remove_file(&wav));
 }

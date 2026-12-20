@@ -1,5 +1,31 @@
 use crate::app::*;
 
+/// Validate a rolling backup on the same worker that reads the failed project.
+fn read_for_open(
+    path: &Path,
+    associated_hz: Option<&Path>,
+    progress: impl FnMut(&str, f32),
+    cancelled: impl Fn() -> bool,
+) -> ProjectOpenResult {
+    crate::project_io::read_with_metadata_cancelled(path, associated_hz, progress, &cancelled).map_err(
+        |(error, legacy)| {
+            let backup = if !cancelled() && crate::project_files::is_hz(path) {
+                match session::recovery::validated_hz_backup(path) {
+                    Ok(backup) if !cancelled() => backup,
+                    Ok(_) => None,
+                    Err(error) => {
+                        hazelog::warn!("Could not validate project backup: {error}");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            (error, legacy, backup)
+        },
+    )
+}
+
 impl App {
     pub fn open(&mut self, path: PathBuf) {
         // A later open request supersedes a background parse; its result must never replace the newer choice.
@@ -23,7 +49,15 @@ impl App {
         // Small projects finish quickly enough not to need a loading screen. Large files are read and parsed off the
         // UI thread so opening them does not freeze painting or input.
         const ASYNC_OPEN_BYTES: u64 = 2 * 1024 * 1024;
-        if associated_hz.is_some() || std::fs::metadata(&path).is_ok_and(|m| m.len() >= ASYNC_OPEN_BYTES) {
+        let hz = crate::project_files::is_hz(&path);
+        let backup_exists = hz && path.with_extension("hz.bak").is_file();
+        let background_hz =
+            cfg!(not(any(test, feature = "test-util"))) && (hz || crate::project_io::is_hz_backup(&path));
+        if associated_hz.is_some()
+            || backup_exists
+            || background_hz
+            || std::fs::metadata(&path).is_ok_and(|m| m.len() >= ASYNC_OPEN_BYTES)
+        {
             let (tx, result) = std::sync::mpsc::channel();
             let progress = std::sync::Arc::new(std::sync::Mutex::new(("Starting".to_string(), 0.0)));
             let worker_progress = progress.clone();
@@ -31,7 +65,7 @@ impl App {
             let worker_cancelled = cancelled.clone();
             let worker_path = path.clone();
             match std::thread::Builder::new().name("project-open".into()).spawn(move || {
-                let result = crate::project_io::read_with_metadata_cancelled(
+                let result = read_for_open(
                     &worker_path,
                     associated_hz.as_deref(),
                     |stage, fraction| {
@@ -55,22 +89,18 @@ impl App {
                 }
             }
         }
-        let result = crate::project_io::read_with_metadata(&path);
+        let result = read_for_open(&path, associated_hz.as_deref(), |_, _| {}, || false);
         self.finish_open(path, result);
     }
 
-    pub(in crate::app) fn finish_open(
-        &mut self,
-        path: PathBuf,
-        read: Result<crate::project_io::OpenedProject, (String, Option<String>)>,
-    ) {
+    pub(in crate::app) fn finish_open(&mut self, path: PathBuf, read: ProjectOpenResult) {
         let recovering = self.is_opening_recovery(&path);
         // A project in the layout used before version 24.2 is converted to the current one as it opens, and is saved in
         // that layout (spec: flp/layouts.md "Converting to the newer layout"). One the conversion cannot handle gets a
         // dialog that says so, not just a line in the hint bar.
-        let (result, legacy) = match read {
-            Ok(opened) => (Ok(opened), None),
-            Err((e, legacy)) => (Err(e), legacy),
+        let (result, legacy, backup) = match read {
+            Ok(opened) => (Ok(opened), None, None),
+            Err((e, legacy, backup)) => (Err(e), legacy, backup),
         };
         if let Some(v) = legacy {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -87,7 +117,16 @@ impl App {
             );
         }
         match result {
-            Ok(crate::project_io::OpenedProject { file, project, metadata, associated_hz, warning, .. }) => {
+            Ok(crate::project_io::OpenedProject {
+                file,
+                project,
+                metadata,
+                associated_hz,
+                disk_identity,
+                warning,
+                ..
+            }) => {
+                let from_backup = crate::project_io::is_hz_backup(&path);
                 crate::project_io::open_in_with_metadata(
                     &mut self.state.session,
                     file,
@@ -95,8 +134,14 @@ impl App {
                     path.clone(),
                     metadata,
                 );
+                if !from_backup {
+                    crate::project_io::adopt_disk_identity(&mut self.state.session, disk_identity);
+                }
                 if let Some(hz) = associated_hz {
                     self.state.session.path = Some(hz);
+                }
+                if from_backup {
+                    self.state.session.path = None;
                 }
                 self.forget_project_ui();
                 self.project_save_tick();
@@ -106,7 +151,7 @@ impl App {
                     Some(warning) => format!("Opened {}. {warning}", path.display()),
                     None => format!("Opened {}", path.display()),
                 });
-                if !recovering {
+                if !recovering && !from_backup {
                     crate::templates::remember(&path);
                     crate::recent::add(&path);
                 }
@@ -133,6 +178,10 @@ impl App {
                     self.state.message = Some(format!("{}. {m}", self.state.message.take().unwrap_or_default()));
                 }
                 self.mark_saved();
+                if from_backup {
+                    self.state.session.plugin_edited = true;
+                    self.state.message = Some("Opened backup as an untitled project. Use Save As to keep it.".into());
+                }
                 if recovering {
                     self.finish_recovery_open(true);
                 }
@@ -145,6 +194,24 @@ impl App {
                     self.finish_recovery_open(false);
                 }
                 self.state.message = Some(format!("Could not open {}: {e}", path.display()));
+                if let Some(backup) = backup {
+                    use crate::dialog::{self, Answer, Kind, Msg, Then};
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    self.show_msg(
+                        Msg::new(
+                            Kind::Question,
+                            "Open project backup",
+                            dialog::spans(&[
+                                "Could not open ",
+                                &name,
+                                ". A valid backup is available.\n\nOpen the backup as an untitled project?",
+                            ]),
+                            &[Answer::Yes, Answer::No],
+                            Then::OpenProjectBackup(backup),
+                        )
+                        .labelled(&["Open backup", "Cancel"]),
+                    );
+                }
             }
         }
     }

@@ -348,50 +348,53 @@ mod tests {
         const INIT: (f64, f64) = (0.5, 140.0);
         const MOVED: (f64, f64) = (1.0, 90.0);
         let dir = std::env::temp_dir();
-        let path = dir.join(format!("lemon-init-open-{}.flp", std::process::id()));
-        let resaved = dir.join(format!("lemon-init-open-{}-resaved.flp", std::process::id()));
+        let path = dir.join(format!("lemon-init-open-{}.hz", std::process::id()));
+        let resaved = dir.join(format!("lemon-init-open-{}-resaved.hz", std::process::id()));
         let stored = |p: &std::path::Path| {
-            let f = flp::FlpFile::parse(&std::fs::read(p).unwrap()).unwrap();
+            let f = flp::FlpFile::parse(&hz::read_project(p).unwrap()).unwrap();
             let q = flp::project::load(&f).unwrap();
             (q.channels[0].volume, q.tempo.unwrap())
         };
         let mut a = song_app();
         a.state.set_song_mode(true);
         moved(&mut a);
-        a.save_to(path.clone());
+        a.save_to_for_test(path.clone());
         assert_eq!(stored(&path), MOVED);
         let mut b = App::new(None);
-        b.open(path.clone());
+        b.open_for_test(path.clone());
         assert!(b.state.song_mode());
         assert_eq!(controls(&b), INIT);
         assert!(!b.unsaved() && b.state.session.history.is_empty(), "opened, not changed");
-        b.save_to(resaved.clone());
+        b.save_to_for_test(resaved.clone());
         assert_eq!(stored(&resaved), INIT, "saved as the stored values");
 
         // Saved in pattern mode, with the clips: opened in pattern mode, the stored values.
         a.state.set_song_mode(false);
-        a.save_to(path.clone());
+        a.save_to_for_test(path.clone());
         let mut c = App::new(None);
         c.state.set_song_mode(true);
-        c.open(path.clone());
+        c.open_for_test(path.clone());
         assert!(!c.state.song_mode() && !pl::clips(&c.state.session).is_empty());
         assert_eq!(controls(&c), MOVED);
         // Without event 9 (a file from before Haze wrote it): song mode, even with no clips.
         pl::arr_mut(&mut a.state.session).clips.clear();
-        a.save_to(path.clone());
-        let mut f = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
+        a.save_to_for_test(path.clone());
+        let mut f = flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap();
         for c in &mut f.chunks {
             if let flp::ChunkBody::Events(ev) = &mut c.body {
                 ev.retain(|e| e.id != 9);
             }
         }
-        std::fs::write(&path, f.to_bytes().unwrap()).unwrap();
+        let legacy_path = path.with_extension("flp");
+        std::fs::write(&legacy_path, f.to_bytes().unwrap()).unwrap();
         let mut d = App::new(None);
-        d.open(path.clone());
+        d.open_for_test(legacy_path.clone());
         assert!(d.state.song_mode());
         assert_eq!(controls(&d), INIT);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&resaved);
+        let _ = std::fs::remove_file(&legacy_path);
+        let _ = std::fs::remove_file(path.with_extension("hz.bak"));
     }
 
     /// The browser lists the controls under Current project ▸ Initialized controls ("<owner> - <setting>"), a folder

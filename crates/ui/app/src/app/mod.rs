@@ -64,6 +64,42 @@ pub use crate::user_dir::THEME_DIR;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+impl App {
+    /// Exercise the background save and wait for its result before inspecting the file.
+    pub(crate) fn save_to_for_test(&mut self, target: PathBuf) {
+        crate::control::host::host_commands(&mut self.state.session);
+        let mode = if self.state.session.path.as_ref() == Some(&target) {
+            crate::project_io::SaveMode::Save
+        } else {
+            crate::project_io::SaveMode::SaveAs
+        };
+        self.start_project_save(target.clone(), mode);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while self.project_save.is_some() && std::time::Instant::now() < deadline {
+            self.project_save_tick();
+            if self.project_save.is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+        assert!(self.project_save.is_none(), "saving {} timed out", target.display());
+        assert_eq!(
+            self.project_save_status,
+            ProjectSaveStatus::Completed,
+            "saving {}: {:?}",
+            target.display(),
+            self.state.message
+        );
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn read_saved_project_for_test(path: &Path) -> model::Project {
+    let bytes =
+        if crate::project_files::is_hz(path) { hz::read_project(path).unwrap() } else { std::fs::read(path).unwrap() };
+    flp::project::load(&flp::FlpFile::parse(&bytes).unwrap()).unwrap()
+}
+
 /// Options Ã¢â€“Â¸ Detached (Haze's design, spec: ui/mixer.md Ã‚Â§6.2, ui/channel-rack.md Ã‚Â§17): the window bookkeeping,
 /// the menu entries, the paints and the input routed by surface. The native windows themselves are the shell's
 /// (`detached_win`).

@@ -107,11 +107,72 @@ pub fn prune(dir: &Path, name: &str, max: usize) {
 /// Before the project is saved over `target`: an existing file there is copied to the backup folder `dir` as
 /// `<name> (overwritten on ...).flp` (a copy of that name made earlier in the same minute is kept).
 pub fn keep_overwritten(target: &Path, dir: Option<PathBuf>) {
-    let Some(dir) = dir.filter(|_| target.is_file()) else { return };
-    let to = dir.join(file_name(&project_name(Some(target)), "overwritten", chrono::Local::now().naive_local()));
-    if !to.exists() && std::fs::create_dir_all(&dir).is_ok() {
-        let _ = std::fs::copy(target, to);
+    if let Err(error) = hz::target_identity(target)
+        .and_then(|identity| keep_overwritten_checked(target, dir.as_deref(), identity, &|| false))
+    {
+        hazelog::warn!("Could not preserve overwritten project: {error}");
     }
+}
+
+/// Copies the expected destination before a save replaces it. The backup is
+/// published only after the copy is complete and the destination is rechecked.
+pub(crate) fn keep_overwritten_checked(
+    target: &Path,
+    dir: Option<&Path>,
+    expected: Option<hz::TargetIdentity>,
+    cancelled: &impl Fn() -> bool,
+) -> Result<(), String> {
+    use std::io::{Read, Write};
+
+    let check = || {
+        if cancelled() {
+            Err("Project saving cancelled".to_string())
+        } else if hz::target_identity(target)? != expected {
+            Err(format!("Project destination changed externally: {}", target.display()))
+        } else {
+            Ok(())
+        }
+    };
+    check()?;
+    let (Some(dir), Some(_)) = (dir, expected) else { return Ok(()) };
+    let to = dir.join(file_name(&project_name(Some(target)), "overwritten", chrono::Local::now().naive_local()));
+    // One overwritten copy per project per minute is retained.
+    if to.is_file() {
+        return Ok(());
+    }
+    let copy = || -> Result<(), String> {
+        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        let mut source = std::fs::File::open(target).map_err(|error| error.to_string())?;
+        let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(|error| error.to_string())?;
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            check()?;
+            let count = source.read(&mut buffer).map_err(|error| error.to_string())?;
+            if count == 0 {
+                break;
+            }
+            temp.write_all(&buffer[..count]).map_err(|error| error.to_string())?;
+        }
+        temp.as_file().sync_all().map_err(|error| error.to_string())?;
+        check()?;
+        match temp.persist_noclobber(&to) {
+            Ok(_) => {}
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists && to.is_file() => {}
+            Err(error) => return Err(error.error.to_string()),
+        }
+        #[cfg(unix)]
+        if let Ok(folder) = std::fs::File::open(dir) {
+            folder.sync_all().map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    };
+    copy().map_err(|error| {
+        if error == "Project saving cancelled" || error.contains("changed externally") {
+            error
+        } else {
+            format!("Could not preserve overwritten project {}: {error}", target.display())
+        }
+    })
 }
 
 /// Whether the Autosave timer ran out (it follows the interval set: Never stops it).
@@ -243,6 +304,36 @@ mod tests {
         }
         assert_eq!(interval(2), Some(Duration::from_secs(600)), "Occasionally");
         assert_eq!((interval(0), interval(5), interval(6)), (None, Some(Duration::from_secs(60)), None));
+    }
+
+    #[test]
+    fn overwritten_copy_is_complete_and_a_changed_target_is_not_published() {
+        use std::cell::Cell;
+
+        let dir = scratch("checked-copy");
+        let target = dir.with_extension("hz");
+        let _ = std::fs::remove_file(&target);
+        let original = vec![42; 128 * 1024];
+        std::fs::write(&target, &original).unwrap();
+        let expected = hz::target_identity(&target).unwrap();
+        let calls = Cell::new(0);
+        let result = keep_overwritten_checked(&target, Some(&dir), expected, &|| {
+            calls.set(calls.get() + 1);
+            if calls.get() == 3 {
+                std::fs::write(&target, b"changed by another process").unwrap();
+            }
+            false
+        });
+        assert!(result.unwrap_err().contains("changed externally"));
+        assert!(names(&dir).is_empty(), "a partial copy is never published");
+
+        std::fs::write(&target, &original).unwrap();
+        keep_overwritten_checked(&target, Some(&dir), hz::target_identity(&target).unwrap(), &|| false).unwrap();
+        let copies = names(&dir);
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read(dir.join(&copies[0])).unwrap(), original);
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_file(target);
     }
 
     /// The oldest autosaves of the project's name go; other names and "overwritten on" copies stay.

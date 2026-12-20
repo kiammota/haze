@@ -138,6 +138,8 @@ pub struct CompactAutomation {
 
 #[derive(Clone, Debug, Default)]
 pub struct WriteMetrics {
+    /// Identity of the file that was atomically installed by this write.
+    pub target_identity: Option<TargetIdentity>,
     pub rewritten_chunks: usize,
     pub reused_chunks: usize,
     pub elapsed_ms: u128,
@@ -1436,6 +1438,9 @@ fn write_atomic_impl(
     if old_manifest_and_index.as_ref().is_some_and(|(manifest, _)| manifest.format_version < FORMAT_VERSION) {
         preserve_migration_source(target)?;
     }
+    // Capture the completed temporary file's identity before the rename. A later
+    // writer may replace the destination immediately after our commit.
+    metrics.target_identity = Some(target_identity(&temp)?.ok_or_else(|| "Missing completed HZ file".to_string())?);
     crate_replace(target, &temp, original_identity)?;
     metrics.elapsed_ms = started.elapsed().as_millis();
     Ok(metrics)

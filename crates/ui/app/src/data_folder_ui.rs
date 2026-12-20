@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn where_the_data_folder_is() {
         let mut p = Project::default();
-        let file = Path::new("/music/song/song.flp");
+        let file = Path::new("/music/song/song.hz");
         assert_eq!(resolve(&p, Some(file)), None);
         p.data_folder = Some(DataFolder { choice: DataFolder::RELATIVE, folder: "C:\\Elsewhere\\".into() });
         assert_eq!(resolve(&p, Some(file)), Some(PathBuf::from("/music/song")));
@@ -376,12 +376,13 @@ mod tests {
         app.set_data_folder_choice(DataFolder::RELATIVE);
         assert!(app.unsaved());
         assert_eq!(folder(&app.state), None, "never saved: none yet");
-        let song = dir.join("song.flp");
-        app.save_to(song.clone());
+        let song = dir.join("song.hz");
+        app.save_to_for_test(song.clone());
         assert_eq!(folder(&app.state), Some(dir.clone()));
         assert_eq!(path_text(&app.state), format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR));
-        app.save_to(song.clone());
-        let opened = App::new(Some(song.clone()));
+        app.save_to_for_test(song.clone());
+        let mut opened = App::new(Some(song.clone()));
+        opened.wait_for_project_open();
         assert_eq!(
             opened.state.session.project.data_folder,
             Some(DataFolder { choice: DataFolder::RELATIVE, folder: folder_text(&dir) })
@@ -389,14 +390,14 @@ mod tests {
         // A copy elsewhere still names `dir` in 202: opened, its data folder is its own folder; saved, 202 follows.
         let other = dir.join("moved");
         std::fs::create_dir_all(&other).unwrap();
-        std::fs::copy(&song, other.join("song.flp")).unwrap();
-        let mut moved = App::new(Some(other.join("song.flp")));
+        std::fs::copy(&song, other.join("song.hz")).unwrap();
+        let mut moved = App::new(Some(other.join("song.hz")));
+        moved.wait_for_project_open();
         assert_eq!(folder(&moved.state), Some(other.clone()));
-        moved.save_to(other.join("song.flp"));
-        assert_eq!(
-            App::new(Some(other.join("song.flp"))).state.session.project.data_folder.clone().unwrap().folder,
-            folder_text(&other)
-        );
+        moved.save_to_for_test(other.join("song.hz"));
+        let mut reopened = App::new(Some(other.join("song.hz")));
+        reopened.wait_for_project_open();
+        assert_eq!(reopened.state.session.project.data_folder.clone().unwrap().folder, folder_text(&other));
         // Specified keeps the folder; none empties 202.
         moved.set_data_folder_choice(DataFolder::SPECIFIED);
         assert_eq!(moved.state.session.project.data_folder.as_ref().unwrap().folder, folder_text(&other));
@@ -418,14 +419,14 @@ mod tests {
         let work = dir.join("work");
         std::fs::create_dir_all(&work).unwrap();
         let mut app = App::new(None);
-        app.save_to(work.join("t.flp"));
+        app.save_to_for_test(work.join("t.hz"));
         app.state.set_tempo(99.0);
-        app.save_to(work.join("t.flp"));
+        app.save_to_for_test(work.join("t.hz"));
         let count = |d: &Path| std::fs::read_dir(d).map(|r| r.count()).unwrap_or(0);
         assert_eq!((count(&global), count(&work.join(BACKUP_DIR))), (1, 0), "no data folder: the global folder");
         app.set_data_folder_choice(DataFolder::RELATIVE);
         app.state.set_tempo(98.0);
-        app.save_to(work.join("t.flp"));
+        app.save_to_for_test(work.join("t.hz"));
         assert_eq!((count(&global), count(&work.join(BACKUP_DIR))), (1, 1), "into <data folder>/Backup");
         let path = app.state.session.path.clone();
         assert_eq!(backup_folder(&app.state.session, path.as_deref()), Some(work.join(BACKUP_DIR)));
@@ -491,7 +492,7 @@ mod tests {
         assert_eq!(choice(&app.state.session.project), DataFolder::RELATIVE);
         assert_eq!(app.state.message.as_deref(), Some("Data folder: Store data relative to the project file"));
         // Saved: Rename and Copy work; the path shows the folder.
-        app.save_to(dir.join("p.flp"));
+        app.save_to_for_test(dir.join("p.hz"));
         app.paint(&mut c, None);
         let r = hit(&app, &Action::Settings(SAct::Button(RENAME))).expect("Rename works");
         assert_eq!(app.hits.iter().rev().find(|h| h.rect == r).unwrap().hint, RENAME_HINT);
@@ -504,12 +505,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A project saved as `<dir>/<name>/<name>.flp` with "relative": its data folder is `<dir>/<name>`.
+    /// A project saved as `<dir>/<name>/<name>.hz` with "relative": its data folder is `<dir>/<name>`.
     fn saved_with_folder(dir: &Path, name: &str) -> App {
         let mut app = App::new(None);
         app.set_data_folder_choice(DataFolder::RELATIVE);
         std::fs::create_dir_all(dir.join(name)).unwrap();
-        app.save_to(dir.join(name).join(format!("{name}.flp")));
+        app.save_to_for_test(dir.join(name).join(format!("{name}.hz")));
         assert_eq!(folder(&app.state), Some(dir.join(name)));
         app
     }
@@ -553,8 +554,9 @@ mod tests {
         assert_eq!(app.state.session.project.channels[0].sample_path.as_deref(), Some(copy.to_string_lossy().as_ref()));
         assert!(app.unsaved(), "a change of the project");
         // The next save writes the new path.
-        app.save_to(dir.join("song").join("song.flp"));
-        let opened = App::new(Some(dir.join("song").join("song.flp")));
+        app.save_to_for_test(dir.join("song").join("song.hz"));
+        let mut opened = App::new(Some(dir.join("song").join("song.hz")));
+        opened.wait_for_project_open();
         assert_eq!(
             opened.state.session.project.channels[0].sample_path.as_deref(),
             Some(copy.to_string_lossy().as_ref())
@@ -570,7 +572,7 @@ mod tests {
     }
 
     /// The folder button: a picker titled "Select a directory", then Attention. Save to the folder saves the project as
-    /// `<folder>/<name>.flp` with the specified folder (and copies the samples while Copy is ticked); the old file stays.
+    /// `<folder>/<name>.hz` with the specified folder (and copies the samples while Copy is ticked); the old file stays.
     /// Don't save to the folder only sets the folder.
     #[test]
     fn the_folder_button() {
@@ -591,7 +593,7 @@ mod tests {
             app.state.session.project.data_folder,
             Some(DataFolder { choice: DataFolder::SPECIFIED, folder: folder_text(&picked) })
         );
-        assert_eq!(app.state.session.path, Some(dir.join("song").join("song.flp")), "nothing saved");
+        assert_eq!(app.state.session.path, Some(dir.join("song").join("song.hz")), "nothing saved");
         assert!(std::fs::read_dir(&picked).unwrap().next().is_none());
         // Save to the folder, with Copy ticked.
         crate::prefs::set_check(&crate::prefs::COPY_USED_SAMPLES, true);
@@ -602,7 +604,8 @@ mod tests {
         app.dialog_click(crate::dialog::DHit::Button(0));
         assert_eq!(app.state.session.path, Some(other.join("song.hz")));
         assert!(!app.unsaved());
-        let opened = App::new(Some(other.join("song.hz")));
+        let mut opened = App::new(Some(other.join("song.hz")));
+        opened.wait_for_project_open();
         assert_eq!(
             opened.state.session.project.data_folder,
             Some(DataFolder { choice: DataFolder::SPECIFIED, folder: folder_text(&other) })
@@ -612,7 +615,7 @@ mod tests {
             opened.state.session.project.channels[0].sample_path.as_deref(),
             Some(copy.to_string_lossy().as_ref())
         );
-        assert!(dir.join("song").join("song.flp").is_file(), "the old file stays");
+        assert!(dir.join("song").join("song.hz").is_file(), "the old file stays");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -630,7 +633,7 @@ mod tests {
         file(&kick, 12);
         app.state.session.project.project_mut_for_test().channels[0].sample_path =
             Some(kick.to_string_lossy().into_owned());
-        app.save_to(dir.join("t2spec").join("t2spec.flp"));
+        app.save_to_for_test(dir.join("t2spec").join("t2spec.hz"));
         app.open_rename();
         let form = |app: &App| match &app.state.dialogs.last().unwrap().body {
             crate::dialog::Body::Project(Form::Rename(f)) => f.clone(),
@@ -652,10 +655,11 @@ mod tests {
         );
         app.dialog_click(crate::dialog::DHit::Button(0));
         let new = dir.join("T3");
-        assert!(!dir.join("t2spec").exists() && new.join("T3.flp").is_file() && !new.join("t2spec.flp").exists());
-        assert_eq!(app.state.session.path, Some(new.join("T3.flp")));
+        assert!(!dir.join("t2spec").exists() && new.join("T3.hz").is_file() && !new.join("t2spec.hz").exists());
+        assert_eq!(app.state.session.path, Some(new.join("T3.hz")));
         let moved = new.join(SAMPLES_DIR).join("kick.wav");
-        let opened = App::new(Some(new.join("T3.flp")));
+        let mut opened = App::new(Some(new.join("T3.hz")));
+        opened.wait_for_project_open();
         assert_eq!(
             opened.state.session.project.channels[0].sample_path.as_deref(),
             Some(moved.to_string_lossy().as_ref())
@@ -678,7 +682,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("Taken")).unwrap();
         app.rename_project("Taken", Some("Taken"));
         assert_eq!(top_msg(&app).map(|m| m.0), Some(Rename::TITLE.to_string()));
-        assert!(new.join("T3.flp").is_file() && app.state.session.path == Some(new.join("T3.flp")));
+        assert!(new.join("T3.hz").is_file() && app.state.session.path == Some(new.join("T3.hz")));
         app.dialog_click(crate::dialog::DHit::Button(0));
         // Unticked: only the file.
         app.open_rename();
@@ -687,7 +691,7 @@ mod tests {
         app.key(&Key::Named(NamedKey::Enter), false, false);
         assert_eq!(top_msg(&app).map(|m| m.1), Some("Are you sure you want to rename this project?".into()));
         app.dialog_click(crate::dialog::DHit::Button(0));
-        assert!(new.join("T4.flp").is_file() && !new.join("T3.flp").exists());
+        assert!(new.join("T4.hz").is_file() && !new.join("T3.hz").exists());
         // Cancel and an empty name do nothing.
         app.open_rename();
         app.key(&Key::Named(NamedKey::Backspace), false, false);
@@ -696,7 +700,7 @@ mod tests {
         app.dialog_click(crate::dialog::DHit::Button(0));
         app.key(&Key::Named(NamedKey::Escape), false, false);
         assert!(app.state.dialogs.is_empty());
-        assert!(new.join("T4.flp").is_file());
+        assert!(new.join("T4.hz").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -756,7 +760,7 @@ mod tests {
         let rows = shown(&mut app);
         let inside: Vec<_> =
             rows.iter().filter(|r| r.key.starts_with(&format!("{key}/"))).map(|r| (r.depth, r.label.clone())).collect();
-        assert_eq!(inside, vec![(2, SAMPLES_DIR.to_string()), (3, "kick".to_string()), (2, "song.flp".to_string())]);
+        assert_eq!(inside, vec![(2, SAMPLES_DIR.to_string()), (3, "kick".to_string()), (2, "song.hz".to_string())]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

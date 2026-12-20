@@ -19,6 +19,10 @@ pub struct Session {
     pub control: crate::control::Control,
     pub file: Option<flp::FlpFile>,
     pub path: Option<PathBuf>,
+    /// An FLP opened as a source remains protected after saving the project elsewhere.
+    pub imported_flp: Option<PathBuf>,
+    /// Identity of the HZ file this session opened or last committed.
+    pub disk_identity: Option<hz::TargetIdentity>,
     /// Metadata belongs to the open project and remains available if its source file moves.
     pub hz_metadata: std::sync::Arc<hz::HazeMetadata>,
     /// What playback reads outside the project changed since the playing engine last got it; `App::tick` sends it to
@@ -216,6 +220,8 @@ impl Session {
             control: Default::default(),
             file: None,
             path: None,
+            imported_flp: None,
+            disk_identity: None,
             hz_metadata: Default::default(),
             dirty: false,
             sample_loads: Vec::new(),

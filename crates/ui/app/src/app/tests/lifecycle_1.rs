@@ -8,14 +8,15 @@ fn hz_project_path_is_kept_for_save_and_open() {
     let path = dir.join("saved.hz");
 
     let mut app = App::new(None);
-    app.save_to(path.clone());
+    app.save_to_for_test(path.clone());
     assert_eq!(app.state.session.path.as_deref(), Some(path.as_path()));
 
     app.save(false);
     assert_eq!(app.state.session.path.as_deref(), Some(path.as_path()));
     assert!(app.state.dialogs.is_empty());
 
-    let reopened = App::new(Some(path.clone()));
+    let mut reopened = App::new(Some(path.clone()));
+    reopened.wait_for_project_open();
     assert_eq!(reopened.state.session.path.as_deref(), Some(path.as_path()));
     assert!(crate::recent::list().iter().any(|recent| recent == &path));
 
@@ -44,6 +45,7 @@ fn ctrl_s_first_save_creates_hz_and_second_save_reuses_it() {
     assert!(hz.is_file());
 
     let mut reopened = App::new(Some(hz.clone()));
+    reopened.wait_for_project_open();
     let shown_after_open = crate::dialog::fake::shown();
     reopened.key(&crate::keys::Key::Character("s".into()), true, false);
     assert_eq!(crate::dialog::fake::shown(), shown_after_open);
@@ -204,19 +206,18 @@ fn new_project_saves_and_reloads() {
     // A changed mixer is kept: the save gives the new file a playlist, which the mixer is stored after.
     app.state.session.project.project_mut_for_test().mixer[3].name = Some("Drums".into());
     app.state.session.project.project_mut_for_test().mixer[3].volume = Some(0.5);
-    let path = std::env::temp_dir().join(format!("haze-new-{}.flp", std::process::id()));
-    app.save_to(path.clone());
+    let path = std::env::temp_dir().join(format!("haze-new-{}.hz", std::process::id()));
+    app.save_to_for_test(path.clone());
     assert!(
         app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")),
         "{:?}",
         app.state.message
     );
-    let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
+    let file = flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap();
     if let Some(keep) = std::env::var_os("OS_KEEP_FLP") {
-        let _ = std::fs::copy(&path, keep); // for checking the file in FL by hand
+        let _ = std::fs::write(keep, hz::read_project(&path).unwrap()); // for checking the file in FL by hand
     }
     let back = flp::project::load(&file).unwrap();
-    let _ = std::fs::remove_file(&path);
     assert_eq!(back.tempo, Some(111.0));
     assert_eq!(back.channels.len(), 5);
     assert_eq!(back.patterns[0].notes.len(), 1);
@@ -225,9 +226,10 @@ fn new_project_saves_and_reloads() {
     assert_eq!((back.mixer[3].name.as_deref(), back.mixer[3].volume), (Some("Drums"), Some(0.5)));
     // Saving again goes through apply on the same file.
     app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note::step(1, 96));
-    app.save_to(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    app.save_to_for_test(path.clone());
+    let back = flp::project::load(&flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap()).unwrap();
     let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("hz.bak"));
     assert_eq!(back.patterns[0].notes.len(), 2);
     assert_eq!(back.mixer[3].name.as_deref(), Some("Drums"));
 }
@@ -262,6 +264,7 @@ fn project_lifecycle_save_recent_reopen_and_flp_import() {
     let mut reopened = App::new(None);
     let recent_index = crate::recent::list().iter().position(|p| p == &new_hz).expect("saved project is recent");
     reopened.open_recent(recent_index);
+    reopened.wait_for_project_open();
     assert_eq!(reopened.state.session.path.as_deref(), Some(new_hz.as_path()));
     assert!(!reopened.unsaved());
     let dialogs_before_reopened_save = crate::dialog::fake::shown();
@@ -274,7 +277,7 @@ fn project_lifecycle_save_recent_reopen_and_flp_import() {
     source.save_to(flp.clone());
     let original_flp = std::fs::read(&flp).unwrap();
     let mut imported = App::new(None);
-    imported.open(flp.clone());
+    imported.open_for_test(flp.clone());
     assert_eq!(imported.state.session.path.as_deref(), Some(flp.as_path()));
     imported.state.set_tempo(123.0);
     let imported_target = dir.join("imported.hz");
@@ -292,6 +295,7 @@ fn project_lifecycle_save_recent_reopen_and_flp_import() {
     let mut imported_reopened = App::new(None);
     let recent_index = crate::recent::list().iter().position(|p| p == &imported_target).expect("imported HZ is recent");
     imported_reopened.open_recent(recent_index);
+    imported_reopened.wait_for_project_open();
     let dialogs_before_imported_reopen_save = crate::dialog::fake::shown();
     ctrl_s(&mut imported_reopened);
     assert_eq!(crate::dialog::fake::shown(), dialogs_before_imported_reopen_save);

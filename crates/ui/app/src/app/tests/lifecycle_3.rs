@@ -8,16 +8,12 @@ fn unsaved_changes_and_new_versions() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut app = App::new(None);
     assert!(!app.unsaved(), "a fresh project");
-    app.save_to(dir.join("Song.lemon"));
+    app.save_to_for_test(dir.join("Song.hz"));
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
-    app.open(dir.join("Song.lemon"));
+    app.open_for_test(dir.join("Song.hz"));
     let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
-    let t0 = std::time::Instant::now();
-    while app.loading() && t0.elapsed() < std::time::Duration::from_secs(20) {
-        app.plugin_tick();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    app.wait_for_project_loading();
     for _ in 0..5 {
         app.tick();
         app.paint(&mut canvas, None);
@@ -50,7 +46,7 @@ fn flps_migrate_to_hz_files() {
     assert!(!flp::lemon::is_lemon(&plain), "a target named .flp is still written as an FLP");
     let before = std::fs::read(&flp).unwrap();
     let mut app = App::new(None);
-    app.open(flp.clone());
+    app.open_for_test(flp.clone());
     assert_eq!(app.state.tempo(), 123.0);
     app.state.set_tempo(124.0);
     let lemon = dir.join("Old.hz");
@@ -67,7 +63,7 @@ fn flps_migrate_to_hz_files() {
     assert!(!app.unsaved());
     assert_eq!(std::fs::read(&flp).unwrap(), before, "the FLP is still not written");
     let mut saved = App::new(None);
-    saved.open(lemon.clone());
+    saved.open_for_test(lemon.clone());
     let file = saved.state.session.file.as_ref().expect("embedded project in HZ");
     assert_eq!(flp::lemon::version(file), Some(flp::lemon::VERSION));
     assert_eq!(flp::lemon::saved_by_text(file), Some(format!("Haze {}", crate::version::VERSION)));
@@ -76,7 +72,7 @@ fn flps_migrate_to_hz_files() {
     app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
     assert_eq!(fake::shown().1, asked + 2);
     let mut back = App::new(None);
-    back.open(lemon.clone());
+    back.open_for_test(lemon.clone());
     assert_eq!((back.state.tempo(), back.state.session.path.as_deref()), (125.0, Some(lemon.as_path())));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -122,8 +118,8 @@ fn shift_ctrl_s_is_save_as() {
     app.state.session.project = crate::locked::Locked::new(test_project());
     // Something to export, so Ctrl+R gets as far as its file dialog.
     app.state.session.project.project_mut_for_test().patterns[0].notes.push(Note::step(0, 0));
-    let song = dir.join("Song.lemon");
-    app.save_to(song.clone());
+    let song = dir.join("Song.hz");
+    app.save_to_for_test(song.clone());
     let before = std::fs::read(&song).unwrap();
     let key = |app: &mut App, k: &str, shift: bool| {
         app.shift = shift;

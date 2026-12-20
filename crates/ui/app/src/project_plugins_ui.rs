@@ -196,7 +196,7 @@ mod tests {
     #[cfg(feature = "stock-parametric-eq-2")]
     fn hosted_plugins_save_and_reopen() {
         WRAP_BUILTINS.with(|w| w.set(true));
-        let path = std::env::temp_dir().join(format!("haze-wrapped-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-wrapped-{}.hz", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -225,7 +225,7 @@ mod tests {
         );
 
         // The file: a wrapped plugin channel and a wrapped slot.
-        let file = flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
+        let file = session::project_io::read(&path).unwrap().0;
         let saved = flp::project::load(&file).unwrap();
         let ch = &saved.channels[row];
         assert_eq!((ch.kind, ch.plugin.as_deref()), (ChannelKind::Plugin, Some(WRAPPER)));
@@ -244,7 +244,8 @@ mod tests {
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
         b.state.session.plugins.effects = crate::plugins::builtin_effects();
-        b.open(path.clone());
+        b.open_for_test(path.clone());
+        b.wait_for_project_loading();
         b.sync_wrapped();
         assert!(b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
         assert_eq!(b.state.session.plugins.sampler_path(row).as_deref(), Some("C:/samples/one.wav"));
@@ -255,7 +256,7 @@ mod tests {
         assert!(b.state.session.plugins.load_sample(row, "C:/samples/two.wav"));
         b.save_to(path.clone());
         assert!(b.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", b.state.message);
-        let again = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+        let again = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
         let _ = std::fs::remove_file(&path);
         let r2 = wrapped_channel(&again.channels[row]).unwrap();
         assert_eq!(Some(r2.state), b.state.session.plugins.state(row));
@@ -266,7 +267,7 @@ mod tests {
     #[test]
     fn linked_effects_save_wrapped_and_reopen() {
         use crate::plugins::LINKED_EFFECTS;
-        let path = std::env::temp_dir().join(format!("haze-linked-fx-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-linked-fx-{}.hz", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -327,7 +328,7 @@ mod tests {
             a.state.message
         );
 
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+        let saved = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
             let (t, slot) = at(k);
             let r = wrapped_slot(saved.mixer[usize::from(t)].slots[usize::from(slot)].as_ref().unwrap())
@@ -339,7 +340,8 @@ mod tests {
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
         b.state.session.plugins.effects = crate::plugins::builtin_effects();
-        b.open(path.clone());
+        b.open_for_test(path.clone());
+        b.wait_for_project_loading();
         b.sync_wrapped();
         let _ = std::fs::remove_file(&path);
         for (k, name) in LINKED_EFFECTS.iter().enumerate() {
@@ -368,7 +370,7 @@ mod tests {
     /// track keeps the hidden track last (spec: flp/events/mixer.md "Adding tracks").
     #[test]
     fn added_mixer_tracks_save_and_reopen() {
-        let path = std::env::temp_dir().join(format!("haze-tracks-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-tracks-{}.hz", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -394,7 +396,8 @@ mod tests {
             a.state.message
         );
         let mut b = App::new(None);
-        b.open(path.clone());
+        b.open_for_test(path.clone());
+        b.wait_for_project_loading();
         let _ = std::fs::remove_file(&path);
         assert_eq!(b.state.session.project.mixer, a.state.session.project.mixer);
         assert_eq!(crate::mixer::inserts(&b.state.session), crate::mixer::inserts(&a.state.session));
@@ -404,7 +407,7 @@ mod tests {
     /// ui/mixer-track-commands.md §4, flp/events/mixer.md "Removing tracks").
     #[test]
     fn trimmed_mixer_saves_and_reopens() {
-        let path = std::env::temp_dir().join(format!("haze-trim-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-trim-{}.hz", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -421,7 +424,8 @@ mod tests {
             a.state.message
         );
         let mut b = App::new(None);
-        b.open(path.clone());
+        b.open_for_test(path.clone());
+        b.wait_for_project_loading();
         let _ = std::fs::remove_file(&path);
         assert_eq!(b.state.session.project.mixer, a.state.session.project.mixer);
         assert_eq!(b.state.session.project.channels[4].mixer_track, 5);
@@ -431,7 +435,7 @@ mod tests {
     /// (spec: flp/events/plugins.md §1).
     #[test]
     fn hosted_native_effects_save_their_state() {
-        let path = std::env::temp_dir().join(format!("haze-native-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-native-{}.hz", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -453,7 +457,7 @@ mod tests {
         a.state.session.plugins.hosted.insert(fx_key(2, 1), crate::plugins::Hosted::new(plugin));
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+        let saved = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(
             saved.mixer[2].slots[1],
@@ -469,7 +473,7 @@ mod tests {
     fn reopened_projects_activate_plugins_before_their_state() {
         use session::order_probe::{self, Log};
         use host::Kind;
-        let path = std::env::temp_dir().join(format!("haze-state-order-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-state-order-{}.hz", std::process::id()));
         let log = Log::default();
         let probes = |pl: &mut Plugins| {
             pl.available = vec![
@@ -502,7 +506,8 @@ mod tests {
         let mut b = App::new(None);
         probes(&mut b.state.session.plugins);
         b.state.session.plugins.set_rate(48000);
-        b.open(path.clone());
+        b.open_for_test(path.clone());
+        b.wait_for_project_loading();
         b.sync_wrapped();
         let _ = std::fs::remove_file(&path);
         assert!(
@@ -546,7 +551,7 @@ mod tests {
     /// (spec: plugins/fruity-abi.md "Opened projects", "Saved state").
     #[test]
     fn opened_projects_host_their_native_plugins() {
-        let path = std::env::temp_dir().join(format!("haze-native-open-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-native-open-{}.hz", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -607,7 +612,7 @@ mod tests {
         );
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+        let saved = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(
             (saved.channels[harmor].plugin.as_deref(), saved.channels[harmor].plugin_state.as_deref()),
@@ -774,10 +779,8 @@ mod tests {
         a.state.session.project.project_mut_for_test().mixer[4].slots[0] = None;
 
         // Saved untouched: the VST2 plugin's wrapper is written as the file had it; the CLAP plugin as itself.
-        let path = std::env::temp_dir().join(format!("haze-stand-in-{}.flp", std::process::id()));
-        let reload = |path: &std::path::Path| {
-            flp::project::load(&flp::FlpFile::parse(&std::fs::read(path).unwrap()).unwrap()).unwrap()
-        };
+        let path = std::env::temp_dir().join(format!("haze-stand-in-{}.hz", std::process::id()));
+        let reload = |path: &std::path::Path| flp::project::load(&session::project_io::read(path).unwrap().0).unwrap();
         let named = a.state.session.project.mixer[2].slots[0].clone();
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);

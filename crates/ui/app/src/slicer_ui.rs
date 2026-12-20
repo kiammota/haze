@@ -98,7 +98,7 @@ mod tests {
     /// bytes, and the reopened project hosts it again from them (the file's own spelling of the id kept).
     #[test]
     fn slicer_channels_save_and_reopen() {
-        let file = std::env::temp_dir().join(format!("haze-slicer-{}.flp", std::process::id()));
+        let file = std::env::temp_dir().join(format!("haze-slicer-{}.hz", std::process::id()));
         let wav = loop_file("reopen");
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
@@ -111,20 +111,21 @@ mod tests {
         assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some(LEMON_SLICER));
         a.sync_slicer();
         assert!(a.state.session.hosted_rows.contains(&row));
-        a.save_to(file.clone());
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
+        a.save_to_for_test(file.clone());
+        let saved = crate::app::read_saved_project_for_test(&file);
         assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(lemon_slicer::params::default_state().as_slice()));
 
         let fl = state_for(&wav);
         assert!(a.state.session.plugins.set_state(row, &plugin_state(&crate::settings_file::store(), &fl)));
         a.state.session.project.project_mut_for_test().channels[row].plugin = Some("Fruity slicer".into());
-        a.save_to(file.clone());
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
+        a.save_to_for_test(file.clone());
+        let saved = crate::app::read_saved_project_for_test(&file);
         assert_eq!(saved.channels[row].plugin.as_deref(), Some("Fruity slicer"));
         assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(fl.as_slice()));
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
-        b.open(file.clone());
+        b.open_for_test(file.clone());
+        b.wait_for_project_loading();
         b.sync_slicer();
         assert!(b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
         assert_eq!(b.state.session.plugins.slicer_file_state(row), Some(fl.clone()));

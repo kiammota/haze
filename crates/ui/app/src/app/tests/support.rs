@@ -772,3 +772,41 @@ fn drag_to(app: &mut App, c: &mut Canvas, from: (f32, f32), to: (f32, f32)) {
     app.mouse_up();
     frame(app, c, None);
 }
+/// Wait for the project reader, leaving the separate plugin/sample loading stage to the caller.
+impl App {
+    pub(crate) fn wait_for_project_open(&mut self) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while self.opening.is_some() && std::time::Instant::now() < deadline {
+            self.opening_tick();
+            if self.opening.is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+        assert!(self.opening.is_none(), "project opening timed out: {:?}", self.project_loading());
+    }
+
+    /// Open a project and wait for the reader to adopt it. Opening errors remain test failures.
+    pub(crate) fn open_for_test(&mut self, path: std::path::PathBuf) {
+        self.open(path.clone());
+        self.wait_for_project_open();
+        assert!(
+            self.state.message.as_deref().is_some_and(|message| message.starts_with("Opened ")),
+            "opening {} failed: {:?}",
+            path.display(),
+            self.state.message
+        );
+    }
+
+    /// Wait for the reader and the actual sample/plugin loading stage.
+    pub(crate) fn wait_for_project_loading(&mut self) {
+        self.wait_for_project_open();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while self.loading() && std::time::Instant::now() < deadline {
+            self.plugin_tick();
+            if self.loading() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+        assert!(!self.loading(), "project loading timed out: {:?}", self.project_loading());
+    }
+}

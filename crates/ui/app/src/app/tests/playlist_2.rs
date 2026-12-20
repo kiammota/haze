@@ -276,20 +276,21 @@ fn playlist_arrangements() {
         (2, added)
     );
     // Saved and read back with "Verse" shown.
-    let path = std::env::temp_dir().join(format!("app-arrangements-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("app-arrangements-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
     let names: Vec<_> = back.arrangements.iter().map(|a| a.name.clone().unwrap_or_default()).collect();
     assert_eq!(names, vec!["Arrangement".to_string(), "Verse".to_string()]);
     assert_eq!(back.arrangement().unwrap().name.as_deref(), Some("Verse"));
     // Edits to a file that already has arrangements: add one more, delete the first, save again.
-    let mut app2 = App::new(Some(path.clone()));
+    let mut app2 = App::new(None);
+    app2.open_for_test(path.clone());
     pl::run(&mut app2, pl::Cmd::ArrSelect(first));
     pl::run(&mut app2, pl::Cmd::ArrDelete);
     pl::run(&mut app2, pl::Cmd::ArrAdd);
     pl::commit_edit(&mut app2.state);
     app2.save_to(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
     let names: Vec<_> = back.arrangements.iter().map(|a| a.name.clone().unwrap_or_default()).collect();
     assert_eq!(names, vec!["Verse".to_string(), "Arrangement 2".to_string()], "removed and added in an existing file");
     assert!(back.arrangements[0].clips.iter().any(|c| c.position == bar), "the kept arrangement keeps its clips");
@@ -588,19 +589,19 @@ fn automatic_crossfades_follow_the_clips() {
     assert_eq!(xf(&app), (Some(ms(224, 130.0, 96)), Some(ms(224, 130.0, 96))));
 
     // Saved and opened again: worked out on opening, nothing changes; saved again, the same bytes.
-    let flp = std::env::temp_dir().join(format!("app-crossfades-{}.flp", std::process::id()));
+    let flp = std::env::temp_dir().join(format!("app-crossfades-{}.hz", std::process::id()));
     app.save_to(flp.clone());
     let bytes = |p: &Project| {
         p.arrangements.iter().flat_map(|a| a.clips.iter().map(|c| c.raw[36..57].to_vec())).collect::<Vec<_>>()
     };
     let mut opened = App::new(None);
-    opened.open(flp.clone());
+    opened.open_for_test(flp.clone());
     let read = bytes(&opened.state.session.project);
     opened.tick();
     assert!(!opened.unsaved(), "an opened project's crossfades are not a change");
     assert_eq!(bytes(&opened.state.session.project), read);
     opened.save_to(flp.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&flp).unwrap()).unwrap()).unwrap();
+    let back = flp::project::load(&session::project_io::read(&flp).unwrap().0).unwrap();
     assert_eq!(bytes(&back), read);
     assert_eq!(back.auto_crossfades, Some(true));
     let _ = std::fs::remove_file(&flp);

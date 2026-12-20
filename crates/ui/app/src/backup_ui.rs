@@ -128,12 +128,12 @@ mod tests {
         let mut app = App::new(None);
         let work = dir.join("work");
         std::fs::create_dir_all(&work).unwrap();
-        let song = work.join("song.flp");
-        app.save_to(song.clone());
+        let song = work.join("song.hz");
+        app.save_to_for_test(song.clone());
         assert!(song.is_file());
         assert_eq!(names(&dir), ["work"], "a new file: nothing saved over");
         app.state.set_tempo(99.0);
-        app.save_to(song.clone());
+        app.save_to_for_test(song.clone());
         let over: Vec<String> = names(&dir).into_iter().filter(|n| n.starts_with("song (overwritten on ")).collect();
         assert_eq!(over.len(), 1, "{:?}", names(&dir));
         assert_ne!(std::fs::read(dir.join(&over[0])).unwrap(), std::fs::read(&song).unwrap(), "the file as it was");

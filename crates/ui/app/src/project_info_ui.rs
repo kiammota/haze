@@ -453,10 +453,10 @@ mod tests {
         };
         edit(&mut app, InfoField::Title, "Saved song");
         edit(&mut app, InfoField::Comments, "one");
-        let path = std::env::temp_dir().join(format!("lemonstudio-info-{}.flp", std::process::id()));
-        app.save_to(path.clone());
+        let path = std::env::temp_dir().join(format!("lemonstudio-info-{}.hz", std::process::id()));
+        app.save_to_for_test(path.clone());
         assert!(!app.unsaved(), "{:?}", app.state.message);
-        app.open(path.clone());
+        app.open_for_test(path.clone());
         assert_eq!(
             (app.state.session.project.info.title.as_deref(), app.state.session.project.info.comments.as_deref()),
             (Some("Saved song"), Some("one"))
@@ -465,9 +465,10 @@ mod tests {
         edit(&mut app, InfoField::Title, "Renamed");
         edit(&mut app, InfoField::Url, "https://example.org");
         edit(&mut app, InfoField::Comments, "");
-        app.save_to(path.clone());
-        app.open(path.clone());
+        app.save_to_for_test(path.clone());
+        app.open_for_test(path.clone());
         let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("hz.bak"));
         let i = &app.state.session.project.info;
         assert_eq!(
             (i.title.as_deref(), i.url.as_deref(), i.comments.as_deref()),
@@ -586,7 +587,7 @@ mod tests {
         assert!(app.unsaved());
         let path = std::env::temp_dir().join(format!("lemonstudio-genre-{}.flp", std::process::id()));
         app.save_to(path.clone());
-        app.open(path.clone());
+        app.open_for_test(path.clone());
         let _ = std::fs::remove_file(&path);
         assert_eq!(app.state.session.project.info.genre.as_deref(), Some("Jazz"));
     }
@@ -687,7 +688,7 @@ mod tests {
             flp::project::load(&flp::FlpFile::parse(&bytes).expect("parse")).expect("load").work_time.expect("237");
         assert_eq!(saved.started, 42_146.5);
         assert!((saved.spent - (1.0 + 10.0 * WorkTime::MINUTE)).abs() < WorkTime::MINUTE / 2.0, "{saved:?}");
-        app.open(path.clone());
+        app.open_for_test(path.clone());
         let _ = std::fs::remove_file(&path);
         assert_eq!(app.state.session.project.work_time, Some(saved));
         assert!(
@@ -757,14 +758,14 @@ mod tests {
         app.state.session.project.project_mut_for_test().info.title = Some("Bien Duro".into());
         app.state.session.project.project_mut_for_test().info.author = Some("Astes".into());
         app.state.session.project.project_mut_for_test().info.comments = Some("line one\nline two".into());
-        let path = std::env::temp_dir().join(format!("lemonstudio-showinfo-{}.flp", std::process::id()));
-        app.save_to(path.clone());
-        let bytes = std::fs::read(&path).expect("saved");
+        let path = std::env::temp_dir().join(format!("lemonstudio-showinfo-{}.hz", std::process::id()));
+        app.save_to_for_test(path.clone());
+        let bytes = hz::read_project(&path).expect("saved");
         assert_eq!(
             flp::project::load(&flp::FlpFile::parse(&bytes).expect("parse")).expect("load").show_info,
             Some(true)
         );
-        app.open(path.clone());
+        app.open_for_test(path.clone());
         assert!(app.state.credits.song_box);
         if let Ok(mut c) = ui::Canvas::new(1920, 1040, 1.0) {
             app.state.settings.open = false;
@@ -782,9 +783,10 @@ mod tests {
         // Switched off: saved as 0, and opening shows nothing.
         app.act(Action::Settings(SAct::Check(settings::SHOW_INFO_CHECK)));
         assert_eq!(app.state.session.project.show_info, Some(false));
-        app.save_to(path.clone());
-        app.open(path.clone());
+        app.save_to_for_test(path.clone());
+        app.open_for_test(path.clone());
         let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("hz.bak"));
         assert_eq!(app.state.session.project.show_info, Some(false));
         assert!(!app.state.credits.song_box);
     }

@@ -71,7 +71,7 @@ mod tests {
     /// reopened project hosts it again from them.
     #[test]
     fn fpc_channels_save_and_reopen() {
-        let file = std::env::temp_dir().join(format!("haze-drums-{}.flp", std::process::id()));
+        let file = std::env::temp_dir().join(format!("haze-drums-{}.hz", std::process::id()));
         let path = wav("reopen");
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
@@ -84,8 +84,8 @@ mod tests {
         assert_eq!(crate::project_plugins::plugin_title(ch).as_deref(), Some(LEMON_DRUMS));
         a.sync_drums();
         assert!(a.state.session.hosted_rows.contains(&row));
-        a.save_to(file.clone());
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
+        a.save_to_for_test(file.clone());
+        let saved = crate::app::read_saved_project_for_test(&file);
         assert_eq!(
             saved.channels[row].plugin_state.as_deref(),
             Some(lemon_drum_sampler::params::default_state().as_slice())
@@ -93,12 +93,13 @@ mod tests {
 
         let fl = state_for(&path);
         assert!(a.state.session.plugins.set_state(row, &plugin_state(&crate::settings_file::store(), &fl)));
-        a.save_to(file.clone());
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&file).unwrap()).unwrap()).unwrap();
+        a.save_to_for_test(file.clone());
+        let saved = crate::app::read_saved_project_for_test(&file);
         assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(fl.as_slice()));
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
-        b.open(file.clone());
+        b.open_for_test(file.clone());
+        b.wait_for_project_loading();
         b.sync_drums();
         assert!(b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
         assert_eq!(b.state.session.plugins.drums_file_state(row), Some(fl.clone()));

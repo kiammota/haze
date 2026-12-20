@@ -94,6 +94,8 @@ pub enum Then {
     Discard(Next),
     /// The startup recovery offer was answered.
     RecoverProject,
+    /// Open a validated rolling backup as an untitled project.
+    OpenProjectBackup(PathBuf),
     /// Where to save the project (Save as, or Save of a project without a file), then `Next` once it is saved.
     SaveProject(Option<Next>),
     /// The Export form's folder button (`App::export_folder_chosen`).

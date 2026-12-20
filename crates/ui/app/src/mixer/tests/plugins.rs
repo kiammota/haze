@@ -229,7 +229,7 @@ fn the_most_recent_parameter_follows_its_track() {
 /// saved on, follows its track, and the slots read back where the tracks went.
 #[test]
 fn moved_tracks_keep_their_effects_in_the_file() {
-    use flp::{ChunkBody, FlpFile, Value};
+    use flp::{ChunkBody, Value};
     use model::SlotPlugin;
     let mut a = app();
     (a.state.session.file, a.state.session.path) = (None, None);
@@ -237,15 +237,16 @@ fn moved_tracks_keep_their_effects_in_the_file() {
     track_mut(&mut a.state.session, 2).unwrap().slots[0] = fx("Test FX", 2);
     track_mut(&mut a.state.session, 3).unwrap().slots[0] = fx("Test FX", 3);
     track_mut(&mut a.state.session, 4).unwrap().slots[1] = fx("Other FX", 4);
-    let path = std::env::temp_dir().join(format!("lemon-mixer-moves-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("lemon-mixer-moves-{}.hz", std::process::id()));
+    let source = path.with_extension("flp");
     let saved = |a: &mut App| {
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
     };
     // The mixer's slot records (after the first track record, event 236): track, slot and mark (byte 40, which
     // Haze does not read).
-    let records = || {
-        let file = FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
+    let records = |path: &std::path::Path| {
+        let file = session::project_io::read(path).unwrap().0;
         let ev = file.chunks.into_iter().find_map(|c| match c.body {
             ChunkBody::Events(e) => Some(e),
             _ => None,
@@ -261,7 +262,7 @@ fn moved_tracks_keep_their_effects_in_the_file() {
             .collect::<Vec<_>>()
     };
     saved(&mut a);
-    let mut file = FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
+    let mut file = session::project_io::read(&path).unwrap().0;
     for c in &mut file.chunks {
         if let ChunkBody::Events(ev) = &mut c.body {
             for e in ev.iter_mut().filter(|e| e.id == 212) {
@@ -271,20 +272,22 @@ fn moved_tracks_keep_their_effects_in_the_file() {
             }
         }
     }
-    std::fs::write(&path, file.to_bytes().unwrap()).unwrap();
-    assert_eq!(records(), vec![(2, 0, 2), (3, 0, 3), (4, 1, 4)]);
+    // Import a marked FLP fixture and save its edits to the HZ project.
+    std::fs::write(&source, file.to_bytes().unwrap()).unwrap();
+    assert_eq!(records(&source), vec![(2, 0, 2), (3, 0, 3), (4, 1, 4)]);
     let mut a = App::new(None);
-    a.open(path.clone());
+    a.open_for_test(source.clone());
     run(&mut a, MCmd::MoveRight(2));
     saved(&mut a);
-    assert_eq!(records(), vec![(2, 0, 3), (3, 0, 2), (4, 1, 4)], "2 and 3 swap places with their effects");
+    assert_eq!(records(&path), vec![(2, 0, 3), (3, 0, 2), (4, 1, 4)], "2 and 3 swap places with their effects");
     // Saved over again (the file holds the tracks in their new order now): deleting 2 moves the later ones left.
     run(&mut a, MCmd::Delete(2));
     saved(&mut a);
-    assert_eq!(records(), vec![(2, 0, 2), (3, 1, 4)]);
+    assert_eq!(records(&path), vec![(2, 0, 2), (3, 1, 4)]);
     let mut opened = App::new(None);
-    opened.open(path.clone());
+    opened.open_for_test(path.clone());
     let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(&source);
     let slots = |t: u16| track(&opened.state.session, t).unwrap().slots.clone();
     assert_eq!((slots(2)[0].clone(), slots(3)[1].clone()), (fx("Test FX", 2), fx("Other FX", 4)));
     assert!(slots(4).iter().all(Option::is_none));

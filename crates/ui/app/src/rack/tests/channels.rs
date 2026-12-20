@@ -2,7 +2,7 @@
 /// engine holds the project as it is after the save (equivalence harness, I'll Be Your Madonna and Electro).
 #[test]
 fn a_save_hands_what_it_writes_in_to_playback() {
-    let file = std::env::temp_dir().join(format!("haze-save-dirty-{}.flp", std::process::id()));
+    let file = std::env::temp_dir().join(format!("haze-save-dirty-{}.hz", std::process::id()));
     let mut a = crate::app::App::new(None);
     a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
     (a.state.session.file, a.state.session.path) = (None, None);
@@ -401,12 +401,12 @@ fn delete_channel_remembers_ok_and_skips_the_box_when_off() {
 /// Lock, zip, groups, swing, loop lengths and a restructured rack survive saving into an opened file ("Saving").
 #[test]
 fn rack_settings_save_and_reopen() {
-    let path = std::env::temp_dir().join(format!("os_rack_save_{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("os_rack_save_{}.hz", std::process::id()));
     let mut app = App::new(None);
     crate::edit::patterns::pat_mut(&mut app.state.session, 1).notes =
         vec![model::Note::step(2, 0), model::Note::step(0, 1)];
     app.save_to(path.clone());
-    app.open(path.clone());
+    app.open_for_test(path.clone());
     let n = app.state.session.project.channels.len();
     let names: Vec<Option<String>> = app.state.session.project.channels.iter().map(|c| c.name.clone()).collect();
     // Clone channel 0, delete channel 1, then set the rack state on the new rows.
@@ -422,7 +422,7 @@ fn rack_settings_save_and_reopen() {
     set_loop_mode(&mut s.session, true);
     app.save_to(path.clone());
     assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", app.state.message);
-    app.open(path.clone());
+    app.open_for_test(path.clone());
     let _ = std::fs::remove_file(&path);
     let s = &app.state;
     let p = &s.session.project;

@@ -30,7 +30,7 @@ mod tests {
     /// saves that patch's bytes, and the reopened project hosts it again from them.
     #[test]
     fn sytrus_channels_save_and_reopen() {
-        let path = std::env::temp_dir().join(format!("haze-citrus-{}.flp", std::process::id()));
+        let path = std::env::temp_dir().join(format!("haze-citrus-{}.hz", std::process::id()));
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -43,8 +43,8 @@ mod tests {
         a.sync_citrus();
         assert!(a.state.session.hosted_rows.contains(&row));
         assert_eq!(a.state.session.plugins.sytrus_file_state(row), Some(Vec::new()));
-        a.save_to(path.clone());
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+        a.save_to_for_test(path.clone());
+        let saved = crate::app::read_saved_project_for_test(&path);
         assert_eq!(
             (saved.channels[row].plugin.as_deref(), saved.channels[row].plugin_state.as_deref()),
             (Some(FILE_NAME), None)
@@ -53,17 +53,18 @@ mod tests {
         // A patch goes in (as a preset load does), the project is saved and reopened.
         let fl = saw_state();
         assert!(a.state.session.plugins.set_state(row, &citrus::plugin_state_from_fl(&fl)));
-        a.save_to(path.clone());
-        let saved = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+        a.save_to_for_test(path.clone());
+        let saved = crate::app::read_saved_project_for_test(&path);
         assert_eq!(saved.channels[row].plugin_state.as_deref(), Some(fl.as_slice()));
         let mut b = App::new(None);
         b.state.session.plugins.available = crate::plugins::builtin();
-        b.open(path.clone());
+        b.open_for_test(path.clone());
+        b.wait_for_project_loading();
         b.sync_citrus();
         assert!(b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
         assert_eq!(b.state.session.plugins.sytrus_file_state(row), Some(fl.clone()));
-        b.save_to(path.clone());
-        let again = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+        b.save_to_for_test(path.clone());
+        let again = crate::app::read_saved_project_for_test(&path);
         let _ = std::fs::remove_file(&path);
         assert_eq!(again.channels[row], saved.channels[row]);
     }

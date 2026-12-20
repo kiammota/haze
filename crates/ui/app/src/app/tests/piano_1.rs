@@ -128,12 +128,12 @@ fn project_settings_time_signature_and_truncated_notes() {
         assert_eq!((app.state.session.project.play_truncated, on(&app)), (want, Some(want)));
     }
     // Saved and opened again.
-    let path = std::env::temp_dir().join(format!("lemon-project-settings-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("lemon-project-settings-{}.hz", std::process::id()));
     app.save_to(path.clone());
     assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", app.state.message);
     assert!(!app.unsaved());
     let mut opened = App::new(None);
-    opened.open(path.clone());
+    opened.open_for_test(path.clone());
     assert_eq!((opened.state.session.project.bar, opened.state.session.project.play_truncated), (Some((3, 2)), true));
     // Changed in the opened project and saved over it (the file's events patched), then opened again.
     crate::playlist::run(&mut opened, crate::playlist::Cmd::Bar(7, 1));
@@ -141,7 +141,7 @@ fn project_settings_time_signature_and_truncated_notes() {
     assert!(opened.unsaved());
     opened.save_to(path.clone());
     let mut again = App::new(None);
-    again.open(path.clone());
+    again.open_for_test(path.clone());
     let _ = std::fs::remove_file(&path);
     assert_eq!((again.state.session.project.bar, again.state.session.project.play_truncated), (Some((7, 1)), false));
     assert_eq!(again.state.session.project.signature(), Some((7, 16)));
@@ -224,9 +224,9 @@ fn project_settings_timebase_rescales() {
     assert!(app.state.session.project == before && !app.unsaved());
     // Saved at 72: the header holds the new PPQ, the ticks are the new ones (rounded to the nearest).
     project_pick(&mut app, &mut c, TIMEBASE, "72", 11);
-    let path = std::env::temp_dir().join(format!("lemon-project-timebase-{}.flp", std::process::id()));
+    let path = std::env::temp_dir().join(format!("lemon-project-timebase-{}.hz", std::process::id()));
     app.save_to(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    let back = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
     let _ = std::fs::remove_file(&path);
     assert_eq!((back.ppq, back.patterns[0].notes[0].position, back.patterns[0].notes[0].length), (72, 54, 207));
     assert_eq!((back.arrangements[0].clips[0].position, back.arrangements[0].markers[0].position), (144, 72));

@@ -165,6 +165,11 @@ impl App {
         match then {
             Then::Nothing | Then::Replace(_) => {}
             Then::RecoverProject => self.recovery_answer(reply),
+            Then::OpenProjectBackup(path) => {
+                if reply == Reply::Button(Answer::Yes) {
+                    self.open(path);
+                }
+            }
             Then::RestartGraphics => {
                 if matches!(reply, Reply::Button(Answer::Yes)) {
                     self.restart_requested = true;
@@ -179,7 +184,7 @@ impl App {
                 (Some(p), next) => {
                     let p = crate::project_files::as_hz(&p);
                     hazelog::info!("Project Save dialog returned path={}", p.display());
-                    self.save_to(p);
+                    self.save_as_to(p);
                     if let Some(n) = next {
                         if self.project_save.is_some() {
                             self.project_save_next = Some(n);
@@ -452,10 +457,13 @@ pub enum ProjectSaveStatus {
     Failed,
 }
 
+pub(in crate::app) type ProjectSaveResult = Result<(u64, u64, Option<crate::project_io::TargetIdentity>), String>;
+
 pub(in crate::app) struct ProjectSave {
     pub(in crate::app) target: PathBuf,
     pub(in crate::app) source_flp: Option<PathBuf>,
-    pub(in crate::app) result: std::sync::mpsc::Receiver<Result<(u64, u64), String>>,
+    pub(in crate::app) identity: Option<crate::project_io::ProjectIdentity>,
+    pub(in crate::app) result: std::sync::mpsc::Receiver<ProjectSaveResult>,
     pub(in crate::app) progress: std::sync::Arc<std::sync::Mutex<ProjectSaveStatus>>,
     pub(in crate::app) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(in crate::app) baseline: ProjectSaveBaseline,
@@ -479,11 +487,14 @@ impl Drop for WakeUiWhenSaveWorkerExits {
 
 pub(in crate::app) struct ProjectOpening {
     pub(in crate::app) path: PathBuf,
-    pub(in crate::app) result:
-        std::sync::mpsc::Receiver<Result<crate::project_io::OpenedProject, (String, Option<String>)>>,
+    pub(in crate::app) result: std::sync::mpsc::Receiver<ProjectOpenResult>,
     pub(in crate::app) progress: std::sync::Arc<std::sync::Mutex<(String, f32)>>,
     pub(in crate::app) cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
+
+/// Opening errors may include the version of an unsupported FLP and a validated HZ backup.
+pub(in crate::app) type ProjectOpenResult =
+    Result<crate::project_io::OpenedProject, (String, Option<String>, Option<PathBuf>)>;
 
 impl Drop for ProjectOpening {
     fn drop(&mut self) {

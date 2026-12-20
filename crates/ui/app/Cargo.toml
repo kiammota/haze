@@ -100,6 +100,7 @@ rfd = "0.15.4"
 
 [dev-dependencies]
 session = { path = "../../project/session", default-features = false, features = ["test-util"] }
+hz.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Clipboard audio and text, process statistics, known folders, file association, drag and drop (`audio_clipboard`, `cpu`,

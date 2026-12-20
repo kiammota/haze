@@ -420,10 +420,10 @@ mod tests {
         );
         // The project in the folder, with a channel on old.wav.
         let mut app = App::new(None);
-        let song = dir.join("song.flp");
+        let song = dir.join("song.hz");
         app.state.session.project.project_mut_for_test().data_folder =
             Some(DataFolder { choice: DataFolder::RELATIVE, folder: String::new() });
-        app.save_to(song.clone());
+        app.save_to_for_test(song.clone());
         if let Some(ch) = app.state.session.project.project_mut_for_test().channels.first_mut() {
             ch.sample_path = Some(dir.join("Samples").join("old.wav").to_string_lossy().into_owned());
         }

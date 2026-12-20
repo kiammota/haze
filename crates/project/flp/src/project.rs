@@ -419,6 +419,8 @@ struct Layout {
     meta_end: Option<usize>,
     arrangements: Vec<ArrangementLoc>,
     mixer: Vec<MixerLoc>,
+    /// The mixer count, including in files without a playlist.
+    mixer_start: Option<usize>,
     mixer_params: Option<usize>,
     /// Automation links (event 227 with a zero first field), in the prelude.
     links: Vec<usize>,
@@ -492,6 +494,12 @@ enum Region {
     Mixer,
 }
 
+/// A mixer count followed by the first track's color header.
+fn mixer_header_follows(events: &[Event], at: usize) -> bool {
+    events[at].int_value().is_some_and(|n| n > 0)
+        && events.get(at + 1).is_some_and(|e| matches!(e.id, id::MX_COLOR | id::MX_COLOR_FLAG))
+}
+
 fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
     let mut l = Layout::default();
     let mut region = Region::Prelude;
@@ -559,6 +567,7 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                             id::PAT_LENGTH => loc.length = Some(k),
                             id::MARKER_NAME => in_marker = false,
                             id::PAT_START | id::CH_START | id::ARR_START => break,
+                            id::MX_COUNT if mixer_header_follows(events, k) => break,
                             _ => {}
                         }
                         k += 1;
@@ -654,6 +663,12 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                 if let Some(t) = l.arrangements.last_mut().and_then(|a| a.tracks.last_mut()) {
                     t.name = Some(i);
                 }
+            }
+            // A mixer can follow the channels directly in a file with no playlist.
+            // Require the count and a following track header before changing regions.
+            (Region::Channels | Region::Arrangements, id::MX_COUNT) if mixer_header_follows(events, i) => {
+                l.mixer_start = Some(i);
+                region = Region::Mixer;
             }
             // A mixer track header starts with 149 (if colored) or 42.
             (Region::Arrangements | Region::Mixer, id::MX_COLOR | id::MX_COLOR_FLAG) => {
@@ -2705,6 +2720,54 @@ fn write_sampler(
     inserts.extend(add.into_iter().rev().map(|e| (loc.end, e)));
 }
 
+/// Adds a playlist and its mixer to a file that has neither, retaining the source's
+/// channel blocks and all other events. Run after channel restructuring so newly
+/// written clips already name the model's current channel indices.
+fn add_missing_playlist(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> {
+    if project.arrangements.is_empty() {
+        return Ok(());
+    }
+    let events = events_of_mut(file)?;
+    let layout = scan(events)?;
+    if !layout.arrangements.is_empty() {
+        return Ok(());
+    }
+    let last = layout.channels.last().ok_or_else(|| ProjectError::Structure("no channels".into()))?;
+    // The playlist belongs after the channel and pattern blocks and before the
+    // file's final scale highlight or end marker.
+    let at = if let Some(at) = layout.mixer_start {
+        at
+    } else {
+        // A mixer-looking footer we cannot safely interpret must not be duplicated.
+        if events[last.end + 1..].iter().any(|e| matches!(e.id, id::MX_COUNT | id::MX_PARAMS)) {
+            return Err(ProjectError::Structure("unrecognized mixer without a playlist".into()));
+        }
+        (last.end + 1..events.len())
+            .find(|&i| matches!(events[i].id, id::SCALE_HIGHLIGHT | id::FILE_END))
+            .unwrap_or(events.len())
+    };
+    let enc = text_enc(events, layout.version);
+    let clen = clip_len(events, layout.version);
+    let mut block: Vec<Event> = project.arrangements.iter().flat_map(|a| arrangement_events(a, enc, clen)).collect();
+    if let Some(v) = project.playlist_view {
+        block.push(Event::new(id::PLAYLIST_VIEW, Value::var(v.raw.to_vec())));
+    }
+    if let Some(n) = project.current_arrangement {
+        block.push(Event::new(id::CURRENT_ARRANGEMENT, Value::U16(n)));
+        if let Some(on) = project.fast_declick {
+            block.push(Event::new(id::FAST_DECLICK, Value::U8(u8::from(on))));
+        }
+        if let Some(on) = project.performance {
+            block.push(Event::new(id::PERFORMANCE, Value::U8(u8::from(on))));
+        }
+    }
+    if layout.mixer_start.is_none() && !project.mixer.is_empty() {
+        block.extend(mixer_events(&project.mixer, project.main_volume, enc));
+    }
+    events.splice(at..at, block);
+    Ok(())
+}
+
 /// Writes the model back into `file`, changing only the events that hold modeled values
 /// that differ from what's stored. Returns an error when the model's shape (number of
 /// channels, patterns with notes, mixer tracks, …) doesn't match the file: adding or
@@ -2713,6 +2776,7 @@ fn write_sampler(
 pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> {
     upgrade(file)?;
     restructure(project, file)?;
+    add_missing_playlist(project, file)?;
     // The file's effect slots as they are before inserts are added or removed: a renumbered track takes its own.
     let (file_slots, file_tracks) = file_slot_runs(file)?;
     grow_mixer(project, file)?;

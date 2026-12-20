@@ -547,13 +547,14 @@ fn opened_projects_load_their_samplers_first() {
 #[test]
 fn channel_misc_save_and_reopen() {
     use crate::misc_page::M;
-    let flp = std::env::temp_dir().join(format!("os_channel_misc_{}.flp", std::process::id()));
+    let flp = std::env::temp_dir().join(format!("os_channel_misc_{}.hz", std::process::id()));
     let reopen = |a: &mut App| {
-        a.save_to(flp.clone());
+        a.save_to_for_test(flp.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", a.state.message);
         let mut b = App::new(None);
         b.state.session.plugins = crate::plugins::Plugins::default();
-        b.open(flp.clone());
+        b.open_for_test(flp.clone());
+        b.wait_for_project_loading();
         b
     };
     let mut a = App::new(None);

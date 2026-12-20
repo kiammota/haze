@@ -119,7 +119,7 @@ fn project_settings_set_as_time_division() {
     let path = std::env::temp_dir().join(format!("lemon-project-division-{}.flp", std::process::id()));
     app.save_to(path.clone());
     let mut opened = App::new(None);
-    opened.open(path.clone());
+    opened.open_for_test(path.clone());
     let _ = std::fs::remove_file(&path);
     assert_eq!(
         (opened.state.session.project.bar, opened.state.session.project.bar_as_signature),
@@ -206,29 +206,32 @@ fn project_settings_automatic_crossfades() {
     assert!(app.unsaved());
     // Saved (44 = 0) and opened with the setting on: the file's value. Switched on there and saved over it, then
     // opened with the setting off: on.
-    let path = std::env::temp_dir().join(format!("lemon-project-crossfades-{}.flp", std::process::id()));
-    app.save_to(path.clone());
+    let path = std::env::temp_dir().join(format!("lemon-project-crossfades-{}.hz", std::process::id()));
+    app.save_to_for_test(path.clone());
     let mut opened = App::new(None);
-    opened.open(path.clone());
+    opened.open_for_test(path.clone());
     assert_eq!(opened.state.session.project.auto_crossfades, Some(false));
     opened.settings_act(SAct::Check(CROSSFADES_CHECK));
     assert!(opened.unsaved());
-    opened.save_to(path.clone());
+    opened.save_to_for_test(path.clone());
     prefs::set_check(&AUTO_CROSSFADES_NEW, false);
     let mut again = App::new(None);
-    again.open(path.clone());
+    again.open_for_test(path.clone());
     assert_eq!(again.state.session.project.auto_crossfades, Some(true));
     // A file without event 44 opens without one (shown off), whatever the setting.
     let mut p = test_project();
     p.auto_crossfades = None;
-    std::fs::write(&path, flp::project::create(&p).unwrap().to_bytes().unwrap()).unwrap();
+    let no_crossfades = path.with_extension("flp");
+    std::fs::write(&no_crossfades, flp::project::create(&p).unwrap().to_bytes().unwrap()).unwrap();
     for on in [false, true] {
         prefs::set_check(&AUTO_CROSSFADES_NEW, on);
         let mut app = App::new(None);
-        app.open(path.clone());
+        app.open_for_test(no_crossfades.clone());
         assert_eq!((app.state.session.project.auto_crossfades, shown(&app)), (None, Some(false)), "setting {on}");
     }
     let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("hz.bak"));
+    let _ = std::fs::remove_file(&no_crossfades);
 }
 
 // spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup"
@@ -313,16 +316,17 @@ fn project_settings_panning_law() {
     };
     assert_eq!(shown(&app).as_deref(), Some("Triangular"));
     // Saved and opened again; back to Circular in the opened project (23 = 0, patched), saved over it.
-    let path = std::env::temp_dir().join(format!("lemon-project-panning-{}.flp", std::process::id()));
-    app.save_to(path.clone());
+    let path = std::env::temp_dir().join(format!("lemon-project-panning-{}.hz", std::process::id()));
+    app.save_to_for_test(path.clone());
     let mut opened = App::new(None);
-    opened.open(path.clone());
+    opened.open_for_test(path.clone());
     assert_eq!(opened.state.session.project.panning_law, Some(2));
     crate::playlist::run(&mut opened, crate::playlist::Cmd::PanningLaw(0));
     assert!(opened.unsaved());
-    opened.save_to(path.clone());
-    let back = flp::project::load(&flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
+    opened.save_to_for_test(path.clone());
+    let back = flp::project::load(&flp::FlpFile::parse(&hz::read_project(&path).unwrap()).unwrap()).unwrap();
     let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_file(path.with_extension("hz.bak"));
     assert_eq!(back.panning_law, Some(0));
 }
 
@@ -491,7 +495,7 @@ fn older_projects_open_converted() {
     let path = std::env::temp_dir().join(format!("lemon-legacy-{}.flp", std::process::id()));
     std::fs::write(&path, file.to_bytes().expect("bytes")).expect("write");
     let mut app = App::new(None);
-    app.open(path.clone());
+    app.open_for_test(path.clone());
     let _ = std::fs::remove_file(&path);
     assert!(app.state.dialogs.is_empty() && !app.modal_open());
     assert_eq!(app.state.session.project.channels.len(), test_project().channels.len());
@@ -774,4 +778,65 @@ fn large_project_reads_run_off_thread_and_report_the_file() {
     app.plugin_tick();
     assert_eq!(app.state.message, message, "an obsolete parse cannot replace a newer result");
     let _ = std::fs::remove_file(obsolete);
+}
+
+#[test]
+fn corrupt_hz_checks_its_backup_on_the_open_worker() {
+    use crate::dialog::{Answer, Body, Reply, Then};
+
+    let dir = std::env::temp_dir().join(format!("haze-backup-open-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("song.hz");
+    let backup = path.with_extension("hz.bak");
+    let mut source = App::new(None);
+    source.state.set_tempo(147.0);
+    source.save_to_for_test(path.clone());
+    let saved = std::fs::read(&path).expect("saved project");
+    std::fs::write(&backup, &saved).unwrap();
+    std::fs::write(&path, b"damaged project").unwrap();
+
+    let mut app = App::new(None);
+    app.open(path.clone());
+    assert!(app.opening.is_some(), "backup validation runs on the opening worker");
+    app.wait_for_project_open();
+    let then = match &app.state.dialogs.last().expect("backup offer").body {
+        Body::Msg(message) => message.then.clone(),
+        _ => panic!("expected a backup offer"),
+    };
+    assert_eq!(then, Then::OpenProjectBackup(backup.clone()));
+    app.state.dialogs.pop();
+    app.dialog_done(then, Reply::Button(Answer::Yes));
+    app.wait_for_project_open();
+    assert_eq!(app.state.tempo(), 147.0);
+    assert!(app.state.session.path.is_none(), "the backup opens as untitled");
+    assert!(app.unsaved(), "the recovered project needs Save As");
+    assert_eq!(std::fs::read(&path).unwrap(), b"damaged project");
+    assert_eq!(std::fs::read(&backup).unwrap(), saved);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn associated_flp_opens_its_hz_on_the_open_worker() {
+    let dir = std::env::temp_dir().join(format!("haze-associated-open-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let flp = dir.join("song.flp");
+    let hz = dir.join("song.hz");
+    let mut source = App::new(None);
+    source.save_to(flp.clone());
+    let original = std::fs::read(&flp).expect("saved FLP");
+    source.state.set_tempo(151.0);
+    source.save_to_for_test(hz.clone());
+    assert!(hz.is_file(), "saved HZ");
+    crate::recent::associate_flp_hz(&flp, &hz);
+
+    let mut app = App::new(None);
+    app.open(flp.clone());
+    assert!(app.opening.is_some(), "associated HZ is read on the opening worker");
+    app.wait_for_project_open();
+    assert_eq!(app.state.session.path.as_ref(), Some(&hz));
+    assert_eq!(app.state.tempo(), 151.0);
+    assert_eq!(std::fs::read(&flp).unwrap(), original);
+    let _ = std::fs::remove_dir_all(dir);
 }
