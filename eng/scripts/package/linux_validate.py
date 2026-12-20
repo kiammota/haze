@@ -7,7 +7,6 @@
 import argparse
 import array
 import ctypes
-import filecmp
 import math
 import os
 import shutil
@@ -85,6 +84,19 @@ def _archive_path(name):
                 or any(ord(char) < 32 or char in '\\:<>"|?*' for char in part)):
             return None
     return path
+
+
+def files_equal(first, second):
+    """Compare current file contents without caching filesystem metadata."""
+    if first.stat().st_size != second.stat().st_size:
+        return False
+    with first.open("rb") as a, second.open("rb") as b:
+        while True:
+            chunk = a.read(1024 * 1024)
+            if chunk != b.read(1024 * 1024):
+                return False
+            if not chunk:
+                return True
 
 
 def extract_archive(archive, destination):
@@ -223,7 +235,7 @@ def check_runtime_assets(source, destination):
         packaged = destination / relative
         if original.is_dir() and not packaged.is_dir():
             raise ValueError(f"Missing packaged resource directory: {relative}")
-        if original.is_file() and (not packaged.is_file() or not filecmp.cmp(original, packaged, shallow=False)):
+        if original.is_file() and (not packaged.is_file() or not files_equal(original, packaged)):
             raise ValueError(f"Missing or changed packaged resource: {relative}")
 
 
@@ -236,7 +248,7 @@ def check_desktop(prefix, source, version, channel, *, appdir=None):
     original = source / "haze-desktop.png"
     if not desktop.is_file() or desktop.read_text(encoding="utf-8") != expected:
         raise ValueError(f"Missing or changed desktop entry: {desktop}")
-    if not image.is_file() or not filecmp.cmp(original, image, shallow=False):
+    if not image.is_file() or not files_equal(original, image):
         raise ValueError(f"Missing or changed desktop icon: {image}")
     if not image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError(f"Invalid desktop icon: {image}")
@@ -245,14 +257,14 @@ def check_desktop(prefix, source, version, channel, *, appdir=None):
         if not root_entry.is_file() or root_entry.read_text(encoding="utf-8") != expected:
             raise ValueError(f"Missing or changed AppImage desktop entry: {root_entry}")
         for path in (root_icon, dir_icon):
-            if not path.is_file() or not filecmp.cmp(original, path, shallow=False):
+            if not path.is_file() or not files_equal(original, path):
                 raise ValueError(f"Missing or changed AppImage icon: {path}")
 
 
 def check_licenses(source, destination):
     for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt"):
         packaged = destination / name
-        if not packaged.is_file() or not filecmp.cmp(source / name, packaged, shallow=False):
+        if not packaged.is_file() or not files_equal(source / name, packaged):
             raise ValueError(f"Missing or changed packaged license: {packaged}")
 
 
@@ -466,7 +478,7 @@ def validate(directory, version, channel, reference):
         for binary in (reference, image_binary, tar_binary):
             check_ldd(binary, work)
         for binary in (image_binary, tar_binary):
-            if not filecmp.cmp(reference, binary, shallow=False):
+            if not files_equal(reference, binary):
                 raise ValueError(f"Packaged binary differs from the release build: {binary}")
         appdir = extraction / "squashfs-root"
         prefix = tar_binary.parent.parent

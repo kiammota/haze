@@ -14,7 +14,7 @@ from pathlib import Path
 
 from eng.scripts.package.appimage import stage_desktop
 from eng.scripts.package.linux_validate import (
-    check_desktop, check_licenses, check_reference_tone, check_runtime_assets, compare_audio, extract_archive,
+    check_desktop, check_licenses, check_reference_tone, check_runtime_assets, compare_audio, extract_archive, files_equal,
     make_project, read_float_wave,
 )
 
@@ -29,6 +29,18 @@ def float_wave(path, values):
 
 
 class LinuxPackageValidationTests(unittest.TestCase):
+    def test_file_comparison_checks_current_bytes_even_with_identical_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            first, second = Path(temporary) / "first", Path(temporary) / "second"
+            content = b"x" * (1024 * 1024) + b"a"
+            first.write_bytes(content)
+            second.write_bytes(content)
+            self.assertTrue(files_equal(first, second))
+            before = second.stat()
+            second.write_bytes(content[:-1] + b"b")
+            os.utime(second, ns=(before.st_atime_ns, before.st_mtime_ns))
+            self.assertFalse(files_equal(first, second))
+
     def test_project_contains_original_pcm_and_flp(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = make_project(Path(temporary))
@@ -146,7 +158,10 @@ class LinuxPackageValidationTests(unittest.TestCase):
                 check_runtime_assets(resources, packaged)
             (packaged / "nested/Resource [001].bin").write_bytes(b"data")
             check_runtime_assets(resources, packaged)
-            (packaged / "nested/Resource [001].bin").write_bytes(b"changed")
+            resource = packaged / "nested/Resource [001].bin"
+            before = resource.stat()
+            resource.write_bytes(b"evil")
+            os.utime(resource, ns=(before.st_atime_ns, before.st_mtime_ns))
             with self.assertRaisesRegex(ValueError, "packaged resource"):
                 check_runtime_assets(resources, packaged)
 
@@ -160,7 +175,10 @@ class LinuxPackageValidationTests(unittest.TestCase):
                 (source / name).write_text(name)
                 (packaged / name).write_text(name)
             check_licenses(source, packaged)
-            (packaged / "LICENSE").write_text("changed")
+            license_file = packaged / "LICENSE"
+            before = license_file.stat()
+            license_file.write_text("changed")
+            os.utime(license_file, ns=(before.st_atime_ns, before.st_mtime_ns))
             with self.assertRaisesRegex(ValueError, "packaged license"):
                 check_licenses(source, packaged)
 
