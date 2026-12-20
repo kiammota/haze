@@ -9,7 +9,6 @@
 //!
 // spec: plugins/smith.md (app integration, presets)
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::path::{Path, PathBuf};
 
 use model::{Channel, ChannelKind, Project};

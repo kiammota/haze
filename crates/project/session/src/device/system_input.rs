@@ -22,10 +22,12 @@ use cpal::traits::{DeviceTrait, StreamTrait};
 #[cfg(feature = "device")]
 use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
 
-#[cfg_attr(not(feature = "device"), allow(unused_imports))]
-use super::{input_ring, INPUT_CHANNELS};
-#[cfg_attr(not(feature = "device"), allow(unused_imports))]
-use crate::audio_cfg::{self, AudioCfg};
+use super::input_ring;
+#[cfg(feature = "device")]
+use super::INPUT_CHANNELS;
+#[cfg(feature = "device")]
+use crate::audio_cfg;
+use crate::audio_cfg::AudioCfg;
 
 /// The input device as the mixer offers it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -265,7 +267,7 @@ where
 }
 
 /// Linear resampling from the device's rate to the output's, block by block (`None` when they are the same).
-#[cfg_attr(not(feature = "device"), allow(dead_code))]
+#[cfg(any(feature = "device", test))]
 struct Resampler {
     /// Input frames per output frame.
     step: f64,
@@ -278,9 +280,10 @@ struct Resampler {
 }
 
 /// Maximum output frames per scratch buffer. Longer callbacks are emitted in chunks.
+#[cfg(any(feature = "device", test))]
 const OUTPUT_FRAMES: usize = 32768;
 
-#[cfg_attr(not(feature = "device"), allow(dead_code))]
+#[cfg(any(feature = "device", test))]
 impl Resampler {
     fn new(from: u32, to: u32, ch: usize) -> Option<Resampler> {
         (from != to && from > 0 && to > 0).then(|| Resampler {

@@ -133,11 +133,10 @@ fn serve<R: BufRead + Send + 'static, W: Write + Send + 'static>(
             }
             wake();
             // A notification gets no answer: the UI thread drops `reply`.
-            if let Ok(a) = answer.recv() {
-                if writeln!(w, "{a}").and_then(|_| w.flush()).is_err() {
+            if let Ok(a) = answer.recv()
+                && writeln!(w, "{a}").and_then(|_| w.flush()).is_err() {
                     break;
                 }
-            }
         }
     });
 }
@@ -223,7 +222,7 @@ pub fn serve_headless(
     );
     // The plugins of the last scan, as the window's app has them before its own scan.
     ses.plugins = crate::project_io::last_scan();
-    ses.project.get_mut().work_time = Some(crate::project_info::work_time_now());
+    ses.start_work_time();
     crate::project_io::mark_saved(&mut ses, &crate::lemon_state::Looks::none());
     if let Some(p) = project {
         match crate::project_io::open_headless(&mut ses, &p) {

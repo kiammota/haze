@@ -14,7 +14,6 @@
 //! file saved again holds no stale state); an FLP target drops them with the rest of `LMex`. Open reads them back from
 //! a `.lemon` file only; an FLP's icons come from its icon numbers instead.
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::collections::BTreeSet;
 
 use crate::plugins::Plugins;
@@ -160,21 +159,25 @@ pub fn saved_form_in(s: &crate::session::Session, plugins: &Plugins, looks: &Loo
     b
 }
 
+/// Authority to restore Haze metadata while opening a project. Only the loader creates it.
+pub(crate) struct LemonLoad(());
+
 /// `apply`, the session's half: what of a `.lemon` file's own state belongs to the project and its plugins (plugin
 /// delay compensation, the editors' scaling, the playlist tracks' locks, icons, slot names and colours), or for an FLP
 /// the icons its numbers stand for.
 pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
+    let load = &LemonLoad(());
     if !lemon::is_lemon(file) {
-        from_flp(s);
+        from_flp(s, load);
         return;
     }
     let read = |id| lemon::data(file, id).filter(|d| d.first() == Some(&LAYOUT));
     // Restore stable object ids first so downstream UI state and control-plane clients keep their references.
     if let Some(d) = read(lemon::OBJECT_IDS) {
-        read_object_ids(s, &d[1..]);
+        read_object_ids(s, &d[1..], load);
     }
     if let Some(&flags) = read(lemon::MIXER).as_deref().and_then(|d| d.get(1)) {
-        s.project.get_mut().pdc_off = flags & PDC_AUTO == 0;
+        s.project.for_lemon_load(load).pdc_off = flags & PDC_AUTO == 0;
     }
     if let Some(d) = read(lemon::SCALING) {
         let mut r = Reader(&d[1..]);
@@ -199,8 +202,12 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
                 CLIP_CHANNEL => model::ClipSource::Channel(v),
                 _ => continue,
             };
-            if let Some(tr) =
-                s.project.get_mut().arrangements.get_mut(usize::from(a)).and_then(|a| a.tracks.get_mut(usize::from(t)))
+            if let Some(tr) = s
+                .project
+                .for_lemon_load(load)
+                .arrangements
+                .get_mut(usize::from(a))
+                .and_then(|a| a.tracks.get_mut(usize::from(t)))
             {
                 tr.clip_lock = Some(src);
             }
@@ -210,24 +217,23 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
         let mut r = Reader(&d[1..]);
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(a), Some(t), Some(opacity)) = (r.u16(), r.u16(), r.u8()) else { break };
-            if opacity <= 100 {
-                if let Some(track) = s
+            if opacity <= 100
+                && let Some(track) = s
                     .project
-                    .get_mut()
+                    .for_lemon_load(load)
                     .arrangements
                     .get_mut(usize::from(a))
                     .and_then(|a| a.tracks.get_mut(usize::from(t)))
-                {
-                    track.opacity = opacity;
-                }
+            {
+                track.opacity = opacity;
             }
         }
     }
     if let Some(d) = read(lemon::CLIP_PROPS) {
-        crate::clip_reverse::read(s.project.get_mut(), &d[1..]);
+        crate::clip_reverse::read(s.project.for_lemon_load(load), &d[1..]);
     }
     if let Some(d) = read(lemon::ICONS) {
-        read_icons(s, &d[1..]);
+        read_icons(s, &d[1..], load);
     }
     if let Some(d) = read(lemon::SLOT_NAMES) {
         let mut r = Reader(&d[1..]);
@@ -236,7 +242,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             let Some(text) = r.take(usize::from(len)) else { break };
             if let Some(v) = s
                 .project
-                .get_mut()
+                .for_lemon_load(load)
                 .mixer
                 .iter_mut()
                 .find(|m| m.index == t)
@@ -252,7 +258,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             let (Some(t), Some(k), Some(c)) = (r.u16(), r.u8(), r.take(3)) else { break };
             if let Some(v) = s
                 .project
-                .get_mut()
+                .for_lemon_load(load)
                 .mixer
                 .iter_mut()
                 .find(|m| m.index == t)
@@ -267,9 +273,9 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
 /// The icons of an opened FLP: each channel's and mixer track's icon number (events 155 and 95) that has a picture in
 /// the Change icon... list ([`crate::edit::playlist::FLP_ICONS`]). A `.lemon` file's icons are its own (event 193), so a
 /// choice made in Haze, None too, wins over the numbers its FLP events keep.
-fn from_flp(s: &mut crate::session::Session) {
+fn from_flp(s: &mut crate::session::Session, load: &LemonLoad) {
     let name = |i: crate::icon::Icon| ICONS.iter().find(|(_, x)| *x == i).map(|&(n, _)| n.to_string());
-    s.project.write_if(|p| {
+    s.project.write_for_lemon_load(load, |p| {
         let mut changed = false;
         for c in &mut p.channels {
             if let Some(n) = crate::edit::playlist::flp_icon(c.rack.icon).and_then(name) {
@@ -319,14 +325,14 @@ fn icons(s: &crate::session::Session) -> Event {
     Event::new(lemon::ICONS, Value::var(b))
 }
 
-fn read_icons(s: &mut crate::session::Session, d: &[u8]) {
+fn read_icons(s: &mut crate::session::Session, d: &[u8], load: &LemonLoad) {
     let mut r = Reader(d);
     for _ in 0..r.u32().unwrap_or(0) {
         let (Some(kind), Some(n), Some(k), Some(len)) = (r.u8(), r.u16(), r.u8(), r.u8()) else { break };
         let Some(name) = r.take(usize::from(len)) else { break };
         // A name this version does not know (one added later) is left out.
         let Some(&(name, _)) = ICONS.iter().find(|(nm, _)| nm.as_bytes() == name) else { continue };
-        let p = s.project.get_mut();
+        let p = s.project.for_lemon_load(load);
         let to = match kind {
             CHANNEL => p.channels.get_mut(usize::from(n)).map(|c| &mut c.lemon_icon),
             TRACK => p.mixer.iter_mut().find(|m| m.index == n).map(|m| &mut m.lemon_icon),
@@ -557,7 +563,7 @@ fn object_ids(s: &crate::session::Session) -> Event {
     Event::new(lemon::OBJECT_IDS, Value::var(b))
 }
 
-fn read_object_ids(s: &mut crate::session::Session, d: &[u8]) {
+fn read_object_ids(s: &mut crate::session::Session, d: &[u8], load: &LemonLoad) {
     let mut r = Reader(d);
     let set = |dst: &mut model::Id, v: u32| {
         if v != 0 {
@@ -565,7 +571,7 @@ fn read_object_ids(s: &mut crate::session::Session, d: &[u8]) {
         }
     };
     {
-        let p = s.project.get_mut();
+        let p = s.project.for_lemon_load(load);
         // Channels.
         let Some(n_ch) = r.u32() else { return };
         for i in 0..n_ch as usize {
@@ -669,7 +675,7 @@ fn read_object_ids(s: &mut crate::session::Session, d: &[u8]) {
     }
     crate::control::ids::forget(&mut s.control.ids);
     s.control.ids.advance_past(&s.project);
-    s.control.settle(s.project.get_mut());
+    s.control.settle(s.project.for_lemon_load(load));
 }
 
 /// A payload's layout version and entry count.
@@ -702,7 +708,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-#[cfg(any(test, feature = "test-util"))]
+#[cfg(test)]
 mod tests {
 
     fn dir(name: &str) -> std::path::PathBuf {
@@ -724,16 +730,16 @@ mod tests {
         );
         {
             let tpl = crate::projects::test_project().channels[0].clone();
-            let p = s.project.get_mut();
+            let p = s.project.project_mut_for_test();
             p.channels.push(tpl.clone());
             p.channels.push(tpl);
             p.patterns[0].notes.push(model::Note::step(0, 0));
             p.patterns[0].notes.push(model::Note::step(1, 96));
         }
         // Assign non-default high ids to prove restored ids come from the file, not fresh numbering.
-        s.control.settle(s.project.get_mut());
+        s.control.settle(s.project.project_mut_for_test());
         {
-            let p = s.project.get_mut();
+            let p = s.project.project_mut_for_test();
             p.channels[0].id = model::Id(77);
             p.channels[1].id = model::Id(88);
             p.patterns[0].id = model::Id(123);

@@ -211,10 +211,10 @@ impl ExtClock {
     }
 
     fn choose(&self, dev: Option<String>) {
-        if let Ok(mut c) = self.0.lock() {
-            if c.device != dev {
-                *c = ClockState { device: dev, ..ClockState::default() };
-            }
+        if let Ok(mut c) = self.0.lock()
+            && c.device != dev
+        {
+            *c = ClockState { device: dev, ..ClockState::default() };
         }
     }
 }
@@ -364,10 +364,10 @@ impl MidiIn {
                 // Real-time and system messages of other devices are not used.
                 return;
             }
-            if let Some(msg) = parse(bytes) {
-                if tx.send(Ev { dev: dev.clone(), msg, at: Instant::now() }).is_ok() {
-                    wake();
-                }
+            if let Some(msg) = parse(bytes)
+                && tx.send(Ev { dev: dev.clone(), msg, at: Instant::now() }).is_ok()
+            {
+                wake();
             }
         };
         crate::midi_ports::open_input(i, take)

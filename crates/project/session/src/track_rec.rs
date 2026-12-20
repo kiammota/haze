@@ -135,8 +135,6 @@ pub struct TrackRec {
     /// PAT mode: the clips go to the song position the take started at, not to the pattern's ticks.
     song_pos: Option<u32>,
     ending: bool,
-    project: String,
-    dir: PathBuf,
 }
 
 /// A mixer track's passes in one take.
@@ -289,7 +287,7 @@ fn begin(s: &mut Session, pos: u32) {
     let song_pos = (!s.song_mode()).then_some(pos);
     let looping = Opt::Loop.on(&s.settings);
     s.transport.record_tracks(Some(takes.clone()));
-    s.track_rec = Some(TrackRec { takes, recs, lanes, looping, used, rate, song_pos, ending: false, project, dir });
+    s.track_rec = Some(TrackRec { takes, recs, lanes, looping, used, rate, song_pos, ending: false });
     s.touched.repaint = true;
 }
 
@@ -455,12 +453,9 @@ fn place(s: &mut Session, brush: Option<crate::edit::playlist::Brush>) {
         msg = format!("{msg} ({lost} frames were lost: the disk was too slow)");
     }
     // Disk recording ▸ Auto-unarm: Stop disarms the armed tracks (audio/disk-recording.md §2).
-    // A direct write, as arming is no undo step (control-plane step 14 makes it a command).
-    #[allow(deprecated)]
+    // Arming is no undo step.
     if s.settings.check(&crate::prefs::AUTO_UNARM) && !s.transport.playing() {
-        for m in s.project.get_mut().mixer.iter_mut() {
-            m.armed = false;
-        }
+        crate::edit::mixer::unarm_recorded(s);
     }
     s.touched.views.push(View::Message(msg));
     s.touched.repaint = true;
@@ -605,12 +600,11 @@ mod tests {
 
     /// Latency compensation off leaves out the input's delay, not the track's own input latency setting.
     #[test]
-    #[allow(deprecated)]
     fn latency_compensation_off_keeps_the_tracks_own_latency() {
         let settings = crate::settings_file::SettingsStore::memory();
         let dir = crate::factory_folder::dir(&settings);
         let mut s = Session::new(crate::projects::test_project(), crate::transport::Transport::new(dir), settings);
-        let m = s.project.get_mut().mixer.iter_mut().find(|m| m.index == 1).unwrap();
+        let m = s.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == 1).unwrap();
         m.audio_in = 0;
         m.latency_in = 10.0;
         s.settings.set_check(&crate::prefs::REC_LATENCY_COMP, false);
@@ -623,18 +617,17 @@ mod tests {
     /// Adjust position of recorded audio (on by default) also leaves out the delay of the plugins on the recording path;
     /// off, only the input's delay and the track's input latency setting.
     #[test]
-    #[allow(deprecated)]
     fn adjust_position_leaves_out_the_plugins_delay() {
         let settings = crate::settings_file::SettingsStore::memory();
         let dir = crate::factory_folder::dir(&settings);
         let mut s = Session::new(crate::projects::test_project(), crate::transport::Transport::new(dir), settings);
         s.settings.set_check(&crate::prefs::REC_LATENCY_COMP, false);
-        let m = s.project.get_mut().mixer.iter_mut().find(|m| m.index == 1).unwrap();
+        let m = s.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == 1).unwrap();
         m.audio_in = 0;
         m.latency_in = 10.0;
         assert!(m.adjust_recorded, "on by default");
         assert_eq!(head_of(&s, 48000, 1, 64), 480 + 64);
-        s.project.get_mut().mixer.iter_mut().find(|m| m.index == 1).unwrap().adjust_recorded = false;
+        s.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == 1).unwrap().adjust_recorded = false;
         assert_eq!(head_of(&s, 48000, 1, 64), 480);
     }
 

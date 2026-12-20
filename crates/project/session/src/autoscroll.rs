@@ -7,6 +7,7 @@
 //! not part of the project: kept in the user folder (`autoscroll.txt`).
 // spec: ui/auto-scrolling.md
 
+#[cfg(not(any(test, feature = "test-util")))]
 use std::sync::{Mutex, OnceLock}; // This code is a part of L e m o n S t u d i o.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,7 +23,7 @@ impl Default for Settings {
     }
 }
 
-#[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
+#[cfg(not(any(test, feature = "test-util")))]
 static SETTINGS: OnceLock<Mutex<Settings>> = OnceLock::new();
 
 #[cfg(any(test, feature = "test-util"))]
@@ -119,7 +120,7 @@ pub fn text(s: &Settings) -> String {
     format!("on={}\ncontinuous={}\n", u8::from(s.on), u8::from(s.continuous))
 }
 
-#[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
+#[cfg(not(any(test, feature = "test-util")))]
 fn load() -> Settings {
     paths::user_file("autoscroll.txt")
         .and_then(|f| std::fs::read_to_string(f).ok())
@@ -127,7 +128,7 @@ fn load() -> Settings {
         .unwrap_or_default()
 }
 
-#[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
+#[cfg(not(any(test, feature = "test-util")))]
 fn save(s: &Settings) {
     if let Some(dir) = paths::user_dir() {
         let _ = std::fs::create_dir_all(&dir);

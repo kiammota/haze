@@ -64,6 +64,7 @@ impl Split {
 }
 
 /// `pianoroll.txt` in the user folder: `split=` and `spare=` (0..1; anything else, or missing, = the default).
+#[cfg(any(test, not(feature = "test-util")))]
 fn parse(text: &str) -> Split {
     let mut s = Split::default();
     for line in text.lines() {

@@ -10,7 +10,6 @@
 //!
 // spec: ui/zipped-projects.md
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -363,6 +362,21 @@ mod tests {
         assert_eq!(p.free_name("kick.WAV"), "kick_2.WAV");
         assert_eq!(p.free_name("Song.flp"), "Song_2.flp");
         assert_eq!(p.free_name("Snare.wav"), "Snare.wav");
+    }
+
+    #[test]
+    fn writes_project_and_samples_under_the_assigned_names() {
+        let dir = temp("write");
+        let sample = dir.join("source.wav");
+        let zip = dir.join("Song.zip");
+        std::fs::write(&sample, b"sample").unwrap();
+        let pack = Pack { project: "Song.hz".into(), files: vec![(sample, "Kick.wav".into())], missing: Vec::new() };
+        let (done, total) = (AtomicU64::new(0), AtomicU64::new(0));
+        write_zip(&zip, b"project", &pack, &done, &total).unwrap();
+        assert_eq!(names(&zip), ["Song.hz", "Kick.wav"]);
+        assert_eq!(done.load(Ordering::Relaxed), 13);
+        assert_eq!(total.load(Ordering::Relaxed), 13);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Rejects archives with too many entries, huge declared sizes, or spoofed headers whose actual decompressed

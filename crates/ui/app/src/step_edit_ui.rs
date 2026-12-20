@@ -41,7 +41,7 @@ impl App {
     /// `step_edit_down` for a note with more than a key and velocity (a MIDI note's Mod X / Y, another channel).
     pub fn step_edit_down_with(&mut self, src: Src, key: u16, velocity: u8, extra: crate::record::Extra) {
         // While playing, Record takes the note instead (spec: ui/recording.md §2 Taking notes).
-        self.record_down_with(src, key, velocity, extra);
+        self.record_down_with(src.clone(), key, velocity, extra);
         if self.step_edit_live() && extra.channel.is_none() {
             self.step_chord.down(src, key, velocity);
         }
@@ -54,7 +54,7 @@ impl App {
 
     /// `step_edit_up` with the note's release velocity and when it arrived, when it has them.
     pub fn step_edit_up_with(&mut self, src: Src, release: Option<u8>, at: Option<std::time::Instant>) {
-        self.record_up_with(src, release, at);
+        self.record_up_with(src.clone(), release, at);
         let Some(keys) = self.step_chord.up(src) else { return };
         if self.step_edit_live() && !keys.is_empty() {
             self.step_edit_write(&keys);
@@ -344,17 +344,20 @@ mod tests_moved {
     /// The chord is written on the last release only, with every key pressed since the first (spec "Entering notes").
     #[test]
     fn the_last_release_gives_the_chord() {
-        let (a, b, m) =
-            (crate::step_edit_ui::typing(KeyCode::KeyZ), crate::step_edit_ui::typing(KeyCode::KeyC), Src::Midi(67));
+        let (a, b, m) = (
+            crate::step_edit_ui::typing(KeyCode::KeyZ),
+            crate::step_edit_ui::typing(KeyCode::KeyC),
+            Src::Midi { device: "Test".into(), channel: 0, key: 67 },
+        );
         let mut c = Chord::default();
-        c.down(a, 48, 100);
-        c.down(b, 52, 100);
-        assert_eq!(c.up(a), None, "a key is still held");
-        c.down(m, 67, 90);
+        c.down(a.clone(), 48, 100);
+        c.down(b.clone(), 52, 100);
+        assert_eq!(c.up(a.clone()), None, "a key is still held");
+        c.down(m.clone(), 67, 90);
         assert_eq!(c.up(b), None);
         assert_eq!(c.up(m), Some(vec![(48, 100), (52, 100), (67, 90)]));
-        assert_eq!(c.up(a), None, "a note not held gives nothing");
-        c.down(a, 48, 100);
+        assert_eq!(c.up(a.clone()), None, "a note not held gives nothing");
+        c.down(a.clone(), 48, 100);
         c.clear();
         assert_eq!(c.up(a), None, "cleared: nothing is written");
     }

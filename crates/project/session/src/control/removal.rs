@@ -258,7 +258,7 @@ fn put_channel(s: &mut crate::session::Session, g: ChannelGone) {
     let id = channel.id;
     // The rows from its own down, and every index after them, move one down again.
     super::command::put_channel_back(s, row, channel.clone());
-    let p = s.project.get_mut();
+    let p = s.project.for_command(&super::command::COMMAND_WRITE);
     let Some(r) = p.channels.iter().position(|c| c.id.0 == id.0) else { return };
     p.channels[r] = model::Channel { index: r as u16, ..channel };
     for (owner, i) in layer {
@@ -303,7 +303,7 @@ fn put_channel(s: &mut crate::session::Session, g: ChannelGone) {
 fn put_pattern(s: &mut crate::session::Session, g: PatternGone) {
     let PatternGone { pattern, shown, fillers, clips } = g;
     let n = pattern.number;
-    let p = s.project.get_mut();
+    let p = s.project.for_command(&super::command::COMMAND_WRITE);
     p.patterns.retain(|q| !fillers.contains(&q.number));
     for q in &mut p.patterns {
         if q.number >= n {
@@ -314,10 +314,10 @@ fn put_pattern(s: &mut crate::session::Session, g: PatternGone) {
     p.patterns.insert(at, pattern);
     for a in p.arrangements.iter_mut() {
         for c in &mut a.clips {
-            if let ClipSource::Pattern(m) = c.source {
-                if m >= n {
-                    c.source = ClipSource::Pattern(m + 1);
-                }
+            if let ClipSource::Pattern(m) = c.source
+                && m >= n
+            {
+                c.source = ClipSource::Pattern(m + 1);
             }
         }
     }
@@ -382,12 +382,12 @@ fn put_track(s: &mut crate::session::Session, g: TrackGone) {
     // The other way from `edit::mixer::delete_track_in`: the tracks after it move one up again over the empty one it
     // made before the hidden last track, and every number naming them follows.
     let up = move |t: u16| if t >= n && t + 1 < hidden { t + 1 } else { t };
-    let p = s.project.get_mut();
+    let p = s.project.for_command(&super::command::COMMAND_WRITE);
     for t in (n..hidden.saturating_sub(1)).rev() {
-        if let Some(from) = p.mixer.iter().find(|m| m.index == t).cloned() {
-            if let Some(dst) = p.mixer.iter_mut().find(|m| m.index == t + 1) {
-                *dst = MixerTrack { index: t + 1, ..from };
-            }
+        if let Some(from) = p.mixer.iter().find(|m| m.index == t).cloned()
+            && let Some(dst) = p.mixer.iter_mut().find(|m| m.index == t + 1)
+        {
+            *dst = MixerTrack { index: t + 1, ..from };
         }
     }
     if let Some(dst) = p.mixer.iter_mut().find(|m| m.index == n) {
@@ -451,7 +451,11 @@ pub fn delete_again(s: &mut crate::session::Session, thing: Thing, made: Vec<u32
             Command::DeleteTrack { track: id }.run_change(s)?;
             let len = s.project.mixer.len();
             if let (Some(m), Some(id)) = (
-                s.project.get_mut().mixer.iter_mut().find(|m| usize::from(m.index) + 2 == len && m.id.is_none()),
+                s.project
+                    .for_command(&super::command::COMMAND_WRITE)
+                    .mixer
+                    .iter_mut()
+                    .find(|m| usize::from(m.index) + 2 == len && m.id.is_none()),
                 made.first(),
             ) {
                 m.id = model::Id(*id);
@@ -461,7 +465,9 @@ pub fn delete_again(s: &mut crate::session::Session, thing: Thing, made: Vec<u32
         Thing::Pattern(id) => {
             Command::DeletePattern { pattern: id }.run_change(s)?;
             let mut made = made.into_iter();
-            for q in s.project.get_mut().patterns.iter_mut().filter(|q| q.id.is_none()) {
+            for q in
+                s.project.for_command(&super::command::COMMAND_WRITE).patterns.iter_mut().filter(|q| q.id.is_none())
+            {
                 match made.next() {
                     Some(m) => q.id = model::Id(m),
                     None => break,

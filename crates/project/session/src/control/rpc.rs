@@ -104,10 +104,7 @@ pub fn rpc_line_in(ses: &mut Session, c: &mut Client, line: &str, selected: usiz
                 }
                 _ => Err(Fail(INVALID, "not a JSON-RPC 2.0 request".into())),
             };
-            match id {
-                None => return None,
-                Some(id) => (id, out),
-            }
+            (id?, out)
         }
     };
     let reply = match out {

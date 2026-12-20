@@ -9,7 +9,6 @@
 //!
 // spec: flp/sample-paths.md "Missing samples", ui/project-loading.md §5-6
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;

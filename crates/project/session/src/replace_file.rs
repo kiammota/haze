@@ -15,17 +15,42 @@ static NEXT_TMP: AtomicU64 = AtomicU64::new(0);
 /// Puts `bytes` in place of the file at `path` (or creates it). A symlink stays a link: the file it points to is
 /// replaced. The old file's permissions carry over.
 pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    replace_cancelled(path, bytes, || false)
+}
+
+/// Replaces the file only if cancellation has not been requested before the rename.
+pub fn replace_cancelled(path: &Path, bytes: &[u8], cancelled: impl Fn() -> bool) -> std::io::Result<()> {
+    replace_checked(path, bytes, cancelled, || Ok(()))
+}
+
+/// Runs `before_replace` immediately before the atomic rename, after writing and syncing the temporary file.
+pub(crate) fn replace_checked(
+    path: &Path,
+    bytes: &[u8],
+    cancelled: impl Fn() -> bool,
+    before_replace: impl FnOnce() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let check = || {
+        if cancelled() { Err(std::io::Error::other("Project saving cancelled")) } else { Ok(()) }
+    };
+    check()?;
     let target = if path.is_symlink() { std::fs::canonicalize(path)? } else { path.to_path_buf() };
     // Open exclusively before taking responsibility for cleanup. Another
     // process may have left a file or symlink with the same name.
     let (mut file, tmp) = open_temp(|| beside(&target))?;
     let written = (|| {
-        file.write_all(bytes)?;
+        for chunk in bytes.chunks(64 * 1024) {
+            check()?;
+            file.write_all(chunk)?;
+        }
+        check()?;
         if let Ok(m) = std::fs::metadata(&target) {
             file.set_permissions(m.permissions())?;
         }
         file.sync_all()?;
         drop(file);
+        check()?;
+        before_replace()?;
         std::fs::rename(&tmp, &target)
     })();
     if written.is_err() {
@@ -103,6 +128,28 @@ mod tests {
             "nothing left beside it"
         );
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn cancellation_before_and_during_writing_preserves_the_destination() {
+        use std::cell::Cell;
+
+        let d = dir("cancelled");
+        let p = d.join("Song.lemon");
+        std::fs::write(&p, b"original").unwrap();
+        let bytes = vec![42; 128 * 1024 + 1];
+        for cancel_at in [0, 2, 5] {
+            let checks = Cell::new(0);
+            let result = replace_cancelled(&p, &bytes, || {
+                let current = checks.get();
+                checks.set(current + 1);
+                current == cancel_at
+            });
+            assert_eq!(result.unwrap_err().to_string(), "Project saving cancelled");
+            assert_eq!(std::fs::read(&p).unwrap(), b"original");
+            assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "temporary file removed");
+        }
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     /// A symlink stays a link to the file it points to, which gets the new bytes; the file's permissions stay.

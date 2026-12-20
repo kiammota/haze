@@ -21,7 +21,7 @@ pub const MINUTES: [u32; 5] = [2, 5, 10, 20, 30];
 pub const DUMPED: &str = "Capture MIDI";
 
 /// A logged note: what was played, on which channel (`Note::channel`), when it went down and up.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Logged {
     src: Src,
     key: u16,
@@ -39,7 +39,7 @@ pub struct Log {
 impl Log {
     pub fn down(&mut self, src: Src, key: u16, velocity: u8, channel: u16, now: Instant) {
         self.notes.retain(|n| now.saturating_duration_since(n.down) < KEEP);
-        self.up(src, now);
+        self.up(src.clone(), now);
         self.notes.push(Logged { src, key, velocity, channel, down: now, up: None });
     }
 

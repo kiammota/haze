@@ -7,11 +7,12 @@
 //! kept in the user folder (`groups.txt`).
 // spec: ui/enable-groups.md
 
-#[cfg_attr(any(test, feature = "test-util"), allow(unused_imports))]
+#[cfg(not(any(test, feature = "test-util")))]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(any(test, feature = "test-util")))]
 use std::sync::OnceLock;
 
-#[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
+#[cfg(not(any(test, feature = "test-util")))]
 static ON: OnceLock<AtomicBool> = OnceLock::new();
 
 #[cfg(any(test, feature = "test-util"))]
@@ -43,23 +44,19 @@ pub fn toggle() -> bool {
 
 /// `on=0|1`; anything else is ignored (missing: on).
 pub fn parse(text: &str) -> bool {
-    text.lines()
-        .filter_map(|l| l.split_once('='))
-        .filter(|(k, _)| k.trim() == "on")
-        .last()
-        .is_none_or(|(_, v)| v.trim() != "0")
+    text.lines().filter_map(|l| l.split_once('=')).rfind(|(k, _)| k.trim() == "on").is_none_or(|(_, v)| v.trim() != "0")
 }
 
 pub fn text(on: bool) -> String {
     format!("on={}\n", u8::from(on))
 }
 
-#[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
+#[cfg(not(any(test, feature = "test-util")))]
 fn load() -> bool {
     paths::user_file("groups.txt").and_then(|f| std::fs::read_to_string(f).ok()).is_none_or(|t| parse(&t))
 }
 
-#[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
+#[cfg(not(any(test, feature = "test-util")))]
 fn save(on: bool) {
     if let Some(dir) = paths::user_dir() {
         let _ = std::fs::create_dir_all(&dir);

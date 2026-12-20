@@ -139,7 +139,7 @@ pub fn changed_since(ses: &crate::session::Session, unsaved: bool) -> bool {
 /// Where a backup named for local time `t` goes (`place`).
 pub enum Place {
     /// Write it there; the project and tempo it backs up.
-    Write(PathBuf, (Project, f64)),
+    Write(PathBuf, Box<(Project, f64)>),
     /// One was written there in the same minute already: not overwritten.
     Done(PathBuf),
 }
@@ -154,12 +154,12 @@ pub fn place(ses: &crate::session::Session, t: NaiveDateTime) -> Result<Place, S
         return Ok(Place::Done(target));
     }
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    Ok(Place::Write(target, (ses.project.clone(), ses.tempo())))
+    Ok(Place::Write(target, Box::new((ses.project.clone(), ses.tempo()))))
 }
 
 /// A backup of `snap` was written to `target`: it is the last one, and the oldest autosaves beyond Maximum go.
-pub fn wrote(ses: &mut crate::session::Session, target: &Path, snap: (Project, f64)) {
-    ses.backup.last = Some(snap);
+pub fn wrote(ses: &mut crate::session::Session, target: &Path, snap: Box<(Project, f64)>) {
+    ses.backup.last = Some(*snap);
     if let Some(dir) = target.parent() {
         prune(dir, &project_name(ses.path.as_deref()), usize::from(ses.settings.number(&prefs::BACKUP_MAXIMUM)));
     }
@@ -168,6 +168,14 @@ pub fn wrote(ses: &mut crate::session::Session, target: &Path, snap: (Project, f
 /// The Autosave timer of a session without an interface (`--serve`): as `App::backup_tick`, the copy written by the
 /// session (`project_io::copy`). Returns what failed.
 pub fn tick_headless(ses: &mut crate::session::Session, now: Instant) -> Option<String> {
+    if crate::recovery::due(ses, now) {
+        let looks = crate::lemon_state::Looks::none();
+        let unsaved = crate::project_io::unsaved(ses, &looks);
+        let extra = crate::lemon_state::events_in(ses, &ses.plugins, &looks);
+        if let Err(error) = crate::recovery::tick(ses, now, unsaved, extra, &mut |_| {}) {
+            hazelog::warn!("Project recovery capture failed: {error}");
+        }
+    }
     if !due(&ses.settings, &mut ses.backup, now) {
         return None;
     }

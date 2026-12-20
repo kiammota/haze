@@ -6,16 +6,13 @@
 //! The session's half of `crate::piano`: what reads and changes the project, apart from the interface (specs
 //! `roadmap/control-plane.md`, part 2, step 6).
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
-#![allow(unused_imports)]
-
 use model::{ControlPoint, Note, Pattern};
 
 /// The piano roll's scale highlighting (event 243; spec: ui/piano-scale-highlighting.md §5): a change of the project
 /// with no undo step, like the playlist's view.
 pub fn put_scale_highlight(s: &mut crate::session::Session, h: model::ScaleHighlight) {
     if s.project.scale_highlight != Some(h) {
-        s.project.get_mut().scale_highlight = Some(h);
+        s.project.for_edit(&super::EDIT_WRITE).scale_highlight = Some(h);
     }
 }
 
@@ -102,7 +99,7 @@ pub fn put_pattern(
     notes: Vec<model::Note>,
     controls: Vec<model::ControlPoint>,
 ) {
-    if let Some(p) = s.project.get_mut().patterns.iter_mut().find(|p| p.number == number) {
+    if let Some(p) = s.project.for_edit(&super::EDIT_WRITE).patterns.iter_mut().find(|p| p.number == number) {
         (p.notes, p.controls) = (notes, controls);
     }
 }

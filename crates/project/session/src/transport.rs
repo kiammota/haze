@@ -50,6 +50,7 @@ use std::time::{Duration, Instant};
 use crate::device::{DeviceInfo, OutputDevice};
 mod export;
 mod feeder;
+mod preparation;
 mod queue;
 mod renderer;
 mod residency;
@@ -60,6 +61,10 @@ use feeder::{FeedThread, Feeder, MARGIN_MAX};
 pub use feeder::raise_priority;
 use queue::{Queue, QUEUE_SAMPLES, QUEUE_TICKS};
 use renderer::{MasterBusTap, Renderer};
+
+type ExportResult = Result<(f64, Vec<PathBuf>), String>;
+/// Clock, sample rate and completed waveform bins.
+pub type WaveformBatch = (u64, u32, Vec<(u64, Vec<[f32; 2]>)>);
 
 /// Transport state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,7 +144,7 @@ pub struct Shared {
     export_permille: AtomicU32,
     /// Abort (`Transport::abort_export`): the running export stops at its next block.
     export_abort: AtomicBool,
-    export_result: Mutex<Option<Result<(f64, Vec<PathBuf>), String>>>,
+    export_result: Mutex<Option<ExportResult>>,
     /// Peak of the last Master Bus block, f32 bits, per side.
     peak_l: AtomicU32,
     peak_r: AtomicU32,
@@ -553,6 +558,8 @@ enum Cmd {
     /// A live note: channel, key, velocity, MIDI channel (`Engine::note_on_midi`).
     NoteOn(usize, u16, u8, u8),
     NoteOff(usize, u16),
+    NoteOnTagged(usize, u16, u8, u8, u64),
+    NoteOffTagged(usize, u16, u64),
     /// A controller message for a channel (rack position): message, pitch bend range in cents (`Engine::midi`).
     Midi(usize, [u8; 3], f64),
     /// A tap on the Tempo tapper: a click, accented or not, at the metronome's volume (dB), like a live note.
@@ -580,7 +587,7 @@ enum Cmd {
     /// The current pattern changed: a pattern playback plays this one from now on (`Transport::switch_pattern`).
     Pattern(u16),
     /// Tests: the open device fails as if it went away.
-    #[cfg(any(test, feature = "test-util"))]
+    #[cfg(test)]
     FailDevice,
 }
 
@@ -740,7 +747,7 @@ impl Transport {
     }
 
     /// Completed 10 ms post-fader bins up to the device's heard frame, plus its clock and sample rate.
-    pub fn take_waveforms(&self) -> (u64, u32, Vec<(u64, Vec<[f32; 2]>)>) {
+    pub fn take_waveforms(&self) -> WaveformBatch {
         let rate = self.shared.sample_rate.load(Ordering::Relaxed).max(1);
         let heard = self.paced().map(|p| p.played(Instant::now()));
         let Ok(mut bins) = self.shared.wave_bins.lock() else { return (0, rate, Vec::new()) };
@@ -842,10 +849,10 @@ impl Transport {
                 out[0][1] = out[0][1].max(mr);
             }
         }
-        if let Ok(order) = self.track_order.lock() {
-            if order.len() == out.len() {
-                return order.iter().map(|&i| out[i]).collect();
-            }
+        if let Ok(order) = self.track_order.lock()
+            && order.len() == out.len()
+        {
+            return order.iter().map(|&i| out[i]).collect();
         }
         out
     }
@@ -980,7 +987,7 @@ impl Transport {
     /// The loop points last set (`set_loop`).
     pub fn loop_range(&self) -> Option<(u32, u32)> {
         let r = self.shared.loop_range.load(Ordering::Relaxed);
-        (r != 0).then(|| ((r >> 32) as u32, r as u32))
+        (r != 0).then_some(((r >> 32) as u32, r as u32))
     }
 
     /// The playing song jumps to tick `to` when it reaches the next multiple of `unit` ticks (the playlist's Quantize
@@ -1118,6 +1125,16 @@ impl Transport {
 
     pub fn note_off(&self, channel: usize, key: u16) {
         let _ = self.tx.send(Cmd::NoteOff(channel, key));
+    }
+
+    /// Start a live voice with an input-specific token.
+    pub fn note_on_tagged(&self, channel: usize, key: u16, velocity: u8, midi: u8, token: u64) {
+        let _ = self.tx.send(Cmd::NoteOnTagged(channel, key, velocity, midi, token));
+    }
+
+    /// Release only the live voice identified by `token`.
+    pub fn note_off_tagged(&self, channel: usize, key: u16, token: u64) {
+        let _ = self.tx.send(Cmd::NoteOffTagged(channel, key, token));
     }
 
     /// A controller message (not a note) for the channel at rack position `channel`, where a live note would go: a
@@ -1379,7 +1396,6 @@ impl Transport {
 
     /// Readers of the dropout counters and the render time, for a simulated device to sample with every block
     /// (`crate::device::sim`): feeder, plugin, device, heard, render ns.
-    #[cfg_attr(not(any(test, feature = "test-util")), allow(dead_code))]
     pub fn probes(&self) -> Vec<crate::device::sim::Probe> {
         let s = &self.shared;
         let p = |name: &str, f: fn(&Shared) -> &AtomicU64| {
@@ -1418,7 +1434,7 @@ impl Transport {
     }
 
     /// The open device fails as if it was unplugged (it opens again, see `audio_thread`).
-    #[cfg(any(test, feature = "test-util"))]
+    #[cfg(test)]
     fn fail_device(&self) {
         let _ = self.tx.send(Cmd::FailDevice);
     }
@@ -1442,13 +1458,13 @@ impl Transport {
     }
 
     /// Streams open now (each feeder holds its voice counter in `Shared::engine_voices`).
-    #[cfg(any(test, feature = "test-util"))]
+    #[cfg(test)]
     fn streams(&self) -> usize {
         self.shared.engine_voices.lock().map_or(0, |v| v.iter().filter(|w| w.strong_count() > 0).count())
     }
 
     /// Times this transport's device opened (`device::opens` counts every transport's, and tests run at once).
-    #[cfg(any(test, feature = "test-util"))]
+    #[cfg(test)]
     fn device_opens(&self) -> u64 {
         self.shared.device_opens.load(Ordering::Acquire)
     }
@@ -1457,7 +1473,6 @@ impl Transport {
 /// Dropouts by kind (`Transport::drops`): device blocks the queue could not fill (the feeder was late), ticks a hosted
 /// plugin missed (busy elsewhere), the device's own underruns; and of all of them, those heard over sound.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(not(any(test, feature = "test-util")), allow(dead_code))]
 pub struct Drops {
     pub feeder: u64,
     pub plugin: u64,
@@ -1966,11 +1981,11 @@ impl Audio {
         };
         let mut from = None;
         for p in [playing, self.parked.as_mut().map(|(_, p)| p)].into_iter().flatten() {
-            if let PlayMode::Pattern(old) = p.mode {
-                if old != n {
-                    from = Some(old);
-                    p.mode = PlayMode::Pattern(n);
-                }
+            if let PlayMode::Pattern(old) = p.mode
+                && old != n
+            {
+                from = Some(old);
+                p.mode = PlayMode::Pattern(n);
             }
         }
         if from.is_some() {
@@ -2058,6 +2073,7 @@ impl Audio {
             | Cmd::PreviewFor(..)
             | Cmd::PreviewSong(_)
             | Cmd::NoteOn(..)
+            | Cmd::NoteOnTagged(..)
             | Cmd::Midi(..)
             | Cmd::TapClick(..)
                 if self.closed || self.lost.is_some() => {}
@@ -2133,16 +2149,17 @@ impl Audio {
                     s.with(|e| e.set_awake(on));
                 }
             }
-            cmd @ (Cmd::NoteOn(..) | Cmd::Midi(..) | Cmd::TapClick(..)) => {
-                if self.live_target(matches!(cmd, Cmd::TapClick(..))) {
-                    if let Some(s) = &self.main {
-                        s.with(|e| match cmd {
-                            Cmd::NoteOn(ch, key, vel, midi) => e.note_on_midi(ch, key, vel, midi),
-                            Cmd::Midi(ch, bytes, bend) => e.midi(ch, bytes, bend),
-                            Cmd::TapClick(accent, db) => e.tap_click(accent, db),
-                            _ => {}
-                        });
-                    }
+            cmd @ (Cmd::NoteOn(..) | Cmd::NoteOnTagged(..) | Cmd::Midi(..) | Cmd::TapClick(..)) => {
+                if self.live_target(matches!(cmd, Cmd::TapClick(..)))
+                    && let Some(s) = &self.main
+                {
+                    s.with(|e| match cmd {
+                        Cmd::NoteOn(ch, key, vel, midi) => e.note_on_midi(ch, key, vel, midi),
+                        Cmd::NoteOnTagged(ch, key, vel, midi, token) => e.note_on_tagged(ch, key, vel, midi, token),
+                        Cmd::Midi(ch, bytes, bend) => e.midi(ch, bytes, bend),
+                        Cmd::TapClick(accent, db) => e.tap_click(accent, db),
+                        _ => {}
+                    });
                 }
             }
             Cmd::NoteOff(ch, key) => {
@@ -2151,6 +2168,14 @@ impl Audio {
                 }
                 if let Some((e, _)) = self.parked.as_mut() {
                     e.note_off(ch, key);
+                }
+            }
+            Cmd::NoteOffTagged(ch, key, token) => {
+                if let Some(s) = &self.main {
+                    s.with(|e| e.note_off_tagged(ch, key, token));
+                }
+                if let Some((e, _)) = self.parked.as_mut() {
+                    e.note_off_tagged(ch, key, token);
                 }
             }
             Cmd::PreviewFor(project, limit) => self.preview(&project, PlayMode::Pattern(1), limit),
@@ -2230,7 +2255,7 @@ impl Audio {
                 self.open();
                 self.prepare_playback();
             }
-            #[cfg(any(test, feature = "test-util"))]
+            #[cfg(test)]
             Cmd::FailDevice => self.device.fail("test"),
             Cmd::Export(project, mode, rate, job) => self.export(&project, mode, rate, &job),
         }
@@ -2672,10 +2697,9 @@ impl Audio {
         // Not back soon: the transport shows it paused, so the playback does not jump back in much later.
         if now.duration_since(l.since) >= LOST_PAUSES
             && self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok()
+            && let Ok(mut v) = self.shared.sounding.lock()
         {
-            if let Ok(mut v) = self.shared.sounding.lock() {
-                v.clear();
-            }
+            v.clear();
         }
         if !over && now >= l.next {
             // The device chosen (an ASIO driver, a Windows device another program took) is tried again before the
@@ -2710,7 +2734,7 @@ impl Audio {
                     // once when there is none to give way to.
                     let cfg = crate::audio_cfg::AudioCfg::current();
                     let waits = cfg.asio_driver().is_some() || cfg.exclusive() || cfg.device.is_some();
-                    if !l.told && !(waits && l.tries < ASIO_TRIES) {
+                    if !(l.told || waits && l.tries < ASIO_TRIES) {
                         l.told = true;
                         let msg = format!("{} stopped ({}), and no output device opens: {e}", l.name, l.why);
                         l.tries += 1;
@@ -2887,6 +2911,8 @@ struct Stream {
     _detach: Detach,
     /// Renders ahead of the stream; stopped after the stream leaves the device (fields drop in order).
     feed: FeedThread,
+    /// Reprepares hosted plugins outside the feeder and without holding its engine lock.
+    preparation: preparation::Worker,
     slot: Arc<Mutex<Slot>>,
     ctl: Arc<Ctl>,
     rate: u32,
@@ -2912,6 +2938,7 @@ impl Stream {
         queue.ended.store(true, Ordering::Relaxed);
         let ctl = Arc::new(Ctl::default());
         let slot = Arc::new(Mutex::new(Slot { engine: None, epoch: 0, fade_in: false, reset: 0 }));
+        let preparation = preparation::Worker::new()?;
         let mut feeder = Feeder::new(slot.clone(), queue.clone(), shared.clone(), ctl.clone(), rate, inst.clone());
         feeder.meters = !preview;
         let feed = FeedThread::spawn(feeder);
@@ -2924,19 +2951,23 @@ impl Stream {
         let detach = Detach(r.detach.clone());
         device.add(Box::new(r))?;
         publish(shared, &info);
-        Ok(Stream { _detach: detach, feed, slot, ctl, rate, pairs: info.pairs(), settings })
+        Ok(Stream { _detach: detach, feed, preparation, slot, ctl, rate, pairs: info.pairs(), settings })
     }
 
     /// Hands the feeder `engine` (`None`: nothing, the stream goes silent) and returns the one it rendered. The callback
     /// fades out what that one left queued, then plays the new one (from silence with `fade_in`); the feeder resets the
     /// hosted plugins `reset` names before its first tick. `report`: it is the playback, which publishes its position.
     fn swap(&self, engine: Option<Engine>, fade_in: bool, reset: u8, report: bool) -> Option<Engine> {
+        let preparation = engine.as_ref().map(Engine::plugin_preparation);
         let old = self.slot.lock().ok().map(|mut s| {
             s.epoch += 1;
             (s.fade_in, s.reset) = (fade_in, s.reset | reset);
             self.ctl.report.store(report, Ordering::Relaxed);
             std::mem::replace(&mut s.engine, engine)
         });
+        if old.is_some() {
+            self.preparation.set(preparation);
+        }
         self.feed.wake();
         old.flatten()
     }
@@ -2946,27 +2977,34 @@ impl Stream {
     /// one's first frame right after it. The plugins' output goes on unbroken; a fade and the gap after it would cut a
     /// ringing tail and bring it back at once, a click.
     fn follow(&self, engine: Engine, reset: u8, report: bool) -> Option<Engine> {
+        let preparation = engine.plugin_preparation();
         let old = self.slot.lock().ok().map(|mut s| {
             s.epoch += 1;
             (s.fade_in, s.reset) = (false, s.reset | reset);
             self.ctl.report.store(report, Ordering::Relaxed);
             self.ctl.follow.store(s.epoch, Ordering::Release);
-            std::mem::replace(&mut s.engine, Some(engine))
+            s.engine.replace(engine)
         });
+        if old.is_some() {
+            self.preparation.set(Some(preparation));
+        }
         self.feed.wake();
         old.flatten()
     }
 
     /// `swap` to nothing, at once: once it returns, the feeder processes no hosted plugin and resets none (an export).
     fn quiet(&self) -> Option<Engine> {
-        let old = self.slot.lock().ok().and_then(|mut s| {
+        let old = self.slot.lock().ok().map(|mut s| {
             s.epoch += 1;
             s.reset = 0;
             self.ctl.report.store(false, Ordering::Relaxed);
             s.engine.take()
         });
+        if old.is_some() {
+            self.preparation.set(None);
+        }
         self.feed.wake();
-        old
+        old.flatten()
     }
 
     /// `f` on the engine the feeder renders (none: `None`); the feeder renders again at once.
@@ -3139,13 +3177,15 @@ mod tests {
     static SIM: Mutex<()> = Mutex::new(());
 
     /// The simulated device while it lives.
-    struct Sim(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+    struct Sim {
+        _guard: std::sync::MutexGuard<'static, ()>,
+    }
 
     impl Sim {
         fn new() -> Sim {
             let g = SIM.lock().unwrap_or_else(|e| e.into_inner());
             crate::device::sim::set(Some(crate::device::sim::Config { block: 256, rate: 48000 }));
-            Sim(g)
+            Sim { _guard: g }
         }
     }
 
@@ -3748,7 +3788,7 @@ mod tests {
         assert_eq!(&bytes[..4], b"RIFF");
         let frames = (bytes.len() - 44) / 8;
         assert!((frames as f64 / 48000.0 - secs).abs() < 0.01, "file holds {frames} frames");
-        let samples = bytes[44..].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]).abs());
+        let samples = bytes[44..].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b).abs());
         assert!(samples.fold(0.0f32, f32::max) > 0.01, "the notes are heard");
     }
 
@@ -4012,10 +4052,10 @@ mod tests {
         assert!(wrapped, "the tick wrapped at the loop point");
     }
 
-    /// Needs an audio device: `cargo test -p session -- --ignored deleted_notes`.
+    /// Runs on the simulated audio device.
     #[test]
-    #[ignore]
     fn deleted_notes_stop_playing() {
+        let _sim = Sim::new();
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
         let pat = model::Pattern {
@@ -4042,10 +4082,10 @@ mod tests {
         assert_eq!(loud, 0, "deleted notes still sounding");
     }
 
-    /// A mixer fader edit silences a ringing note within a few blocks (needs an audio device).
+    /// A mixer fader edit silences a ringing note within a few blocks on the simulated device.
     #[test]
-    #[ignore]
     fn fader_edit_is_heard_at_once() {
+        let _sim = Sim::new();
         let mut project = crate::projects::test_project();
         let ch = project.channels[4].index;
         project.patterns = vec![model::Pattern {
@@ -4067,8 +4107,8 @@ mod tests {
     /// Live notes: into the live engine while stopped, into the playback while playing; note off
     /// releases them (needs an audio device).
     #[test]
-    #[ignore]
     fn live_notes_play_and_release() {
+        let _sim = Sim::new();
         let mut project = crate::projects::test_project();
         project.patterns = vec![model::Pattern { number: 1, ..Default::default() }];
         let t = Transport::new(None);
@@ -4129,10 +4169,10 @@ mod tests {
         assert!(rt.len() + demoted >= 2, "each is real-time still, or was demoted: {rt:?}");
     }
 
-    /// Pause holds the position silently; resume continues from it; Stop rewinds (needs an audio device).
+    /// Pause holds the position silently; resume continues from it; Stop rewinds.
     #[test]
-    #[ignore]
     fn pause_holds_position() {
+        let _sim = Sim::new();
         let mut project = crate::projects::test_project();
         let ch = project.channels[0].index;
         project.patterns = vec![model::Pattern {
@@ -4507,10 +4547,10 @@ mod tests {
         t.stop();
     }
 
-    /// The monitor tap carries what is played and goes quiet (count stops) when stopped (needs an audio device).
+    /// The monitor tap carries what is played and goes quiet (count stops) when stopped.
     #[test]
-    #[ignore]
     fn tap_follows_playback() {
+        let _sim = Sim::new();
         let mut project = crate::projects::test_project();
         let ch = project.channels[4].index;
         project.patterns = vec![model::Pattern {
@@ -4678,7 +4718,7 @@ mod tests {
         let heard = crate::device::sim::take_audio();
         crate::device::sim::capture_audio(false);
         // From the release's start: every frame sounds, and none jumps (it only falls, a little at a time).
-        let left: Vec<f32> = heard.chunks_exact(2).map(|f| f[0]).collect();
+        let left: Vec<f32> = heard.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
         let from = left.iter().position(|&v| v > 0.0 && v < 0.29).expect("the release");
         let rest = &left[from..left.len() - 256];
         assert!(rest.iter().all(|&v| v > 0.0), "no silent frame while it rings");
@@ -4703,8 +4743,8 @@ mod tests {
     /// The CPU panel's voices while a pattern plays and after Stop (spec: audio/voices.md §4-§5): the engine's own
     /// voices (a sampler channel without a hosted instrument) and a hosted Lemon Trio's are counted; Stop leaves none.
     #[test]
-    #[ignore]
     fn stop_ends_every_voice() {
+        let _sim = Sim::new();
         let mut project = crate::projects::test_project();
         let (synth, own) = (project.channels[0].index, project.channels[1].index);
         project.channels[0].kind = model::ChannelKind::Plugin;

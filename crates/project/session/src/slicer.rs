@@ -10,7 +10,6 @@
 //!
 // spec: plugins/lemon-slicer.md §4 (dump), §6 (app integration); plugins/fruity-slicer.md §1
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use model::{Channel, ChannelKind, Project};
 
 use crate::plugins::{Plugins, FX_KEY};
@@ -231,7 +230,7 @@ mod tests {
     #[test]
     #[ignore]
     fn corpus_slicer_states_round_trip() {
-        let st = &crate::settings_file::SettingsStore::memory();
+        let _st = &crate::settings_file::SettingsStore::memory();
         let Ok(list) = std::env::var("OS_SLICER_FLP") else { return };
         let mut seen = 0;
         for f in list.split(';').filter(|f| !f.is_empty()) {

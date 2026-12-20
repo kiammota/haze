@@ -5,16 +5,10 @@
 //! The session's half of `crate::container`: what reads and changes the project, apart from the interface (specs
 //! `roadmap/control-plane.md`, part 2, step 6).
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
-#![allow(unused_imports)]
-
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
-use engine::chain::{self, Chain};
 use model::target::{self, Target as Auto, MEMBER_DRY, MEMBER_IDS, MEMBER_WET};
-use model::{Id, Project, SlotPlugin};
+use model::{Id, SlotPlugin};
 use crate::knob_id::KnobId;
-use crate::plugins::{fx_key, fx_of, Hosted, Plugins, FX_KEY, MEMBER_KEY};
+use crate::plugins::fx_key;
 use crate::container::*;
 
 /// The members of the container at place (`t`, `k`) (a mixer slot, or a channel's for `k` = [`CHANNEL`]).
@@ -37,7 +31,7 @@ pub fn member_count(s: &crate::session::Session, t: u16, k: u8) -> Option<usize>
 
 /// Writes `list` as the state of the container at place (`t`, `k`).
 pub fn set_members(s: &mut crate::session::Session, t: u16, k: u8, list: &[Member]) {
-    if let Some(b) = state_in_mut(s.project.get_mut(), t, k) {
+    if let Some(b) = state_in_mut(s.project.for_edit(&super::EDIT_WRITE), t, k) {
         *b = encode(list);
     }
 }
@@ -231,7 +225,7 @@ pub fn retarget_in(moved: &Moved, s: &mut crate::session::Session) -> usize {
         }
         None => {}
     };
-    let p = s.project.get_mut();
+    let p = s.project.for_edit(&super::EDIT_WRITE);
     p.automations.iter_mut().flat_map(|a| a.targets.iter_mut()).for_each(&mut f);
     p.patterns.iter_mut().flat_map(|q| q.controls.iter_mut()).for_each(|c| f(&mut c.kind));
     for l in &mut p.controller_links {
@@ -283,7 +277,7 @@ pub fn wrap_slot_in(s: &mut crate::session::Session, t: u16, slot: u8, all: bool
             left.push(k);
             continue;
         };
-        let Ok(p) = h.plugin.lock() else {
+        let Some(p) = h.lock_for_state() else {
             left.push(k);
             continue;
         };
@@ -368,7 +362,7 @@ pub fn wrap_channel_in(s: &mut crate::session::Session, row: usize) -> Result<St
         .hosted
         .get(&row)
         .and_then(|h| {
-            let p = h.plugin.lock().ok()?;
+            let p = h.lock_for_state()?;
             let (wet, dry) = INSTRUMENT_LEVELS;
             Some(Member {
                 id: 1,
@@ -387,12 +381,12 @@ pub fn wrap_channel_in(s: &mut crate::session::Session, row: usize) -> Result<St
     let moved = Moved { to: (t, CHANNEL), index, moves: vec![Move { from: (t, CHANNEL), ids: Ids::Plugin(1) }] };
     let name = member.name.clone();
     crate::project_plugins::drop_row(s, row);
-    let ch = &mut s.project.get_mut().channels[row];
+    let ch = &mut s.project.for_edit(&super::EDIT_WRITE).channels[row];
     // A new id at once, before the container plays the channel.
     ch.id = Id::NONE;
     ch.plugin = Some(CONTAINER.into());
     ch.plugin_state = Some(encode(&[member]));
-    s.control.settle(s.project.get_mut());
+    s.control.settle(s.project.for_edit(&super::EDIT_WRITE));
     let stuck = retarget_in(&moved, s);
     Ok(format!("{name} in a container{}", stuck_text(stuck)))
 }

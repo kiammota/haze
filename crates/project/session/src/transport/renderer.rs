@@ -39,10 +39,10 @@ impl MasterTap for MasterBusTap {
             self.0.mixer_master_l.fetch_max(pl.to_bits(), Ordering::Relaxed);
             self.0.mixer_master_r.fetch_max(pr.to_bits(), Ordering::Relaxed);
         }
-        if pl > 1e-7 || pr > 1e-7 {
-            if let Ok(mut t) = self.0.tap.try_lock() {
-                t.push(stereo, w, block, at, self.0.sample_rate.load(Ordering::Relaxed));
-            }
+        if (pl > 1e-7 || pr > 1e-7)
+            && let Ok(mut t) = self.0.tap.try_lock()
+        {
+            t.push(stereo, w, block, at, self.0.sample_rate.load(Ordering::Relaxed));
         }
         let active = pl > 1e-7 || pr > 1e-7;
         let was_active = prev_l > 1e-7 || prev_r > 1e-7;
@@ -117,16 +117,17 @@ impl Renderer {
             let peak = stereo.iter().fold(0.0f32, |p, x| p.max(x.abs()));
             self.shared.preview_peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
         }
-        if self.tap && played {
-            if let Ok(mut t) = self.shared.tap.try_lock() {
-                t.push(
-                    stereo,
-                    self.queue.w,
-                    crate::device::blocks(),
-                    Instant::now(),
-                    self.shared.sample_rate.load(Ordering::Relaxed),
-                );
-            }
+        if self.tap
+            && played
+            && let Ok(mut t) = self.shared.tap.try_lock()
+        {
+            t.push(
+                stereo,
+                self.queue.w,
+                crate::device::blocks(),
+                Instant::now(),
+                self.shared.sample_rate.load(Ordering::Relaxed),
+            );
         }
     }
 
@@ -229,21 +230,23 @@ impl Renderer {
         // Every stream frees the tick records it has played (`heard`); only playback publishes where it is, and not
         // from what an engine before left (the next publishes from its start).
         let heard = self.queue.heard();
-        if self.ctl.report.load(Ordering::Relaxed) && !switching && !self.detach.load(Ordering::Acquire) {
-            if let Some((frame, tick)) = heard {
-                self.shared.position.store(frame, Ordering::Relaxed);
-                self.shared.tick.store(tick.to_bits(), Ordering::Relaxed);
-                if let Ok(mut p) = self.shared.pace.try_lock() {
-                    let rate = self.shared.sample_rate.load(Ordering::Relaxed);
-                    *p = Some(Pace {
-                        from: from.unwrap_or((frame, tick)),
-                        to: (frame, tick),
-                        read: (read, read + (got / w) as u64),
-                        frames: (got / w) as u64,
-                        at: Instant::now(),
-                        rate,
-                    });
-                }
+        if self.ctl.report.load(Ordering::Relaxed)
+            && !switching
+            && !self.detach.load(Ordering::Acquire)
+            && let Some((frame, tick)) = heard
+        {
+            self.shared.position.store(frame, Ordering::Relaxed);
+            self.shared.tick.store(tick.to_bits(), Ordering::Relaxed);
+            if let Ok(mut p) = self.shared.pace.try_lock() {
+                let rate = self.shared.sample_rate.load(Ordering::Relaxed);
+                *p = Some(Pace {
+                    from: from.unwrap_or((frame, tick)),
+                    to: (frame, tick),
+                    read: (read, read + (got / w) as u64),
+                    frames: (got / w) as u64,
+                    at: Instant::now(),
+                    rate,
+                });
             }
         }
         if self.gain != 1.0 || target != 1.0 {

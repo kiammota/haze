@@ -6,11 +6,7 @@
 //! The session's half of `crate::playlist`: what reads and changes the project, apart from the interface (specs
 //! `roadmap/control-plane.md`, part 2, step 6).
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
-#![allow(unused_imports)]
-
 use crate::icon::ICONS;
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -33,7 +29,7 @@ pub fn icon_of(p: &model::Project, owner: IconOwner) -> Option<crate::icon::Icon
 /// Sets (`None`: clears) the icon `owner` shows; the project is written only when it changes.
 pub fn put_icon(s: &mut crate::session::Session, owner: IconOwner, icon: Option<crate::icon::Icon>) {
     let name = icon.and_then(|i| ICONS.iter().find(|(_, x)| *x == i)).map(|&(n, _)| n.to_string());
-    s.project.write_if(|p| {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
         let slot = match owner {
             IconOwner::Channel(id) => p.channels.iter_mut().find(|c| c.id.0 == id).map(|c| &mut c.lemon_icon),
             IconOwner::Track(t) => p.mixer.iter_mut().find(|m| m.index == t).map(|m| &mut m.lemon_icon),
@@ -48,9 +44,9 @@ pub fn put_icon(s: &mut crate::session::Session, owner: IconOwner, icon: Option<
 /// The arrangement being edited, created (with FL's 500 default tracks) when the project has none.
 pub fn arr_mut(s: &mut crate::session::Session) -> &mut Arrangement {
     if s.project.arrangements.is_empty() {
-        s.project.get_mut().arrangements.push(flp::project::default_arrangement());
+        s.project.for_edit(&super::EDIT_WRITE).arrangements.push(flp::project::default_arrangement());
     }
-    let a = s.project.get_mut().arrangement_mut().expect("not empty");
+    let a = s.project.for_edit(&super::EDIT_WRITE).arrangement_mut().expect("not empty");
     while a.tracks.len() < usize::from(TRACKS) {
         let n = a.tracks.len() as u32 + 1;
         a.tracks.push(PlaylistTrack::new(n));
@@ -79,7 +75,7 @@ pub fn add_marker(s: &mut crate::session::Session, m: TimeMarker) -> usize {
 
 /// Puts the markers in position order (markers on one tick keep theirs).
 pub fn sort_markers(s: &mut crate::session::Session) {
-    if let Some(a) = s.project.get_mut().arrangement_mut() {
+    if let Some(a) = s.project.for_edit(&super::EDIT_WRITE).arrangement_mut() {
         a.markers.sort_by_key(|m| m.position);
     }
 }
@@ -360,7 +356,7 @@ pub fn clip_pitch_speed(s: &crate::session::Session, c: &Clip) -> f64 {
 /// loaded keep their length. Returns whether a length changed. (The app's tick uses `audio_fits` + `fit_clips`.)
 #[cfg(any(test, feature = "test-util"))]
 pub fn fit_audio(s: &mut crate::session::Session) -> bool {
-    audio_fits(s).is_some_and(|fits| fit_clips(&mut s.project.get_mut().arrangements, &fits))
+    audio_fits(s).is_some_and(|fits| fit_clips(&mut s.project.for_edit(&super::EDIT_WRITE).arrangements, &fits))
 }
 
 /// The fits of every channel with clips (`fit_audio`); `None` while waveforms are loading.
@@ -390,7 +386,7 @@ pub fn audio_fits(s: &crate::session::Session) -> Option<Fits> {
 /// lengths go to 0 and their tensions stay; turned on, they are set from the overlaps on the next tick.
 pub fn crossfades_switched(s: &mut crate::session::Session) {
     if !model::crossfade::on(&s.project) {
-        model::crossfade::clear(s.project.get_mut());
+        model::crossfade::clear(s.project.for_edit(&super::EDIT_WRITE));
     }
     s.dirty = true;
 }
@@ -451,7 +447,7 @@ pub fn source_len(s: &crate::session::Session, src: ClipSource) -> u32 {
 /// were not resized by hand (uncut, at the old natural length) take the new one, in every arrangement.
 pub fn refit_pattern_clips(s: &mut crate::session::Session, n: u16, old: u32) {
     let new = s.project.pattern_length(n);
-    for a in &mut s.project.get_mut().arrangements {
+    for a in &mut s.project.for_edit(&super::EDIT_WRITE).arrangements {
         for c in
             a.clips.iter_mut().filter(|c| c.source == ClipSource::Pattern(n) && c.window.is_none() && c.length == old)
         {
@@ -505,8 +501,8 @@ pub fn restore(s: &mut crate::session::Session, (c, m, t, a, st): Snapshot) {
     arr.clips = c;
     arr.markers = m;
     arr.tracks = t;
-    s.project.get_mut().automations = a;
-    for (ch, (v, m)) in s.project.get_mut().channels.iter_mut().zip(st) {
+    s.project.for_edit(&super::EDIT_WRITE).automations = a;
+    for (ch, (v, m)) in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut().zip(st) {
         ch.sound.stretch = v;
         ch.mixer_track = m;
     }
@@ -782,7 +778,7 @@ pub fn unique_channel_name(s: &crate::session::Session, name: &str) -> String {
 
 /// Add a point to automation channel `ch` at `beat` with `value`; returns its index.
 pub fn add_point(s: &mut crate::session::Session, ch: u16, beat: f64, value: f64) -> Option<usize> {
-    let a = s.project.get_mut().automation_mut(ch)?;
+    let a = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch)?;
     let i = a.points.partition_point(|p| p.beat <= beat);
     // A new point takes the mode / tension of the segment it splits ("new segments use the last tension").
     let (mode, tension) = a.points.get(i).map_or((AutoMode::Single, 0.0), |q| (q.mode, q.tension));
@@ -797,7 +793,7 @@ pub fn add_point(s: &mut crate::session::Session, ch: u16, beat: f64, value: f64
 
 /// Move point `i` to (beat, value), kept between its neighbours; the first point stays at beat 0.
 pub fn move_point(s: &mut crate::session::Session, ch: u16, i: usize, beat: f64, value: f64) {
-    let Some(a) = s.project.get_mut().automation_mut(ch) else { return };
+    let Some(a) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch) else { return };
     let n = a.points.len();
     if i >= n {
         return;
@@ -811,7 +807,7 @@ pub fn move_point(s: &mut crate::session::Session, ch: u16, i: usize, beat: f64,
 
 /// Point `i`'s tension, -1..1 (a drag's live change; the drag's end applies `set_points`).
 pub fn set_point_tension(s: &mut crate::session::Session, ch: u16, i: usize, t: f32) {
-    if let Some(p) = s.project.get_mut().automation_mut(ch).and_then(|a| a.points.get_mut(i)) {
+    if let Some(p) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch).and_then(|a| a.points.get_mut(i)) {
         p.tension = t.clamp(-1.0, 1.0);
         s.dirty = true;
     }
@@ -819,7 +815,7 @@ pub fn set_point_tension(s: &mut crate::session::Session, ch: u16, i: usize, t: 
 
 /// Point `i`'s mode, its tension flag following (inside an edit `set_points` applies).
 pub fn set_point_mode(s: &mut crate::session::Session, ch: u16, i: usize, m: AutoMode) {
-    if let Some(p) = s.project.get_mut().automation_mut(ch).and_then(|a| a.points.get_mut(i)) {
+    if let Some(p) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch).and_then(|a| a.points.get_mut(i)) {
         p.mode = m;
         p.flag = if m.has_tension()
             && !matches!(m, AutoMode::Stairs | AutoMode::SmoothStairs | AutoMode::Pulse | AutoMode::Wave)
@@ -833,20 +829,20 @@ pub fn set_point_mode(s: &mut crate::session::Session, ch: u16, i: usize, m: Aut
 
 /// Channel `ch`'s automation points become `points` (an edit's live changes put back before its command).
 pub fn put_points(s: &mut crate::session::Session, ch: u16, points: Vec<AutoPoint>) {
-    if let Some(a) = s.project.get_mut().automation_mut(ch) {
+    if let Some(a) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch) {
         a.points = points;
     }
 }
 
 /// Channel `ch`'s time stretch length in beats (a stretch-mode resize's live change).
 pub fn set_stretch_time(s: &mut crate::session::Session, ch: u16, beats: f64) {
-    if let Some(c) = s.project.get_mut().channels.iter_mut().find(|c| c.index == ch) {
+    if let Some(c) = s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut().find(|c| c.index == ch) {
         c.sound.set_stretch_time(beats);
     }
 }
 
 pub fn delete_point(s: &mut crate::session::Session, ch: u16, i: usize) {
-    let Some(a) = s.project.get_mut().automation_mut(ch) else { return };
+    let Some(a) = s.project.for_edit(&super::EDIT_WRITE).automation_mut(ch) else { return };
     // The first and a lone second point stay (a clip needs a curve).
     if a.points.len() > 2 && i > 0 && i < a.points.len() {
         a.points.remove(i);
@@ -1198,13 +1194,13 @@ pub fn tempo_value(bpm: f64) -> f64 {
 /// The playlist's view as the file keeps it (event 242: track height, time zoom, scroll), when it changed.
 pub fn put_view(s: &mut crate::session::Session, v: model::PlaylistView) {
     if s.project.playlist_view != Some(v) {
-        s.project.get_mut().playlist_view = Some(v);
+        s.project.for_edit(&super::EDIT_WRITE).playlist_view = Some(v);
     }
 }
 
 /// Arrangement number `n` becomes the one shown (event 100), a change of the project with no undo step.
 pub fn show_arrangement_in(s: &mut crate::session::Session, n: u16) {
-    s.project.get_mut().current_arrangement = Some(n);
+    s.project.for_edit(&super::EDIT_WRITE).current_arrangement = Some(n);
     s.dirty = true;
 }
 
@@ -1212,7 +1208,7 @@ pub fn show_arrangement_in(s: &mut crate::session::Session, n: u16) {
 /// edited, so no unsaved change. Whether any changed.
 pub fn fit_all(s: &mut crate::session::Session) -> bool {
     let Some(fits) = audio_fits(s) else { return false };
-    if !s.project.write_if(|p| fit_clips(&mut p.arrangements, &fits)) {
+    if !s.project.write_for_edit(&super::EDIT_WRITE, |p| fit_clips(&mut p.arrangements, &fits)) {
         return false;
     }
     fit_clips(&mut s.saved.0.arrangements, &fits);
@@ -1248,12 +1244,12 @@ pub fn flp_icon(n: u32) -> Option<crate::icon::Icon> {
 /// fit alone (an opened FL project) is not an unsaved change. Returns whether a clip changed.
 pub fn follow_audio(s: &mut crate::session::Session) -> bool {
     let mut changed = false;
-    if let Some(fits) = audio_fits(s) {
-        if s.project.write_if(|p| fit_clips(&mut p.arrangements, &fits)) {
-            fit_clips(&mut s.saved.0.arrangements, &fits);
-            s.dirty = true;
-            changed = true;
-        }
+    if let Some(fits) = audio_fits(s)
+        && s.project.write_for_edit(&super::EDIT_WRITE, |p| fit_clips(&mut p.arrangements, &fits))
+    {
+        fit_clips(&mut s.saved.0.arrangements, &fits);
+        s.dirty = true;
+        changed = true;
     }
     follow_crossfades(s) || changed
 }
@@ -1306,7 +1302,7 @@ pub fn add_audio_clip_on(
         (s.project.channels.iter().map(|c| c.mixer_track).max().unwrap_or(0) + 1)
             .min(crate::edit::mixer::max_insert(&s.project))
     });
-    s.project.get_mut().channels.push(Channel {
+    s.project.for_edit(&super::EDIT_WRITE).channels.push(Channel {
         index,
         name: Some(name),
         // Spec: ui/settings-choices.md "Light mode and clip note colours (2026-10-16)" (`clip_colors`).
@@ -1348,7 +1344,9 @@ pub const FLP_ICONS: &[(u32, crate::icon::Icon)] = {
 /// not an unsaved change.
 pub fn follow_crossfades(s: &mut crate::session::Session) -> bool {
     let tempo = s.tempo();
-    if !(s.dirty || s.project.written_at().is_some()) || !s.project.write_if(|p| model::crossfade::derive(p, tempo)) {
+    if !(s.dirty || s.project.written_at().is_some())
+        || !s.project.write_for_edit(&super::EDIT_WRITE, |p| model::crossfade::derive(p, tempo))
+    {
         return false;
     }
     model::crossfade::derive(&mut s.saved.0, s.saved.1);

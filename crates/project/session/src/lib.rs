@@ -6,8 +6,6 @@
 //! window (control-plane part 2, step 9). `app` re-exports these modules under the names they had.
 
 #![deny(deprecated)]
-// Test helpers go unused in one of the two test builds (this crate's, or `test-util` for the interface's).
-#![cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
 
 pub mod audio_cfg;
 pub mod audio_log;
@@ -80,6 +78,7 @@ pub mod preview_track;
 pub mod project_files;
 pub mod project_info;
 pub mod project_io;
+pub mod recovery;
 mod project_assets;
 #[cfg(test)]
 mod project_roundtrip;

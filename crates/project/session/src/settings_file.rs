@@ -44,7 +44,7 @@ impl Store {
         let line = format!("{key}={value}");
         let mut found = false;
         self.lines.retain_mut(|l| {
-            if !l.split_once('=').is_some_and(|(k, _)| k.trim() == key) {
+            if l.split_once('=').is_none_or(|(k, _)| k.trim() != key) {
                 return true;
             }
             if found {

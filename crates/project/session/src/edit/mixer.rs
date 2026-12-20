@@ -6,12 +6,7 @@
 //! The session's half of `crate::mixer`: what reads and changes the project, apart from the interface (specs
 //! `roadmap/control-plane.md`, part 2, step 6).
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
-#![allow(unused_imports)]
-
-use std::collections::HashMap;
 use model::{MixerTrack, Rgb};
-use crate::control::command::Region;
 use crate::knob_id::KnobId;
 
 /// Inserts shown: stored tracks minus the master and the last (hidden) one (§1).
@@ -24,7 +19,7 @@ pub fn track(s: &crate::session::Session, n: u16) -> Option<&MixerTrack> {
 }
 
 pub fn track_mut(s: &mut crate::session::Session, n: u16) -> Option<&mut MixerTrack> {
-    s.project.get_mut().mixer.iter_mut().find(|m| m.index == n)
+    s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut().find(|m| m.index == n)
 }
 
 /// "Master", "Bus 3", or the track's own name.
@@ -74,13 +69,13 @@ pub fn follow_places(
 ) {
     let view = crate::session::View::places(&s.project, track, slot);
     s.touched.views.push(view);
-    s.project.get_mut().follow_mixer_places(track, slot);
+    s.project.for_edit(&super::EDIT_WRITE).follow_mixer_places(track, slot);
     crate::remote::follow(s, |l| moved_link(l, track, slot));
 }
 
 /// Forgets slot `k` of track `t`'s name, colour and icon (a new or removed plugin).
 pub fn forget_slot_ui(s: &mut crate::session::Session, t: u16, k: u8) {
-    s.project.write_if(|p| {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
         let Some(m) = p.mixer.iter_mut().find(|m| m.index == t) else { return false };
         let k = usize::from(k);
         let had = m.slot_names[k].is_some() || m.slot_colors[k].is_some() || m.slot_icons[k].is_some();
@@ -96,7 +91,7 @@ pub fn slot_label(s: &crate::session::Session, t: u16, k: u8) -> Option<String> 
 
 /// Names slot `k` of track `t` (`None`: its plugin's name again).
 pub fn set_slot_label(s: &mut crate::session::Session, t: u16, k: u8, name: Option<String>) {
-    s.project.write_if(|p| {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
         p.mixer
             .iter_mut()
             .find(|m| m.index == t)
@@ -139,7 +134,7 @@ pub fn swap_slots(s: &mut crate::session::Session, t: u16, a: u8, b: u8) {
 
 /// Colours slot `k` of track `t` (`None`: none).
 pub fn set_slot_color(s: &mut crate::session::Session, t: u16, k: u8, color: Option<Rgb>) {
-    s.project.write_if(|p| {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
         p.mixer
             .iter_mut()
             .find(|m| m.index == t)
@@ -232,7 +227,7 @@ pub fn auto_bypass_switch(s: &crate::session::Session) -> Option<bool> {
 
 /// Auto-bypass when silent set to `on` for every plugin (see `switch_auto_bypass`).
 pub fn set_auto_bypass(s: &mut crate::session::Session, on: bool) {
-    let p = s.project.get_mut();
+    let p = s.project.for_edit(&super::EDIT_WRITE);
     for m in &mut p.mixer {
         for (c, slot) in m.slot_cpu.iter_mut().zip(&m.slots) {
             if slot.is_some() {
@@ -243,7 +238,7 @@ pub fn set_auto_bypass(s: &mut crate::session::Session, on: bool) {
     for c in p.channels.iter_mut().filter(|c| c.kind == model::ChannelKind::Plugin) {
         c.misc.cpu.smart_disable = on;
     }
-    crate::container::each_member_cpu(s.project.get_mut(), |c| c.smart_disable = on);
+    crate::container::each_member_cpu(s.project.for_edit(&super::EDIT_WRITE), |c| c.smart_disable = on);
     changed(s);
 }
 
@@ -328,7 +323,7 @@ pub fn add_track_in(s: &mut crate::session::Session, at: Option<u16>) -> u16 {
     let n = at.unwrap_or(last).clamp(1, last);
     // The new track takes number n; n.. move one up (the hidden last track stays last).
     let len = s.project.mixer.len() as u16;
-    s.project.get_mut().mixer.push(MixerTrack::new(len));
+    s.project.for_edit(&super::EDIT_WRITE).mixer.push(MixerTrack::new(len));
     // The hidden last track moves too, keeping what it had (spec: flp/events/mixer.md "Adding tracks").
     shift_tracks(s, n, len, 1);
     let fresh = MixerTrack::new(n);
@@ -353,12 +348,12 @@ pub fn renumber(s: &mut crate::session::Session, m: &dyn Fn(u16) -> u16, from: u
     for t in &old {
         if t.index >= from && t.index < to {
             let n = m(t.index);
-            if let Some(dst) = s.project.get_mut().mixer.iter_mut().find(|x| x.index == n) {
+            if let Some(dst) = s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut().find(|x| x.index == n) {
                 *dst = MixerTrack { index: n, ..t.clone() };
             }
         }
     }
-    for t in s.project.get_mut().mixer.iter_mut() {
+    for t in s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut() {
         for r in t.routes.iter_mut() {
             *r = m(*r);
         }
@@ -367,10 +362,10 @@ pub fn renumber(s: &mut crate::session::Session, m: &dyn Fn(u16) -> u16, from: u
         }
         t.routes.retain(|&r| r != t.index);
     }
-    for c in s.project.get_mut().channels.iter_mut() {
+    for c in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut() {
         c.mixer_track = m(c.mixer_track);
     }
-    s.project.get_mut().remap_link_mixers(|t| Some(m(t)));
+    s.project.for_edit(&super::EDIT_WRITE).remap_link_mixers(|t| Some(m(t)));
     follow_places(s, &|t| Some(m(t)), &|t, k| Some((m(t), k)));
     let mut map = Vec::new();
     for t in &old {
@@ -390,14 +385,14 @@ pub fn delete_track_in(s: &mut crate::session::Session, n: u16) -> Option<String
     let label = name(s, n);
     let len = s.project.mixer.len() as u16;
     // Drop the track's slots and routes into it, then close the gap.
-    for t in s.project.get_mut().mixer.iter_mut() {
+    for t in s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut() {
         t.routes.retain(|&r| r != n);
         t.send_levels.retain(|&(d, _)| d != n);
     }
-    for c in s.project.get_mut().channels.iter_mut().filter(|c| c.mixer_track == n) {
+    for c in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut().filter(|c| c.mixer_track == n) {
         c.mixer_track = 0;
     }
-    s.project.get_mut().remap_link_mixers(|t| (t != n).then_some(t));
+    s.project.for_edit(&super::EDIT_WRITE).remap_link_mixers(|t| (t != n).then_some(t));
     for k in 0..10 {
         s.fx_requests.push(FxReq::Delete { track: n, slot: k });
     }
@@ -406,16 +401,17 @@ pub fn delete_track_in(s: &mut crate::session::Session, n: u16) -> Option<String
     let m = move |t: u16| if t > n && t < hidden { t - 1 } else { t };
     let old = s.project.mixer.clone();
     for t in &old {
-        if t.index > n && t.index < hidden {
-            if let Some(dst) = s.project.get_mut().mixer.iter_mut().find(|x| x.index == t.index - 1) {
-                *dst = MixerTrack { index: t.index - 1, ..t.clone() };
-            }
+        if t.index > n
+            && t.index < hidden
+            && let Some(dst) = s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut().find(|x| x.index == t.index - 1)
+        {
+            *dst = MixerTrack { index: t.index - 1, ..t.clone() };
         }
     }
-    if let Some(last) = s.project.get_mut().mixer.iter_mut().find(|x| x.index == hidden - 1) {
+    if let Some(last) = s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut().find(|x| x.index == hidden - 1) {
         *last = MixerTrack::new(hidden - 1);
     }
-    for t in s.project.get_mut().mixer.iter_mut() {
+    for t in s.project.for_edit(&super::EDIT_WRITE).mixer.iter_mut() {
         for r in t.routes.iter_mut() {
             *r = m(*r);
         }
@@ -423,10 +419,10 @@ pub fn delete_track_in(s: &mut crate::session::Session, n: u16) -> Option<String
             *d = m(*d);
         }
     }
-    for c in s.project.get_mut().channels.iter_mut() {
+    for c in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut() {
         c.mixer_track = m(c.mixer_track);
     }
-    s.project.get_mut().remap_link_mixers(|t| Some(m(t)));
+    s.project.for_edit(&super::EDIT_WRITE).remap_link_mixers(|t| Some(m(t)));
     follow_places(s, &|t| (t != n).then(|| m(t)), &|t, k| (t != n).then(|| (m(t), k)));
     let mut map = Vec::new();
     for t in n + 1..hidden {
@@ -465,8 +461,8 @@ pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::c
         }
     }
     s.fx_requests.push(FxReq::Remap(map));
-    let old = std::mem::take(&mut s.project.get_mut().mixer);
-    s.project.get_mut().mixer = old
+    let old = std::mem::take(&mut s.project.for_edit(&super::EDIT_WRITE).mixer);
+    s.project.for_edit(&super::EDIT_WRITE).mixer = old
         .into_iter()
         .filter_map(|t| {
             let index = m(t.index)?;
@@ -475,12 +471,12 @@ pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::c
             Some(MixerTrack { index, routes, send_levels, ..t })
         })
         .collect();
-    s.project.get_mut().mixer.sort_by_key(|t| t.index);
-    for c in s.project.get_mut().channels.iter_mut() {
+    s.project.for_edit(&super::EDIT_WRITE).mixer.sort_by_key(|t| t.index);
+    for c in s.project.for_edit(&super::EDIT_WRITE).channels.iter_mut() {
         c.mixer_track = m(c.mixer_track).unwrap_or(0);
     }
     // Audio tracks follow their mixer track; one whose track goes is unassigned (spec: ui/playlist.md §6c).
-    s.project.get_mut().remap_link_mixers(m);
+    s.project.for_edit(&super::EDIT_WRITE).remap_link_mixers(m);
     follow_places(s, &m, &|t, k| Some((m(t)?, k)));
     changed(s);
     new_of
@@ -595,7 +591,9 @@ pub fn moved_link(
 
 /// The device's inputs as the input menu lists them (§2.1): its stereo pairs, then each input alone, each with its
 /// stored number (`device::input_source`: an ASIO driver's, else the system's input device's).
-pub fn input_choices(d: Option<&crate::device::InputSource>) -> (Vec<(i32, String)>, Vec<(i32, String)>) {
+pub type InputChoices = (Vec<(i32, String)>, Vec<(i32, String)>);
+
+pub fn input_choices(d: Option<&crate::device::InputSource>) -> InputChoices {
     let Some(d) = d.filter(|d| !d.names.is_empty()) else { return (Vec::new(), Vec::new()) };
     let n = d.names.len();
     let name = |c: usize| d.names[c].clone();
@@ -647,12 +645,12 @@ pub fn fx_requests_in(ses: &mut crate::session::Session) -> FxDone {
         if let FxReq::Create { track, slot, .. } | FxReq::Delete { track, slot } = r {
             waiting.retain(|w| !matches!(*w, FxReq::Create { track: t, slot: s, .. } if (t, s) == (track, slot)));
         }
-        if let FxReq::Create { index, .. } = r {
-            if !ses.plugins.effect_ready(index) {
-                out.trying = Some(index);
-                waiting.push(r);
-                continue;
-            }
+        if let FxReq::Create { index, .. } = r
+            && !ses.plugins.effect_ready(index)
+        {
+            out.trying = Some(index);
+            waiting.push(r);
+            continue;
         }
         ses.touched.repaint = true;
         match r {
@@ -710,4 +708,15 @@ pub fn max_insert_of(mixer: &[MixerTrack]) -> u16 {
 pub struct FxDone {
     pub windows: Vec<(u16, u8, bool)>,
     pub trying: Option<usize>,
+}
+
+/// Stop all armed mixer recordings after a take when automatic unarming is enabled.
+pub(crate) fn unarm_recorded(s: &mut crate::session::Session) {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
+        let mut changed = false;
+        for track in &mut p.mixer {
+            changed |= std::mem::replace(&mut track.armed, false);
+        }
+        changed
+    });
 }

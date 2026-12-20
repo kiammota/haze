@@ -14,7 +14,6 @@
 //!
 // spec: flp/events/plugins.md (§4 the wrapper state, §6 what Haze writes)
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use flp::wrapper::{self, WRAPPER};
 use host::{Descriptor, Format};
 use model::{Channel, ChannelKind, PluginRef, Project, SlotPlugin};
@@ -189,7 +188,7 @@ pub fn id_of_key(project: &Project, key: usize) -> Option<String> {
 /// A hosted native plugin's state into its channel (a plugin channel) or mixer slot.
 /// `store_native` on the session's project.
 pub fn store_native_in(s: &mut crate::session::Session, key: usize, state: Vec<u8>) {
-    store_native(s.project.get_mut(), key, state);
+    crate::edit::plugins::store_native(s, key, state);
 }
 
 pub fn store_native(proj: &mut Project, key: usize, state: Vec<u8>) {
@@ -695,6 +694,19 @@ pub fn plugin_paste_in(s: &mut crate::session::Session, row: usize, index: usize
     }
 }
 
+/// Whether the native instance under `key`, just started from `file_state`, gives those bytes back as its own
+/// state. If not, the instance is marked so a save keeps the file's bytes (spec: plugins/fruity-abi.md "Saved
+/// state": the instance would lose the file's data otherwise). No file state = the plugin starts at its defaults
+/// and its own state is what the file gets.
+pub fn native_round_trips(s: &mut crate::session::Session, key: usize, file_state: Option<&[u8]>) -> bool {
+    let Some(file) = file_state.filter(|s| !s.is_empty()) else { return true };
+    let same = s.plugins.state(key).is_some_and(|s| s == file);
+    if !same && let Some(h) = s.plugins.hosted.get_mut(&key) {
+        h.keep_file_state = true;
+    }
+    same
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -811,19 +823,4 @@ mod tests {
         r.name = "Something else".into();
         assert_eq!(find(&list, &r), None);
     }
-}
-
-/// Whether the native instance under `key`, just started from `file_state`, gives those bytes back as its own
-/// state. If not, the instance is marked so a save keeps the file's bytes (spec: plugins/fruity-abi.md "Saved
-/// state": the instance would lose the file's data otherwise). No file state = the plugin starts at its defaults
-/// and its own state is what the file gets.
-pub fn native_round_trips(s: &mut crate::session::Session, key: usize, file_state: Option<&[u8]>) -> bool {
-    let Some(file) = file_state.filter(|s| !s.is_empty()) else { return true };
-    let same = s.plugins.state(key).is_some_and(|s| s == file);
-    if !same {
-        if let Some(h) = s.plugins.hosted.get_mut(&key) {
-            h.keep_file_state = true;
-        }
-    }
-    same
 }

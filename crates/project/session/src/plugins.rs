@@ -165,10 +165,12 @@ impl Hosted {
         hosted
     }
 
-    /// Locks the instance to read its whole state (a save, an autosave): between two of its blocks
-    /// ([`lock_between_blocks`]), else once the audio thread lets go of it. Never fails for want of the moment.
+    /// Locks the instance to read its whole state, applying pending parameter edits first. Tries between
+    /// blocks ([`lock_between_blocks`]), then waits for the audio thread to release it.
     pub fn lock_for_state(&self) -> Option<std::sync::MutexGuard<'_, dyn host::Plugin + 'static>> {
-        self.lock_between_blocks().or_else(|| self.plugin.lock().ok())
+        let mut plugin = self.lock_between_blocks().or_else(|| self.plugin.lock().ok())?;
+        plugin.flush_pending();
+        Some(plugin)
     }
 
     /// Locks the instance for a UI call that may hold it a few ms (reading its state), between two of its blocks
@@ -306,6 +308,8 @@ pub struct Plugins {
     pub not_found: Vec<String>,
 }
 
+type TickRowResult = (Option<String>, Option<(host::Menu, (i32, i32))>);
+
 impl Plugins {
     /// One instance's tick on the UI thread (`EditorHost::idle`, and without windows `idle_headless`): its plugin's
     /// idle, a crash told once, and what its editor shows. `menu_at` places a menu the plugin asks for (`None`: no
@@ -317,7 +321,7 @@ impl Plugins {
         open: bool,
         menu_at: impl FnOnce(&host::Menu) -> Option<(i32, i32)>,
         size: impl FnOnce((u32, u32)),
-    ) -> (Option<String>, Option<(host::Menu, (i32, i32))>) {
+    ) -> TickRowResult {
         let look = h.due(h.seen, open);
         let mut stopped = None;
         let mut menu = None;
@@ -1159,6 +1163,7 @@ impl Plugins {
             let before = sampler_state(st, old);
             let after = sampler_state(st, ch);
             let Ok(mut p) = h.plugin.lock() else { continue };
+            p.flush_pending();
             let Some(current) = p.save_state() else { continue };
             let Some(next) = merge_sampler_changes(&current, &before, &after, old.sound.stretch != ch.sound.stretch)
             else {
@@ -1189,6 +1194,7 @@ impl Plugins {
     pub fn set_sampler(&mut self, row: usize, path: Option<&str>, set: &[(&str, serde_json::Value)]) -> bool {
         let Some(h) = self.hosted.get(&row) else { return false };
         let Ok(mut p) = h.plugin.lock() else { return false };
+        p.flush_pending();
         let Some(mut new) = p.save_state() else { return false };
         let changed_path = path.is_some_and(|path| sample_path_of(&new).as_deref() != Some(path));
         if !changed_path {
@@ -1251,10 +1257,10 @@ impl Plugins {
         }
         self.rate = rate;
         for h in self.hosted.values() {
-            if let Ok(mut p) = h.plugin.lock() {
-                if !p.activate(rate) {
-                    eprintln!("[plugins] an instance did not restart at {rate} Hz");
-                }
+            if let Ok(mut p) = h.plugin.lock()
+                && !p.activate(rate)
+            {
+                eprintln!("[plugins] an instance did not restart at {rate} Hz");
             }
         }
     }
@@ -1907,12 +1913,12 @@ fn channel_params(
             .filter(|(_, id)| *id != "loop_use")
             .map(|&(bit, id)| (id, json!({ "bool": flags & bit != 0 }))),
     );
-    if s.loop_points.is_some() {
-        if let Some(n) = frames() {
-            let (ls, le) = loop_knobs(s.loop_points, n);
-            out.push(("loop_start", json!({ "f32": ls })));
-            out.push(("loop_end", json!({ "f32": le })));
-        }
+    if s.loop_points.is_some()
+        && let Some(n) = frames()
+    {
+        let (ls, le) = loop_knobs(s.loop_points, n);
+        out.push(("loop_start", json!({ "f32": ls })));
+        out.push(("loop_end", json!({ "f32": le })));
     }
     out
 }
@@ -2201,9 +2207,6 @@ pub fn sample_path_of(blob: &[u8]) -> Option<String> {
     serde_json::from_str::<String>(field).ok()
 }
 
-/// Opens the bundled Lemon Sampler in a real plugin window, clicks through the strip and captures the window
-/// (`OS_SHOT_DIR=<dir> OS_CLAP=<Lemon Sampler.clap> cargo test -p session plugin_window_shots -- --ignored`).
-
 #[cfg(test)]
 mod slot_tests {
     use super::*;
@@ -2375,11 +2378,12 @@ mod state_order_tests {
     }
 
     fn probes(format: Format, log: &Log) -> Plugins {
-        let mut pl = Plugins::default();
-        pl.available = vec![order_probe::available("Probe Synth", format, Kind::Instrument, log)];
-        pl.effects = vec![order_probe::available("Probe Fx", format, Kind::Effect, log)];
-        pl.rate = 48000;
-        pl
+        Plugins {
+            available: vec![order_probe::available("Probe Synth", format, Kind::Instrument, log)],
+            effects: vec![order_probe::available("Probe Fx", format, Kind::Effect, log)],
+            rate: 48000,
+            ..Plugins::default()
+        }
     }
 
     fn take(log: &Log) -> Vec<String> {

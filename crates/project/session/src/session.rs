@@ -6,11 +6,10 @@
 //! playback still has to be told), apart from the interface's state. It lives inside `app::State` for now; the edits
 //! take it alone, and it moves to a crate of its own later (specs `roadmap/control-plane.md`, part 2, steps 6 and 9).
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
-
 use std::path::PathBuf;
 
 pub struct Session {
+    pub(crate) recovery: crate::recovery::Recorder,
     pub project: crate::locked::Locked,
     /// The program's settings this session reads and keeps (`crate::prefs`, `crate::settings_file`).
     pub settings: crate::settings_file::SettingsStore,
@@ -32,6 +31,8 @@ pub struct Session {
     /// A setting inside a hosted plugin changed since the project was opened or saved (its knobs, its own window): the
     /// project counts as unsaved, as the plugin's state is saved with it.
     pub plugin_edited: bool,
+    /// Counts plugin edits even while the project is already marked unsaved.
+    pub plugin_revision: u64,
     /// The loop type last chosen while loop mode was off, and the pattern it was chosen in (FL keeps it in memory, not
     /// in the file: `rack::loop_type`).
     pub loop_type: u8,
@@ -187,6 +188,19 @@ impl View {
 }
 
 impl Session {
+    /// These setters do not change the project's object identities.
+    fn update_value(&mut self, edit: impl FnOnce(&mut crate::locked::Locked)) {
+        let before = self.project.revision();
+        edit(&mut self.project);
+        self.control.values_changed(before, self.project.revision());
+    }
+
+    /// Record a plugin change even if an earlier change is already unsaved.
+    pub fn mark_plugin_edited(&mut self) {
+        self.plugin_edited = true;
+        self.plugin_revision = self.plugin_revision.wrapping_add(1);
+    }
+
     pub fn new(
         project: model::Project,
         mut transport: crate::transport::Transport,
@@ -195,6 +209,7 @@ impl Session {
         transport.set_settings(settings.clone());
         crate::metronome::switch().set_track(settings.number(&crate::prefs::METRONOME_TRACK));
         Session {
+            recovery: Default::default(),
             project: crate::locked::Locked::new(project),
             settings,
             history: Default::default(),
@@ -206,6 +221,7 @@ impl Session {
             sample_loads: Vec::new(),
             retimed: false,
             plugin_edited: false,
+            plugin_revision: 0,
             loop_type: 0,
             loop_type_of: 0,
             touched: Touched::default(),
@@ -252,7 +268,7 @@ impl Session {
     }
 
     pub fn set_song_mode(&mut self, on: bool) {
-        self.project.write_if(|p| p.song_mode.replace(on) != Some(on));
+        self.update_value(|project| project.set_song_mode(on));
     }
 
     /// The pattern shown: the project's (event 67), so a save opens on it again with its loops. As in FL, showing
@@ -262,7 +278,7 @@ impl Session {
     }
 
     pub fn set_pattern(&mut self, n: u16) {
-        self.project.write_if(|p| p.current_pattern.replace(n) != Some(n));
+        self.update_value(|project| project.set_current_pattern(n));
     }
 
     /// The tempo: the project's (BPM). Its edits are undo steps, as FL's "Knob tweak (tempo)" (`ui/undo-steps.md`).
@@ -271,23 +287,23 @@ impl Session {
     }
 
     pub fn set_tempo(&mut self, bpm: f64) {
-        self.project.write_if(|p| p.tempo.replace(bpm) != Some(bpm));
+        self.update_value(|project| project.set_tempo(bpm));
     }
 
     /// Info ▸ Show info on opening, switched for the project and saved with it. No undo step.
     pub fn set_show_info(&mut self, on: bool) {
-        self.project.write_if(|p| p.show_info.replace(on) != Some(on));
+        self.update_value(|project| project.set_show_info(on));
     }
 
     /// The project's working time starts now, nothing spent (a new project). No undo step.
     pub fn start_work_time(&mut self) {
-        self.project.get_mut().work_time = Some(flp::project::work_time_now());
+        self.update_value(|project| project.set_work_time(crate::project_info::work_time_now()));
     }
 
     /// Info ▸ Reset working time: the time spent goes to zero and the start stays. It is a change to the project also
     /// when the project held no time spent yet: the saved copy then forgets its time so the two differ. No undo step.
     pub fn reset_work_time(&mut self) {
-        self.project.get_mut().work_time.get_or_insert_with(flp::project::work_time_now).spent = 0.0;
+        self.update_value(|project| project.reset_work_time(crate::project_info::work_time_now));
         if self.saved.0.work_time == self.project.work_time {
             self.saved.0.work_time = None;
         }
@@ -308,6 +324,19 @@ pub enum Live {
     NoteOff {
         row: usize,
         key: u16,
+    },
+    /// A note from an input device, independently addressable even when the same pitch is held elsewhere.
+    NoteOnTagged {
+        row: usize,
+        key: u16,
+        velocity: u8,
+        midi: u8,
+        token: u64,
+    },
+    NoteOffTagged {
+        row: usize,
+        key: u16,
+        token: u64,
     },
     /// A controller message (not a note) where a live note would go: a hosted instrument gets it as it is, another
     /// channel bends by pitch bend over ±`bend_cents` (spec: ui/midi-settings.md §4).
@@ -332,6 +361,10 @@ impl Session {
         match l {
             Live::NoteOn { row, key, velocity, midi } => self.transport.note_on_midi(row, key, velocity, midi),
             Live::NoteOff { row, key } => self.transport.note_off(row, key),
+            Live::NoteOnTagged { row, key, velocity, midi, token } => {
+                self.transport.note_on_tagged(row, key, velocity, midi, token)
+            }
+            Live::NoteOffTagged { row, key, token } => self.transport.note_off_tagged(row, key, token),
             Live::Midi { row, bytes, bend_cents } => self.transport.midi(row, bytes, bend_cents),
         }
     }

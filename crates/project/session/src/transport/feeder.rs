@@ -118,7 +118,7 @@ impl Feeder {
         // Song playback loops over the loop points as they are now.
         if self.ctl.report.load(Ordering::Relaxed) {
             let r = self.shared.loop_range.load(Ordering::Relaxed);
-            e.set_loop_range((r != 0).then(|| (r >> 32, r & 0xffff_ffff)));
+            e.set_loop_range((r != 0).then_some((r >> 32, r & 0xffff_ffff)));
             match self.shared.jump.swap(0, Ordering::Relaxed) {
                 0 => {}
                 j => e.jump_on(j >> 32, j & 0xffff_ffff),
@@ -194,15 +194,14 @@ impl Feeder {
             }
             // The song came to a Marker pause: the transport is paused there, as by the Play button (spec:
             // audio/transport.md "Time markers in SONG mode").
-            if let Some(t) = e.take_marker_pause() {
-                if self.ctl.report.load(Ordering::Relaxed)
-                    && self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok()
-                {
-                    self.ctl.held.store(true, Ordering::Relaxed);
-                    self.shared.marker_hold.store(t + 1, Ordering::Release);
-                    if let Ok(mut v) = self.shared.sounding.lock() {
-                        v.clear();
-                    }
+            if let Some(t) = e.take_marker_pause()
+                && self.ctl.report.load(Ordering::Relaxed)
+                && self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok()
+            {
+                self.ctl.held.store(true, Ordering::Relaxed);
+                self.shared.marker_hold.store(t + 1, Ordering::Release);
+                if let Ok(mut v) = self.shared.sounding.lock() {
+                    v.clear();
                 }
             }
         }
@@ -235,12 +234,13 @@ impl Feeder {
             self.shared.tempo.store(e.tempo().to_bits(), Ordering::Relaxed);
         }
         // Lit keys run ahead of what is heard by the queue's length (a few milliseconds).
-        if frames > 0 && self.ctl.report.load(Ordering::Relaxed) {
-            if let Ok(mut v) = self.shared.sounding.lock() {
-                v.clear();
-                if !e.paused() {
-                    v.extend(e.sounding().map(|(c, k)| (c as u16, k)));
-                }
+        if frames > 0
+            && self.ctl.report.load(Ordering::Relaxed)
+            && let Ok(mut v) = self.shared.sounding.lock()
+        {
+            v.clear();
+            if !e.paused() {
+                v.extend(e.sounding().map(|(c, k)| (c as u16, k)));
             }
         }
     }

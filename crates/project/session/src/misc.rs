@@ -6,7 +6,6 @@
 //! units (0..1, bipolar knobs centred at 0.5); the model keeps bipolar knobs as -1..1.
 // spec: ui/plugin-window.md (Misc tab)
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use model::{Channel, ChannelMisc};
 
 fn bi_in(v: f32) -> f32 {

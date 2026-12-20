@@ -7,7 +7,6 @@
 //! starts (`Live::passes`); `rack::play_project` adds them to what the engine plays (`apply`), so playback needs
 //! nothing of its own. The zone itself is never played as part of the song.
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::collections::BTreeMap;
 
 use model::{Clip, Project};

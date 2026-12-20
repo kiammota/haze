@@ -9,7 +9,6 @@
 //!
 // spec: plugins/lemon-soundfont.md §5 (app integration)
 
-#![allow(deprecated)] // writes the project directly at save, as `drums::store` does
 use model::{Channel, ChannelKind, Project};
 
 use crate::plugins::{Plugins, FX_KEY};

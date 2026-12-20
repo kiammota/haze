@@ -359,7 +359,7 @@ impl App {
         let target = extra.channel.or_else(|| crate::piano::channel(&self.state));
         if let Some(channel) = target {
             self.state.session.rec.log.down(
-                src,
+                src.clone(),
                 key,
                 velocity,
                 channel,
@@ -377,7 +377,7 @@ impl App {
     /// A note went up: written when it was being recorded.
     /// `at`: when it arrived from its device.
     pub fn record_up_with(&mut self, src: Src, release: Option<u8>, at: Option<std::time::Instant>) {
-        self.state.session.rec.log.up(src, at.unwrap_or_else(std::time::Instant::now));
+        self.state.session.rec.log.up(src.clone(), at.unwrap_or_else(std::time::Instant::now));
         self.state.session.rec.unit = unit(&self.state);
         self.host(|ses| up_in(ses, src, release, at));
     }
@@ -876,10 +876,10 @@ mod tests {
         let done = ses.history.done();
         ses.transport.pretend_at(30.0, false);
         assert!(!tick_in(&mut ses, None));
-        down_in(&mut ses, Src::Midi(60), 60, 100, 0, Extra::default());
+        down_in(&mut ses, Src::Midi { device: "Test".into(), channel: 0, key: 60 }, 60, 100, 0, Extra::default());
         ses.transport.pretend_at(100.0, false);
         assert!(!tick_in(&mut ses, None));
-        up_in(&mut ses, Src::Midi(60), None, None);
+        up_in(&mut ses, Src::Midi { device: "Test".into(), channel: 0, key: 60 }, None, None);
         ses.transport.stop();
         tick_in(&mut ses, None);
         let notes: Vec<(u32, u32, u16)> = ses

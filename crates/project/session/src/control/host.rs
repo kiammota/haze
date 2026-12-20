@@ -216,6 +216,7 @@ pub fn host_commands(ses: &mut crate::session::Session) {
             ses.plugins.hosted.get(&key).and_then(|h| h.plugin.lock().ok()).is_some_and(|mut p| p.set_param(param, v));
         if set {
             ses.plugins.mark_edited(key);
+            ses.mark_plugin_edited();
             ses.params.set_by_host(key, param, v);
         }
     }
@@ -238,6 +239,7 @@ pub fn host_commands(ses: &mut crate::session::Session) {
         if side.fill != 0 || side.state.is_empty() || !ses.plugins.set_state(key, &side.state) {
             continue;
         }
+        ses.mark_plugin_edited();
         ses.plugins.set_preset(key, side.preset.clone());
         // The parameters as the state left them: what the window's next edit and a parameter's undo move from.
         ses.params.reread(key);

@@ -49,7 +49,6 @@ static DEMOTED: AtomicUsize = AtomicUsize::new(0);
 static REFUSED: AtomicUsize = AtomicUsize::new(0);
 
 /// How many promotions rtkit refused (the playback checks report it: `crate::checks`).
-#[cfg_attr(not(any(test, feature = "test-util")), allow(dead_code))]
 pub fn refused() -> usize {
     REFUSED.load(Ordering::Acquire)
 }

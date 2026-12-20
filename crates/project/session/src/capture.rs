@@ -303,7 +303,7 @@ where
     let channels = usize::from(config.channels).max(1);
     device
         .build_input_stream::<T, _, _>(
-            config.clone(),
+            *config,
             move |data: &[T], _| {
                 // An input past the device's channels is its last one.
                 capture()
@@ -502,8 +502,8 @@ pub fn segment_wav(part: &Path, wav: &Path, rate: u32, bits: u32, start: i64, en
         let got = r.read(&mut buf[have..])?;
         have += got;
         let whole = have / 4 * 4;
-        for x in buf[..whole].chunks_exact(4) {
-            let v = f32::from_le_bytes([x[0], x[1], x[2], x[3]]).clamp(-1.0, 1.0);
+        for x in buf[..whole].as_chunks::<4>().0 {
+            let v = f32::from_le_bytes(*x).clamp(-1.0, 1.0);
             let full = if bytes == 2 { 32767.0 } else { 8_388_607.0 };
             let i = (v * full).round() as i32;
             out.write_all(&i.to_le_bytes()[..bytes])?;
@@ -578,7 +578,7 @@ mod tests {
         let wav = dir.join("t.wav");
         assert_eq!(to_wav(&part, &wav, 48000, 1, 4).unwrap(), 3);
         let b = std::fs::read(&wav).unwrap();
-        let data: Vec<f32> = b[44..].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+        let data: Vec<f32> = b[44..].as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
         assert_eq!(data, [2.0, 3.0, 4.0, 5.0, 6.0, 7.0]);
         assert_eq!(to_wav(&part, &wav, 48000, -1, 4).unwrap(), 5);
         let b = std::fs::read(&wav).unwrap();
@@ -590,7 +590,7 @@ mod tests {
         assert_eq!(segment_wav(&part, &wav, 44100, 16, 0, 2).unwrap(), 2);
         let b = std::fs::read(&wav).unwrap();
         assert_eq!((u16::from_le_bytes([b[20], b[21]]), u16::from_le_bytes([b[34], b[35]]), b.len()), (1, 16, 44 + 8));
-        let v: Vec<i16> = b[44..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+        let v: Vec<i16> = b[44..].as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect();
         assert_eq!(v, [16384, -32767, 32767, 8192]);
         assert_eq!(segment_wav(&part, &wav, 44100, 24, 1, 2).unwrap(), 1);
         let b = std::fs::read(&wav).unwrap();

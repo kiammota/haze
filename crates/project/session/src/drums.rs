@@ -9,7 +9,6 @@
 //!
 // spec: plugins/lemon-drum-sampler.md §4 (app integration); plugins/fpc.md §1
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use model::{Channel, ChannelKind, Project};
 
 use crate::plugins::{Plugins, FX_KEY};

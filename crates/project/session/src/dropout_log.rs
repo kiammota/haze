@@ -307,7 +307,7 @@ mod tests {
         }
         let main = std::fs::metadata(dir.join("audio.log")).unwrap().len();
         let old = std::fs::metadata(dir.join("audio.log.1")).unwrap().len();
-        assert!(main < CAP && old >= CAP && old < CAP + 2000, "{main} {old}");
+        assert!(main < CAP && (CAP..CAP + 2000).contains(&old), "{main} {old}");
         set_test_dir(None);
         let _ = std::fs::remove_dir_all(&dir);
     }

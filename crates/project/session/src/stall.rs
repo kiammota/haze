@@ -47,7 +47,6 @@ impl Watchdog {
     }
 
     /// Starts the watchdog thread; `wake` wakes the event loop from any thread.
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn start(self: &Arc<Self>, wake: fn()) {
         let weak = Arc::downgrade(self);
         let run = move || loop {

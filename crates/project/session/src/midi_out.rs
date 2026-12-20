@@ -151,6 +151,23 @@ struct Running {
     piece: u8,
 }
 
+impl Running {
+    /// Queue the clocks due by `now`, including the one-millisecond dispatch window.
+    fn schedule_clock(
+        &mut self,
+        now: Instant,
+        ppq: f64,
+        later: impl Fn(Instant) -> Instant,
+        due: &mut Vec<(Instant, Vec<u8>)>,
+    ) {
+        while later(self.line.time(self.next as f64 * ppq / 24.0)) <= now + Duration::from_millis(1) {
+            let at = later(self.line.time(self.next as f64 * ppq / 24.0));
+            due.push((at, vec![0xf8]));
+            self.next += 1;
+        }
+    }
+}
+
 /// An open output: its name, Send all notes off, whether it gets the master sync, its port, the connection.
 struct Dev {
     name: String,
@@ -261,24 +278,20 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
         }
         (was, generation) = (state, g);
         // A change of tempo: the line goes on from where it is.
-        if let Some(r) = running.as_mut() {
-            if (r.line.tempo - tempo).abs() > 1e-6 {
-                let tick = r.line.tick_now(now);
-                if let SyncKind::Mtc(..) = cfg.kind {
-                    r.secs += now.saturating_duration_since(r.line.at).as_secs_f64();
-                    r.next = 0;
-                }
-                r.line = Line { at: now, tick, tempo, ppq };
+        if let Some(r) = running.as_mut()
+            && (r.line.tempo - tempo).abs() > 1e-6
+        {
+            let tick = r.line.tick_now(now);
+            if let SyncKind::Mtc(..) = cfg.kind {
+                r.secs += now.saturating_duration_since(r.line.at).as_secs_f64();
+                r.next = 0;
             }
+            r.line = Line { at: now, tick, tempo, ppq };
         }
         if let Some(r) = running.as_mut() {
             match cfg.kind {
                 SyncKind::Clock => {
-                    while later(r.line.time(r.next as f64 * ppq / 24.0)) <= now + Duration::from_millis(1) {
-                        let at = later(r.line.time(r.next as f64 * ppq / 24.0));
-                        due.push((at, vec![0xf8]));
-                        r.next += 1;
-                    }
+                    r.schedule_clock(now, ppq, later, &mut due);
                 }
                 SyncKind::Mtc(fps, code) => {
                     let quarter = 1.0 / (fps * 4.0);
@@ -359,5 +372,25 @@ mod tests {
         assert_eq!(l.time(96.0).duration_since(at), Duration::from_millis(500));
         assert!((l.time(4.0).duration_since(at).as_secs_f64() - 0.5 / 24.0).abs() < 1e-6);
         assert!((l.tick_now(at + Duration::from_millis(250)) - 48.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn clock_scheduler_queues_each_pulse_once_with_offset() {
+        let at = Instant::now();
+        let mut running =
+            Running { line: Line { at, tick: 0.0, tempo: 120.0, ppq: 96.0 }, next: 0, secs: 0.0, piece: 0 };
+        let shift = Duration::from_millis(50);
+        let mut due = Vec::new();
+        let later = |t: Instant| t + shift;
+        running.schedule_clock(at + Duration::from_millis(48), 96.0, later, &mut due);
+        assert!(due.is_empty(), "the offset delays the first pulse");
+        running.schedule_clock(at + shift, 96.0, later, &mut due);
+        assert_eq!(due, vec![(at + shift, vec![0xf8])]);
+        running.schedule_clock(at + shift, 96.0, later, &mut due);
+        assert_eq!(due.len(), 1, "polling twice must not duplicate a pulse");
+        running.schedule_clock(at + shift + Duration::from_millis(500), 96.0, later, &mut due);
+        assert_eq!(due.len(), 25, "24 pulses per quarter, including the first");
+        assert!(due.iter().all(|(_, bytes)| bytes == &[0xf8]));
+        assert_eq!(due[24].0, at + shift + Duration::from_millis(500));
     }
 }

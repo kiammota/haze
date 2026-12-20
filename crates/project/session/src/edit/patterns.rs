@@ -6,9 +6,6 @@
 //! The session's half of `crate::patterns`: what reads and changes the project, apart from the interface (specs
 //! `roadmap/control-plane.md`, part 2, step 6).
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
-#![allow(unused_imports)]
-
 use model::{ClipSource, Pattern, Rgb};
 
 pub fn name_of(s: &crate::session::Session, n: u16) -> String {
@@ -31,7 +28,12 @@ pub fn next_empty(s: &crate::session::Session, after: u16) -> u16 {
 
 /// The pattern `n`, added when the project has none with that number.
 pub fn pat_mut(s: &mut crate::session::Session, n: u16) -> &mut Pattern {
-    let ps = &mut s.project.get_mut().patterns;
+    pat_mut_locked(&mut s.project, n)
+}
+
+/// The same pattern operation for callers also borrowing another part of the session.
+fn pat_mut_locked(project: &mut crate::locked::Locked, n: u16) -> &mut Pattern {
+    let ps = &mut project.for_edit(&super::EDIT_WRITE).patterns;
     let i = match ps.iter().position(|p| p.number == n) {
         Some(i) => i,
         None => {
@@ -43,10 +45,33 @@ pub fn pat_mut(s: &mut crate::session::Session, n: u16) -> &mut Pattern {
     &mut ps[i]
 }
 
+/// The recording target, appended if this take is the first to use its pattern.
+pub(crate) fn recording_pattern_mut(project: &mut crate::locked::Locked, n: u16) -> &mut Pattern {
+    let patterns = &mut project.for_edit(&super::EDIT_WRITE).patterns;
+    let i = match patterns.iter().position(|p| p.number == n) {
+        Some(i) => i,
+        None => {
+            patterns.push(Pattern { number: n, ..Pattern::default() });
+            patterns.len() - 1
+        }
+    };
+    &mut patterns[i]
+}
+
+/// Restore the content of a timebase step after the timebase itself has been changed back.
+pub(crate) fn restore_timebase_content(
+    s: &mut crate::session::Session,
+    patterns: Vec<Pattern>,
+    arrangements: Vec<model::Arrangement>,
+) {
+    let p = s.project.for_edit(&super::EDIT_WRITE);
+    (p.patterns, p.arrangements) = (patterns, arrangements);
+}
+
 /// `renumber` in the session; the views drop the clip and note selections.
 pub fn renumber_in(s: &mut crate::session::Session, map: impl Fn(u16) -> Option<u16>) {
     let old: Vec<u16> = s.project.patterns.iter().map(|p| p.number).collect();
-    let mut pats: Vec<Pattern> = std::mem::take(&mut s.project.get_mut().patterns)
+    let mut pats: Vec<Pattern> = std::mem::take(&mut s.project.for_edit(&super::EDIT_WRITE).patterns)
         .into_iter()
         .filter_map(|mut p| {
             let n = map(p.number)?;
@@ -60,9 +85,9 @@ pub fn renumber_in(s: &mut crate::session::Session, map: impl Fn(u16) -> Option<
         }
     }
     pats.sort_by_key(|p| p.number);
-    s.project.get_mut().patterns = pats;
+    s.project.for_edit(&super::EDIT_WRITE).patterns = pats;
     // Patterns are the project's: the clips of every arrangement follow, not only the one shown's.
-    for a in s.project.get_mut().arrangements.iter_mut() {
+    for a in s.project.for_edit(&super::EDIT_WRITE).arrangements.iter_mut() {
         a.clips.retain_mut(|c| match c.source {
             ClipSource::Pattern(n) => match map(n) {
                 Some(m) => {
@@ -92,7 +117,7 @@ pub fn clone_name(s: &crate::session::Session, n: u16) -> String {
 
 /// Transpose every note of pattern `n` by `semis`; with channels in `only` (their indexes), only their notes.
 pub fn transpose(s: &mut crate::session::Session, n: u16, semis: i32, only: &[u16]) {
-    if let Some(p) = s.project.get_mut().patterns.iter_mut().find(|p| p.number == n) {
+    if let Some(p) = s.project.for_edit(&super::EDIT_WRITE).patterns.iter_mut().find(|p| p.number == n) {
         for note in p.notes.iter_mut().filter(|x| only.is_empty() || only.contains(&x.channel)) {
             note.key = (i32::from(note.key) + semis).clamp(0, 131) as u16;
         }
@@ -143,7 +168,7 @@ pub fn split_by_channel(s: &mut crate::session::Session, cur: u16) {
             ..orig.clone()
         };
     }
-    if let Some(a) = s.project.get_mut().arrangement_mut() {
+    if let Some(a) = s.project.for_edit(&super::EDIT_WRITE).arrangement_mut() {
         // Clips are drawn in record order: the new ones go just before their original, which stays on top.
         let mut clips = Vec::with_capacity(a.clips.len());
         for c in std::mem::take(&mut a.clips) {

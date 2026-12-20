@@ -229,10 +229,10 @@ pub fn host(#[cfg_attr(not(target_os = "linux"), allow(unused_variables))] cfg: 
         {
             return h;
         }
-        if server(cfg) {
-            if let Ok(h) = cpal::host_from_id(cpal::HostId::PulseAudio) {
-                return h;
-            }
+        if server(cfg)
+            && let Ok(h) = cpal::host_from_id(cpal::HostId::PulseAudio)
+        {
+            return h;
         }
         if let Ok(h) = cpal::host_from_id(cpal::HostId::Alsa) {
             return h;
@@ -327,7 +327,7 @@ pub fn find(
 }
 
 /// Where `want` is among devices' (name, own description): a name first, a description only when no name is it.
-#[cfg_attr(not(feature = "device"), allow(dead_code))]
+#[cfg(any(feature = "device", test))]
 fn named_index(names: &[(String, String)], want: &str) -> Option<usize> {
     names.iter().position(|(n, _)| n == want).or_else(|| names.iter().position(|(_, p)| p == want))
 }
@@ -348,7 +348,7 @@ pub fn recordable(d: &cpal::Device) -> bool {
     alsa_pcm(d).is_none_or(|pcm| recordable_pcm(&pcm))
 }
 
-#[cfg_attr(not(feature = "device"), allow(dead_code))]
+#[cfg(any(feature = "device", test))]
 fn recordable_pcm(pcm: &str) -> bool {
     pcm == "default" || pcm.starts_with("plughw:")
 }
@@ -437,7 +437,7 @@ pub fn output(cfg: &AudioCfg) -> Result<Output, String> {
         None => own,
     };
     let format = supported.sample_format();
-    let range = supported.buffer_size().clone();
+    let range = *supported.buffer_size();
     let buffers = match range {
         SupportedBufferSize::Range { min, max } => Some((min, max)),
         SupportedBufferSize::Unknown => None,

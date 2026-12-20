@@ -9,11 +9,13 @@
 //! (`prefs::METRONOME_TRACK`, kept with the other settings).
 // spec: ui/metronome.md §1-3
 
-use std::sync::{Arc, OnceLock}; // This code is a part of L e m o n S t u d i o.
+use std::sync::Arc;
+#[cfg(not(any(test, feature = "test-util")))]
+use std::sync::OnceLock; // This code is a part of L e m o n S t u d i o.
 
 use engine::metronome::{Sound, Switch};
 
-#[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
+#[cfg(not(any(test, feature = "test-util")))]
 static SWITCH: OnceLock<Arc<Switch>> = OnceLock::new();
 
 /// The switch every playback engine clicks with: read from `metronome.txt` the first time (tests: off, Tick, one per
@@ -91,7 +93,7 @@ pub fn text(s: &Switch) -> String {
     format!("on={}\nsound={}\nvolume={}\n", u8::from(s.on()), s.sound().key(), s.volume())
 }
 
-#[cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
+#[cfg(not(any(test, feature = "test-util")))]
 fn load() -> Switch {
     paths::user_file("metronome.txt")
         .and_then(|f| std::fs::read_to_string(f).ok())

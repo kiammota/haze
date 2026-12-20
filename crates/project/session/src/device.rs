@@ -31,8 +31,9 @@ use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig};
 use crossbeam_queue::ArrayQueue;
 
-#[cfg_attr(not(feature = "device"), allow(unused_imports))]
-use crate::audio_cfg::{self, AudioCfg, BUFFERS};
+#[cfg(feature = "device")]
+use crate::audio_cfg;
+use crate::audio_cfg::{AudioCfg, BUFFERS};
 
 #[cfg(all(windows, feature = "device"))]
 mod asio;
@@ -44,7 +45,7 @@ pub mod system_input;
 pub mod sim;
 
 /// Tests leave the sound server's cards alone, but for the one that checks they are given back.
-#[cfg_attr(not(feature = "device"), allow(dead_code))]
+#[cfg(all(target_os = "linux", feature = "device"))]
 static HEAL_IN_TESTS: AtomicBool = AtomicBool::new(false);
 
 /// Linux: the sound server opens again the cards it gave up on while Haze (this run, or one that crashed) had
@@ -287,7 +288,7 @@ impl Mix {
     }
 
     /// Plays `pairs` output pairs (before the device starts: the room is made now, not in the callback).
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg(all(windows, feature = "device"))]
     fn set_width(&mut self, pairs: usize) {
         self.width = 2 * pairs.max(1);
         self.one.reserve(self.width * MAX_FRAMES);
@@ -582,12 +583,20 @@ pub fn pump() {
 /// What plays the mix: a cpal stream, an ASIO driver or a WASAPI stream of Haze's own.
 enum Stream {
     #[cfg(feature = "device")]
-    Cpal(#[allow(dead_code)] cpal::Stream),
+    Cpal {
+        _stream: cpal::Stream,
+    },
     #[cfg(all(windows, feature = "device"))]
-    Asio(#[allow(dead_code)] asio::AsioOut),
+    Asio {
+        _stream: asio::AsioOut,
+    },
     #[cfg(all(windows, feature = "device"))]
-    Wasapi(#[allow(dead_code)] wasapi::WasapiOut),
-    Sim(#[allow(dead_code)] sim::SimOut),
+    Wasapi {
+        _stream: wasapi::WasapiOut,
+    },
+    Sim {
+        _stream: sim::SimOut,
+    },
 }
 
 /// The open stream and what it was opened with.
@@ -885,7 +894,7 @@ fn open_device(
 }
 
 /// What the status tells about how `o` opened, above the status lines and once as a message.
-#[cfg_attr(not(feature = "device"), allow(dead_code))]
+#[cfg(feature = "device")]
 fn say_instead(o: &mut Open, instead: String) {
     (o.note, o.info.instead) = (Some(instead.clone()), Some(instead));
 }
@@ -1001,7 +1010,7 @@ fn wasapi_open(w: wasapi::Opened, host: &'static str, inbox: Arc<Queue>, outbox:
         instead: None,
     };
     Open {
-        _stream: Stream::Wasapi(w.out),
+        _stream: Stream::Wasapi { _stream: w.out },
         inbox,
         outbox,
         info,
@@ -1048,7 +1057,7 @@ fn open_asio(
         instead: None,
     };
     Ok(Open {
-        _stream: Stream::Asio(a.out),
+        _stream: Stream::Asio { _stream: a.out },
         inbox,
         outbox,
         info,
@@ -1099,7 +1108,7 @@ fn open_system(cfg: &AudioCfg, xruns: &Arc<AtomicU64>, master: Option<Arc<dyn Ma
         instead: None,
     };
     Ok(Open {
-        _stream: Stream::Cpal(stream),
+        _stream: Stream::Cpal { _stream: stream },
         inbox,
         outbox,
         info,
@@ -1136,7 +1145,7 @@ impl Errors {
     }
 
     /// The stream does not play on: it is opened anew (`OutputDevice::failure`); the first reason is kept.
-    #[cfg_attr(not(feature = "device"), allow(dead_code))]
+    #[cfg(any(feature = "device", test))]
     fn fail(&self, why: String) {
         if let Ok(mut f) = self.fault.lock() {
             f.get_or_insert(why);
@@ -1216,7 +1225,7 @@ where
                     let start = offset * channels;
                     let end = start + stereo.len() / 2 * channels;
                     // Left and right on the first two channels (a mono device gets the left), silence on the others.
-                    for (frame, s) in out[start..end].chunks_exact_mut(channels).zip(stereo.chunks_exact(2)) {
+                    for (frame, s) in out[start..end].chunks_exact_mut(channels).zip(stereo.as_chunks::<2>().0) {
                         for (c, slot) in frame.iter_mut().enumerate() {
                             let v = if c < 2 { s[c] } else { 0.0 };
                             *slot = T::from_sample(v.clamp(-1.0, 1.0));

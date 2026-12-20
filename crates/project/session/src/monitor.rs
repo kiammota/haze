@@ -297,8 +297,8 @@ impl Monitor {
 
     fn meter(&mut self, new: [f32; 2]) {
         let range = self.cfg.v[k::METER_RANGE];
-        for ch in 0..2 {
-            self.meter_db[ch] = if new[ch] < -range || new[ch] <= SILENT_DB { SILENT_DB } else { new[ch] };
+        for (ch, level) in new.into_iter().enumerate() {
+            self.meter_db[ch] = if level < -range || level <= SILENT_DB { SILENT_DB } else { level };
             self.hold[ch] = (SILENT_DB, None);
         }
     }
@@ -323,14 +323,14 @@ impl Monitor {
             }
         }
         let s = &self.input[start..start + n];
-        for c in 0..COLS {
+        for (c, wave) in self.wave.iter_mut().enumerate() {
             let (a, b) = (c * n / COLS, ((c + 1) * n / COLS).max(c * n / COLS + 1));
             let (mut lo, mut hi) = (f32::MAX, f32::MIN);
             for &v in &s[a..b] {
                 lo = lo.min(v);
                 hi = hi.max(v);
             }
-            self.wave[c] = ((lo * gain).clamp(-1.0, 1.0), (hi * gain).clamp(-1.0, 1.0));
+            *wave = ((lo * gain).clamp(-1.0, 1.0), (hi * gain).clamp(-1.0, 1.0));
         }
         if self.wave.iter().all(|w| w.0.abs() < 1e-5 && w.1.abs() < 1e-5) {
             self.wave = [(0.0, 0.0); COLS];
@@ -382,8 +382,7 @@ impl Monitor {
         let avg = self.cfg.v[k::PEAK_MODE] >= 0.5;
         for (c, &(a, b, tilt)) in self.ranges.iter().enumerate() {
             let mut m = 0.0f32;
-            for i in a..b {
-                let p = self.power[i];
+            for &p in &self.power[a..b] {
                 m = if avg { m + p } else { m.max(p) };
             }
             if avg {
@@ -620,8 +619,7 @@ mod tests {
 
     #[test]
     fn scope_follows_the_wave() {
-        let mut m = Monitor::default();
-        m.mode = Mode::Scope;
+        let mut m = Monitor { mode: Mode::Scope, ..Monitor::default() };
         m.update(
             Instant::now(),
             48000,

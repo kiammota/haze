@@ -9,8 +9,6 @@
 //! `settings.txt` (`step_edit`), off by default.
 // spec: ui/step-edit.md, ui/global-snap.md "Step edit step"
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
-
 /// The switch's key in `settings.txt`.
 const KEY: &str = "step_edit";
 
@@ -27,14 +25,12 @@ pub fn toggle(st: &crate::settings_file::SettingsStore) -> bool {
 }
 
 /// Where a held note comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Src {
     /// A typing-keyboard key, by the interface's id for it (`step_edit_ui::typing`).
     Typing(u64),
-    /// A MIDI keyboard's key.
-    Midi(u8),
-    /// A MIDI key on the Omni preview MIDI channel (spec: ui/midi-settings.md §3).
-    Omni(u8),
+    /// A key on an input device and MIDI channel. Omni preview uses the same physical identity.
+    Midi { device: std::sync::Arc<str>, channel: u8, key: u8 },
     /// A Touch controller pad or key (spec: ui/touch-controller.md §2).
     Touch(u8),
 }
@@ -61,7 +57,7 @@ impl Chord {
     /// A note went up: when it was the last one held, the chord to write, in the order pressed. A note not collected
     /// (pressed while step editing was off or playing) gives nothing.
     pub fn up(&mut self, src: Src) -> Option<Vec<(u16, u8)>> {
-        let i = self.held.iter().position(|&h| h == src)?;
+        let i = self.held.iter().position(|h| *h == src)?;
         self.held.remove(i);
         self.held.is_empty().then(|| std::mem::take(&mut self.keys))
     }

@@ -7,9 +7,15 @@
 //! it; the region taken is the command that puts it back (`Command::Put`), so every command can be undone, and undoing
 //! that gives the redo. Positions and lengths are ticks of the project's timebase (`ppq`).
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
+use std::collections::HashMap;
+
 use model::{ChannelKind, Clip, ClipSource, Id, MixerTrack, Note, Pattern, Project, Rgb, TrackLink};
 use serde::{Deserialize, Serialize};
+
+/// Authority to write the project inside the control plane. Only this module can create it.
+pub(crate) struct CommandWrite(());
+
+pub(super) const COMMAND_WRITE: CommandWrite = CommandWrite(());
 
 /// A command (see the module). Read from JSON by its `op` (`{"op": "set_tempo", "bpm": 128}`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -926,7 +932,11 @@ impl MarkerIn {
 
     /// The marker, starting from the one of `held` its id names (its values not given kept), else made new.
     pub fn made_from(&self, held: &[model::TimeMarker]) -> Result<model::TimeMarker, Error> {
-        let Some(was) = self.id.and_then(|i| held.iter().find(|m| m.id.0 == i)) else {
+        self.made_from_record(self.id.and_then(|i| held.iter().find(|m| m.id.0 == i)))
+    }
+
+    fn made_from_record(&self, was: Option<&model::TimeMarker>) -> Result<model::TimeMarker, Error> {
+        let Some(was) = was else {
             let mut m = self.made()?;
             m.id = Id::NONE;
             return Ok(m);
@@ -946,11 +956,11 @@ impl MarkerIn {
         if let Some(d) = self.denominator {
             m.denominator = d;
         }
-        if let (Some(r), Some(k)) = (self.root, self.scale) {
-            if (r, k) != (was.root, was.scale_index) {
-                let key = model::TimeMarker::key(m.position, r.min(11), k);
-                (m.root, m.scale, m.scale_index, m.flag) = (key.root, key.scale, key.scale_index, key.flag);
-            }
+        if let (Some(r), Some(k)) = (self.root, self.scale)
+            && (r, k) != (was.root, was.scale_index)
+        {
+            let key = model::TimeMarker::key(m.position, r.min(11), k);
+            (m.root, m.scale, m.scale_index, m.flag) = (key.root, key.scale, key.scale_index, key.flag);
         }
         Ok(m)
     }
@@ -1008,6 +1018,10 @@ impl ClipIn {
 
     /// The clip, starting from the one of `held` its id names, else from a new clip's record.
     pub fn made(&self, p: &Project, held: &[Clip]) -> Result<Clip, Error> {
+        self.made_from_record(p, self.id.and_then(|i| held.iter().find(|c| c.id.0 == i)))
+    }
+
+    fn made_from_record(&self, p: &Project, was: Option<&Clip>) -> Result<Clip, Error> {
         ticks("position", self.position)?;
         ticks("length", self.length)?;
         if self.length == 0 {
@@ -1016,7 +1030,6 @@ impl ClipIn {
         if self.track == 0 || self.track > crate::edit::playlist::TRACKS {
             return Err(format!("playlist tracks are 1..={}", crate::edit::playlist::TRACKS));
         }
-        let was = self.id.and_then(|i| held.iter().find(|c| c.id.0 == i));
         let source = match (self.pattern, self.channel) {
             (Some(n), None) if (1..=crate::edit::patterns::MAX).contains(&n) => ClipSource::Pattern(n),
             (Some(n), None) => return Err(format!("patterns are 1..={}, not {n}", crate::edit::patterns::MAX)),
@@ -1205,6 +1218,8 @@ pub enum Taken {
     Channel(Box<model::Channel>),
     /// One mixer track, by its place.
     Track(Box<MixerTrack>),
+    /// Only the volume of a mixer track, by id. A fader gesture need not copy its effect slots.
+    TrackVolume(u32, Option<f64>),
     /// One pattern.
     Pattern(Box<Pattern>),
     /// The LFO of an automation clip, by its channel's id.
@@ -1230,7 +1245,7 @@ pub enum Taken {
     /// Control `.0`'s song start value (an automation target), `None` for none.
     Start(u32, Option<(usize, model::InitControl)>),
     /// The filter groups: their names, each channel's group by id, the filter shown.
-    Groups(Box<(Vec<String>, Vec<(u32, Option<u32>)>, Option<u32>)>),
+    Groups(Box<GroupState>),
     /// Which mixer tracks are on, by id (a client's `set_track` switching one on or off: the step's own undo).
     TracksOn(Vec<(u32, bool)>),
     /// Remote control links re-pointed (a wrap moving plugins into a container, `crate::container`): each link on the
@@ -1264,15 +1279,17 @@ pub enum Thing {
     Pattern(u32),
 }
 
+type GroupState = (Vec<String>, Vec<(u32, Option<u32>)>, Option<u32>);
+
 /// A thing as it was where it was (`Taken::Back`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Back {
     /// The channel and its row.
-    Channel(usize, model::Channel),
+    Channel(usize, Box<model::Channel>),
     /// The track, at its number (`MixerTrack::index`).
-    Track(MixerTrack),
+    Track(Box<MixerTrack>),
     /// The pattern, at its number.
-    Pattern(Pattern),
+    Pattern(Box<Pattern>),
 }
 
 /// What a preset load changes of a plugin (`Taken::Plugin`): its state in its format's own bytes, the preset its
@@ -1304,7 +1321,7 @@ impl PluginSide {
     fn put_name(&self, s: &mut crate::session::Session, owner: u32) {
         let Some(key) = owner_key(s, owner).filter(|&k| k < crate::plugins::MEMBER_KEY) else { return };
         match crate::plugins::fx_of(key) {
-            None => s.project.get_mut().channels[key].name = self.name.clone(),
+            None => s.project.for_command(&COMMAND_WRITE).channels[key].name = self.name.clone(),
             Some((t, k)) => crate::edit::mixer::set_slot_label(s, t, k, self.name.clone()),
         }
     }
@@ -1413,7 +1430,7 @@ impl Settings {
         if self.mask & Self::TEMPO != 0 {
             s.set_tempo(self.tempo);
         }
-        let p = s.project.get_mut();
+        let p = s.project.for_command(&COMMAND_WRITE);
         if self.mask & Self::SWING != 0 {
             p.swing = self.swing;
         }
@@ -1489,6 +1506,7 @@ impl Taken {
             Taken::Settings(_)
                 | Taken::Channel(_)
                 | Taken::Track(_)
+                | Taken::TrackVolume(..)
                 | Taken::Pattern(_)
                 | Taken::Lfo(..)
                 | Taken::Arrangement(_)
@@ -1652,6 +1670,20 @@ fn text(t: &str) -> Option<String> {
 
 fn unit(name: &str, v: f64, lo: f64, hi: f64) -> Result<f64, Error> {
     if v.is_finite() && (lo..=hi).contains(&v) { Ok(v) } else { Err(format!("{name} must be {lo}..={hi}, not {v}")) }
+}
+
+/// Applies a volume-only preview during a fader gesture. The caller settles ids and captures the group undo at
+/// the press. This uses SetTrack's validation without copying every plugin slot for each pointer movement.
+pub fn set_track_volume_live(s: &mut crate::session::Session, track: u32, volume: f64) -> Result<(), Error> {
+    let place = track_place(&s.project, track)?;
+    let volume = unit("volume", volume, 0.0, 1.0)?;
+    let before = s.project.revision();
+    s.project.write_for_command(&COMMAND_WRITE, |project| {
+        let value = &mut project.mixer[place].volume;
+        value.replace(volume) != Some(volume)
+    });
+    s.control.values_changed(before, s.project.revision());
+    Ok(())
 }
 
 /// The latest tick a position or length may reach (about 87 000 bars at 96 ticks a quarter): sums stay in range.
@@ -1910,6 +1942,31 @@ impl Command {
                 track,
                 name: None,
                 color: None,
+                volume: Some(_),
+                pan: None,
+                stereo: None,
+                enabled: None,
+                polarity: None,
+                swap: None,
+                effects_enabled: None,
+                separator: None,
+                dock: None,
+                threaded: None,
+                latency_in: None,
+                latency_out: None,
+                audio_in: None,
+                audio_out: None,
+                rec_source: None,
+                monitor: None,
+                armed: None,
+                mute_lock: None,
+                delay_output: None,
+                adjust_recorded: None,
+            } => Taken::TrackVolume(*track, p.mixer[track_place(p, *track)?].volume),
+            Command::SetTrack {
+                track,
+                name: None,
+                color: None,
                 volume: None,
                 pan: None,
                 stereo: None,
@@ -2041,6 +2098,7 @@ impl Command {
                 Taken::Settings(old) => Taken::Settings(Box::new(Settings { mask: old.mask, ..Settings::of(s) })),
                 Taken::Channel(c) => Taken::Channel(Box::new(p.channels[channel_row(p, c.id.0)?].clone())),
                 Taken::Track(m) => Taken::Track(Box::new(p.mixer[track_place_muted(p, m.id.0)?].clone())),
+                Taken::TrackVolume(id, _) => Taken::TrackVolume(*id, p.mixer[track_place_muted(p, *id)?].volume),
                 Taken::Pattern(q) => Taken::Pattern(Box::new(p.patterns[pattern_place(p, q.id.0)?].clone())),
                 Taken::Lfo(id, _) => Taken::Lfo(*id, Box::new(clip_lfo(p, *id)?.clone())),
                 Taken::Arrangement(a) => Taken::Arrangement(Box::new(
@@ -2074,16 +2132,16 @@ impl Command {
                         if p.channels.len() < 2 {
                             return Err("a project keeps at least one channel".into());
                         }
-                        Back::Channel(row, p.channels[row].clone())
+                        Back::Channel(row, Box::new(p.channels[row].clone()))
                     }
                     Thing::Track(id) => {
                         let m = &p.mixer[track_place(p, id)?];
                         if m.index == 0 {
                             return Err("the master track can't be deleted".into());
                         }
-                        Back::Track(m.clone())
+                        Back::Track(Box::new(m.clone()))
                     }
-                    Thing::Pattern(id) => Back::Pattern(p.patterns[pattern_place(p, id)?].clone()),
+                    Thing::Pattern(id) => Back::Pattern(Box::new(p.patterns[pattern_place(p, id)?].clone())),
                 })),
                 Taken::Back(back) => Taken::Gone(match &**back {
                     Back::Channel(_, c) => Thing::Channel(c.id.0),
@@ -2131,6 +2189,7 @@ impl Command {
             | Taken::Lfo(..)
             | Taken::Channel(_)
             | Taken::Track(_)
+            | Taken::TrackVolume(..)
             | Taken::Param(..)
             | Taken::Plugin(..)
             | Taken::Mutes(_)
@@ -2264,28 +2323,30 @@ impl Command {
                 none
             }
             Command::SetSwing { swing } => {
-                s.project.get_mut().swing = Some((unit("swing", swing, 0.0, 1.0)? * 128.0).round() as u8);
+                s.project.for_command(&COMMAND_WRITE).swing =
+                    Some((unit("swing", swing, 0.0, 1.0)? * 128.0).round() as u8);
                 none
             }
             Command::SetMainVolume { volume } => {
-                s.project.get_mut().main_volume = Some((unit("volume", volume, 0.0, 1.0)? * 16000.0).round() as u16);
+                s.project.for_command(&COMMAND_WRITE).main_volume =
+                    Some((unit("volume", volume, 0.0, 1.0)? * 16000.0).round() as u16);
                 none
             }
             Command::SetMainPitch { cents } => {
                 unit("cents", f64::from(cents), -1200.0, 1200.0)?;
-                s.project.get_mut().main_pitch = Some(cents);
+                s.project.for_command(&COMMAND_WRITE).main_pitch = Some(cents);
                 none
             }
             Command::SetTimeSignature { numerator, denominator } => {
                 if !(1..=16).contains(&numerator) || ![2, 4, 8, 16].contains(&denominator) {
                     return Err(format!("not a time signature: {numerator}/{denominator}"));
                 }
-                s.project.get_mut().bar = Some((numerator, 16 / denominator));
-                s.project.get_mut().bar_as_signature = Some(true);
+                s.project.for_command(&COMMAND_WRITE).bar = Some((numerator, 16 / denominator));
+                s.project.for_command(&COMMAND_WRITE).bar_as_signature = Some(true);
                 none
             }
             Command::SetInfo { title, author, genre, comments, url } => {
-                let i = &mut s.project.get_mut().info;
+                let i = &mut s.project.for_command(&COMMAND_WRITE).info;
                 for (field, v) in [
                     (&mut i.title, title),
                     (&mut i.author, author),
@@ -2329,7 +2390,7 @@ impl Command {
                     Some("specified") => Some(model::DataFolder::SPECIFIED),
                     Some(c) => return Err(format!("data_folder_use must be none, relative or specified, not {c}")),
                 };
-                let p = s.project.get_mut();
+                let p = s.project.for_command(&COMMAND_WRITE);
                 if let Some(on) = performance {
                     p.performance = Some(on);
                 }
@@ -2441,17 +2502,17 @@ impl Command {
                     },
                     lemon_icon: None,
                 };
-                s.project.get_mut().channels.push(ch);
+                s.project.for_command(&COMMAND_WRITE).channels.push(ch);
                 if let Some(a) = auto {
-                    s.project.get_mut().automations.push(a);
+                    s.project.for_command(&COMMAND_WRITE).automations.push(a);
                 }
                 s.touched.views.push(crate::session::View::RackAutosize);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.channels.last().map_or(Id::NONE, |c| c.id);
                 Ok(id_result("channel", id))
             }
             Command::SetAutoCrossfades { on } => {
-                s.project.get_mut().auto_crossfades = Some(on);
+                s.project.for_command(&COMMAND_WRITE).auto_crossfades = Some(on);
                 crate::edit::playlist::crossfades_switched(s);
                 s.touched.clips = true;
                 none
@@ -2464,7 +2525,7 @@ impl Command {
                 let mixer = mixer.map(|m| track_number(&s.project, m)).transpose()?;
                 let i = crate::edit::playlist::add_audio_clip_on(s, &path, track - 1, position, mixer, None)
                     .ok_or_else(|| format!("{path} can't be read as audio"))?;
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let c = crate::edit::playlist::clips(s)[i];
                 let ch = match c.source {
                     ClipSource::Channel(ix) => s.project.channels.iter().find(|x| x.index == ix).map_or(0, |x| x.id.0),
@@ -2486,19 +2547,25 @@ impl Command {
                 }
                 let midi_out = plugin.as_deref() == Some(crate::lemon_midi_out::LEMON_MIDI_OUT);
                 let row = match &plugin {
-                    Some(p) if !sampler => crate::projects::add_plugin_channel(s.project.get_mut(), p),
-                    _ => crate::projects::add_channel(s.project.get_mut()),
+                    Some(p) if !sampler => {
+                        crate::projects::add_plugin_channel(s.project.for_command(&COMMAND_WRITE), p)
+                    }
+                    _ => crate::projects::add_channel(s.project.for_command(&COMMAND_WRITE)),
                 };
                 // A MIDI Out channel is hosted from its settings (`lemon_midi_out::sync_midi_outs`), on the master track; a
                 // container plays its members (`sync_containers`), none yet.
                 if midi_out {
-                    crate::lemon_midi_out::make_midi_out(&mut s.project.get_mut().channels[row], &Default::default());
+                    crate::lemon_midi_out::make_midi_out(
+                        &mut s.project.for_command(&COMMAND_WRITE).channels[row],
+                        &Default::default(),
+                    );
                 }
                 let container = plugin.as_deref() == Some(crate::container::CONTAINER);
                 if container {
-                    s.project.get_mut().channels[row].plugin_state = Some(crate::container::encode(&[]));
+                    s.project.for_command(&COMMAND_WRITE).channels[row].plugin_state =
+                        Some(crate::container::encode(&[]));
                 }
-                let ch = &mut s.project.get_mut().channels[row];
+                let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
                 if let Some(t) = track {
                     ch.mixer_track = t;
                 }
@@ -2513,10 +2580,10 @@ impl Command {
                     s.sample_loads.push((row, path));
                 }
                 if let Some(n) = name {
-                    s.project.get_mut().channels[row].name = text(&n);
+                    s.project.for_command(&COMMAND_WRITE).channels[row].name = text(&n);
                 }
                 s.touched.views.push(crate::session::View::RackAutosize);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.channels[row].id;
                 if !sampler && !midi_out && !container && !stored {
                     s.control.host.push(super::HostReq::Instrument { channel: id, plugin: plugin.unwrap_or_default() });
@@ -2538,7 +2605,7 @@ impl Command {
                 let row = channel_row(&s.project, channel)?;
                 let sampler = plugin.as_deref().is_none_or(|p| p == crate::plugins::LEMON_SAMPLER);
                 crate::project_plugins::drop_row(s, row);
-                let ch = &mut s.project.get_mut().channels[row];
+                let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
                 ch.plugin_state = None;
                 // A new id at once, before the new instance is hosted and takes its channel's.
                 ch.id = Id::NONE;
@@ -2564,7 +2631,7 @@ impl Command {
                 if !midi_out {
                     ch.name = Some(name.clone());
                 }
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.channels[row].id;
                 if !sampler && !midi_out {
                     s.control.host.push(super::HostReq::Instrument { channel: id, plugin: name });
@@ -2574,7 +2641,7 @@ impl Command {
             Command::CloneChannel { channel, at_end } => {
                 let row = channel_row(&s.project, channel)?;
                 let new = crate::edit::rack::clone_channel_in(s, row, at_end);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.channels[new].id;
                 // Its instrument: a copy of the original's state, hosted on the next tick (the original keeps its row).
                 s.plugins.stash_copy(row, id);
@@ -2631,7 +2698,7 @@ impl Command {
                 let volume = volume.map(|v| unit("volume", v, 0.0, 1.0)).transpose()?;
                 let pan = pan.map(|v| unit("pan", v, -1.0, 1.0)).transpose()?;
                 let row = channel_row(&s.project, channel)?;
-                let ch = &mut s.project.get_mut().channels[row];
+                let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
                 if let Some(n) = name {
                     ch.name = text(&n);
                 }
@@ -2656,11 +2723,16 @@ impl Command {
                 }
                 if let Some(o) = outputs {
                     let ports: Vec<(usize, usize)> = o.iter().map(|&(k, p)| (k as usize, p as usize)).collect();
-                    if !crate::project_plugins::set_channel_outputs(s.project.get_mut(), &s.plugins, row, &ports) {
+                    if !crate::project_plugins::set_channel_outputs(
+                        s.project.for_command(&COMMAND_WRITE),
+                        &s.plugins,
+                        row,
+                        &ports,
+                    ) {
                         return Err("This channel's plugin has no extra outputs".into());
                     }
                 }
-                let ch = &mut s.project.get_mut().channels[row];
+                let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
                 if let Some(v) = pitch {
                     ch.pitch_cents = v;
                 }
@@ -2703,9 +2775,9 @@ impl Command {
                 if let Some(v) = stretch {
                     ch.sound.stretch[3] = v;
                 }
-                let sound = ch.sound.clone();
+                let sound = ch.sound;
                 if let Some(v) = declick {
-                    s.project.get_mut().channels[row].sound.declick = v;
+                    s.project.for_command(&COMMAND_WRITE).channels[row].sound.declick = v;
                     if sampler {
                         crate::edit::rack::sync_declick(s, row);
                     }
@@ -2720,7 +2792,7 @@ impl Command {
             }
             Command::LoadSample { channel, path } => {
                 let row = channel_row(&s.project, channel)?;
-                let ch = &mut s.project.get_mut().channels[row];
+                let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
                 if !ch.kind.is_sampler() {
                     return Err(format!("channel {channel} is not a sampler channel"));
                 }
@@ -2742,7 +2814,7 @@ impl Command {
                 }
                 let n = crate::edit::mixer::add_track_in(s, at);
                 let place = s.project.mixer.iter().position(|m| m.index == n).unwrap_or(0);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.mixer[place].id;
                 Ok(id_result("track", id))
             }
@@ -2828,7 +2900,7 @@ impl Command {
                     && adjust_recorded.is_none();
                 let place =
                     if mute_only { track_place_muted(&s.project, track)? } else { track_place(&s.project, track)? };
-                let m = &mut s.project.get_mut().mixer[place];
+                let m = &mut s.project.for_command(&COMMAND_WRITE).mixer[place];
                 if let Some(n) = name {
                     m.name = text(&n);
                 }
@@ -2948,7 +3020,7 @@ impl Command {
                     .keys()
                     .map(|k| crate::misc::M::of_key(k).ok_or_else(|| format!("no Misc value {k}")))
                     .collect::<Result<Vec<_>, _>>()?;
-                let misc = &mut s.project.get_mut().channels[row].misc;
+                let misc = &mut s.project.for_command(&COMMAND_WRITE).channels[row].misc;
                 for (&m, v) in ms.iter().zip(values.values()) {
                     crate::misc::put(misc, m, *v);
                 }
@@ -2968,7 +3040,7 @@ impl Command {
                 }
                 let row = s.project.channels.len();
                 crate::edit::rack::push_channel_in(s, ch);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 Ok(id_result("channel", s.project.channels[row].id))
             }
             Command::LoadTrackState { track, path, named } => {
@@ -2999,7 +3071,7 @@ impl Command {
                     return Err("that route would make a loop".into());
                 }
                 let place = track_place(&s.project, from)?;
-                let m = &mut s.project.get_mut().mixer[place];
+                let m = &mut s.project.for_command(&COMMAND_WRITE).mixer[place];
                 m.send_levels.retain(|(d, _)| *d != b);
                 match level {
                     Some(l) => {
@@ -3030,7 +3102,7 @@ impl Command {
                     }
                 }
                 let place = track_place(&s.project, track)?;
-                let b = &mut s.project.get_mut().mixer[place].eq[usize::from(band)];
+                let b = &mut s.project.for_command(&COMMAND_WRITE).mixer[place].eq[usize::from(band)];
                 for (k, v) in [gain, frequency, width].into_iter().enumerate() {
                     if let Some(v) = v {
                         b[k] = v;
@@ -3047,7 +3119,7 @@ impl Command {
                     None => m.slots.iter().position(Option::is_none).ok_or("the track has no empty slot")?,
                 };
                 let container = plugin == crate::container::CONTAINER;
-                let m = &mut s.project.get_mut().mixer[place];
+                let m = &mut s.project.for_command(&COMMAND_WRITE).mixer[place];
                 m.slots[k] = Some(crate::plugins::new_slot(&plugin));
                 // A container plays its members from the next tick (`sync_containers`): nothing to host.
                 if container {
@@ -3058,7 +3130,7 @@ impl Command {
                     });
                 }
                 crate::edit::mixer::reset_slot(m, k);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.mixer[place].slots[k].as_ref().map_or(Id::NONE, |x| x.id);
                 if !container {
                     s.control.host.push(super::HostReq::Effect { slot: id, plugin });
@@ -3088,7 +3160,7 @@ impl Command {
                     return Err(format!("slots are 0..=9, not {slot}"));
                 }
                 let place = track_place(&s.project, track)?;
-                let m = &mut s.project.get_mut().mixer[place];
+                let m = &mut s.project.for_command(&COMMAND_WRITE).mixer[place];
                 if let Some(v) = enabled {
                     m.slot_on[usize::from(slot)] = v;
                 }
@@ -3110,7 +3182,7 @@ impl Command {
                 if let Some(port) = sidechain {
                     let t = m.index;
                     if !crate::project_plugins::set_slot_sidechain(
-                        s.project.get_mut(),
+                        s.project.for_command(&COMMAND_WRITE),
                         &s.plugins,
                         t,
                         slot,
@@ -3167,7 +3239,7 @@ impl Command {
                 copy.number = n + 1;
                 copy.id = Id::NONE;
                 *crate::edit::patterns::pat_mut(s, n + 1) = copy;
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.pattern(n + 1).map_or(Id::NONE, |p| p.id);
                 Ok(id_result("pattern", id))
             }
@@ -3198,9 +3270,13 @@ impl Command {
                 let n = s.project.patterns[place].number;
                 let old = s.project.pattern_length(n);
                 let held = s.project.patterns[place].markers.clone();
-                let mut list = markers.iter().map(|m| m.made_from(&held)).collect::<Result<Vec<_>, _>>()?;
+                let by_id = index_by_id(&held, |m| m.id.0);
+                let mut list = markers
+                    .iter()
+                    .map(|m| m.made_from_record(m.id.and_then(|i| by_id.get(&i).copied())))
+                    .collect::<Result<Vec<_>, _>>()?;
                 list.sort_by_key(|m| m.position);
-                s.project.get_mut().patterns[place].markers = list;
+                s.project.for_command(&COMMAND_WRITE).patterns[place].markers = list;
                 crate::edit::playlist::refit_pattern_clips(s, n, old);
                 none
             }
@@ -3219,10 +3295,10 @@ impl Command {
                 if let Some(n) = name {
                     p.name = text(&n);
                 }
-                let ps = &mut s.project.get_mut().patterns;
+                let ps = &mut s.project.for_command(&COMMAND_WRITE).patterns;
                 let at = ps.partition_point(|q| q.number < to);
                 ps.insert(at, p);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.pattern(to).map_or(Id::NONE, |p| p.id);
                 Ok(id_result("pattern", id))
             }
@@ -3240,7 +3316,7 @@ impl Command {
                 p.name = name.as_deref().and_then(text);
                 p.color = color.flatten();
                 let place = s.project.patterns.iter().position(|p| p.number == n).unwrap_or(0);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.patterns[place].id;
                 Ok(id_result("pattern", id))
             }
@@ -3261,7 +3337,7 @@ impl Command {
                 length.map(|l| ticks("length", l)).transpose()?;
                 let color = color.map(|c| parse_color(&c)).transpose()?;
                 let place = pattern_place(&s.project, pattern)?;
-                let p = &mut s.project.get_mut().patterns[place];
+                let p = &mut s.project.for_command(&COMMAND_WRITE).patterns[place];
                 if let Some(n) = name {
                     p.name = text(&n);
                 }
@@ -3281,7 +3357,7 @@ impl Command {
                 let held: std::collections::HashSet<u32> =
                     s.project.patterns[place].notes.iter().map(|n| n.id.0).filter(|&i| i != 0).collect();
                 let (notes, ids) = with_ids(s, notes, &held);
-                let p = &mut s.project.get_mut().patterns[place];
+                let p = &mut s.project.for_command(&COMMAND_WRITE).patterns[place];
                 p.notes.retain(|n| only.is_some_and(|c| n.channel != c));
                 p.notes.extend(notes);
                 // One channel's notes merge with the others in position order; all of them keep the order given.
@@ -3299,7 +3375,7 @@ impl Command {
                     .iter()
                     .map(|c| channel_row(&s.project, c.channel).map(|r| (r, c.group)))
                     .collect::<Result<Vec<_>, _>>()?;
-                let p = s.project.get_mut();
+                let p = s.project.for_command(&COMMAND_WRITE);
                 p.groups = groups;
                 for (r, g) in rows {
                     p.channels[r].rack.group = g;
@@ -3325,8 +3401,8 @@ impl Command {
                     let id = c.id.filter(|i| held.contains(i) && seen.insert(*i)).map_or(Id::NONE, Id);
                     list.push(model::ControlPoint { position: c.position, kind, value: c.value, id });
                 }
-                s.project.get_mut().patterns[place].controls = list;
-                s.control.settle(s.project.get_mut());
+                s.project.for_command(&COMMAND_WRITE).patterns[place].controls = list;
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 none
             }
             Command::SetLoops { pattern, mode, loops } => {
@@ -3338,7 +3414,7 @@ impl Command {
                     .iter()
                     .map(|l| channel_row(&s.project, l.channel).map(|r| (s.project.channels[r].index, l.value)))
                     .collect::<Result<Vec<_>, _>>()?;
-                let p = &mut s.project.get_mut().patterns[place];
+                let p = &mut s.project.for_command(&COMMAND_WRITE).patterns[place];
                 if let Some(m) = mode {
                     p.loop_mode = (m > 0).then_some(u32::from(m));
                 }
@@ -3356,7 +3432,7 @@ impl Command {
                 let ch = s.project.channels[channel_row(&s.project, channel)?].index;
                 let n = s.project.patterns[place].number;
                 crate::edit::rack::set_step_in(s, n, ch, step, on, mute);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 none
             }
             Command::AddNotes { pattern, notes } => {
@@ -3366,7 +3442,7 @@ impl Command {
                 let notes = notes_of(&s.project, &notes, &[])?;
                 let place = pattern_place(&s.project, pattern)?;
                 let (notes, ids) = with_ids(s, notes, &Default::default());
-                let p = &mut s.project.get_mut().patterns[place];
+                let p = &mut s.project.for_command(&COMMAND_WRITE).patterns[place];
                 p.notes.extend(notes);
                 p.notes.sort_by_key(|n| (n.position, n.channel));
                 Ok(ids)
@@ -3395,7 +3471,7 @@ impl Command {
                 let a = crate::edit::playlist::arr_mut(s);
                 let at = a.clips.partition_point(|c| c.position <= position);
                 a.clips.insert(at, Clip::new(position, length, track - 1, source));
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = crate::edit::playlist::clips(s)[at].id;
                 s.touched.clips = true;
                 Ok(id_result("clip", id))
@@ -3518,17 +3594,18 @@ impl Command {
             }
             Command::SetPoints { channel, points } => {
                 let index = s.project.channels[channel_row(&s.project, channel)?].index;
-                let held = auto_of(&s.project, channel)?.points.clone();
+                let held = &auto_of(&s.project, channel)?.points;
                 if points.len() < 2 {
                     return Err("an automation clip keeps two points at least".into());
                 }
+                let by_id = index_by_id(held, |point| point.id.0);
                 let mut list = Vec::with_capacity(points.len());
                 let mut seen = std::collections::HashSet::new();
                 for q in &points {
-                    if !(q.beat.is_finite() && q.beat >= 0.0) || !(0.0..=1.0).contains(&q.value) {
+                    if !(q.beat.is_finite() && q.beat >= 0.0 && (0.0..=1.0).contains(&q.value)) {
                         return Err("a point's beat is 0 and up, its value 0..=1".into());
                     }
-                    let was = q.id.and_then(|i| held.iter().find(|p| p.id.0 == i)).filter(|p| seen.insert(p.id.0));
+                    let was = q.id.and_then(|i| by_id.get(&i).copied()).filter(|p| seen.insert(p.id.0));
                     let mut p = was
                         .copied()
                         .unwrap_or(model::AutoPoint { id: Id::NONE, ..model::AutoPoint::new(q.beat, q.value) });
@@ -3545,19 +3622,19 @@ impl Command {
                     list.push(p);
                 }
                 list.sort_by(|a, b| a.beat.total_cmp(&b.beat));
-                if let Some(a) = s.project.get_mut().automation_mut(index) {
+                if let Some(a) = s.project.for_command(&COMMAND_WRITE).automation_mut(index) {
                     a.points = list;
                 }
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 none
             }
             Command::SetTargets { channel, targets } => {
                 let index = s.project.channels[channel_row(&s.project, channel)?].index;
                 auto_of(&s.project, channel)?;
-                if let Some(a) = s.project.get_mut().automation_mut(index) {
+                if let Some(a) = s.project.for_command(&COMMAND_WRITE).automation_mut(index) {
                     a.targets = targets;
                 }
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 none
             }
             Command::AddArrangement { name, copy } => {
@@ -3576,8 +3653,8 @@ impl Command {
                 a.clips.iter_mut().for_each(|c| c.id = Id::NONE);
                 a.markers.iter_mut().for_each(|m| m.id = Id::NONE);
                 a.tracks.iter_mut().for_each(|t| t.id = Id::NONE);
-                s.project.get_mut().arrangements.push(a);
-                s.control.settle(s.project.get_mut());
+                s.project.for_command(&COMMAND_WRITE).arrangements.push(a);
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = s.project.arrangements.last().map_or(Id::NONE, |a| a.id);
                 Ok(id_result("arrangement", id))
             }
@@ -3592,10 +3669,10 @@ impl Command {
                     .position(|a| a.id.0 == arrangement)
                     .ok_or_else(|| format!("no arrangement {arrangement}"))?;
                 let shown = s.project.arrangement_index() == i;
-                s.project.get_mut().arrangements.remove(i);
+                s.project.for_command(&COMMAND_WRITE).arrangements.remove(i);
                 if shown {
                     let n = s.project.arrangements[i.saturating_sub(1)].number;
-                    s.project.get_mut().current_arrangement = Some(n);
+                    s.project.for_command(&COMMAND_WRITE).current_arrangement = Some(n);
                 }
                 s.touched.clips = true;
                 none
@@ -3607,12 +3684,16 @@ impl Command {
                     .iter()
                     .position(|a| a.id.0 == arrangement)
                     .ok_or_else(|| format!("no arrangement {arrangement}"))?;
-                s.project.get_mut().arrangements[i].name = text(&name);
+                s.project.for_command(&COMMAND_WRITE).arrangements[i].name = text(&name);
                 none
             }
             Command::SetClips { clips } => {
                 let held: Vec<Clip> = crate::edit::playlist::clips(s).to_vec();
-                let list = clips.iter().map(|c| c.made(&s.project, &held)).collect::<Result<Vec<_>, _>>()?;
+                let by_id = index_by_id(&held, |c| c.id.0);
+                let list = clips
+                    .iter()
+                    .map(|c| c.made_from_record(&s.project, c.id.and_then(|i| by_id.get(&i).copied())))
+                    .collect::<Result<Vec<_>, _>>()?;
                 // Each id once: a second clip naming one is new.
                 let mut seen = std::collections::HashSet::new();
                 let list: Vec<Clip> = list
@@ -3625,13 +3706,17 @@ impl Command {
                     })
                     .collect();
                 crate::edit::playlist::arr_mut(s).clips = list;
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 s.touched.clips = true;
                 none
             }
             Command::SetMarkers { markers } => {
                 let held: Vec<model::TimeMarker> = crate::edit::playlist::markers(s).to_vec();
-                let mut list = markers.iter().map(|m| m.made_from(&held)).collect::<Result<Vec<_>, _>>()?;
+                let by_id = index_by_id(&held, |m| m.id.0);
+                let mut list = markers
+                    .iter()
+                    .map(|m| m.made_from_record(m.id.and_then(|i| by_id.get(&i).copied())))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let mut seen = std::collections::HashSet::new();
                 for m in &mut list {
                     if !m.id.is_none() && !seen.insert(m.id.0) {
@@ -3640,13 +3725,13 @@ impl Command {
                 }
                 list.sort_by_key(|m| m.position);
                 crate::edit::playlist::arr_mut(s).markers = list;
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 none
             }
             Command::AddMarker { marker } => {
                 let m = marker.made()?;
                 let i = crate::edit::playlist::add_marker(s, m);
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 let id = crate::edit::playlist::markers(s)[i].id;
                 Ok(id_result("marker", id))
             }
@@ -3726,7 +3811,7 @@ impl Command {
                 }
                 clip_lfo(&s.project, channel)?;
                 let ch = s.project.channels[channel_row(&s.project, channel)?].index;
-                let Some(a) = s.project.get_mut().automation_mut(ch) else { return none };
+                let Some(a) = s.project.for_command(&COMMAND_WRITE).automation_mut(ch) else { return none };
                 let l = &mut a.lfo;
                 if let Some(on) = on {
                     l.switch = if on { -1 } else { 0 };
@@ -3763,7 +3848,7 @@ impl Command {
                 st.bank = [bank.unwrap_or(st.bank[0]), bank2.unwrap_or(st.bank[1])];
                 st.send_levels = send_levels.unwrap_or(st.send_levels);
                 st.map_color = map_color.unwrap_or(st.map_color);
-                crate::lemon_midi_out::set_row_settings(s.project.get_mut(), row, &st);
+                crate::lemon_midi_out::set_row_settings(s.project.for_command(&COMMAND_WRITE), row, &st);
                 none
             }
             Command::SetMember { container, member, wet, dry, name, color, icon, auto_bypass, threaded } => {
@@ -3821,7 +3906,7 @@ impl Command {
                 }
                 let t = track_number(&s.project, track)?;
                 let msg = crate::edit::container::wrap_slot_in(s, t, slot, all)?;
-                s.control.settle(s.project.get_mut());
+                s.control.settle(s.project.for_command(&COMMAND_WRITE));
                 Ok(serde_json::json!({ "message": msg }))
             }
             Command::WrapInstrument { channel } => {
@@ -3915,7 +4000,7 @@ fn put(s: &mut crate::session::Session, t: Taken) {
         Taken::Settings(v) => v.put(s),
         Taken::Channel(c) => {
             if let Ok(row) = channel_row(&s.project, c.id.0) {
-                let ch = &mut s.project.get_mut().channels[row];
+                let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
                 // A sampler's sample: its Lemon Sampler follows.
                 if ch.sample_path != c.sample_path && c.kind.is_sampler() {
                     s.sample_loads.push((row, c.sample_path.clone().unwrap_or_default()));
@@ -3935,7 +4020,7 @@ fn put(s: &mut crate::session::Session, t: Taken) {
                     crate::edit::rack::sync_declick(s, row);
                 }
                 if stretch {
-                    let sound = s.project.channels[row].sound.clone();
+                    let sound = s.project.channels[row].sound;
                     s.plugins.set_sampler_stretch(row, &sound);
                 }
             }
@@ -3946,14 +4031,19 @@ fn put(s: &mut crate::session::Session, t: Taken) {
                 // track-io.md §2.3; the lock is no step, ui/mixer-selection.md §4).
                 let cur = &s.project.mixer[place];
                 let (on, locked, armed) = (cur.enabled, cur.mute_lock, cur.armed);
-                let t = &mut s.project.get_mut().mixer[place];
+                let t = &mut s.project.for_command(&COMMAND_WRITE).mixer[place];
                 *t = *m;
                 (t.enabled, t.mute_lock, t.armed) = (on, locked, armed);
             }
         }
+        Taken::TrackVolume(id, volume) => {
+            if let Ok(place) = track_place_muted(&s.project, id) {
+                s.project.for_command(&COMMAND_WRITE).mixer[place].volume = volume;
+            }
+        }
         Taken::Pattern(p) => {
             if let Ok(place) = pattern_place(&s.project, p.id.0) {
-                s.project.get_mut().patterns[place] = *p;
+                s.project.for_command(&COMMAND_WRITE).patterns[place] = *p;
             }
             s.touched.notes = true;
         }
@@ -3961,13 +4051,14 @@ fn put(s: &mut crate::session::Session, t: Taken) {
             if let Some(a) = channel_row(&s.project, id)
                 .ok()
                 .map(|row| s.project.channels[row].index)
-                .and_then(|ch| s.project.get_mut().automation_mut(ch))
+                .and_then(|ch| s.project.for_command(&COMMAND_WRITE).automation_mut(ch))
             {
                 a.lfo = *l;
             }
         }
         Taken::Arrangement(a) => {
-            if let Some(cur) = s.project.get_mut().arrangements.iter_mut().find(|x| x.id.0 == a.id.0) {
+            if let Some(cur) = s.project.for_command(&COMMAND_WRITE).arrangements.iter_mut().find(|x| x.id.0 == a.id.0)
+            {
                 *cur = *a;
             }
             s.touched.clips = true;
@@ -3979,7 +4070,7 @@ fn put(s: &mut crate::session::Session, t: Taken) {
         Taken::Points(ch, points) => {
             if let Ok(row) = channel_row(&s.project, ch) {
                 let index = s.project.channels[row].index;
-                if let Some(a) = s.project.get_mut().automation_mut(index) {
+                if let Some(a) = s.project.for_command(&COMMAND_WRITE).automation_mut(index) {
                     a.points = points;
                 }
                 s.touched.repaint = true;
@@ -3990,7 +4081,7 @@ fn put(s: &mut crate::session::Session, t: Taken) {
                 // The instrument there goes, kept by its channel's id; the one kept by `c`'s comes back on the tick
                 // (`control::host`).
                 crate::project_plugins::drop_row(s, row);
-                let ch = &mut s.project.get_mut().channels[row];
+                let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
                 let (on, locked, zipped, group) = (ch.enabled, ch.rack.locked, ch.rack.zipped, ch.rack.group);
                 *ch = *c;
                 (ch.enabled, ch.rack.locked, ch.rack.zipped, ch.rack.group) = (on, locked, zipped, group);
@@ -4009,12 +4100,12 @@ fn put(s: &mut crate::session::Session, t: Taken) {
                     crate::edit::mixer::delete_track_in(s, n);
                     let hidden = s.project.mixer.len() as u16 - 1;
                     crate::edit::mixer::shift_tracks(s, hidden, hidden + 1, -1);
-                    s.project.get_mut().mixer.retain(|m| m.index != hidden);
+                    s.project.for_command(&COMMAND_WRITE).mixer.retain(|m| m.index != hidden);
                     serde_json::Value::Null
                 }),
                 Thing::Pattern(id) => {
                     if let Ok(place) = pattern_place(&s.project, id) {
-                        s.project.get_mut().patterns.remove(place);
+                        s.project.for_command(&COMMAND_WRITE).patterns.remove(place);
                         s.touched.views.push(crate::session::View::PatternsRenumbered);
                     }
                     Ok(serde_json::Value::Null)
@@ -4028,7 +4119,7 @@ fn put(s: &mut crate::session::Session, t: Taken) {
         }
         Taken::Mutes(on) => {
             for (id, v) in on {
-                if let Some(c) = s.project.get_mut().channels.iter_mut().find(|c| c.id.0 == id) {
+                if let Some(c) = s.project.for_command(&COMMAND_WRITE).channels.iter_mut().find(|c| c.id.0 == id) {
                     c.enabled = v;
                 }
             }
@@ -4037,21 +4128,21 @@ fn put(s: &mut crate::session::Session, t: Taken) {
         Taken::Start(t, e) => crate::init::restore(s, t, e),
         Taken::Locks(on) => {
             for (id, v) in on {
-                if let Some(c) = s.project.get_mut().channels.iter_mut().find(|c| c.id.0 == id) {
+                if let Some(c) = s.project.for_command(&COMMAND_WRITE).channels.iter_mut().find(|c| c.id.0 == id) {
                     c.rack.locked = v;
                 }
             }
         }
         Taken::Zips(on) => {
             for (id, v) in on {
-                if let Some(c) = s.project.get_mut().channels.iter_mut().find(|c| c.id.0 == id) {
+                if let Some(c) = s.project.for_command(&COMMAND_WRITE).channels.iter_mut().find(|c| c.id.0 == id) {
                     c.rack.zipped = v;
                 }
             }
         }
         Taken::Groups(g) => {
             let (names, members, shown) = *g;
-            let p = s.project.get_mut();
+            let p = s.project.for_command(&COMMAND_WRITE);
             p.groups = names;
             for (id, v) in members {
                 if let Some(c) = p.channels.iter_mut().find(|c| c.id.0 == id) {
@@ -4066,14 +4157,14 @@ fn put(s: &mut crate::session::Session, t: Taken) {
                 s.project.mixer.iter().map(|m| (m.id.0, m.enabled)).collect();
             put(s, *t);
             for (id, on, armed) in on {
-                if let Some(m) = s.project.get_mut().mixer.iter_mut().find(|m| m.id.0 == id) {
+                if let Some(m) = s.project.for_command(&COMMAND_WRITE).mixer.iter_mut().find(|m| m.id.0 == id) {
                     (m.enabled, m.armed) = (now.get(&id).copied().unwrap_or(on), armed);
                 }
             }
         }
         Taken::TracksOn(on) => {
             for (id, v) in on {
-                if let Some(m) = s.project.get_mut().mixer.iter_mut().find(|m| m.id.0 == id) {
+                if let Some(m) = s.project.for_command(&COMMAND_WRITE).mixer.iter_mut().find(|m| m.id.0 == id) {
                     m.enabled = v;
                 }
             }
@@ -4085,18 +4176,18 @@ fn put(s: &mut crate::session::Session, t: Taken) {
 /// A thing an add made, put back where it was with its id (`Taken::Back`).
 fn put_back(s: &mut crate::session::Session, back: Back) {
     match back {
-        Back::Channel(row, c) => put_channel_back(s, row, c),
+        Back::Channel(row, c) => put_channel_back(s, row, *c),
         Back::Track(m) => {
             let n = crate::edit::mixer::add_track_in(s, Some(m.index));
-            if let Some(t) = s.project.get_mut().mixer.iter_mut().find(|t| t.index == n) {
-                *t = MixerTrack { index: n, ..m };
+            if let Some(t) = s.project.for_command(&COMMAND_WRITE).mixer.iter_mut().find(|t| t.index == n) {
+                *t = MixerTrack { index: n, ..*m };
             }
             s.touched.tracks = true;
         }
         Back::Pattern(q) => {
-            let pats = &mut s.project.get_mut().patterns;
+            let pats = &mut s.project.for_command(&COMMAND_WRITE).patterns;
             let at = pats.iter().position(|p| p.number > q.number).unwrap_or(pats.len());
-            pats.insert(at, q);
+            pats.insert(at, *q);
             s.touched.views.push(crate::session::View::PatternsRenumbered);
         }
     }
@@ -4108,7 +4199,7 @@ pub(crate) fn put_channel_back(s: &mut crate::session::Session, row: usize, mut 
     let row = row.min(n);
     // It comes in last, under an index no other channel has, so nothing naming the others is taken for it.
     c.index = n as u16;
-    s.project.get_mut().channels.push(c);
+    s.project.for_command(&COMMAND_WRITE).channels.push(c);
     // The new last channel goes to its row, the ones from there one down.
     let map: Vec<Option<usize>> = (0..=n)
         .map(|r| {
@@ -4121,7 +4212,7 @@ pub(crate) fn put_channel_back(s: &mut crate::session::Session, row: usize, mut 
             })
         })
         .collect();
-    crate::edit::rack::remap_project(s.project.get_mut(), &map);
+    crate::edit::rack::remap_project(s.project.for_command(&COMMAND_WRITE), &map);
     crate::edit::rack::remap_session(s, &map);
     // The views follow, and the clip selection by id.
     s.touched.views.push(crate::session::View::Rows(map));
@@ -4202,7 +4293,7 @@ fn restore(s: &mut crate::session::Session, side: Side) {
     let patterns_before = numbers(&s.project);
     let mutes = Mutes::of(&s.project);
     s.project = crate::locked::Locked::new(project);
-    mutes.keep(s.project.get_mut());
+    mutes.keep(s.project.for_command(&COMMAND_WRITE));
     s.set_tempo(tempo);
     s.set_pattern(pattern);
     crate::edit::rack::remap_session(s, &map);
@@ -4257,14 +4348,25 @@ impl Mutes {
     }
 }
 
+/// Index a collection once when a command refers to many existing objects by id.
+fn index_by_id<T>(items: &[T], id: impl Fn(&T) -> u32) -> HashMap<u32, &T> {
+    let mut by_id = HashMap::with_capacity(items.len());
+    for item in items {
+        by_id.entry(id(item)).or_insert(item);
+    }
+    by_id
+}
+
 /// Notes as the model stores them.
 /// `notes` as the pattern stores them; a note whose id names one of `held` starts from it (the values not given are
 /// kept), any other from a new step.
 fn notes_of(p: &Project, notes: &[NoteIn], held: &[Note]) -> Result<Vec<Note>, Error> {
+    let channels = index_by_id(&p.channels, |channel| channel.id.0);
+    let by_id = index_by_id(held, |note| note.id.0);
     notes
         .iter()
         .map(|n| {
-            let ch = p.channels[channel_row(p, n.channel)?].index;
+            let ch = channels.get(&n.channel).ok_or_else(|| format!("no channel {}", n.channel))?.index;
             ticks("a note's position", n.position)?;
             ticks("a note's length", n.length)?;
             if n.key > 131 {
@@ -4274,7 +4376,7 @@ fn notes_of(p: &Project, notes: &[NoteIn], held: &[Note]) -> Result<Vec<Note>, E
                 Some(v) if v > max => Err(format!("a note's {name} is 0..={max}, not {v}")),
                 _ => Ok(v),
             };
-            let was = n.id.filter(|&i| i != 0).and_then(|i| held.iter().find(|h| h.id.0 == i));
+            let was = n.id.filter(|&i| i != 0).and_then(|i| by_id.get(&i).copied());
             let mut x =
                 Note { id: Id(n.id.unwrap_or(0)), ..was.copied().unwrap_or_else(|| Note::step(ch, n.position)) };
             (x.channel, x.position, x.length, x.key) = (ch, n.position, n.length, n.key);
@@ -4304,4 +4406,34 @@ fn notes_of(p: &Project, notes: &[NoteIn], held: &[Note]) -> Result<Vec<Note>, E
             Ok(x)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod live_volume_tests {
+    use super::*;
+
+    #[test]
+    fn live_volume_matches_set_track_validation() {
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut s = crate::session::Session::new(
+            crate::projects::default_project(&settings),
+            crate::transport::Transport::new(None),
+            settings,
+        );
+        crate::control::settle_in(&mut s);
+        let id = s.project.mixer[1].id.0;
+        let before = s.project.mixer[1].volume;
+        for value in [-0.1, 1.1, f64::NAN] {
+            let mut command = Command::set_track(id);
+            if let Command::SetTrack { volume, .. } = &mut command {
+                *volume = Some(value);
+            }
+            let expected = command.apply(&mut s).err().unwrap();
+            assert_eq!(set_track_volume_live(&mut s, id, value).unwrap_err(), expected);
+            assert_eq!(s.project.mixer[1].volume, before);
+        }
+        assert!(set_track_volume_live(&mut s, u32::MAX, 0.5).is_err());
+        set_track_volume_live(&mut s, id, 0.5).unwrap();
+        assert_eq!(s.project.mixer[1].volume, Some(0.5));
+    }
 }

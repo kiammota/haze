@@ -53,9 +53,9 @@ pub fn mute_takes(s: &mut Session, channels: &[u16]) {
 /// Names track `t` after the mixer track it recorded (Auto name playlist tracks), unless it has a name.
 pub fn name_take_track(s: &mut Session, t: u16, name: &str) {
     let arr = arr_mut(s);
-    if let Some(tr) = arr.tracks.get_mut(usize::from(t)) {
-        if tr.name.as_deref().is_none_or(str::is_empty) {
-            tr.name = Some(name.to_string());
-        }
+    if let Some(tr) = arr.tracks.get_mut(usize::from(t))
+        && tr.name.as_deref().is_none_or(str::is_empty)
+    {
+        tr.name = Some(name.to_string());
     }
 }

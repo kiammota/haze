@@ -27,7 +27,6 @@
 //! a slot or channel wraps its plugin as the menu does (`App::drop_container_on_slot`, `App::drop_container_on_rack`).
 // spec: plugins/patcher/README.md §3.1, §3.3, §4 slices 1, 3 and 5, §4.1, §4.2, §4.3, §4.4, §4.5
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 pub use crate::edit::container::*;
@@ -364,7 +363,7 @@ pub fn label(i: usize, m: &Member) -> String {
 /// undo) keeps what was set in the members' windows. A save stores them the same way (`project_plugins::store_hosted`).
 /// `store_members` on the session's project.
 pub fn store_members_in(s: &mut crate::session::Session) {
-    store_members(s.project.get_mut(), &s.plugins);
+    crate::project_io::store_container_members(s);
 }
 
 pub fn store_members(proj: &mut Project, plugins: &Plugins) {
@@ -378,7 +377,7 @@ pub fn store_members(proj: &mut Project, plugins: &Plugins) {
                 continue;
             };
             let Some(h) = live.keys[at].and_then(|k| plugins.hosted.get(&k)) else { continue };
-            if let Some(state) = h.plugin.lock().ok().and_then(|p| p.save_state()).filter(|st| *st != m.state) {
+            if let Some(state) = h.lock_for_state().and_then(|p| p.save_state()).filter(|st| *st != m.state) {
                 m.state = state;
                 changed = true;
             }

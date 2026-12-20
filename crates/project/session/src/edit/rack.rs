@@ -6,12 +6,8 @@
 //! The session's half of `crate::rack`: what reads and changes the project, apart from the interface (specs
 //! `roadmap/control-plane.md`, part 2, step 6).
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
-#![allow(unused_imports)]
-
 use std::collections::{BTreeMap, BTreeSet};
-use model::{target, ChannelKind, ClipSource, Note, Project, Rgb};
-use crate::knob_id::KnobId;
+use model::{target, ClipSource, Note, Project};
 
 /// Whether row `r` passes the display filter.
 pub fn in_filter(s: &crate::session::Session, r: usize) -> bool {
@@ -24,7 +20,7 @@ pub fn in_filter(s: &crate::session::Session, r: usize) -> bool {
 }
 
 pub fn set_filter(s: &mut crate::session::Session, f: Filter) {
-    s.project.write_if(|p| {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
         let now = match f {
             Filter::All => None,
             Filter::Group(g) => file_group(p, g),
@@ -37,7 +33,7 @@ pub fn set_filter(s: &mut crate::session::Session, f: Filter) {
 /// Tests: the groups `groups` in this order, "Unsorted" after them (or at `unsorted_at`), each channel in its first.
 #[cfg(any(test, feature = "test-util"))]
 pub fn set_groups(s: &mut crate::session::Session, groups: &[Group], unsorted_at: Option<usize>) {
-    let p = s.project.get_mut();
+    let p = s.project.for_edit(&super::EDIT_WRITE);
     p.groups = groups.iter().map(|g| g.name.clone()).collect();
     let u = unsorted_at.unwrap_or(p.groups.len()).min(p.groups.len());
     p.groups.insert(u, model::UNSORTED_GROUP.to_string());
@@ -57,10 +53,10 @@ pub fn import_group_in(p: &mut model::Project, name: &str, rows: impl IntoIterat
             p.groups.remove(u);
             let u = u as u32;
             for c in &mut p.channels {
-                if let Some(g) = &mut c.rack.group {
-                    if *g > u {
-                        *g -= 1;
-                    }
+                if let Some(g) = &mut c.rack.group
+                    && *g > u
+                {
+                    *g -= 1;
                 }
             }
         }
@@ -71,10 +67,10 @@ pub fn import_group_in(p: &mut model::Project, name: &str, rows: impl IntoIterat
             p.groups.remove(l);
             p.groups.push(model::UNSORTED_GROUP.to_string());
             for c in &mut p.channels {
-                if let Some(x) = &mut c.rack.group {
-                    if *x > l as u32 {
-                        *x -= 1;
-                    }
+                if let Some(x) = &mut c.rack.group
+                    && *x > l as u32
+                {
+                    *x -= 1;
                 }
             }
         }
@@ -379,7 +375,7 @@ pub fn clone_channel_in(s: &mut crate::session::Session, row: usize, at_end: boo
     if let Some(mut a) = auto {
         a.channel = s.project.channels[at].index;
         a.points.iter_mut().for_each(|p| p.id = model::Id::NONE);
-        s.project.get_mut().automations.push(a);
+        s.project.for_edit(&super::EDIT_WRITE).automations.push(a);
     }
     at
 }
@@ -426,7 +422,7 @@ pub fn sync_declick(s: &mut crate::session::Session, row: usize) {
 }
 
 pub fn random_color(s: &mut crate::session::Session, r: usize, salt: u64) {
-    if let Some(c) = s.project.get_mut().channels.get_mut(r) {
+    if let Some(c) = s.project.for_edit(&super::EDIT_WRITE).channels.get_mut(r) {
         c.color = Some(random_color_of(salt));
     }
 }
@@ -444,7 +440,7 @@ pub fn solo_of(s: &crate::session::Session, r: usize) -> bool {
 
 /// Zips `rows` and unzips the others; the project is written only when that changes something.
 pub fn set_zipped(s: &mut crate::session::Session, rows: &BTreeSet<usize>) {
-    s.project.write_if(|p| {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
         let mut changed = false;
         for (r, c) in p.channels.iter_mut().enumerate() {
             changed |= c.rack.zipped != rows.contains(&r);
@@ -462,7 +458,7 @@ pub fn is_locked(s: &crate::session::Session, r: usize) -> bool {
 /// Lock active/mute state: no undo step and no unsaved change, as in FL (`ui/undo-steps.md`), though the file keeps it
 /// (`App::unsaved` leaves it out; an undo or redo of another step leaves it as it is, `control::command::Mutes`).
 pub fn toggle_lock(s: &mut crate::session::Session, r: usize) {
-    if let Some(c) = s.project.get_mut().channels.get_mut(r) {
+    if let Some(c) = s.project.for_edit(&super::EDIT_WRITE).channels.get_mut(r) {
         c.rack.locked = !c.rack.locked;
     }
 }
@@ -516,13 +512,13 @@ pub fn read_channel_state(path: &std::path::Path) -> Result<model::Channel, Stri
 
 pub fn push_channel_in(s: &mut crate::session::Session, mut ch: model::Channel) {
     ch.index = s.project.channels.len() as u16;
-    s.project.get_mut().channels.push(ch);
+    s.project.for_edit(&super::EDIT_WRITE).channels.push(ch);
     s.touched.views.push(crate::session::View::RackAutosize);
 }
 
 /// `remap_state` in the session; the views follow the rows.
 pub fn remap_in(s: &mut crate::session::Session, map: &[Option<usize>]) {
-    remap_project(s.project.get_mut(), map);
+    remap_project(s.project.for_edit(&super::EDIT_WRITE), map);
     remap_session(s, map);
     s.touched.views.push(crate::session::View::Rows(map.to_vec()));
 }
@@ -800,16 +796,16 @@ pub fn insert_group(p: &mut model::Project, at: Option<usize>, name: &str) -> u3
     p.groups.insert(at, name.to_string());
     let at32 = at as u32;
     for c in &mut p.channels {
-        if let Some(g) = &mut c.rack.group {
-            if *g >= at32 {
-                *g += 1;
-            }
-        }
-    }
-    if let Some(g) = &mut p.current_group {
-        if *g >= at32 {
+        if let Some(g) = &mut c.rack.group
+            && *g >= at32
+        {
             *g += 1;
         }
+    }
+    if let Some(g) = &mut p.current_group
+        && *g >= at32
+    {
+        *g += 1;
     }
     at32
 }
@@ -891,10 +887,7 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
         // Points of no channel (the tempo's, channel 0x4000) stay as they are.
         pat.controls.retain_mut(|c| {
             c.channel() >= 0x4000
-                || idx
-                    .get(&c.channel())
-                    .map(|&m| *c = model::ControlPoint::new(c.position, m, c.param(), c.value))
-                    .is_some()
+                || idx.get(&c.channel()).map(|&m| c.kind = (u32::from(m) << 16) | u32::from(c.param())).is_some()
         });
     }
     p.automations.retain_mut(|a| {
@@ -1083,4 +1076,77 @@ fn sync_project(ses: &mut crate::session::Session) -> bool {
         return true;
     }
     false
+}
+
+/// Apply the sampler's own stretch or root-note controls to its channel without a separate undo step.
+pub(crate) fn update_sampler_param(s: &mut crate::session::Session, row: usize, name: &str, value: f64) -> bool {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
+        let Some(ch) = p.channels.get_mut(row) else { return false };
+        let (mut stretch, mut misc) = (ch.sound.stretch, ch.misc);
+        if crate::plugins::stretch_param(name, value, &mut stretch) && stretch != ch.sound.stretch {
+            ch.sound.stretch = stretch;
+            true
+        } else if crate::plugins::misc_param(name, value, &mut misc) && misc != ch.misc {
+            ch.misc = misc;
+            true
+        } else {
+            false
+        }
+    })
+}
+
+/// Match the channel's reverse switch to the sampler's switch.
+pub(crate) fn set_sample_reverse(s: &mut crate::session::Session, row: usize, on: bool) -> bool {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
+        let Some(ch) = p.channels.get_mut(row) else { return false };
+        let flags = &mut ch.sound.fx.flags;
+        if (*flags & model::SampleFx::REVERSE != 0) == on {
+            return false;
+        }
+        if on {
+            *flags |= model::SampleFx::REVERSE;
+        } else {
+            *flags &= !model::SampleFx::REVERSE;
+        }
+        true
+    })
+}
+
+/// Route an audio channel to the mixer insert assigned to its playlist track.
+pub(crate) fn route_channel_to_mixer(s: &mut crate::session::Session, index: u16, track: u16) -> bool {
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
+        if track > super::mixer::max_insert(p) {
+            return false;
+        }
+        let Some(ch) = p.channels.iter_mut().find(|c| c.index == index) else { return false };
+        std::mem::replace(&mut ch.mixer_track, track) != track
+    })
+}
+
+/// Update a channel's name after loading a preset when automatic naming is on.
+pub(crate) fn auto_name_in(s: &mut crate::session::Session, row: usize, path: &std::path::Path) {
+    let st = &s.settings;
+    s.project.write_for_edit(&super::EDIT_WRITE, |p| {
+        let Some(ch) = p.channels.get_mut(row) else { return false };
+        let old = ch.name.clone();
+        auto_name(st, ch, path);
+        old != ch.name
+    });
+}
+
+/// Follow a plugin's sample path, retaining an equivalent stored path and applying automatic naming.
+pub(crate) fn set_sample_path(st: &crate::settings_file::SettingsStore, ch: &mut model::Channel, path: &str) -> bool {
+    if ch.sample_path.as_deref().is_some_and(|old| crate::plugins::resolve_sample(st, old) == path) {
+        return false;
+    }
+    auto_name(st, ch, std::path::Path::new(path));
+    ch.sample_path = Some(path.to_string());
+    true
+}
+
+/// Set the sample path on a session's channel.
+pub(crate) fn set_sample_path_in(s: &mut crate::session::Session, row: usize, path: &str) -> bool {
+    let st = &s.settings;
+    s.project
+        .write_for_edit(&super::EDIT_WRITE, |p| p.channels.get_mut(row).is_some_and(|ch| set_sample_path(st, ch, path)))
 }

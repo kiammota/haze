@@ -11,7 +11,6 @@
 // spec: ui/settings-choices.md "Advanced: Fast sample preview, Auto keep long audio on disk, Threaded project sample
 // loading (2026-10-16)"
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::path::Path;
 
 use model::ChannelSound;

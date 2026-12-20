@@ -10,7 +10,6 @@
 // spec: plugins/plugin-parameters.md §3 (targets), §4 (clip names), §5 (last tweaked; §5.1, §5.2 the parameter
 // menu), §6 (browse parameters); plugins/patcher/README.md §4.2 (the effects inside a container)
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, Weak};
 
@@ -392,30 +391,15 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
     // its audio clips get their new length (`playlist::fit_audio`), playback and saving follow (ui/playlist.md §9c).
     // So are its root note page's: the engine applies the main pitch switch.
     for (row, name, v) in stretch {
-        let Some(ch) = ses.project.get_mut().channels.get_mut(row) else { continue };
-        let mut st = ch.sound.stretch;
-        let mut misc = ch.misc;
-        if crate::plugins::stretch_param(&name, v, &mut st) && st != ch.sound.stretch {
-            ch.sound.stretch = st;
-            ses.dirty = true;
-        } else if crate::plugins::misc_param(&name, v, &mut misc) && misc != ch.misc {
-            ch.misc = misc;
+        if crate::edit::rack::update_sampler_param(ses, row, &name, v) {
             ses.dirty = true;
         }
     }
     let mut reverse_channels = Vec::new();
     for (row, on) in reverse {
-        let Some(ch) = ses.project.get_mut().channels.get_mut(row) else { continue };
-        let was = ch.sound.fx.flags & model::SampleFx::REVERSE != 0;
-        if was == on {
-            continue;
+        if crate::edit::rack::set_sample_reverse(ses, row, on) {
+            reverse_channels.push(row);
         }
-        if on {
-            ch.sound.fx.flags |= model::SampleFx::REVERSE;
-        } else {
-            ch.sound.fx.flags &= !model::SampleFx::REVERSE;
-        }
-        reverse_channels.push(row);
     }
     Tick { moved, recorded, automate, reverse_channels }
 }

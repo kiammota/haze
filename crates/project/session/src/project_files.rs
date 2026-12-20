@@ -15,7 +15,6 @@
 //! data folder.
 // spec: ui/project-templates.md, ui/menu-submenus.md §1, §4, ui/data-folder.md
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::path::{Path, PathBuf};
 
 /// The category Save as template... writes to when no category folder was picked.
@@ -28,7 +27,8 @@ pub const LISTED: usize = 10;
 /// The newest backup of project `name` in folders `dirs`: an autosave or an "overwritten on" copy, by the time in its
 /// name (an autosave wins a tie: it is the later state).
 pub fn newest_backup(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
-    let mut best: Option<((u32, u32, u32, u32, u32), bool, PathBuf)> = None;
+    type BackupCandidate = ((u32, u32, u32, u32, u32), bool, PathBuf);
+    let mut best: Option<BackupCandidate> = None;
     for dir in dirs {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
         for e in entries.flatten() {
@@ -125,7 +125,7 @@ pub fn shared_folder(dir: &Path, own: &Path) -> bool {
         .is_ok_and(|r| r.flatten().any(|e| is_project(&e.path()) && e.path().is_file() && !same_file(&e.path(), own)))
 }
 
-#[cfg(any(test, feature = "test-util"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -149,5 +149,40 @@ mod tests {
         assert!(is_project(Path::new("Song.hz")));
         assert!(is_project(Path::new("Song.lemon")));
         assert_eq!(as_hz(Path::new("Old.flp")), PathBuf::from("Old.hz"));
+    }
+
+    #[test]
+    fn newest_backup_uses_both_folders_and_prefers_autosave_on_a_tie() {
+        let dir = scratch("newest");
+        let other = dir.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        let old = dir.join(crate::backup::file_name("Song", "autosaved", at(1, 2, 3, 4)));
+        let overwritten = dir.join(crate::backup::file_name("Song", "overwritten", at(1, 2, 3, 5)));
+        let latest = other.join(crate::backup::file_name("Song", "autosaved", at(1, 2, 3, 5)));
+        let unrelated = other.join(crate::backup::file_name("Other", "autosaved", at(1, 3, 0, 0)));
+        for file in [&old, &overwritten, &latest, &unrelated] {
+            std::fs::write(file, b"project").unwrap();
+        }
+        assert_eq!(newest_backup(&[dir.clone(), other], "Song"), Some(latest));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn unused_files_leave_projects_and_referenced_samples_alone() {
+        let dir = scratch("unused");
+        let samples = dir.join(SCANNED[0]);
+        std::fs::create_dir_all(&samples).unwrap();
+        let used = samples.join("used.wav");
+        let unused = samples.join("unused.wav");
+        let embedded_project = samples.join("nested.hz");
+        let own = dir.join("Song.hz");
+        for file in [&used, &unused, &embedded_project, &own] {
+            std::fs::write(file, b"test").unwrap();
+        }
+        assert_eq!(unused_files(&dir, &[used]), [unused]);
+        assert!(!shared_folder(&dir, &own));
+        std::fs::write(dir.join("Other.flp"), b"project").unwrap();
+        assert!(shared_folder(&dir, &own));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

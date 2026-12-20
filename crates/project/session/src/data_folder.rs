@@ -12,7 +12,6 @@
 //! "Don't use a data folder", none. A save writes the folder in use into 202 (`stamp`).
 // spec: ui/data-folder.md
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::path::{Path, PathBuf};
 
 use model::{DataFolder, Project};
@@ -178,14 +177,6 @@ pub fn valid_name(name: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// A fresh scratch folder for one test (removed again by the caller).
-    pub fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("os_datafolder_{tag}_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     /// Event 202's text: a trailing backslash, read back without it.
     #[test]
     fn folder_texts() {
@@ -195,11 +186,5 @@ mod tests {
         assert_eq!(from_text("C:\\Songs\\T2\\"), Some(PathBuf::from("C:\\Songs\\T2")));
         assert_eq!(from_text("/home/me/songs\\"), Some(PathBuf::from("/home/me/songs")));
         assert_eq!((from_text(""), from_text("\\")), (None, None));
-    }
-
-    /// A file of `n` bytes at `p` (a stand-in sample; nothing reads its sound here).
-    fn file(p: &Path, n: usize) {
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(p, vec![7u8; n]).unwrap();
     }
 }

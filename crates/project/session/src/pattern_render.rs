@@ -8,7 +8,6 @@
 //! Render and replace also puts a clip of it over every clip of the pattern in the playlist and mutes those.
 // spec: ui/pattern-render.md
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::path::Path;
 
 /// The folder the renders go to, in the data folder (§2).

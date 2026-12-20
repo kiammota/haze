@@ -116,7 +116,7 @@ pub fn with_lost(placed: String) -> String {
 /// once it is made, places it (spec §2 The take).
 /// `lock_len`: the clip brush's source and the length its next clip gets (the interface's `playlist::brush_len`). A finished take for the audio editor comes back for the interface.
 pub fn tick_in(s: &mut Session, lock_len: Option<(model::ClipSource, u32)>) -> Option<std::path::PathBuf> {
-    let Some(r) = s.audio_rec.as_mut() else { return None };
+    let r = s.audio_rec.as_mut()?;
     if !r.ending {
         let t = &s.transport;
         let live = t.playing() && !t.paused() && s.rec.count.is_none();
@@ -155,7 +155,7 @@ pub fn tick_in(s: &mut Session, lock_len: Option<(model::ClipSource, u32)>) -> O
     if !r.recorder.as_ref().is_none_or(Recorder::done) {
         return None;
     }
-    let Some(r) = s.audio_rec.take() else { return None };
+    let r = s.audio_rec.take()?;
     let rate = r.rate.unwrap_or(48000).max(1);
     let message = match r.recorder.map_or(Err("no recorder".into()), Recorder::join) {
         Ok((path, frames)) if frames * 1000 >= u64::from(rate) => {
@@ -219,14 +219,15 @@ fn place_take(
         }
         let ClipSource::Channel(ch) = c.source else { return cmds };
         let m = s.project.channel(ch).map_or(0, |x| x.mixer_track);
-        if crate::track_links::link(s, c.track).is_none() && m != 0 {
-            if let Some(id) = crate::edit::mixer::track(s, m).map(|t| t.id.0) {
-                let mut l = Command::set_playlist_track(c.track + 1);
-                if let Command::SetPlaylistTrack { link, .. } = &mut l {
-                    *link = Some(LinkIn { mixer: Some(id), channel: None });
-                }
-                cmds.push(l);
+        if crate::track_links::link(s, c.track).is_none()
+            && m != 0
+            && let Some(id) = crate::edit::mixer::track(s, m).map(|t| t.id.0)
+        {
+            let mut l = Command::set_playlist_track(c.track + 1);
+            if let Command::SetPlaylistTrack { link, .. } = &mut l {
+                *link = Some(LinkIn { mixer: Some(id), channel: None });
             }
+            cmds.push(l);
         }
         cmds
     };
@@ -234,10 +235,4 @@ fn place_take(
         Ok(_) => format!("Recorded {}", path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()),
         Err(e) => format!("{text}: {e}"),
     }
-}
-
-#[cfg(any(test, feature = "test-util"))]
-mod tests {
-    /// The tests that record share the one input capture.
-    static RECORDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 }

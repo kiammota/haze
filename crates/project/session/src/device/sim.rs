@@ -14,8 +14,6 @@
 //! While recording (`record`), every block is kept (`Block`) with what a list of counters (`Probe`: the transport's
 //! dropouts by kind, each hosted plugin's processing time) moved since the block before, so a dropout can be laid at
 //! a plugin's door afterwards (`take`).
-// The recording is read by the playback checks (`crate::checks`), which only tests build.
-#![cfg_attr(not(any(test, feature = "test-util")), allow(dead_code))]
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -34,7 +32,6 @@ pub struct Config {
 }
 
 /// The device a build without the system's devices (feature `device` off) plays on when none is set.
-#[cfg_attr(feature = "device", allow(dead_code))]
 pub const STANDARD: Config = Config { block: 512, rate: 48000 };
 
 /// `None`: not set yet (`OS_SIM_DEVICE` is read on first use).
@@ -252,7 +249,7 @@ pub(super) fn open(
                             return false;
                         }
                         peak = out.iter().fold(peak, |m, v| m.max(v.abs()));
-                        for f in out.chunks_exact(2) {
+                        for f in out.as_chunks::<2>().0 {
                             step = step.max((f[0] - last[0]).abs()).max((f[1] - last[1]).abs());
                             last = [f[0], f[1]];
                         }
@@ -297,7 +294,7 @@ pub(super) fn open(
     };
     let sim = SimOut { stop, thread: Some(thread) };
     Ok(Open {
-        _stream: Stream::Sim(sim),
+        _stream: Stream::Sim { _stream: sim },
         inbox,
         outbox,
         info,

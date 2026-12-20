@@ -21,7 +21,6 @@
 //! changes and Show recent changes at the top (the browser's History folder, `views::browser`).
 // spec: ui/settings-choices.md "Undo history: the four checks (2026-10-16)"
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::borrow::Cow;
 
 use model::{ControlPoint, Note};
@@ -342,10 +341,11 @@ pub fn record_named(s: &mut crate::session::Session, name: Cow<'static, str>, sn
 pub fn extend_newest(s: &mut crate::session::Session, f: impl FnOnce(&mut Vec<crate::control::Command>)) {
     let h = &mut s.history;
     h.changes += 1;
-    if h.done > 0 && h.done == h.steps.len() {
-        if let Snap::Commands(c) = &mut h.steps[h.done - 1].snap {
-            f(c);
-        }
+    if h.done > 0
+        && h.done == h.steps.len()
+        && let Snap::Commands(c) = &mut h.steps[h.done - 1].snap
+    {
+        f(c);
     }
 }
 
@@ -356,13 +356,12 @@ pub fn fill_plugin_side(s: &mut crate::session::Session, fill: u64, state: &[u8]
     for st in &mut s.history.steps {
         let Snap::Commands(v) = &mut st.snap else { continue };
         for c in v {
-            if let crate::control::Command::Put(t) = c {
-                if let Taken::Plugin(_, side) = &mut **t {
-                    if side.fill == fill {
-                        (side.state, side.preset, side.fill) = (state.to_vec(), preset.map(Into::into), 0);
-                        return;
-                    }
-                }
+            if let crate::control::Command::Put(t) = c
+                && let Taken::Plugin(_, side) = &mut **t
+                && side.fill == fill
+            {
+                (side.state, side.preset, side.fill) = (state.to_vec(), preset.map(Into::into), 0);
+                return;
             }
         }
     }
@@ -484,8 +483,9 @@ fn pattern_to_commands(s: &mut crate::session::Session, i: usize) {
         Ok((_, undo)) => s.history.steps[i].snap = Snap::Commands(undo),
         Err(_) => {
             // Not expressible after all: the edit's pattern back, the step as it was.
-            if let Some(place) = s.project.patterns.iter().position(|q| q.number == after.number) {
-                s.project.get_mut().patterns[place] = after;
+            let number = after.number;
+            if s.project.pattern(number).is_some() {
+                *crate::edit::patterns::pat_mut(s, number) = after;
             }
             s.history.steps[i].snap = snap;
         }
@@ -707,7 +707,7 @@ impl Snap {
                 let Timebase { ppq, patterns, arrangements } = *t;
                 let from = s.project.ppq.max(1);
                 crate::projects::retime_in(s, from, ppq.max(1));
-                (s.project.get_mut().patterns, s.project.get_mut().arrangements) = (patterns, arrangements);
+                crate::edit::patterns::restore_timebase_content(s, patterns, arrangements);
                 // Playback stops on the next tick, as for the change (`App::set_timebase`).
                 s.retimed = true;
             }
@@ -811,7 +811,7 @@ mod tests {
         control::apply_run_in(&mut s, &By::User, gesture, vec![Command::SetTempo { bpm: 150.0 }]).unwrap();
         control::end_in(&mut s, gesture).unwrap();
         let pdc_off = !s.project.pdc_off;
-        s.project.get_mut().pdc_off = pdc_off;
+        s.project.project_mut_for_test().pdc_off = pdc_off;
         assert_eq!(s.history.done(), 1);
         assert!(undo_in(&mut s).is_some());
         assert_eq!(s.tempo(), tempo);
@@ -892,15 +892,6 @@ mod tests {
         assert_eq!(s.project.automation(index).unwrap().points, before);
         assert!(redo_in(&mut s).is_some());
         assert_eq!(s.project.automation(index).unwrap().points, after);
-    }
-
-    fn entry(label: &str, shortcut: &'static str, enabled: bool) -> (String, &'static str, bool) {
-        (label.into(), shortcut, enabled)
-    }
-
-    /// A fader's value in dB.
-    fn db(v: f64) -> f64 {
-        20.0 * engine::laws::fader_gain(v).log10()
     }
 
     /// Put undone recordings in the recycle bin: stored and shown, on by default; Haze does not record yet

@@ -124,7 +124,6 @@ pub struct Loading {
     active_samples: BTreeMap<usize, ActiveSample>,
     rx: Receiver<LoadEvent>,
     /// The threads decoding (`workers`).
-    #[cfg_attr(not(any(test, feature = "test-util")), allow(dead_code))]
     pub workers: usize,
     workers_done: usize,
     workers_ready: bool,
@@ -768,19 +767,19 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
         }
         if over_budget {
             ses.plugins.sampler_failed.push(row);
-            if let Some(l) = &mut ses.loading {
-                if !l.budget_warning_shown {
-                    l.budget_warning_shown = true;
-                    let name = std::path::Path::new(&path)
-                        .file_name()
-                        .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-                    let reason = format!(
-                        "project samples exceeded the {} MiB memory limit and this format cannot stream from disk. \
+            if let Some(l) = &mut ses.loading
+                && !l.budget_warning_shown
+            {
+                l.budget_warning_shown = true;
+                let name = std::path::Path::new(&path)
+                    .file_name()
+                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                let reason = format!(
+                    "project samples exceeded the {} MiB memory limit and this format cannot stream from disk. \
                          Replace it with a streamable WAV or AIFF sample.",
-                        PROJECT_SAMPLE_MEMORY_LIMIT >> 20
-                    );
-                    ses.touched.views.push(crate::session::View::Message(format!("Could not load {name}: {reason}.")));
-                }
+                    PROJECT_SAMPLE_MEMORY_LIMIT >> 20
+                );
+                ses.touched.views.push(crate::session::View::Message(format!("Could not load {name}: {reason}.")));
             }
             continue;
         }
@@ -885,7 +884,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
     fn hz_restores_sample_audio_before_first_play_without_an_editor() {
         let dir = std::env::temp_dir().join(format!("haze-hz-sample-state-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -935,17 +933,16 @@ mod tests {
         let level = rms(&out[1000..9000]);
         assert!(level > 0.08, "restored reversed sample should sound immediately: {level}");
         let crossings = out[1000..9000]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|s| s[0])
             .collect::<Vec<_>>()
             .windows(2)
             .filter(|w| w[0] <= 0.0 && w[1] > 0.0)
             .count();
         assert!((17..=20).contains(&crossings), "220 Hz with 2x stretch and octave pitch: {crossings}");
-        ses.project.write_if(|p| {
-            p.channels[0].sound.fx.flags &= !model::SampleFx::REVERSE;
-            true
-        });
+        ses.project.project_mut_for_test().channels[0].sound.fx.flags &= !model::SampleFx::REVERSE;
         ses.dirty = true;
         crate::edit::rack::sync_playback(&mut ses);
         let mut changed = false;
@@ -967,10 +964,7 @@ mod tests {
         assert_eq!(restored.sound.fx.flags & model::SampleFx::REVERSE, 0, "model edits reach the hosted sampler");
         drop(e);
         drop(instruments);
-        ses.project.write_if(|p| {
-            p.channels[0].sound.fx.flags |= model::SampleFx::REVERSE;
-            true
-        });
+        ses.project.project_mut_for_test().channels[0].sound.fx.flags |= model::SampleFx::REVERSE;
         ses.dirty = true;
         crate::edit::rack::sync_playback(&mut ses);
         ses.plugins.set_offline(true);
@@ -996,10 +990,7 @@ mod tests {
         drop(export);
         drop(instruments);
         ses.plugins.set_offline(false);
-        ses.project.write_if(|p| {
-            p.channels[0].sound.fx.flags &= !model::SampleFx::REVERSE;
-            true
-        });
+        ses.project.project_mut_for_test().channels[0].sound.fx.flags &= !model::SampleFx::REVERSE;
         ses.dirty = true;
         crate::edit::rack::sync_playback(&mut ses);
         // Saving immediately after an edit must include it, even before another audio block.
@@ -1028,7 +1019,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
     fn saved_stretch_settings_reach_the_first_render_after_open() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../target")

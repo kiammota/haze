@@ -58,10 +58,10 @@ pub fn set_ui_waker(wake: fn()) {
 pub fn emit_ui_event(ev: UiEvent) {
     let bit = ev as u32;
     let prev = PENDING.fetch_or(bit, Ordering::AcqRel);
-    if (prev & bit) == 0 {
-        if let Some(wake) = WAKER.get() {
-            wake();
-        }
+    if (prev & bit) == 0
+        && let Some(wake) = WAKER.get()
+    {
+        wake();
     }
 }
 

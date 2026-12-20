@@ -9,7 +9,6 @@
 //!
 // spec: plugins/presets.md, ui/plugin-window.md (Presets box), ui/browser.md (Plugin presets)
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::path::{Path, PathBuf};
 
 /// File extension of a preset.
@@ -421,24 +420,18 @@ pub fn shown_name(path: &Path) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PCmd {
     /// Load this preset file into the instance.
-    #[cfg_attr(not(windows), allow(dead_code))]
     Load(usize, PathBuf),
     /// Load the next (+1) / previous (-1) preset of the plugin.
     Step(usize, i32),
     /// Store the instance's state in a new preset file (a save dialog in the plugin's folder).
-    #[cfg_attr(not(windows), allow(dead_code))]
     SaveAs(usize),
     /// Import preset...: an open dialog for a preset file of any [`IMPORT_EXTS`] type.
-    #[cfg_attr(not(windows), allow(dead_code))]
     Import(usize),
     /// Rename preset...: the current preset under a new name (a save dialog in its folder).
-    #[cfg_attr(not(windows), allow(dead_code))]
     Rename(usize),
     /// Delete preset...: the current preset's file goes, after a question.
-    #[cfg_attr(not(windows), allow(dead_code))]
     Delete(usize),
     /// Browse presets: the browser's Plugin presets, opened at the plugin.
-    #[cfg_attr(not(windows), allow(dead_code))]
     Browse(usize),
     /// Copy to B: a copy of the instance's state becomes its spare state (`Hosted::spare`).
     StoreSpare(usize),
@@ -489,7 +482,7 @@ pub fn window_edit_in(ses: &mut crate::session::Session, key: usize, edit: Windo
         return;
     }
     ses.plugins.mark_edited(key);
-    ses.plugin_edited = true;
+    ses.mark_plugin_edited();
     if let (WindowEdit::From(state), true) = (edit, ses.settings.check(&crate::prefs::UNDO_KNOB_TWEAKS)) {
         let Some(mut before) = side(ses, key) else { return };
         before.state = state;
@@ -512,6 +505,7 @@ pub fn load_with(ses: &mut crate::session::Session, key: usize, path: &Path, ste
         Ok((_, body)) => match apply(ses, key, &body) {
             Some(missing) => {
                 ses.plugins.mark_edited(key);
+                ses.mark_plugin_edited();
                 ses.plugins.set_preset(key, Some(path.to_path_buf()));
                 auto_name(ses, key, path);
                 if let Some(before) = before.filter(|b| side(ses, key).as_ref() != Some(b)) {
@@ -541,6 +535,7 @@ pub fn flip_spare(ses: &mut crate::session::Session, key: usize) -> Option<Strin
     }
     ses.plugins.hosted.get_mut(&key)?.spare = Some(now);
     ses.plugins.mark_edited(key);
+    ses.mark_plugin_edited();
     ses.params.reread(key);
     if let Some(before) = before.filter(|b| side(ses, key).as_ref() != Some(b)) {
         crate::control::state_edit(ses, key, FLIP_SPARE, before);
@@ -567,11 +562,7 @@ fn auto_name(ses: &mut crate::session::Session, key: usize, path: &Path) {
             crate::edit::mixer::set_slot_label(ses, slot.0, slot.1, Some(shown_name(path)));
         }
         Some(_) => {}
-        None => {
-            if let Some(ch) = ses.project.get_mut().channels.get_mut(key) {
-                crate::edit::rack::auto_name(&ses.settings, ch, path);
-            }
-        }
+        None => crate::edit::rack::auto_name_in(ses, key, path),
     }
 }
 
@@ -862,7 +853,4 @@ mod tests {
         assert!(root.join("Open Thing").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
-
-    /// Held by the tests that point `HAZE_PRESETS` (process-wide) at their own folder.
-    static PRESETS_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 }

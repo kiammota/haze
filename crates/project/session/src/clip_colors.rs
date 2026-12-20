@@ -109,31 +109,3 @@ pub fn stored(drawn: [f32; 3]) -> Rgb {
     let inv = |d: f32, f: u8| ((d - k * f32::from(f)) / (1.0 - k)).round().clamp(0.0, 255.0) as u8;
     Rgb::new(inv(drawn[0], face.r), inv(drawn[1], face.g), inv(drawn[2], face.b))
 }
-
-#[cfg(any(test, feature = "test-util"))]
-mod tests {
-    /// The hue distance between two hues (degrees).
-    fn apart(a: f32, b: f32) -> f32 {
-        let d = (a - b).rem_euclid(360.0);
-        d.min(360.0 - d)
-    }
-
-    /// A sample file for new audio clips.
-    fn wav(name: &str) -> String {
-        // One file per call: tests run in parallel, and one writing the file while another loads it fails the load.
-        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let k = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let p = std::env::temp_dir().join(format!("app-clip-colors-{name}-{}-{k}.wav", std::process::id()));
-        engine::wav::write_f32_stereo(&mut std::fs::File::create(&p).unwrap(), 48000, &[0.25; 9600]).unwrap();
-        p.to_string_lossy().into_owned()
-    }
-
-    /// A theme file's text with the setting `on`, and `notes` as its NoteColor list (COLORREF values).
-    fn theme(on: bool, notes: &[i64]) -> String {
-        let mut text = format!("Lightmode=1\nOverrideClips={}\n", u8::from(on));
-        for (i, n) in notes.iter().enumerate() {
-            text += &format!("NoteColor{i}={n}\n");
-        }
-        text
-    }
-}

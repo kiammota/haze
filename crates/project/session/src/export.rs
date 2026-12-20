@@ -403,7 +403,7 @@ pub fn shape(o: &Options, audio: Vec<f32>, song: u64, rate: u32, out_rate: u32) 
     let audio = if out_rate == rate { audio } else { resample(&audio, 2, rate, out_rate, o.points) };
     match o.channels {
         0 => audio,
-        c => audio.chunks_exact(2).map(|f| [(f[0] + f[1]) * 0.5, f[0], f[1]][c - 1]).collect(),
+        c => audio.as_chunks::<2>().0.iter().map(|f| [(f[0] + f[1]) * 0.5, f[0], f[1]][c - 1]).collect(),
     }
 }
 
@@ -424,7 +424,7 @@ pub fn tail(mut audio: Vec<f32>, song: usize, t: Tail) -> Vec<f32> {
         }
         Tail::Wrap => {
             let (head, rest) = audio.split_at_mut(song * 2);
-            for (i, f) in rest.chunks_exact(2).enumerate() {
+            for (i, f) in rest.as_chunks::<2>().0.iter().enumerate() {
                 let j = (i % song) * 2;
                 head[j] += f[0];
                 head[j + 1] += f[1];
@@ -776,6 +776,36 @@ fn ogg_bytes(audio: &[f32], ch: u16, rate: u32, kbps: u32) -> Result<Vec<u8>, St
     enc.finish().map_err(e)
 }
 
+/// What the running export did since the last look (`poll`).
+pub enum Polled {
+    Idle,
+    Running,
+    /// It ended: the name it was started with, and how long the audio was and the files written, or why it failed.
+    Done(String, Result<(f64, Vec<std::path::PathBuf>), String>),
+}
+
+/// The session's part of an export on each tick: its progress, and once it ends, the plugins back to live playback and
+/// all notes off to the MIDI outputs that want it (spec: ui/midi-settings.md §2).
+pub fn poll(ses: &mut crate::session::Session) -> Polled {
+    let Some((name, _)) = ses.export.clone() else { return Polled::Idle };
+    match ses.transport.export_status() {
+        crate::transport::Export::Running(p) => {
+            ses.export = Some((name, p));
+            Polled::Running
+        }
+        crate::transport::Export::Done(r) => {
+            ses.export = None;
+            if crate::midi_cfg::Switch::Output.on(&ses.settings) {
+                ses.midi_out.notes_off();
+            }
+            crate::lemon_midi_out::set_offline(false);
+            lemon_sampler::stream::export_finished();
+            Polled::Done(name, r)
+        }
+        crate::transport::Export::Idle => Polled::Idle,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -926,35 +956,5 @@ mod tests {
         );
         assert!(!dir.join("Song.wav").exists() && !dir.join("Song stems").exists(), "no mix, no stems folder");
         let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
-/// What the running export did since the last look (`poll`).
-pub enum Polled {
-    Idle,
-    Running,
-    /// It ended: the name it was started with, and how long the audio was and the files written, or why it failed.
-    Done(String, Result<(f64, Vec<std::path::PathBuf>), String>),
-}
-
-/// The session's part of an export on each tick: its progress, and once it ends, the plugins back to live playback and
-/// all notes off to the MIDI outputs that want it (spec: ui/midi-settings.md §2).
-pub fn poll(ses: &mut crate::session::Session) -> Polled {
-    let Some((name, _)) = ses.export.clone() else { return Polled::Idle };
-    match ses.transport.export_status() {
-        crate::transport::Export::Running(p) => {
-            ses.export = Some((name, p));
-            Polled::Running
-        }
-        crate::transport::Export::Done(r) => {
-            ses.export = None;
-            if crate::midi_cfg::Switch::Output.on(&ses.settings) {
-                ses.midi_out.notes_off();
-            }
-            ses.plugins.set_offline(false);
-            lemon_sampler::stream::export_finished();
-            Polled::Done(name, r)
-        }
-        crate::transport::Export::Idle => Polled::Idle,
     }
 }

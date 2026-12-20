@@ -10,7 +10,6 @@
 //!
 // spec: ui/playlist.md §6c, ui/mixer-track-commands.md §8, ui/channel-rack.md §18, flp/events/playlist.md
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use model::{ChannelKind, ClipSource, TrackLink};
 
 use crate::edit::playlist::TRACKS;
@@ -151,13 +150,9 @@ pub fn audio_drop_track(s: &crate::session::Session, t: u16, a: u32, b: u32) -> 
 /// where it is).
 pub fn route_clips(s: &mut crate::session::Session, idx: &[usize]) {
     let moves = route_moves(s, idx);
-    let max = crate::edit::mixer::max_insert(&s.project);
     for (ch, m) in moves {
-        if let Some(c) = s.project.get_mut().channels.iter_mut().find(|c| c.index == ch) {
-            if c.mixer_track != m && m <= max {
-                c.mixer_track = m;
-                s.dirty = true;
-            }
+        if crate::edit::rack::route_channel_to_mixer(s, ch, m) {
+            s.dirty = true;
         }
     }
 }
@@ -201,24 +196,4 @@ pub fn tracks_routed_to(s: &crate::session::Session, mixers: &[u16]) -> Vec<u16>
                     .is_some_and(|c| mixers.contains(&c.mixer_track))
         })
         .collect()
-}
-
-#[cfg(any(test, feature = "test-util"))]
-mod tests {
-    use super::*;
-    use model::{Clip, Id};
-
-    fn clip(track: u16, position: u32, source: ClipSource) -> Clip {
-        Clip {
-            id: Id::NONE,
-            position,
-            length: 96,
-            track,
-            source,
-            muted: false,
-            window: None,
-            raw: Clip::TEMPLATE,
-            props: Default::default(),
-        }
-    }
 }

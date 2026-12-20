@@ -10,7 +10,6 @@
 //!
 // spec: plugins/midi-out.md §2 (state), §3 (what it sends), §6 (Lemon MIDI Out)
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 #[cfg(not(any(test, feature = "test-util")))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -130,8 +129,8 @@ pub fn write(b: &mut Vec<u8>, s: &Settings) {
     }
     put_u32(b, CHANNEL, u32::from(s.channel.min(15)));
     put_u32(b, PORT, u32::from(s.port));
-    for i in 0..2 {
-        put_u32(b, BANK[i], s.bank[i].clamp(-1, 127) as u32);
+    for (i, bank) in BANK.iter().enumerate() {
+        put_u32(b, *bank, s.bank[i].clamp(-1, 127) as u32);
     }
     b[SEND_LEVELS] = u8::from(s.send_levels);
     b[MAP_COLOR] = u8::from(s.map_color);
@@ -692,10 +691,10 @@ pub fn sync_midi_outs(s: &mut crate::session::Session) {
     for (row, live) in rows {
         match outs.get(&row) {
             Some(i) => {
-                if let Ok(mut i) = i.lock() {
-                    if i.live != live {
-                        i.live = live;
-                    }
+                if let Ok(mut i) = i.lock()
+                    && i.live != live
+                {
+                    i.live = live;
                 }
             }
             None => {

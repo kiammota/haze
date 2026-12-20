@@ -9,7 +9,6 @@
 //! settings in `settings.txt`, also shown on Settings ▸ Recording (`crate::prefs`); the arm itself is not saved.
 // spec: ui/recording.md
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use crate::session::{Session, View};
 use crate::step_edit::Src;
 use model::{ClipSource, Note, TimeMarker};
@@ -138,7 +137,7 @@ impl CountIn {
 }
 
 /// A note held while recording: where it started, in the pattern and in the running playback's ticks.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Held {
     src: Src,
     pub key: u16,
@@ -399,15 +398,7 @@ fn write_held_in(s: &mut Session, h: Held, now: Option<f64>) {
     let (lo, hi) = if Opt::Blend.on(&s.settings) { (0, 0) } else { (lo, hi) };
     // The pattern as it is now, so edits made during the take stay: the take's span replaces the other notes on its
     // channels, and the new note joins.
-    let patterns = &mut s.project.get_mut().patterns;
-    let i = match patterns.iter().position(|p| p.number == pattern) {
-        Some(i) => i,
-        None => {
-            patterns.push(model::Pattern { number: pattern, ..model::Pattern::default() });
-            patterns.len() - 1
-        }
-    };
-    let p = &mut patterns[i];
+    let p = crate::edit::patterns::recording_pattern_mut(&mut s.project, pattern);
     p.notes.retain(|n| {
         take.new.contains(n) || !(take.channels.contains(&n.channel) && n.position >= lo && n.position < hi)
     });

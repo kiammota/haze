@@ -21,7 +21,7 @@ pub enum OutConn {}
 
 #[cfg(not(feature = "midi-io"))]
 impl OutConn {
-    pub fn send(&mut self, _bytes: &[u8]) -> Result<(), ()> {
+    pub fn send(&mut self, _bytes: &[u8]) -> Result<(), std::convert::Infallible> {
         match *self {}
     }
 }

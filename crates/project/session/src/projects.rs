@@ -6,8 +6,11 @@
 //! added channels, what counts as an unsaved change, and changing the timebase (control-plane step 9: the session's,
 //! moved out of `app`, which re-exports them).
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use model::{Channel, ChannelKind, MixerTrack, Note, Pattern, Project};
+
+/// Only project creation and timebase changes may construct this permit.
+pub(crate) struct ProjectsWrite(());
+const PROJECTS_WRITE: ProjectsWrite = ProjectsWrite(());
 
 /// An empty sampler channel at rack position `i`.
 pub fn sampler_channel(i: u16, name: &str, mixer_track: u16) -> Channel {
@@ -39,7 +42,7 @@ pub fn retime_in(s: &mut crate::session::Session, from: u16, to: u16) {
     if from == to {
         return;
     }
-    s.project.get_mut().set_ppq(to);
+    s.project.for_projects(&PROJECTS_WRITE).set_ppq(to);
     crate::history::rescale(s, from, to);
     s.touched.views.push(crate::session::View::Retimed(from, to));
     s.dirty = true;
@@ -48,7 +51,7 @@ pub fn retime_in(s: &mut crate::session::Session, from: u16, to: u16) {
 /// `add_plugin_channel` in the session's project, named `name` and starting from plugin state `state` (a plugin
 /// state's command comes with control-plane step 15). Returns its rack row.
 pub fn add_plugin_channel_in(s: &mut crate::session::Session, plugin: &str, name: String, state: Vec<u8>) -> usize {
-    let p = s.project.get_mut();
+    let p = s.project.for_projects(&PROJECTS_WRITE);
     let row = add_plugin_channel(p, plugin);
     (p.channels[row].name, p.channels[row].plugin_state) = (Some(name), Some(state));
     s.dirty = true;

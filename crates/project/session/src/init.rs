@@ -13,9 +13,12 @@
 //! in event 216 (`flp::project`).
 // spec: ui/settings-choices.md "Advanced: Initialize controls automatically (2026-10-16)"
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use model::target::{self, Target};
 use model::InitControl;
+
+/// Only initialization of song-start controls may construct this permit.
+pub(crate) struct InitWrite(());
+const INIT_WRITE: InitWrite = InitWrite(());
 
 /// The undo step of "Set as song start value" (FL's name).
 pub const INITIALIZED: &str = "Initialized control";
@@ -41,14 +44,14 @@ pub fn placed(s: &crate::session::Session, t: u32) -> Option<(usize, InitControl
 pub fn restore(s: &mut crate::session::Session, t: u32, e: Option<(usize, InitControl)>) {
     put(s, t, None);
     if let Some((i, c)) = e {
-        let list = &mut s.project.get_mut().init_controls;
+        let list = &mut s.project.for_init(&INIT_WRITE).init_controls;
         list.insert(i.min(list.len()), c);
     }
 }
 
 /// Puts control `t`'s entry in the list (`None`: takes it out). An entry already there keeps its place.
 pub fn put(s: &mut crate::session::Session, t: u32, e: Option<InitControl>) {
-    let list = &mut s.project.get_mut().init_controls;
+    let list = &mut s.project.for_init(&INIT_WRITE).init_controls;
     match e {
         Some(c) => match list.iter_mut().find(|x| x.target == t) {
             Some(x) => *x = c,
@@ -100,7 +103,7 @@ fn set_value(s: &mut crate::session::Session, c: InitControl) -> bool {
         s.set_tempo(bpm);
         return changed;
     }
-    s.project.write_if(|p| set_in_project(p, c))
+    s.project.write_for_init(&INIT_WRITE, |p| set_in_project(p, c))
 }
 
 /// `set_value` for a control the project holds.
@@ -184,11 +187,22 @@ fn set_in_project(p: &mut model::Project, c: InitControl) -> bool {
     }
 }
 
-#[cfg(any(test, feature = "test-util"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
     fn rec(target: u32, value: i32) -> InitControl {
         InitControl { head: 0, target, value }
+    }
+
+    #[test]
+    fn initialized_channel_values_are_applied_once() {
+        let mut project =
+            model::Project { channels: vec![crate::projects::sampler_channel(0, "Kick", 1)], ..Default::default() };
+        let control = rec(target::channel(0, target::CHANNEL_VOLUME), 6400);
+        assert!(set_in_project(&mut project, control));
+        assert_eq!(project.channels[0].volume, 0.5);
+        assert!(!set_in_project(&mut project, control));
+        assert!(!set_in_project(&mut project, rec(target::channel(4, target::CHANNEL_VOLUME), 3200)));
     }
 }

@@ -99,8 +99,8 @@ pub fn to_db(v: f32) -> f32 {
 /// Advances one meter by `dt` seconds with the new block peaks `peak` (linear). True while it still moves.
 pub fn step(m: &mut Meter, peak: [f32; 2], dt: f32, c: &Settings) -> bool {
     let floor = c.v[k::FLOOR_DB];
-    for i in 0..2 {
-        let p = to_db(peak[i]);
+    for (i, peak) in peak.into_iter().enumerate() {
+        let p = to_db(peak);
         let d = &mut m.db[i];
         if p >= *d {
             // Rise: 1 = jump to the peak, less = that fraction of the way per 1/60 s.

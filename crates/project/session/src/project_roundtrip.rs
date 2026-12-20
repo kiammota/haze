@@ -56,8 +56,7 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     project_io::open_in(&mut session, file.clone(), imported, dir.join("source.flp"));
     lemon_state::apply_session(&mut session, &file);
     {
-        #[allow(deprecated)]
-        let project = session.project.get_mut();
+        let project = session.project.project_mut_for_test();
         let clip = &mut project.arrangements[0].clips[0];
         clip.set_pitch_cents(-723);
         clip.set_clip_pan(0.42);

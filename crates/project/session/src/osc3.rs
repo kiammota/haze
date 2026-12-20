@@ -9,7 +9,6 @@
 //!
 // spec: plugins/lemon-3x-osc.md §6 (app integration), plugins/3x-osc.md §1 (saved state, custom shape)
 
-#![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::time::Duration;
 
 use model::{Channel, ChannelKind, Project};
@@ -127,8 +126,11 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(500);
 /// Whether the channel changed. `wait`: lock an instance the audio thread is rendering (a save) or leave it.
 /// `follow_sample` on the session's project (written only when the sample changed).
 pub fn follow_sample_in(s: &mut crate::session::Session, row: usize, wait: bool) -> bool {
-    let (st, plugins) = (&s.settings, &s.plugins);
-    s.project.write_if(|p| follow_sample(st, p, plugins, row, wait))
+    if !s.project.channels.get(row).is_some_and(is_osc3) {
+        return false;
+    }
+    let Some(path) = s.plugins.osc3_sample(row, wait).filter(|p| !p.is_empty()) else { return false };
+    crate::edit::rack::set_sample_path_in(s, row, &path)
 }
 
 pub fn follow_sample(
@@ -142,14 +144,7 @@ pub fn follow_sample(
         return false;
     }
     let Some(p) = plugins.osc3_sample(row, wait).filter(|p| !p.is_empty()) else { return false };
-    let ch = &mut proj.channels[row];
-    // A placeholder path (`%FLStudioFactoryData%`...) that still names the same file is kept as the project wrote it.
-    if ch.sample_path.as_deref().is_some_and(|old| crate::plugins::resolve_sample(st, old) == p) {
-        return false;
-    }
-    crate::edit::rack::auto_name(st, ch, std::path::Path::new(&p));
-    ch.sample_path = Some(p);
-    true
+    crate::edit::rack::set_sample_path(st, &mut proj.channels[row], &p)
 }
 
 /// Hosts Lemon Trio on every 3x Osc channel without an instance, started from the channel's saved state (a new
