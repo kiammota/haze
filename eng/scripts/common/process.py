@@ -161,11 +161,40 @@ def _posix_descendants(pid):
     return descendants
 
 
+def _posix_group_exists(pgid):
+    """Return whether the group exists, or None if the process list cannot be read."""
+    try:
+        result = subprocess.run(["ps", "-A", "-o", "pgid="], stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=2)
+        if result.returncode:
+            return None
+        groups = {int(line.strip()) for line in result.stdout.splitlines() if line.strip()}
+        if not groups:
+            return None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return pgid in groups
+
+
+def _signal_posix_group(process, sig):
+    """Signal an owned group, tolerating a confirmed empty group on macOS."""
+    try:
+        os.killpg(process.pid, sig)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        # macOS can report EPERM after the group has already disappeared.
+        # A live leader, surviving group, or unavailable process list is an error.
+        if process.poll() is not None and _posix_group_exists(process.pid) is False:
+            return False
+        raise
+
+
 def stop_tree(process: subprocess.Popen, grace: float = 3.0) -> None:
     """Stop the whole owned group, including descendants of an exited leader."""
     if getattr(process, "_haze_stopped", False):
         return
-    process._haze_stopped = True
     if os.name == "nt":
         close = getattr(process, "_haze_close_job", None)
         if close:
@@ -180,18 +209,13 @@ def stop_tree(process: subprocess.Popen, grace: float = 3.0) -> None:
                 os.kill(pid, signal.SIGTERM)
             except (ProcessLookupError, PermissionError):
                 pass
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        signalled = _signal_posix_group(process, signal.SIGTERM)
         try:
             process.wait(timeout=grace)
         except subprocess.TimeoutExpired:
             pass
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        if signalled:
+            _signal_posix_group(process, signal.SIGKILL)
         for pid in reversed(descendants):
             try:
                 os.kill(pid, signal.SIGKILL)
@@ -202,6 +226,7 @@ def stop_tree(process: subprocess.Popen, grace: float = 3.0) -> None:
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait(timeout=grace + 2)
+    process._haze_stopped = True
 
 
 def write_json(path: Path, data: dict) -> None:

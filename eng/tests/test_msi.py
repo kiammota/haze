@@ -33,7 +33,7 @@ class MsiTests(unittest.TestCase):
 
     def test_build_defines_and_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             program = root / "haze.exe"
             program.write_bytes(b"exe")
             plugins = root / "plugins"
@@ -67,7 +67,7 @@ class MsiTests(unittest.TestCase):
 
     def test_missing_plugins_and_failed_wix_preserve_output(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             program = root / "haze.exe"
             program.touch()
             plugins = root / "plugins"

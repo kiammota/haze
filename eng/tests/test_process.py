@@ -9,11 +9,52 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
+from eng.scripts.common import process as process_tools
 from eng.scripts.common.process import capture, run_logged, start_process, stop_tree, write_json
 
 
 class ProcessTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX process groups")
+    def test_permission_error_is_ignored_only_for_confirmed_empty_group(self):
+        process = Mock(pid=12345)
+        process.poll.return_value = 0
+        with patch.object(process_tools.os, "killpg", side_effect=PermissionError), \
+                patch.object(process_tools, "_posix_group_exists", return_value=False) as groups:
+            self.assertFalse(process_tools._signal_posix_group(process, 15))
+            groups.assert_called_once_with(process.pid)
+        for present in (True, None):
+            with self.subTest(present=present), \
+                    patch.object(process_tools.os, "killpg", side_effect=PermissionError), \
+                    patch.object(process_tools, "_posix_group_exists", return_value=present), \
+                    self.assertRaises(PermissionError):
+                process_tools._signal_posix_group(process, 15)
+        process.poll.return_value = None
+        with patch.object(process_tools.os, "killpg", side_effect=PermissionError), \
+                patch.object(process_tools, "_posix_group_exists") as groups, self.assertRaises(PermissionError):
+            process_tools._signal_posix_group(process, 15)
+        groups.assert_not_called()
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups")
+    def test_failed_cleanup_can_be_retried(self):
+        process = Mock(pid=12345, _haze_stopped=False)
+        process.poll.return_value = None
+        with patch.object(process_tools, "_posix_descendants", return_value=[]), \
+                patch.object(process_tools.os, "killpg", side_effect=PermissionError), self.assertRaises(PermissionError):
+            stop_tree(process)
+        self.assertFalse(process._haze_stopped)
+
+    def test_unavailable_process_list_does_not_confirm_an_empty_group(self):
+        for output, code in (("", 1), ("", 0), ("invalid", 0)):
+            result = Mock(stdout=output, returncode=code)
+            with self.subTest(output=output, code=code), patch.object(process_tools.subprocess, "run", return_value=result):
+                self.assertIsNone(process_tools._posix_group_exists(12345))
+        result = Mock(stdout="  12345\n  456\n", returncode=0)
+        with patch.object(process_tools.subprocess, "run", return_value=result):
+            self.assertTrue(process_tools._posix_group_exists(12345))
+            self.assertFalse(process_tools._posix_group_exists(789))
+
     @unittest.skipIf(os.name == "nt", "Windows jobs already own detached descendants")
     def test_timeout_cleans_nested_process_groups(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -70,7 +70,7 @@ class DmgTests(unittest.TestCase):
     @patch.object(Path, "symlink_to", autospec=True)
     def test_build_and_layout_fallback(self, _link, _which):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             app, packaging = self.prepare(root)
             tool = DmgTools(root, "layout")
             output = root / "release.dmg"
@@ -85,7 +85,7 @@ class DmgTests(unittest.TestCase):
     def test_cleanup_after_failure_and_preserve_previous_output(self, _link, _which):
         for failure in ("sync", "plist", "convert"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+                root = Path(directory).resolve()
                 app, packaging = self.prepare(root)
                 output = root / "release.dmg"
                 output.write_bytes(b"previous")

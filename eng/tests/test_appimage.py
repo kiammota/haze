@@ -23,7 +23,7 @@ class AppImageTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "AppImage staging uses Linux symlinks")
     def test_staged_image_and_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             assets = root / "assets"
             assets.mkdir()
             (assets / "haze-desktop.png").write_bytes(b"icon")
@@ -60,7 +60,7 @@ class AppImageTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "AppImage staging uses Linux symlinks")
     def test_failure_cleans_staging(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             assets = root / "assets"
             assets.mkdir()
             (assets / "haze-desktop.png").write_bytes(b"icon")

@@ -110,14 +110,14 @@ class PlatformValidationTests(unittest.TestCase):
 
     def test_bundled_plugin_fixtures_are_required_and_absolute(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(test_command, "target_directory",
-                                                                    return_value=Path(directory)), \
+                                                                    return_value=Path(directory).resolve()), \
                 patch.object(test_bundles, "plugin_config", return_value={"plugins": [{"name": "HazeComp"}]}), \
                 patch.object(test_command, "run_steps") as run:
             args = ["--suite", "rust", "--bundled-plugins"]
             with patch("sys.stderr", new=io.StringIO()), self.assertRaises(SystemExit):
                 test_command.main(args)
             run.assert_not_called()
-            bundle = Path(directory) / "bundled"
+            bundle = Path(directory).resolve() / "bundled"
             bundle.mkdir()
             # Bundle directories and metadata alone cannot satisfy the native module check.
             (bundle / "HazeComp.vst3").mkdir()
