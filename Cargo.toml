@@ -1,9 +1,14 @@
 [workspace]
 resolver = "2"
+exclude = ["crates/audioplugins/vendor/vst3-com", "crates/audioplugins/vendor/vst3-com/macros", "crates/audioplugins/vendor/vst3-com/macros/support"]
 members = ["crates/project/model", "crates/project/flp", "crates/project/hz", "crates/audio/engine", "crates/audio/dsp", "eng/tools/flp-dump", "eng/tools/haze-render", "eng/tools/haze-play", "crates/audioplugins/native", "eng/tools/haze-native-probe", "crates/ui/theme", "crates/ui/kit", "crates/ui/shell", "crates/ui/vendor/guth-wayland-dnd", "crates/ui/app", "crates/project/session", "crates/haze", "plugins/lemon-sampler", "crates/audioplugins/clap", "crates/audioplugins/hostlink", "crates/audioplugins/plugkit", "plugins/haze-eq", "crates/audioplugins/host", "crates/audioplugins/vst3", "crates/audioplugins/vst2", "plugins/lemon-3x-osc", "plugins/haze-comp", "plugins/haze-verb", "plugins/haze-lay", "plugins/lemon-small-fx", "plugins/haze-clip", "plugins/haze-filter", "plugins/citrus", "plugins/smith", "plugins/haze-wave", "crates/shared/paths", "crates/shared/hazelog", "crates/project/smf", "crates/updater", "plugins/haze-peak", "plugins/haze-tune", "plugins/hazeum", "plugins/haze-saturate", "plugins/haze-q2", "plugins/lemon-slicer", "plugins/lemon-drum-sampler", "crates/audioplugins/vst2-bridge", "plugins/lemon-soundfont"]
 
 [patch.crates-io]
 guth-wayland-dnd = { path = "crates/ui/vendor/guth-wayland-dnd" }
+
+# vst3-com 0.1.0 from vst3-sys b3ff4d7 emits a trailing semicolon in an expression macro.
+[patch."https://github.com/robbert-vdh/vst3-sys.git"]
+vst3-com = { path = "crates/audioplugins/vendor/vst3-com" }
 
 [workspace.package]
 version = "0.1.0"
