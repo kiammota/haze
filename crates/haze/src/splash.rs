@@ -16,7 +16,6 @@
 //! own, `mac`), so it keeps moving while the UI thread loads the project and the plugins. Windows, macOS and Linux (X11,
 //! XWayland under Wayland, `x11`); elsewhere `open` shows nothing.
 // spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup"
-#![cfg_attr(not(any(windows, target_os = "macos", target_os = "linux")), allow(dead_code))]
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -24,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use ui::{Canvas, Color, Font};
 use tiny_skia::{
     FillRule, FilterQuality, GradientStop, LinearGradient, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point,
-    PremultipliedColorU8, Rect as SkRect, SpreadMode, Stroke, Transform,
+    PremultipliedColorU8, SpreadMode, Stroke, Transform,
 };
 
 use app::logo;
@@ -151,7 +150,7 @@ struct Feed {
 struct Shared {
     feed: Mutex<Feed>,
     /// The splash finished and faded away (on macOS its process ends instead).
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[cfg(not(target_os = "macos"))]
     gone: AtomicBool,
     /// The splash was dropped: the window closes.
     closed: AtomicBool,
@@ -288,8 +287,9 @@ impl Anim {
             self.done = Some((t, self.shown));
         }
         let k = ease_out(seg(t, 0.0, FADE_IN));
-        let light = 0.0;
-        let angle = 0.0;
+        let light = ease_in_out(seg(t, 0.0, INTRO));
+        let angle = (t * TURN).rem_euclid(360.0);
+        let scale = lerp(0.94, 1.0, k);
         let status = |p: f32| match what {
             "" => format!("{:.0}%", p * 100.0),
             _ => format!("{what} · {:.0}%", p * 100.0),
@@ -298,14 +298,7 @@ impl Anim {
             // The gauge eases toward startup's progress (all the way once it is done), never going back.
             let to = if done { 1.0 } else { progress.clamp(0.0, 1.0) };
             self.shown += (to - self.shown).max(0.0) * (1.0 - (-dt / FOLLOW).exp());
-            return Some(Look {
-                alpha: k,
-                scale: 1.0,
-                progress: self.shown,
-                light,
-                angle,
-                caption: status(self.shown),
-            });
+            return Some(Look { alpha: k, scale, progress: self.shown, light, angle, caption: status(self.shown) });
         };
         let d = t - t0;
         if d >= FADE_OUT.1 {
@@ -314,7 +307,7 @@ impl Anim {
         let progress = lerp(from, 1.0, ease_out(seg(d, 0.0, TOP_UP)));
         Some(Look {
             alpha: k * (1.0 - ease_in_out(seg(d, FADE_OUT.0, FADE_OUT.1))),
-            scale: 1.0,
+            scale: scale * (1.0 + 0.045 * bump(seg(d, POP.0, POP.1))),
             progress,
             light: light * (1.0 - ease_in_out(seg(d, 0.0, LIGHT_OUT))),
             angle,
@@ -455,7 +448,6 @@ struct Painter {
     record_scale: f32,
     parts: Parts,
     face: &'static Face,
-    logo: Pixmap,
 }
 
 impl Painter {
@@ -467,7 +459,6 @@ impl Painter {
     fn with_face(scale: f32, face: &'static Face) -> Option<Painter> {
         let (w, h) = device(scale);
         let caption = Canvas::new((DISC.2 * scale).round() as u32, (CAPTION_H * scale).round() as u32, scale).ok()?;
-        let logo = Pixmap::decode_png(include_bytes!("../../ui/kit/icons/icon-with-name.png")).ok()?;
         Some(Painter {
             scale,
             frame: Canvas::new(w, h, scale).ok()?,
@@ -479,7 +470,6 @@ impl Painter {
             record_scale: f32::NAN,
             parts: Parts::new(face)?,
             face,
-            logo,
         })
     }
 
@@ -489,30 +479,58 @@ impl Painter {
         let s = self.scale;
         let px = &mut self.frame.pixmap;
         px.fill(tiny_skia::Color::TRANSPARENT);
-        let logo_size = (440.0 * s).round();
-        let x = ((SIZE.0 * s - logo_size) / 2.0).round();
-        let y = (12.0 * s).round();
+        // Keep the disc centred while it grows in and pops at the end.
+        let k = DISC.2 * s * look.scale / (2.0 * R);
+        let transform = Transform::from_row(k, 0.0, 0.0, k, DISC.0 * s - C.0 * k, DISC.1 * s - C.1 * k);
+        let z = look.scale;
+        let shadow_transform = Transform::from_row(z, 0.0, 0.0, z, DISC.0 * s * (1.0 - z), DISC.1 * s * (1.0 - z));
         let smooth = PixmapPaint { quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
-        let logo_transform = Transform::from_translate(x, y)
-            .pre_scale(logo_size / self.logo.width() as f32, logo_size / self.logo.height() as f32);
-        px.draw_pixmap(0, 0, self.logo.as_ref(), &smooth, logo_transform, None);
+        px.draw_pixmap(0, 0, self.shadow.as_ref(), &smooth, shadow_transform, None);
 
-        let track_y = (458.0 * s).round();
-        let track_h = (8.0 * s).round().max(1.0) as f32;
-        let track_x = (50.0 * s).round();
-        let track_w = (400.0 * s).round();
-        let mut paint = Paint::default();
-        paint.set_color_rgba8(38, 38, 38, 255);
-        if let Some(rect) = SkRect::from_xywh(track_x, track_y, track_w, track_h) {
-            px.fill_rect(rect, &paint, Transform::identity(), None);
-        }
-        paint.set_color_rgba8((LEMON >> 16) as u8, (LEMON >> 8) as u8, LEMON as u8, 255);
-        let fill_w = track_w * look.progress.clamp(0.0, 1.0);
-        if let Some(rect) = SkRect::from_xywh(track_x, track_y, fill_w, track_h) {
-            px.fill_rect(rect, &paint, Transform::identity(), None);
+        if look.progress >= 1.0 {
+            draw_face(px, &self.parts, self.face, transform, None, false);
+        } else {
+            draw_face(px, &self.parts, self.face, transform, None, true);
+            if look.progress > 0.0 {
+                self.mask.clear();
+                let mut sector = PathBuilder::new();
+                fan(&mut sector, GAUGE_FROM, GAUGE_SWEEP * look.progress.clamp(0.0, 1.0), WEDGE_R);
+                if let Some(sector) = sector.finish() {
+                    self.mask.fill_path(&sector, FillRule::Winding, true, transform);
+                    draw_face(px, &self.parts, self.face, transform, Some(&self.mask), false);
+                }
+            }
         }
 
-        let at = (((SIZE.0 - DISC.2) / 2.0 * s).round() as i32, (474.0 * s).round() as i32);
+        if look.light > 0.0 {
+            if self.record_scale != z {
+                self.record_mask.clear();
+                self.record_mask.fill_path(&self.parts.record, FillRule::Winding, true, transform);
+                self.record_scale = z;
+            }
+            if let Some((fans, grooves)) = light_shapes(look.angle) {
+                let turn = Transform::from_rotate_at(look.angle, C.0, C.1);
+                px.fill_path(
+                    &fans,
+                    &light_paint(look.light * GLOW_ALPHA, turn),
+                    FillRule::Winding,
+                    transform,
+                    Some(&self.record_mask),
+                );
+                px.fill_path(
+                    &grooves,
+                    &light_paint(look.light * GROOVE_ALPHA, turn),
+                    FillRule::Winding,
+                    transform,
+                    Some(&self.record_mask),
+                );
+            }
+        }
+
+        let at = (
+            (((SIZE.0 - DISC.2) / 2.0) * s).round() as i32,
+            ((DISC.1 + DISC.2 / 2.0 + CAPTION_GAP) * s).round() as i32,
+        );
         px.draw_pixmap(at.0, at.1, self.caption.pixmap.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
         &self.frame.pixmap
     }
@@ -540,6 +558,25 @@ impl Painter {
         }
         let y = ((CAPTION_H - c.line_height(font)) / 2.0).round();
         c.text(font, ((DISC.2 - w) / 2.0).round(), y, Color::rgb(CAPTION_INK), text);
+    }
+}
+
+/// Draws the logo's layers, optionally through the gauge mask. The record remains visible while the lemon fills.
+fn draw_face(px: &mut Pixmap, parts: &Parts, face: &Face, transform: Transform, mask: Option<&Mask>, dim: bool) {
+    let lemon = |c| solid(if dim { mix(c, EMPTY.0, EMPTY.1) } else { c });
+    let mut fill = |path: &Path, paint: &Paint| px.fill_path(path, paint, FillRule::Winding, transform, mask);
+    fill(&parts.label, &lemon(face.label));
+    fill(&parts.under, &lemon(face.under.1));
+    fill(&parts.record_edge, &solid(face.edge));
+    fill(&parts.record, &record_paint(face));
+    if let (Some(path), Some((_, color))) = (&parts.over, face.over) {
+        fill(path, &solid(color));
+    }
+    fill(&parts.center, &solid(face.center));
+    fill(&parts.rind_edge, &lemon(LEMON));
+    fill(&parts.rind, &lemon(LEMON));
+    for (slice, color) in parts.slices.iter().zip(SLICE_FILLS) {
+        fill(slice, &lemon(color));
     }
 }
 
@@ -825,7 +862,7 @@ mod win {
             let px = st.painter.paint(&look);
             // SAFETY: the DIB section's pixels, `size` of them, live as long as the state.
             let out = unsafe { std::slice::from_raw_parts_mut(st.bits, (st.size.0 * st.size.1) as usize) };
-            for (o, p) in out.iter_mut().zip(px.data().chunks_exact(4)) {
+            for (o, p) in out.iter_mut().zip(px.data().as_chunks::<4>().0) {
                 *o = (u32::from(p[3]) << 24) | (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]);
             }
             let blend = BLENDFUNCTION {
@@ -913,7 +950,7 @@ mod x11 {
     }
 
     pub fn open(shared: Arc<Shared>) -> Option<Window> {
-        if !std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty()) {
+        if std::env::var_os("DISPLAY").is_none_or(|d| d.is_empty()) {
             return None;
         }
         std::thread::Builder::new()
@@ -1013,7 +1050,7 @@ mod x11 {
             };
             // Premultiplied RGBA to the server's 32-bit ARGB, the window's opacity multiplied in.
             let k = (look.alpha.clamp(0.0, 1.0) * 256.0) as u32;
-            for (o, p) in out.chunks_exact_mut(4).zip(painter.paint(&look).data().chunks_exact(4)) {
+            for (o, p) in out.as_chunks_mut::<4>().0.iter_mut().zip(painter.paint(&look).data().as_chunks::<4>().0) {
                 let [r, g, b, a] = [p[0], p[1], p[2], p[3]].map(|v| ((u32::from(v) * k) >> 8) as u8);
                 o.copy_from_slice(&if lsb { [b, g, r, a] } else { [a, r, g, b] });
             }
@@ -1144,11 +1181,11 @@ mod mac {
                 let mut f = lock(&feed.feed);
                 if line == "done" {
                     f.done = true;
-                } else if let Some((p, what)) = line.split_once(' ') {
-                    if let Ok(p) = p.parse::<f32>() {
-                        f.progress = f.progress.max(p);
-                        f.step = what.to_string();
-                    }
+                } else if let Some((p, what)) = line.split_once(' ')
+                    && let Ok(p) = p.parse::<f32>()
+                {
+                    f.progress = f.progress.max(p);
+                    f.step = what.to_string();
                 }
             }
             feed.closed.store(true, Ordering::SeqCst);
@@ -1284,13 +1321,12 @@ mod tests {
         (c.red(), c.green(), c.blue())
     }
 
-    /// Both builds use the static icon-with-name splash and loading bar.
+    /// Nightly uses its own record and label artwork.
     #[test]
     fn the_nightly_splash_is_the_nightly_logo() {
         let mut lemon = Painter::with_face(1.0, &FACE).unwrap();
         let mut night = Painter::with_face(1.0, &NIGHTLY_FACE).unwrap();
-        let look = Look { alpha: 1.0, scale: 1.0, progress: 0.5, light: 0.0, angle: 0.0, caption: "Loading".into() };
-        assert_eq!(lemon.paint(&look).pixel(250, 250), night.paint(&look).pixel(250, 250));
+        assert_ne!(logo_pixel(&mut lemon, (490.0, 100.0)), logo_pixel(&mut night, (490.0, 100.0)));
     }
 
     /// "Show startup splash screen" (spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins and
@@ -1306,13 +1342,13 @@ mod tests {
         assert!(wanted());
     }
 
-    /// The static splash keeps the icon and name, while only the loading bar follows startup progress.
+    /// Startup drives the gauge, the rotating light, and the final pop and fade.
     #[test]
     fn the_gauge_follows_startup_then_goes() {
         let mut a = Anim::default();
         let first = a.frame(0.0, 0.0, "Reading settings", false).unwrap();
         assert_eq!((first.alpha, first.progress, first.light), (0.0, 0.0, 0.0), "it fades in from nothing");
-        assert_eq!(first.scale, 1.0);
+        assert_eq!(first.scale, 0.94);
         let mut t = 0.0;
         let mut last = 0.0;
         for (to, p) in [(0.4, 0.2), (1.5, 0.5)] {
@@ -1325,14 +1361,17 @@ mod tests {
         }
         let l = a.frame(t, 0.3, "Opening project", false).unwrap();
         assert!((l.progress - 0.5).abs() < 0.01, "caught up, and not back: {}", l.progress);
-        assert_eq!((l.alpha, l.scale, l.light), (1.0, 1.0, 0.0));
+        assert_eq!((l.alpha, l.scale, l.light), (1.0, 1.0, 1.0));
+        assert!((l.angle - (t * TURN).rem_euclid(360.0)).abs() < 1e-5);
         assert_eq!(l.caption, "Opening project · 50%");
         let t0 = t;
         let mut seen_ready = false;
+        let mut seen_pop = false;
         let gone_at = loop {
             t += 1.0 / 60.0;
             match a.frame(t, 0.5, "Opening project", true) {
                 Some(l) => {
+                    seen_pop |= l.scale > 1.02;
                     if t - t0 >= TOP_UP + 0.02 {
                         assert!((l.progress - 1.0).abs() < 1e-6);
                         assert_eq!(l.caption, "Ready");
@@ -1346,7 +1385,7 @@ mod tests {
                 None => break t - t0,
             }
         };
-        assert!(seen_ready);
+        assert!(seen_ready && seen_pop);
         assert!((gone_at - FADE_OUT.1).abs() < 0.05, "gone after {gone_at} s");
         // A quick startup: done at once, the gauge fills all the way, and it finishes at the earliest.
         let mut b = Anim::default();
@@ -1364,41 +1403,34 @@ mod tests {
         assert!(c.done.is_some());
     }
 
-    /// Device px of logo point `(x, y)` (logo units) in the frame at `scale`, the disc unscaled.
-    fn at(scale: f32, x: f32, y: f32) -> (usize, usize) {
-        let k = DISC.2 * scale / (2.0 * R);
-        ((DISC.0 * scale + (x - C.0) * k) as usize, (DISC.1 * scale + (y - C.1) * k) as usize)
-    }
-
-    /// The splash is the icon-with-name image with a simple loading bar; there is no animated lemon/gauge.
+    /// The lemon fills with progress, the light turns, and the shadow is transparent at the window edges.
     #[test]
     fn the_splash_draws_the_gauge_with_its_shadow() {
         for scale in [1.0, 2.0] {
             let mut p = Painter::new(scale).expect("painter");
-            let look = |progress: f32| Look {
+            let look = |progress, light, angle| Look {
                 alpha: 1.0,
                 scale: 1.0,
                 progress,
-                light: 0.0,
-                angle: 0.0,
+                light,
+                angle,
                 caption: "Opening project · 25%".into(),
             };
+            let empty = p.paint(&look(0.0, 0.0, 0.0)).clone();
+            let full = p.paint(&look(1.0, 0.0, 0.0)).clone();
+            assert_ne!(empty.data(), full.data(), "the lemon fills, scale {scale}");
+            let lit = p.paint(&look(1.0, 1.0, 0.0)).clone();
+            let turned = p.paint(&look(1.0, 1.0, 90.0)).clone();
+            assert_ne!(lit.data(), full.data(), "the grooves catch light, scale {scale}");
+            assert_ne!(lit.data(), turned.data(), "the light turns, scale {scale}");
             let (w, h) = device(scale);
-            let (w, h) = (w as usize, h as usize);
-            let px = p.paint(&look(0.25)).clone();
-            let rgba = |x: usize, y: usize| {
-                let c = px.pixel(x as u32, y as u32).unwrap().demultiply();
-                (c.red(), c.green(), c.blue(), c.alpha())
-            };
             for (x, y) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] {
-                assert_eq!(rgba(x, y).3, 0, "a clear corner, scale {scale}");
+                assert_eq!(full.pixel(x, y).unwrap().alpha(), 0, "a clear corner, scale {scale}");
             }
-            let cx = (SIZE.0 * scale / 2.0) as usize;
-            let ty = (474.0 * scale + CAPTION_H * scale / 2.0) as usize;
-            assert_eq!(rgba(cx, ty).3, 0xff, "the status line, scale {scale}");
-            let bar_y = (458.0 * scale) as usize;
-            let bar25 = rgba((50.0 * scale + 400.0 * scale * 0.25) as usize, bar_y).3;
-            assert_eq!(bar25, 0xff, "the loading bar advances, scale {scale}");
+            let shadow = full.pixel((330.0 * scale) as u32, (425.0 * scale) as u32).unwrap().alpha();
+            assert!(shadow > 0 && shadow < 255, "a soft shadow, scale {scale}: {shadow}");
+            let caption = full.pixel((250.0 * scale) as u32, (451.0 * scale) as u32).unwrap().alpha();
+            assert_eq!(caption, 255, "the status line, scale {scale}");
         }
     }
 
