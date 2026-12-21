@@ -426,6 +426,21 @@ fn fade_points(x0: f64, x1: f64, tension: f32, out: bool, grid: Rect, bottom: f6
         .collect()
 }
 
+/// The same crossfade as `pl::crossfade`, using the revision's overlap
+/// index to avoid searching the full arrangement for each visible clip.
+fn drawn_crossfade(s: &State, g: &PGeom, b: usize) -> Option<pl::Xfade> {
+    let all = pl::clips(&s.session);
+    let c = all.get(b).filter(|c| !c.muted && !c.fade_in_set() && pl::is_audio_clip(&s.session, g, c))?;
+    let index = s.playlist.render_index.borrow();
+    let (a, _) = index.overlap(b).fade_in?;
+    let prev = all.get(a).filter(|a| !a.muted && !a.fade_out_set())?;
+    if index.overlap(a).fade_out.map(|(i, _)| i) != Some(b) {
+        return None;
+    }
+    let (_, t_in) = c.stored_fade_in()?;
+    Some(pl::Xfade { a, b, x0: g.body(c).x, x1: pl::fade_xs(&s.session, g, c).0, t_in, t_out: prev.fade_out_tension() })
+}
+
 /// An audio clip's fade curves, and its handles while the mouse is over it (§9a): fade triangles at the top
 /// corners (at the fades' ends), tension rings in the middle of each curve, the gain half-circle at the bottom. A
 /// crossfade is drawn by its later clip, over both bodies: an X of the two fades across the overlap, with its handle
@@ -448,9 +463,15 @@ fn fades(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, edges: Body, wav
         }
     };
     // This clip's crossfade with an earlier clip, and whether a later clip draws this clip's fade-out in its own.
-    let xf = pl::crossfade(&s.session, g, i);
-    let later = model::crossfade::partner_after(&s.session.project, pl::clips(&s.session), i)
-        .filter(|&b| pl::crossfade(&s.session, g, b).is_some());
+    let xf = drawn_crossfade(s, g, i);
+    let later = s
+        .playlist
+        .render_index
+        .borrow()
+        .overlap(i)
+        .fade_out
+        .map(|(b, _)| b)
+        .filter(|&b| drawn_crossfade(s, g, b).is_some_and(|xf| xf.a == i));
     if let Some((_, t)) = c.stored_fade_in() {
         if xf.is_none() {
             curve(ui, edges.x, f64::from(fx_in), t, false);

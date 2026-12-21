@@ -1,6 +1,9 @@
 use super::*;
 
 pub struct PlaylistState {
+    /// Derived drawing data, rebuilt whenever the open project changes.
+    pub(crate) render_index: std::cell::RefCell<RenderIndex>,
+    pub(crate) overview_cache: std::cell::RefCell<OverviewCache>,
     /// Transient positions during a move. The project is updated once on release.
     pub move_preview: std::collections::HashMap<usize, Clip>,
     /// Smoothed pre-insert audio-clip levels, indexed by Playlist track.
@@ -87,6 +90,8 @@ pub struct PlaylistState {
 impl Default for PlaylistState {
     fn default() -> Self {
         PlaylistState {
+            render_index: Default::default(),
+            overview_cache: Default::default(),
             move_preview: std::collections::HashMap::new(),
             lights: Vec::new(),
             light_at: None,

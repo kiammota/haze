@@ -165,23 +165,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Overview (horizontal scroll bar with a miniature of the clips) + ruler. The song extends 16 bars past
     // its last clip, at least 100 bars; 500 tracks.
     let clips = pl::clips(&s.session);
-    let automation: HashSet<u16> = s
-        .session
-        .project
-        .channels
-        .iter()
-        .filter(|c| c.kind == model::ChannelKind::Automation)
-        .map(|c| c.index)
-        .collect();
-    let mut audio_tracks = HashSet::new();
-    let mut last: f32 = 0.0;
-    for (i, original) in clips.iter().enumerate() {
-        let c = pl::display_clip(s, i, original);
-        if matches!(c.source, model::ClipSource::Channel(ch) if !automation.contains(&ch)) {
-            audio_tracks.insert(c.track);
-        }
-        last = last.max(c.end() as f32 / proj_bar);
-    }
+    let (audio_tracks, last) = {
+        let mut index = s.playlist.render_index.borrow_mut();
+        index.ensure(&s.session);
+        let (audio, last, _, _) = index.summary(clips, &s.playlist.move_preview);
+        (audio, last as f32 / proj_bar)
+    };
     let bars = pl::scroll_extent(last, sx, grid_w, bar_w * proj_bar / bar_t) * proj_bar / bar_t;
     let (_, vbar) = bar_sizes();
     // Use the shared geometry helper so painting and hit-testing use identical coordinates.
@@ -251,8 +240,24 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // a clip draws inside its own rect.
     let gliding = s.motion.borrow().clips_gliding();
     let mut visible_clips = Vec::new();
-    for (i, original) in clips.iter().enumerate() {
-        let c = pl::display_clip(s, i, original);
+    let candidates = if gliding {
+        (0..clips.len()).collect()
+    } else {
+        // Include the 3px minimum clip width and 2px outline. Exact geometry
+        // below filters the conservative tick bounds.
+        let from = ((f64::from(g.scroll_x) - 5.01) / f64::from(g.ppt)).floor().max(0.0) as u32;
+        let to = ((f64::from(g.scroll_x + grid.w) + 2.01) / f64::from(g.ppt)).ceil() as u32;
+        let mut candidates = s.playlist.render_index.borrow().candidates(clips, from, to);
+        // A moved clip may enter the view from outside the committed range.
+        if !s.playlist.move_preview.is_empty() {
+            candidates.extend(s.playlist.move_preview.keys().copied().filter(|&i| i < clips.len()));
+            candidates.sort_unstable();
+            candidates.dedup();
+        }
+        candidates
+    };
+    for i in candidates {
+        let c = pl::display_clip(s, i, &clips[i]);
         if !gliding
             && (!visible_tracks.is_some_and(|(first, last)| (first..=last).contains(&c.track))
                 || !clip_intersects_grid_x(&g, c))
@@ -388,6 +393,7 @@ fn external_drop_preview(ui: &mut Ui, g: &PGeom, grid: Rect, preview: &crate::fi
 
 mod geometry;
 mod picker;
+mod miniature;
 mod ruler;
 mod clips;
 mod headers;

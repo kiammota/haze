@@ -9,6 +9,8 @@ fn consolidation_bounds_respect_selection_and_start_of_playlist() {
 }
 use super::*;
 
+mod large_ui_bench;
+
 #[test]
 fn gain_handle_hit_follows_visible_clip_after_scroll() {
     let mut app = app();

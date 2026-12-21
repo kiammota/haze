@@ -294,7 +294,7 @@ pub(super) fn overview(ui: &mut Ui, s: &State, over: Rect, total_ticks: f32) {
     }
     let cs = pl::clips(&s.session);
     let k = over.w / total_ticks.max(1.0);
-    if !cs.is_empty() {
+    if !cs.is_empty() && !super::miniature::paint(ui.c, ui.t, s, over, total_ticks) {
         // The overview shows the drag preview, including clips moved beyond the original track range.
         let tracks = || cs.iter().enumerate().map(|(i, c)| pl::display_clip(s, i, c).track);
         let top = tracks().min().unwrap_or(0);

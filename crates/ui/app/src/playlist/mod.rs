@@ -35,6 +35,9 @@ pub use self::types::{
     PlTool, Snap, Overlay, Mark, Cmd, PItem, Popup, ThemeCmd, EditTarget, TextEdit, PickCmd, PlDrag, Handle, Xfade,
 };
 
+mod render_index;
+pub(crate) use self::render_index::{OverviewCache, OverviewKey, OverviewSpan, RenderIndex};
+
 mod state;
 pub use self::state::{PlaylistState};
 
