@@ -410,6 +410,9 @@ struct ChannelState {
     /// The project's panning law (event 23), for the channel pan.
     pan_law: laws::PanLaw,
     insert: usize,
+    /// Crossfade of internal sampler voices between mixer inputs.
+    route_fade: Option<routing::RouteFade>,
+    route_pending: Option<usize>,
     /// Sample-rate conversion × channel pitch.
     base_rate: f64,
     /// Channel is on (a muted channel stays silent whatever a volume point says, and starts no notes).
@@ -624,6 +627,8 @@ impl ChannelState {
     fn reset(&mut self) {
         (self.volume, self.pan, self.base_rate) = self.init;
         (self.enabled, self.insert) = self.stored;
+        self.route_fade = None;
+        self.route_pending = None;
         (self.knob, self.main) = (self.init_knob, self.init_main);
         self.vol_v = self.init_v;
         self.ramp = None;
@@ -711,6 +716,7 @@ impl ChannelState {
 
     /// Moves the span-start values on by `frames` of a running glide.
     fn advance(&mut self, frames: u32) {
+        self.advance_route(frames);
         let Some(r) = self.ramp.as_mut() else { return };
         r.pos = r.pos.saturating_add(frames);
         let pos = f64::from(r.pos);
@@ -1723,6 +1729,11 @@ impl Engine {
                 let mine = |g: Target| matches!(g, Target::ChannelParam(c, _) if usize::from(c) == channel);
                 param_points(&mut self.controls, mine, |k| h.param_range(k));
             }
+            // A hosted instrument owns its output routing; finish any internal-voice transition first.
+            if let Some(track) = ch.route_pending.take() {
+                ch.insert = track;
+            }
+            ch.route_fade = None;
             ch.instrument = Slot(Some(inst));
             // Its delay is read after it processes; the pads are worked out again then.
             self.pdc.due = true;
@@ -2177,6 +2188,16 @@ impl Engine {
                 a.turn = b.turn;
             }
             new.via = via;
+            let tracks = self.tracks.len();
+            if new.instrument.0.is_none()
+                && o.instrument.0.is_none()
+                && o.insert < tracks
+                && (new.insert == o.insert || o.route_pending == Some(new.insert))
+            {
+                new.insert = o.insert;
+                new.route_fade = o.route_fade.filter(|fade| fade.from < tracks);
+                new.route_pending = o.route_pending.filter(|&track| track < tracks && new.route_fade.is_some());
+            }
         }
         // Voices and late clips playing a realtime stretch copy keep playing that copy.
         for i in 0..self.voices.len() {
@@ -2775,7 +2796,7 @@ impl Engine {
             LiveEdit::ChannelTrack(c, track) => {
                 self.route_channel(c, usize::from(track));
                 if let Some(ch) = self.channels.get_mut(c) {
-                    ch.stored.1 = ch.insert;
+                    ch.stored.1 = usize::from(track).min(self.tracks.len() - 1);
                 }
             }
             LiveEdit::MixerVolume(t, v) | LiveEdit::MixerPan(t, v) | LiveEdit::MixerSeparation(t, v) => {
@@ -3119,6 +3140,9 @@ impl Engine {
             self.tap_clicks.mix(&mut self.bus[click][..len * 2]);
         }
         self.render_instruments(len, &song);
+        for ch in &mut self.channels {
+            ch.advance_route(len as u32);
+        }
         self.finish_stationary_tick(len, &song);
     }
 
