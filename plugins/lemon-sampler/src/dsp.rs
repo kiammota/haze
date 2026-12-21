@@ -63,6 +63,8 @@ pub struct Block {
     pub ts_time: Option<f64>,
     /// A realtime stretch method: voices stretch while they play.
     pub realtime: bool,
+    /// Preserve formants while realtime stretching (Stretch Pro).
+    pub formant: bool,
     /// The channel's five envelope and LFO records: pan, volume, mod X, mod Y, pitch (spec:
     /// audio/envelopes-and-lfos.md "Settings").
     pub records: [Record; 5],
@@ -87,6 +89,7 @@ impl Default for Block {
             ts_ratio: 1.0,
             ts_time: None,
             realtime: false,
+            formant: false,
             records: Record::new_channel_records(),
             f_type: 0,
             f_cut: 1.0,
@@ -327,8 +330,10 @@ struct TickState {
     /// Samples of the tick the voice plays (fewer in the tick it starts in, when it starts inside one), and done.
     len: u32,
     done: u32,
-    /// The playback ratio, set at the tick's start.
+    /// The playback ratio (including sample rate conversion), and the pure pitch ratio (without sample rate
+    /// conversion, for the realtime stretcher), set at the tick's start.
     ratio: f64,
+    pitch_ratio: f64,
     /// Away from the sample's edges the tick's positions are `p + k * R` from its start `p`, which then moves on by
     /// `R * L` at once; near an edge (`None`) they are summed sample by sample (spec: audio/sampler.md "How the
     /// position moves").
@@ -541,7 +546,7 @@ impl Rt {
     /// stretched note starts like the same sample stretched first). A voice further in (a start offset, a trimmed
     /// clip, a voice that starts stretching while it plays) first gives the stretcher the frames before `pos` and runs
     /// it one analysis interval ahead, so the note is heard at once and at full level.
-    fn start(&mut self, s: &Sample, pos: f64, transpose: f64, speed: f64, lp: (f64, Option<f64>)) {
+    fn start(&mut self, s: &Sample, pos: f64, transpose: f64, speed: f64, lp: (f64, Option<f64>), formant: bool) {
         let fresh = pos < 1.0;
         let (hist, ahead) = if fresh { (0, 0) } else { (self.st.history(), self.st.interval()) };
         let back = (ahead as f64 * speed).round() as i64;
@@ -551,6 +556,7 @@ impl Rt {
         for _ in 0..hist + self.st.lead() {
             self.feed(s, lp);
         }
+        self.st.set_formant(formant);
         self.st.set_transpose(transpose);
         self.st.start(&self.input, speed);
         self.skip = self.st.delay() + ahead;
@@ -561,7 +567,7 @@ impl Rt {
     }
 
     /// The next output frame: `transpose` = the pitch factor, `speed` = input frames per output frame.
-    fn frame(&mut self, s: &Sample, transpose: f64, speed: f64, lp: (f64, Option<f64>)) -> (f32, f32) {
+    fn frame(&mut self, s: &Sample, transpose: f64, speed: f64, lp: (f64, Option<f64>), formant: bool) -> (f32, f32) {
         loop {
             if self.at < RT_BLOCK {
                 let (mut a, mut b) = (self.l[self.at], self.r[self.at]);
@@ -587,6 +593,7 @@ impl Rt {
             for _ in 0..k as usize {
                 self.feed(s, lp);
             }
+            self.st.set_formant(formant);
             self.st.set_transpose(transpose);
             self.st.process(&self.input, &mut self.l, &mut self.r);
             self.at = 0;
@@ -1225,7 +1232,8 @@ struct Cx {
 
 impl TickState {
     /// Between ticks, and before a voice's first.
-    const DONE: TickState = TickState { len: 0, done: 0, ratio: 1.0, from: None, copy: false, ramp: [Ramp::FLAT; 2] };
+    const DONE: TickState =
+        TickState { len: 0, done: 0, ratio: 1.0, pitch_ratio: 1.0, from: None, copy: false, ramp: [Ramp::FLAT; 2] };
 }
 
 impl Ramp {
@@ -1267,14 +1275,15 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
     // The ratio: the voice's pitch and the envelope's and LFO's cents as one single (spec: audio/sampler.md "The
     // ratio"); a realtime voice's transposition (with the stretch's PITCH).
     let cents = (f64::from(v.key_cents) + b.cents + v.tune * 100.0 + b.ts_cents) as f32 + parts.pitch;
-    let ratio = (f64::from(cents) * C).exp() * v.q * cx.rs;
+    let pitch_ratio = (f64::from(cents) * C).exp();
+    let ratio = pitch_ratio * v.q * cx.rs;
     // A realtime voice plays the sample by resampling while there is nothing to stretch (the root key, no PITCH, MUL 1
     // or TIME the sample's own duration); its stretcher starts the first time there is, and stays. **(OS)**
     if let (Some(x), Src::Ram(s)) = (rt.as_mut(), src)
         && !x.started
         && !nothing_to_stretch(src.frames() as f64, ratio, cx.speed, cx.rate)
     {
-        x.start(s, v.pos, ratio, cx.speed, voice_lp(v, cx));
+        x.start(s, v.pos, pitch_ratio, cx.speed, voice_lp(v, cx), b.formant);
         v.xf = if v.age > 0 { SWITCH } else { 0 };
     }
     let stretching = rt.as_ref().is_some_and(|x| x.started);
@@ -1309,7 +1318,7 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
     }
     let from = (!near && !stretching).then_some(v.pos);
     let copy = from.is_some() && ratio == 1.0 && (v.pos as f32).fract() == 0.0 && matches!(src, Src::Ram(_));
-    v.tick = TickState { len, done: 0, ratio, from, copy, ramp: [ramp(0), ramp(1)] };
+    v.tick = TickState { len, done: 0, ratio, pitch_ratio, from, copy, ramp: [ramp(0), ramp(1)] };
 }
 
 /// The loop voice `v` plays: the sample's, but none for a reversed voice (a reversed audio clip plays its window once;
@@ -1374,9 +1383,9 @@ fn render_voice(
         }
         let (mut l, mut r) = match (rt.as_mut(), src) {
             (Some(x), Src::Ram(s)) if stretching => {
-                let (a, b) = x.frame(s, ratio, cx.speed, voice_lp(v, cx));
+                let (a, b) = x.frame(s, v.tick.pitch_ratio, cx.speed, voice_lp(v, cx), b.formant);
                 if v.xf > 0 {
-                    let (pa, pb) = resample::read(&s.left, &s.right, pos, cx.speed, cx.quality);
+                    let (pa, pb) = resample::read(&s.left, &s.right, pos, ratio, cx.quality);
                     let u = v.xf as f32 / SWITCH as f32;
                     v.xf -= 1;
                     (a + (pa - a) * u, b + (pb - b) * u)
@@ -2003,6 +2012,16 @@ mod tests {
             e.reset();
         }
         assert!(e.streams.iter().all(|r| !r.busy), "stretchers freed");
+    }
+
+    #[test]
+    fn realtime_stretch_preserves_pitch_across_sample_rates() {
+        let mut e = Engine::new(48000.0);
+        e.sample = Some(Arc::new(sine(440.0, 44100)));
+        let b = Block { realtime: true, ts_ratio: 2.0, ..Block::default() };
+        let out = play(&mut e, 60, &b, 2.5);
+        let f = hz(&out[24000..72000]);
+        assert!((f - 440.0).abs() < 4.0, "expected 440 Hz at 48 kHz host for 44.1 kHz sample, got {f} Hz");
     }
 
     // spec: audio/time-stretch.md "Haze" (OS): a realtime voice with nothing to stretch plays the sample as

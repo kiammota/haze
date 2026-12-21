@@ -826,6 +826,7 @@ pub fn block(p: &SamplerParams, tempo: f64, bend: f64) -> dsp::Block {
         ts_ratio: if resample || realtime { params::mul_of(p.ts_mul.live()) } else { 1.0 },
         ts_time: if resample || realtime { p.ts_seconds(tempo) } else { None },
         realtime,
+        formant: mode == 2,
         records,
         f_type: p.f_type.live().clamp(0, 7) as u8,
         f_cut: p.f_cut.live(),
