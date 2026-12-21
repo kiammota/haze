@@ -21,6 +21,8 @@ use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Timestamp;
 
+mod wave_compat;
+
 /// Decoded audio, always stereo (mono is duplicated, extra channels are dropped).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sample {
@@ -208,8 +210,11 @@ impl DecodeSource {
             (start, len.saturating_sub(start), None)
         };
         file.seek(SeekFrom::Start(start)).map_err(io)?;
-        let file: Box<dyn MediaSource> =
-            if start == 0 { Box::new(file) } else { Box::new(FileSection { file, start, len: limit }) };
+        let file: Box<dyn MediaSource> = if start == 0 {
+            wave_compat::source(file, len).map_err(io)?
+        } else {
+            Box::new(FileSection { file, start, len: limit })
+        };
         let mut hint = Hint::new();
         if ogg || vorbis.is_some() {
             hint.with_extension("ogg");
@@ -456,7 +461,8 @@ fn header_length(path: &Path) -> Option<(u64, u32)> {
     // (`mp4_trim`), else it is found by decoding it.
     let moov = mp4_moov(&mut file, Some(MAX_BOUNDED_MOOV_BYTES)).ok()?;
     file.rewind().ok()?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let length = file.metadata().ok()?.len();
+    let mss = MediaSourceStream::new(wave_compat::source(file, length).ok()?, Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
