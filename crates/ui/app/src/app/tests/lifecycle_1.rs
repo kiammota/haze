@@ -424,40 +424,35 @@ fn skins_and_themes_are_chosen_apart() {
     let mut app = App::new(None);
     app.open_settings(THEME);
     let st = &app.state.settings;
-    assert_eq!((st.skin_previews.len(), st.theme_previews.len()), (2, PRESETS.len() + 2));
-    assert_eq!(st.themes[..2].iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["Lemon", "Citrus"]);
-    assert_eq!((st.skin, st.preset), (1, 1), "Citrus skin, no theme: the Citrus theme's tile");
-    // A theme in Citrus, then the Lemon skin keeps it.
+    assert_eq!((st.skin_previews.len(), st.theme_previews.len()), (2, PRESETS.len()));
+    assert_eq!(
+        st.themes.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+        ["Moos", "Citrus", "Salamander", "Cobalt", "Spearmint"]
+    );
+    assert_eq!((st.skin, st.preset), (1, 1), "Citrus is the default theme");
     let (name, text) = PRESETS[2];
-    app.settings_act(SAct::Preset(4));
+    app.settings_act(SAct::Preset(2));
     assert_eq!(app.theme.colors, theme::fl::palette(&FlTheme::parse(text)));
     assert_eq!(std::fs::read_to_string(dir.join("current.flstheme")).unwrap(), text);
     app.settings_act(SAct::Skin(0));
     assert_eq!(app.design(), Design::Lemon);
     assert_eq!(app.theme.colors, theme::design::palette(Design::Lemon, Some(&FlTheme::parse(text))));
-    assert_eq!((app.state.settings.skin, app.state.settings.preset), (0, 4), "{name}");
-    assert_eq!(app.state.settings.theme_previews[4], app.theme.colors, "the tile previews what is applied");
-    // The Citrus theme on the Lemon skin: Lemon's shapes, the stock look's colours; kept across a skin switch.
-    let lemon_own = theme::design::palette(Design::Lemon, None);
+    assert_eq!((app.state.settings.skin, app.state.settings.preset), (0, 2), "{name}");
+    assert_eq!(app.state.settings.theme_previews[2], app.theme.colors);
     app.settings_act(SAct::Preset(1));
-    assert!(app.theme.colors.style.lemon() && app.theme.colors != lemon_own);
-    assert_eq!(app.theme.colors.a(0xa8e44a), theme::Color::rgb(0xa8e44a), "the stock look's green selection");
+    assert!(app.theme.colors.style.lemon());
     assert_eq!(app.state.settings.preset, 1);
     app.settings_act(SAct::Skin(1));
     assert_eq!((&app.theme.colors, app.state.settings.preset), (&Palette::default(), 1));
-    // The Lemon theme on the Citrus skin: Citrus's shapes, Lemon's colours.
     app.settings_act(SAct::Preset(0));
-    assert!(!app.theme.colors.style.lemon());
-    assert_eq!(app.theme.colors.toolbar, lemon_own.toolbar);
-    assert_eq!(app.theme.colors.a(0xa8e44a), lemon_own.a(0xa8e44a), "Lemon's Main as the selection");
     assert_eq!(app.state.settings.preset, 0);
     app.settings_act(SAct::Skin(0));
-    assert_eq!((&app.theme.colors, app.state.settings.preset), (&lemon_own, 0));
-    // Reset: no theme, the skin's own colours; the theme file is dropped and the skin's own tile is framed.
-    app.settings_act(SAct::Button("Reset"));
-    assert_eq!(app.theme.colors, lemon_own);
-    assert!(app.state.fl_text.is_none() && !dir.join("current.flstheme").exists());
     assert_eq!(app.state.settings.preset, 0);
+    app.settings_act(SAct::Button("Reset"));
+    assert!(app.theme.colors.style.lemon());
+    assert_eq!(app.theme.colors, theme::design::palette(Design::Lemon, Some(&FlTheme::parse(PRESETS[1].1))));
+    assert!(app.state.fl_text.is_none() && !dir.join("current.flstheme").exists());
+    assert_eq!(app.state.settings.preset, 1);
     app.settings_act(SAct::Skin(1));
     assert_eq!((&app.theme.colors, app.state.settings.preset), (&Palette::default(), 1));
     // Ctrl+Shift+D no longer switches the skin (owner, 2026-10-17).
@@ -469,12 +464,32 @@ fn skins_and_themes_are_chosen_apart() {
     {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         frame(&mut app, &mut c, None);
-        for a in [SAct::Skin(0), SAct::Skin(1), SAct::Preset(0), SAct::Preset(PRESETS.len() + 1)] {
+        for a in [SAct::Skin(0), SAct::Skin(1), SAct::Preset(0), SAct::Preset(PRESETS.len() - 1)] {
             hit_rect(&app, &Action::Settings(a));
         }
     }
     THEME_DIR.with(|d| *d.borrow_mut() = None);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn retired_theme_preferences_fall_back_without_modifying_the_original() {
+    use crate::views::settings::THEME;
+    let dir = std::env::temp_dir().join(format!("haze-retired-theme-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
+    let old = theme::design::skin_text(Design::Lemon);
+    let current = dir.join("current.flstheme");
+    std::fs::write(&current, &old).unwrap();
+    assert!(super::super::core::theme::saved_fl_text().is_none());
+    let mut app = App::new(None);
+    app.open_settings(THEME);
+    assert_eq!(app.state.settings.preset, 1);
+    assert_eq!(app.theme.colors, theme::Palette::default());
+    assert_eq!(std::fs::read_to_string(current).unwrap(), old);
+    THEME_DIR.with(|d| *d.borrow_mut() = None);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Save preset... writes the applied theme into the user `themes` folder under a typed name and frames its new tile;
@@ -505,7 +520,7 @@ fn user_themes_are_saved_renamed_and_deleted() {
     let name = |app: &App| app.state.settings.name_edit.as_ref().map(|e| e.text.text.clone());
     assert_eq!(name(&app), Some(format!("{} custom", app.state.settings.themes[3].0)));
     // A built-in theme's name is refused; the panel stays.
-    app.state.settings.name_edit.as_mut().unwrap().text.set("frost");
+    app.state.settings.name_edit.as_mut().unwrap().text.set("cobalt");
     app.key(&Key::Named(NamedKey::Enter), false, false);
     assert!(app.state.settings.name_edit.is_some() && !themes.exists());
     app.state.settings.name_edit.as_mut().unwrap().text.set("Mine");
@@ -529,13 +544,13 @@ fn user_themes_are_saved_renamed_and_deleted() {
     // Duplicate, rename, delete.
     app.theme_cmd(ThemeCmd::Duplicate(0));
     assert_eq!(
-        std::fs::read_to_string(themes.join("Lemon copy.flstheme")).ok().as_deref(),
+        std::fs::read_to_string(themes.join("Moos copy.flstheme")).ok().as_deref(),
         Some(app.state.settings.themes[0].1.as_str())
     );
     let mine = app.state.settings.themes.iter().position(|(n, _)| n == "Mine").unwrap();
     app.theme_cmd(ThemeCmd::Rename(mine));
     assert_eq!(name(&app).as_deref(), Some("Mine"));
-    app.state.settings.name_edit.as_mut().unwrap().text.set("Lemon copy");
+    app.state.settings.name_edit.as_mut().unwrap().text.set("Moos copy");
     app.key(&Key::Named(NamedKey::Enter), false, false);
     assert!(app.state.settings.name_edit.is_some(), "a clash with another of the user's themes is refused");
     app.key(&Key::Named(NamedKey::Escape), false, false);
@@ -568,7 +583,7 @@ fn theme_changes_undo_and_redo() {
     app.open_settings(THEME);
     let none = app.theme.colors.clone();
     app.settings_act(SAct::Preset(2));
-    app.settings_act(SAct::Preset(5));
+    app.settings_act(SAct::Preset(4));
     let five = app.state.fl_text.clone();
     frame(&mut app, &mut c, None);
     let hue = hit_rect(&app, &Action::Settings(SAct::ThemeKnob(0)));
@@ -581,7 +596,7 @@ fn theme_changes_undo_and_redo() {
     let z = Key::Character("z".into());
     app.key(&z, true, false);
     assert_eq!(app.state.fl_text, five, "the three notches are one step");
-    assert_eq!(app.state.settings.preset, 5);
+    assert_eq!(app.state.settings.preset, 4);
     app.key(&z, true, false);
     assert_eq!(app.state.settings.preset, 2);
     app.key(&z, true, false);
@@ -597,9 +612,9 @@ fn theme_changes_undo_and_redo() {
     assert_eq!(std::fs::read_to_string(dir.join("current.flstheme")).ok(), wheeled, "kept");
     // A new change empties the redo list.
     app.key(&z, true, false);
-    app.settings_act(SAct::Preset(7));
+    app.settings_act(SAct::Preset(3));
     app.key(&Key::Character("y".into()), true, false);
-    assert_eq!(app.state.settings.preset, 7);
+    assert_eq!(app.state.settings.preset, 3);
     THEME_DIR.with(|d| *d.borrow_mut() = None);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -620,7 +635,7 @@ fn theme_adjustments_edit_the_applied_theme() {
     let mut app = App::new(None);
     app.open_settings(THEME);
     app.settings_act(SAct::Preset(2));
-    let base = PRESETS[0].1;
+    let base = PRESETS[2].1;
     frame(&mut app, &mut c, None);
     // Brightness: dragged up 30 px = a tenth of its 510 range.
     let knob = hit_rect(&app, &Action::Settings(SAct::ThemeKnob(2)));

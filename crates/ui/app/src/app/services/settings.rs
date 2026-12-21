@@ -116,18 +116,25 @@ impl App {
         let design = self.design();
         let st = &mut self.state.settings;
         let themes: Vec<_> = st.themes.iter().map(|(_, t)| theme::FlTheme::parse(t)).collect();
-        // With no theme file the skin shows its own colours: its own tile (the Lemon or Citrus theme, listed first in
-        // `Design::ALL` order); so does stock Dark without Haze's key.
-        let own = Design::ALL.iter().position(|d| *d == design).unwrap_or(0);
+        // Citrus is the default theme on either skin.
+        let own = st.themes.iter().position(|(name, _)| name == "Citrus").unwrap_or(0);
         st.preset = match (&chosen, &applied) {
-            (None, None) if design == Design::Lemon || self.theme.colors == theme::Palette::default() => own,
+            (None, None)
+                if self.theme.colors
+                    == theme::design::palette(
+                        design,
+                        Some(&theme::FlTheme::parse(&theme::design::skin_text(Design::Citrus))),
+                    ) =>
+            {
+                own
+            }
             (None, None) => usize::MAX,
             (None, Some(_)) => own,
             (Some(th), _) => {
                 themes.iter().position(|t| t.same_colours(th)).or(th.is_stock().then_some(own)).unwrap_or(usize::MAX)
             }
         };
-        st.skin = own;
+        st.skin = Design::ALL.iter().position(|d| *d == design).unwrap_or(0);
         if st.open {
             st.skin_previews = Design::ALL.iter().map(|d| theme::design::palette(*d, applied.as_ref())).collect();
             st.theme_previews = themes.iter().map(|th| theme::design::palette(design, Some(th))).collect();
@@ -745,8 +752,7 @@ impl App {
                     st.folded.insert(k);
                 }
             }
-            // Skins and themes (spec: ui/theme-presets.md Â§B): a skin keeps the theme; the themes (the skins' own colours,
-            // then the built-in and user themes) colour either skin. Reset = no theme: the skin's own colours.
+            // Skins retain the chosen theme. Reset returns to Citrus colours.
             SAct::Skin(i) => {
                 if let Some(d) = Design::ALL.get(i).copied() {
                     self.set_design(d, true);

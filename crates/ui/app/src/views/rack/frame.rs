@@ -132,14 +132,16 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             Action::ChannelSelect(i),
             "Click: plugin window, Shift+click: rename, right-click: channel menu",
         );
-        let base = ch.color.map_or(t.name_button, |col| rgb(col).mix(t.name_button, NAME_MIX));
+        let base = ch.color.map_or(t.name_button, |col| {
+            if lemon { lk::name_button_face(t, rgb(col)) } else { rgb(col).mix(t.name_button, NAME_MIX) }
+        });
         let face = if focused { base.shade(0.18).mix(t.name_button_sel, 0.5) } else { base };
         let face = if nhov { face.shade(0.06) } else { face };
         // The name text is brighter under High visibility (`crate::high_visibility::rack_name`).
         let name_c = crate::high_visibility::rack_name(t, lemon, hv);
         let col = if lemon {
             let col = lk::name_button(ui.c, t, nb, ch.color.map(rgb), focused, nhov);
-            if focused { col } else { name_c }
+            if focused { col } else { theme::fl::readable(name_c, face, 0.45) }
         } else {
             ui.c.fill_rrect(nb, 3.0, t.rack_control_border.shade(0.08));
             ui.c.fill_rect(Rect::new(nb.x + 1.0, nb.y + 1.0, nb.w - 2.0, 1.0), face.shade(0.12));

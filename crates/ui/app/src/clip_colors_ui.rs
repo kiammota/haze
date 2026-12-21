@@ -195,7 +195,7 @@ mod tests {
             app.tick();
             assert_eq!(app.clip_colors().note_colors, on);
             let (audio, auto) = new_channels(&mut app, 4);
-            let (face, text) = (app.theme.colors.name_button, app.theme.colors.name_text);
+            let text = app.theme.colors.name_text;
             for &c in audio.iter().chain(&auto) {
                 let (h, s, _) = drawn(c).hsl();
                 if on {
@@ -203,10 +203,11 @@ mod tests {
                 } else {
                     assert!((s - OFF.0).abs() < 0.025, "{c:?}: saturation {s}");
                 }
-                let lemon = crate::views::rgb(c).mix(face, 0.6);
+                let lemon = ui::kit::lemon::name_button_face(&app.theme.colors, crate::views::rgb(c));
                 let (lh, ls, ll) = lemon.hsl();
                 assert!(apart(lh, h) < 12.0 && ls > 0.03, "Lemon face {lemon:?} of {c:?}: hue {lh} (was {h}), s {ls}");
-                assert!(text.hsl().2 - ll > 0.45, "name text on {lemon:?}");
+                let readable = theme::fl::readable(text, lemon, 0.45);
+                assert!((readable.hsl().2 - ll).abs() >= 0.44, "name text on {lemon:?}");
             }
         }
     }

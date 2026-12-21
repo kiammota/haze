@@ -95,7 +95,7 @@ pub fn saved_design() -> Design {
     paths::user_file("design.txt")
         .and_then(|f| std::fs::read_to_string(f).ok())
         .and_then(|t| Design::parse(&t))
-        .unwrap_or(Design::Lemon)
+        .unwrap_or(Design::Citrus)
 }
 
 pub(in crate::app) fn save_design(d: Design) {
@@ -111,11 +111,11 @@ pub(in crate::app) fn save_design(d: Design) {
 /// The theme of skin `d` (`saved` = coloured by the saved theme files, else the skin's own colours): Lemon takes the
 /// saved `current.flstheme`; Citrus `theme.txt` (Haze's token file, Citrus only), else `current.flstheme`.
 pub fn design_theme(d: Design, saved: bool) -> Theme {
-    match d {
-        Design::Lemon => skin_theme(Design::Lemon, "Lemon", saved.then(saved_fl_text).flatten().as_deref()),
-        Design::Citrus if saved => load_theme_inner(),
-        Design::Citrus => Theme::default(),
+    if d == Design::Citrus && saved {
+        return load_theme_inner();
     }
+    let text = saved.then(saved_fl_text).flatten().unwrap_or_else(|| theme::design::skin_text(Design::Citrus));
+    skin_theme(d, "Citrus", Some(&text))
 }
 
 /// Skin `d` coloured by the `.flstheme` text `fl` (`None`: the skin's own colours; spec: ui/theme-presets.md "Skins").
@@ -131,7 +131,10 @@ pub(in crate::app) fn saved_fl_text() -> Option<String> {
     if dir.join("theme.txt").exists() {
         return None;
     }
-    std::fs::read(dir.join("current.flstheme")).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
+    std::fs::read(dir.join("current.flstheme"))
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .filter(|text| !theme::presets::is_retired(text))
 }
 
 pub(in crate::app) fn load_theme_inner() -> Theme {
@@ -142,6 +145,11 @@ pub(in crate::app) fn load_theme_inner() -> Theme {
     for f in ["theme.txt", "current.flstheme"] {
         let p = dir.join(f);
         if p.exists() {
+            if f == "current.flstheme"
+                && std::fs::read_to_string(&p).is_ok_and(|text| theme::presets::is_retired(&text))
+            {
+                continue;
+            }
             match theme_from_file(&p) {
                 Ok(t) => return t,
                 Err(e) => eprintln!("theme {f}: {e}; using the default"),

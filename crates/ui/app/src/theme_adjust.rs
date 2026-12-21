@@ -450,10 +450,10 @@ mod tests {
         assert_eq!(th.waves[3].1, Color::rgb(0x00ff00));
         assert_eq!(th.waves[0], theme::waves::STOCK[0]);
         // A theme with its own Waves edits those.
-        let moss = theme::presets::PRESETS.iter().find(|(n, _)| *n == "Moss").unwrap().1;
-        let own = parts(moss, WAVES);
+        let moos = theme::presets::PRESETS.iter().find(|(n, _)| *n == "Moos").unwrap().1;
+        let own = parts(moos, WAVES);
         assert!(!own.is_empty() && own.len() <= 6);
-        let t = set_part(moss, WAVES, &own[0].key, Color::rgb(0x112233));
+        let t = set_part(moos, WAVES, &own[0].key, Color::rgb(0x112233));
         assert_eq!(parts(&t, WAVES)[0].colour, Color::rgb(0x112233));
         assert_eq!(parts(&t, WAVES).len(), own.len());
     }

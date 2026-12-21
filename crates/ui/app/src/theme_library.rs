@@ -531,16 +531,12 @@ impl App {
         self.invalidate();
     }
 
-    /// The Themes tiles: the Lemon and Citrus themes, the built-in themes, then the user's (`user_dir`).
+    /// Built-in themes followed by themes explicitly saved by the user.
     pub fn theme_list(&mut self) {
         let st = &mut self.state.settings;
-        st.themes = theme::Design::ALL
-            .iter()
-            .map(|d| (d.name().to_string(), theme::design::skin_text(*d)))
-            .chain(theme::presets::PRESETS.iter().map(|(n, t)| (n.to_string(), t.to_string())))
-            .collect();
+        st.themes = theme::presets::PRESETS.iter().map(|(n, t)| (n.to_string(), t.to_string())).collect();
         st.user_from = st.themes.len();
-        st.themes.extend(user_themes());
+        st.themes.extend(user_themes().into_iter().filter(|(_, text)| !theme::presets::is_retired(text)));
     }
 
     /// The rect of the Settings button `label` drawn last frame.

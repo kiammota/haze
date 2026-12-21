@@ -370,11 +370,18 @@ pub fn step(c: &mut Canvas, t: &Palette, r: Rect, on: bool, odd: bool, dim: bool
     }
 }
 
+/// Keep a channel's hue visible on a tinted theme's name button.
+pub fn name_button_face(theme: &Palette, color: Color) -> Color {
+    let face = theme.name_button;
+    let neutral = Color::from_hsl_pub(0.0, 0.0, face.hsl().2, face.a);
+    color.mix(neutral, 0.6)
+}
+
 /// Channel name button (rack): `col` = the channel colour. Returns the label colour.
 pub fn name_button(c: &mut Canvas, t: &Palette, r: Rect, col: Option<Color>, focused: bool, hover: bool) -> Color {
     let base = t.name_button;
     let face_c = match col {
-        Some(col) => col.mix(base, 0.6),
+        Some(col) => name_button_face(t, col),
         None => base,
     };
     let hi = t.brand_grey(brand::DARK_HIGHLIGHT);
