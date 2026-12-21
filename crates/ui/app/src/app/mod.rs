@@ -19,6 +19,7 @@ mod windows;
 pub use windows::geometry::*;
 pub use windows::internal::{decoration::*, hit_test::*};
 pub(crate) use windows::internal::hosted::InlineEditor;
+pub(crate) use windows::internal::generic::factory as generic_editor;
 pub(crate) use windows::internal::plugin::Input as InlineInput;
 pub use windows::policy::WindowManagement;
 #[cfg(test)]

@@ -91,3 +91,45 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     assert_eq!(clip.gain(), 2.0);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn unavailable_plugin_state_and_unknown_wrapper_records_survive_saves() {
+    use flp::wrapper::{self, Records};
+
+    let dir = std::env::temp_dir().join(format!("haze-missing-plugin-roundtrip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let settings = SettingsStore::memory();
+    let mut project = projects::default_project(&settings);
+    let row = projects::add_plugin_channel(&mut project, wrapper::WRAPPER);
+    let reference = model::PluginRef {
+        format: "vst3".into(),
+        id: "00112233445566778899AABBCCDDEEFF".into(),
+        name: "Unavailable Test Instrument".into(),
+        vendor: "Test Vendor".into(),
+        path: "/missing/instrument.vst3".into(),
+        state: vec![0, 255, 13, 42, 0, 128],
+    };
+    let mut records = Records::parse(&wrapper::encode(None, &reference)).unwrap();
+    records.set(901, vec![17, 0, 200, 1]);
+    let original = records.to_bytes();
+    project.channels[row].plugin = Some(wrapper::WRAPPER.into());
+    project.channels[row].plugin_state = Some(original.clone());
+
+    let mut session = Session::new(project, Transport::new(None), settings);
+    let first = dir.join("first.hz");
+    let (result, message) = project_io::save(&mut session, &first);
+    assert!(result.is_ok(), "{message}");
+    let (file, project, _) = project_io::read(&first).unwrap();
+    let mut reopened = Session::new(project.clone(), Transport::new(None), SettingsStore::memory());
+    project_io::open_in(&mut reopened, file, project, first);
+    let second = dir.join("second.hz");
+    let (result, message) = project_io::save(&mut reopened, &second);
+    assert!(result.is_ok(), "{message}");
+    let (_, project, _) = project_io::read(&second).unwrap();
+    let restored = project.channels[row].plugin_state.as_deref().unwrap();
+    assert_eq!(restored, original);
+    assert_eq!(wrapper::decode(restored), Some(reference));
+    assert_eq!(Records::parse(restored).unwrap().get(901), Some([17, 0, 200, 1].as_slice()));
+    let _ = std::fs::remove_dir_all(dir);
+}

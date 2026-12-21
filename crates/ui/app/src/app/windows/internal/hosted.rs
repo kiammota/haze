@@ -10,6 +10,8 @@ use ui::{Canvas, Rect};
 
 use crate::app::{InlineInput, WinState};
 
+mod raster;
+
 type EditorScratch = RefCell<Option<(Canvas, Vec<u32>)>>;
 
 thread_local! {
@@ -223,6 +225,7 @@ pub(crate) struct HostedEditor {
     viewport: Rect,
     view: Box<dyn api::Editor>,
     scratch: Rc<EditorScratch>,
+    raster: raster::EditorRaster,
     last_revision: Option<u64>,
     notified_revision: Option<u64>,
     locked: bool,
@@ -270,6 +273,7 @@ impl HostedEditor {
             viewport: Rect::default(),
             view,
             scratch: shared_editor_scratch(),
+            raster: raster::EditorRaster::default(),
             last_revision: None,
             notified_revision: None,
             locked: false,
@@ -295,13 +299,25 @@ impl HostedEditor {
         }
         canvas.push_clip(body);
         canvas.fill_rect(body, palette.window_title);
+        if !raster::EditorRaster::supports(w, h) {
+            canvas.text(
+                ui::Font::new(14),
+                body.x + 12.0,
+                body.y + 12.0,
+                palette.text,
+                "Editor size exceeds the display limit",
+            );
+            canvas.pop_clip();
+            return;
+        }
         with_editor_scratch(&self.scratch, w, h, |scratch, pixels| {
             scratch.with_viewport(w, h, |scratch| {
                 scratch.clear(palette.window_title);
                 self.view.paint(scratch, palette);
             });
             scratch.copy_region_to_xrgb_at(pixels, w as usize, (0, 0, w as usize, h as usize), (0, 0));
-            canvas.image(self.viewport, w as usize, h as usize, pixels);
+            self.raster.update(w, h, pixels);
+            self.raster.draw(canvas, self.viewport);
         });
         canvas.pop_clip();
     }

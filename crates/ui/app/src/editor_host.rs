@@ -520,6 +520,35 @@ impl EditorHost {
         Ok(())
     }
 
+    /// Use the host's parameter controls when a plugin cannot supply an embeddable editor.
+    #[cfg(plugin_windows)]
+    fn open_fallback(&mut self, pl: &Plugins, row: usize, reason: String) -> Result<(), String> {
+        if pl.hosted.get(&row).is_some_and(|h| h.inline.is_some()) {
+            return self.open_inline(pl, row);
+        }
+        let hosted = pl.hosted.get(&row).ok_or("not a plugin channel")?;
+        let params = {
+            let plugin = hosted.lock_for_state().ok_or_else(|| format!("{reason}; plugin is busy"))?;
+            (0..plugin.param_count()).filter_map(|i| plugin.param_info(i)).filter(|p| !p.hidden).collect::<Vec<_>>()
+        };
+        if params.is_empty() {
+            return Err(format!("{reason}; this plugin exposes no editable parameter interface"));
+        }
+        let offset = (self.editors.values().filter(|e| e.open()).count() % 8) as f32 * 20.0;
+        let factory = crate::app::generic_editor(params, reason);
+        let editor = crate::app::InlineEditor::plugin_editor(&factory, hosted, offset);
+        let e = self.editors.entry(row).or_default();
+        e.detached = false;
+        if let Some(mut ws) = e.inline_state {
+            ws.mini = false;
+            editor.window().set(ws);
+        }
+        e.inline = Some(std::cell::RefCell::new(editor));
+        self.opens += 1;
+        e.opened = self.opens;
+        Ok(())
+    }
+
     /// Opens (or raises) row `row`'s plugin window.
     #[cfg(plugin_windows)]
     pub fn open_window(&mut self, pl: &mut Plugins, row: usize, info: ChannelInfo) -> Result<(), String> {
@@ -560,6 +589,13 @@ impl EditorHost {
         {
             return self.open_inline(pl, row);
         }
+        let (has_editor, reason) = {
+            let plugin = h.plugin.lock().map_err(|_| "plugin busy")?;
+            (plugin.has_editor(), plugin.editor_unavailable_reason())
+        };
+        if !has_editor {
+            return self.open_fallback(pl, row, reason.unwrap_or_else(|| "The plugin has no embeddable editor".into()));
+        }
         let e = self.editors.entry(row).or_default();
         // A plugin without an in-process editor may still support a native window.
         // A Wayland parent cannot host an X11 child, so use an explicit detached fallback.
@@ -580,7 +616,10 @@ impl EditorHost {
             (false, _) => self.frames.default_position(owner, scale),
         };
         // Create the frame at a provisional size, embed the editor, then fit the frame to the editor's real size.
-        let w = self.frames.open(owner, info, (560.0, 437.0), scale, pos, e.detached)?;
+        let w = match self.frames.open(owner, info, (560.0, 437.0), scale, pos, e.detached) {
+            Ok(window) => window,
+            Err(error) => return self.open_fallback(pl, row, format!("Could not create the plugin window: {error}")),
+        };
         // Mixer effects have no channel strip (spec: ui/mixer.md §7).
         if row >= FX_KEY {
             w.set_strip(false);
@@ -592,7 +631,14 @@ impl EditorHost {
         // painting and raise as well, opening a plugin window made a playing song drop out on that channel.
         let size = {
             let mut p = h.plugin.lock().map_err(|_| "plugin busy")?;
-            p.open_editor(w.area(), k)?
+            p.open_editor(w.area(), k)
+        };
+        let size = match size {
+            Ok(size) => size,
+            Err(error) => {
+                drop(w);
+                return self.open_fallback(pl, row, format!("Could not open the plugin editor: {error}"));
+            }
         };
         e.link = fit_editor(&w, size, k);
         // On top: the app stacks it above its other windows (`State::raise`), and a new child window starts below
