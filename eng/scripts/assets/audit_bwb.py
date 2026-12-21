@@ -17,6 +17,8 @@ import tempfile
 
 from .bwb_audio import measure
 from .bwb_catalog import CATEGORIES, category_for, describe_name, kind_for
+from .bwb_review import annotate, assign_display_names
+from .bwb_layout import LAYOUT, build_layout, source_manifest
 
 SUFFIX = re.compile(r" \[(\d{3})\]\.wav$")
 
@@ -29,13 +31,26 @@ def plan(root):
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("version") not in (1, 2):
         raise ValueError("Unsupported kit manifest")
+    physical_paths = None
+    if manifest.get("layout") == LAYOUT:
+        physical_paths = {item["id"]: item["path"] for item in manifest["samples"]}
+        manifest = source_manifest(manifest)
+    elif "layout" in manifest:
+        raise ValueError("Unsupported kit layout")
     samples = []
     for old in manifest["samples"]:
         path = PurePosixPath(old["path"])
         if (len(path.parts) != 2 or path.parts[0] not in CATEGORIES or
                 not SUFFIX.search(path.name) or "\\" in old["path"]):
             raise ValueError(f"Unsafe sample path: {path}")
-        signal = measure(root.joinpath(*path.parts))
+        physical = PurePosixPath(physical_paths[old["id"]]) if physical_paths is not None else path
+        if (len(physical.parts) != 2 or physical.parts[0] not in (*CATEGORIES, "Vocals", "Loops")
+                or not SUFFIX.search(physical.name) or "\\" in str(physical)):
+            raise ValueError(f"Unsafe physical path: {physical}")
+        file = root.joinpath(*physical.parts)
+        if file.is_symlink() or not file.resolve(strict=True).is_relative_to(root.resolve()):
+            raise ValueError(f"Unsafe sample file: {physical}")
+        signal = measure(file)
         if (signal.pop("sha256") != old["sha256"] or
                 signal["sample_rate"] != old["sample_rate"] or
                 abs(signal["duration"] - old["duration"]) > 0.000001):
@@ -71,7 +86,7 @@ def plan(root):
                 raise ValueError(f"Ambiguous historical path: {previous}")
             prior_paths[key] = old["id"]
 
-    result, moves, changes, review = [], [], [], []
+    result, moves, changes, review, browse_changes = [], [], [], [], []
     for old, path, category, name, rule, kind, evidence, signal in samples:
         dest = PurePosixPath(category, f"{name} [{numbers[old['id']]:03}].wav")
         if prior_paths.get(dest.as_posix().casefold(), old["id"]) != old["id"]:
@@ -93,25 +108,44 @@ def plan(root):
         item.update(name=name, category=category, path=dest.as_posix(), duration=signal["duration"],
                     sample_rate=signal["sample_rate"], aliases=aliases, kind=kind,
                     classification={"category_rule": rule, "kind_evidence": evidence, "signal": signal})
+        browse_category, category_review = annotate(item)
+        if browse_category != category:
+            browse_changes.append({"id": old["id"], "stored_category": category, "browse_category": browse_category,
+                                   "rule": item["classification"]["browse_rule"]})
         result.append(item)
         if aliases:
             changes.append({"id": old["id"], "previous_path": aliases[0], "path": dest.as_posix(),
                             "category_rule": rule})
         reasons = []
-        if rule.startswith("previous:"):
+        if category_review:
             reasons.append("category needs review")
         if kind == "uncertain":
             reasons.append(evidence)
         if reasons:
             review.append({"id": old["id"], "reasons": reasons})
+    assign_display_names(result)
+    name_changes = [{"id": item["id"], "stored_name": item["name"], "display_name": item["display_name"]}
+                    for item in result]
     report = {
         "version": 1,
-        "method": "Filename, then nearest source folder, then legacy category. PCM measurements screen attacks only.",
+        "method": "Names and source folders guide browse categories. PCM measurements screen attacks only.",
         "limitations": "No listening assessment. Decimated 8-bit peak/RMS and attack windows are approximate. Repetition alone does not prove a loop.",
         "samples": len(result), "categories": dict(Counter(x["category"] for x in result)),
         "kinds": dict(Counter(x["kind"] for x in result)), "changes": changes, "review": review,
+        "browse_categories": dict(Counter(x["browse_category"] for x in result)),
+        "browse_changes": browse_changes, "name_changes": name_changes,
     }
-    return {"version": 2, "samples": result}, report, moves
+    legacy = {"version": 2, "samples": result}
+    if physical_paths is None:
+        return legacy, report, moves
+    if moves:
+        raise ValueError("The original catalog is no longer reproducible")
+    expected, report, _ = build_layout(legacy, report)
+    actual_moves = [
+        (PurePosixPath(physical_paths[item["id"]]), PurePosixPath(item["path"]))
+        for item in expected["samples"] if physical_paths[item["id"]] != item["path"]
+    ]
+    return expected, report, actual_moves
 
 
 def apply(root, manifest, report, moves):
@@ -125,7 +159,13 @@ def apply(root, manifest, report, moves):
             raise ValueError(f"Destination exists: {dest}")
     with tempfile.TemporaryDirectory(prefix="bwb-migrate-", dir=root.parent) as tmp:
         staging = Path(tmp)
-        staged, installed = [], []
+        indexes = (("manifest.json", manifest), ("audit.json", report))
+        previous = {}
+        for name, value in indexes:
+            path = root / name
+            previous[name] = path.read_bytes() if path.exists() else None
+            (staging / name).write_text(encoded(value), encoding="utf-8")
+        staged, installed, written = [], [], []
         try:
             for i, (src, dest) in enumerate(moves):
                 temp = staging / str(i)
@@ -135,17 +175,21 @@ def apply(root, manifest, report, moves):
                 (root / dest).parent.mkdir(parents=True, exist_ok=True)
                 os.replace(temp, root / dest)
                 installed.append((src, dest, temp))
+            for name, _ in indexes:
+                os.replace(staging / name, root / name)
+                written.append(name)
         except OSError:
+            for name in reversed(written):
+                if previous[name] is None:
+                    (root / name).unlink()
+                else:
+                    (root / name).write_bytes(previous[name])
             for src, dest, temp in reversed(installed):
                 os.replace(root / dest, temp)
             for src, dest, temp in staged:
                 if temp.exists():
                     os.replace(temp, root / src)
             raise
-    for filename, value in (("manifest.json", manifest), ("audit.json", report)):
-        temporary = root / (filename + ".tmp")
-        temporary.write_text(encoded(value), encoding="utf-8")
-        temporary.replace(root / filename)
 
 
 def main():

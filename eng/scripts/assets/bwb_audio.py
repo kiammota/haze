@@ -71,6 +71,10 @@ def measure(path):
         ordered = sorted(intervals)
         median = ordered[len(ordered) // 2]
         regular = 0.1 <= median <= 2 and sum(abs(x - median) <= median * 0.2 for x in intervals) >= 2
+    # Compare the final tenth of the envelope with the peak. A short,
+    # decaying tail helps distinguish a single triggered hit from a loop.
+    tail_windows = max(1, math.ceil(len(envelope) / 10))
+    tail_peak = max(envelope[-tail_windows:], default=0)
     def db(value):
         return round(20 * math.log10(value / 128), 1) if value > 0 else None
 
@@ -79,4 +83,5 @@ def measure(path):
         "channels": channels, "sample_width": width,
         "screen_peak_dbfs": db(peak), "screen_rms_dbfs": db(math.sqrt(square_sum / count)) if count else None,
         "attack_windows": len(onsets), "regular_attacks": regular,
+        "tail_peak_ratio": round(tail_peak / peak, 4) if peak else 0.0,
     }

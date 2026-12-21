@@ -173,7 +173,7 @@ fn kit_rows(s: &State, root_key: &str, out: &mut Vec<Row>) {
     let Some(root) = session::haze_kits::root() else { return };
     let query = s.browser_search.to_lowercase();
     let expand_root = opt(s, OPT_EXPAND) && HAZE_KITS.to_lowercase().contains(&query);
-    for category in session::haze_kits::CATEGORIES {
+    for category in session::haze_kits::BROWSE_CATEGORIES {
         let key = format!("{root_key}/{category}");
         let open = is_open(s, &key);
         out.push(Row {
@@ -185,14 +185,13 @@ fn kit_rows(s: &State, root_key: &str, out: &mut Vec<Row>) {
             open: Some(open),
             bright: open,
             item: Item::None,
-            path: Some(root.join(category)),
+            path: root.join(category).is_dir().then(|| root.join(category)),
         });
         if !open {
             continue;
         }
         let expand_category = opt(s, OPT_EXPAND) && category.to_lowercase().contains(&query);
-        for sample in session::haze_kits::samples().iter().filter(|p| p.category == category) {
-            let label = std::path::Path::new(&sample.path).file_name().unwrap_or_default().to_string_lossy();
+        for sample in session::haze_kits::samples().iter().filter(|p| p.browse_category() == category) {
             if !query.is_empty() && !expand_root && !expand_category && !session::haze_kits::matches(&sample.id, &query)
             {
                 continue;
@@ -201,7 +200,7 @@ fn kit_rows(s: &State, root_key: &str, out: &mut Vec<Row>) {
             out.push(Row {
                 key: format!("{key}/{}", sample.id),
                 depth: 2,
-                label: label.into_owned(),
+                label: sample.display_filename(),
                 icon: Icon::Wave,
                 cat: FILE,
                 open: None,

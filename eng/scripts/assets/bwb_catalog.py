@@ -78,6 +78,12 @@ def kind_for(original_name, original_path, category, signal):
     # Repeated attacks do not establish a musical loop by themselves.
     if signal["regular_attacks"] and signal["attack_windows"] >= 3:
         return "uncertain", "signal:repeated-attacks"
+    # A single attack followed by a quiet tail is evidence of a triggered
+    # event even when its decay lasts several seconds. Repeated syllables or
+    # notes remain uncertain unless the source explicitly calls it a loop.
+    if (signal["attack_windows"] == 1 and signal["duration"] >= 2
+            and signal.get("tail_peak_ratio", 1.0) <= 0.1):
+        return "one-shot", "signal:decaying-single-event"
     if category in ("Kicks", "Snares", "Claps", "Hi-hats", "Percussion", "808s", "FX", "Bass"):
         return "one-shot", "category:isolated-sound"
     if signal["attack_windows"] <= 2 and signal["duration"] < 2:

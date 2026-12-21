@@ -22,6 +22,23 @@ pub const CATEGORIES: [&str; 12] = [
     "FX",
     "Textures",
 ];
+/// Logical browser categories can differ from the immutable on-disk folders.
+pub const BROWSE_CATEGORIES: [&str; 14] = [
+    "Kicks",
+    "Snares",
+    "Claps",
+    "Hi-hats",
+    "Percussion",
+    "808s",
+    "Bass",
+    "Keys",
+    "Synths",
+    "Instruments",
+    "FX",
+    "Textures",
+    "Vocals",
+    "Loops",
+];
 const PREFIX: &str = "haze-kit:";
 
 #[derive(Clone, serde::Deserialize)]
@@ -38,6 +55,27 @@ pub struct Sample {
     pub aliases: Vec<String>,
     #[serde(default)]
     pub kind: String,
+    #[serde(default)]
+    browse_category: Option<String>,
+    #[serde(default)]
+    display_name: Option<String>,
+}
+
+impl Sample {
+    /// Fall back to the stored category for older or unknown catalog metadata.
+    pub fn browse_category(&self) -> &str {
+        self.browse_category
+            .as_deref()
+            .filter(|category| BROWSE_CATEGORIES.contains(category))
+            .unwrap_or(&self.category)
+    }
+
+    /// Show the catalog label, or the original filename for older catalogs.
+    pub fn display_filename(&self) -> String {
+        self.display_name.as_ref().filter(|name| !name.is_empty()).cloned().unwrap_or_else(|| {
+            Path::new(&self.path).file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned()
+        })
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -57,11 +95,24 @@ struct Kit {
 fn kit_path(path: &str) -> Option<&Path> {
     let path = Path::new(path);
     let components: Vec<_> = path.components().collect();
-    let [Component::Normal(category), Component::Normal(name)] = components.as_slice() else { return None };
-    (CATEGORIES.iter().any(|c| *category == *c)
+    let [Component::Normal(category), Component::Normal(name)] = components.as_slice() else {
+        return None;
+    };
+    (BROWSE_CATEGORIES.iter().any(|c| *category == *c)
         && !path.to_string_lossy().contains(['\\', ':'])
         && name.to_string_lossy().ends_with(".wav"))
     .then_some(path)
+}
+
+// Old projects may contain an absolute path to a previous installation.
+// Only recognize the exact kit directory structure, then require an indexed path.
+fn historical_kit_relative(path: &Path) -> Option<&Path> {
+    let kit_dir = path.parent()?.parent()?;
+    let kits_dir = kit_dir.parent()?;
+    if kit_dir.file_name()? != "essentials" || kits_dir.file_name()? != "haze-kits" {
+        return None;
+    }
+    kit_path(path.strip_prefix(kit_dir).ok()?.to_str()?)
 }
 
 impl Kit {
@@ -80,7 +131,7 @@ impl Kit {
             let path = kit_path(&sample.path)?;
             let category = path.components().next()?;
             let (prefix, number) = sample.id.rsplit_once('-')?;
-            if !CATEGORIES.contains(&sample.category.as_str())
+            if !BROWSE_CATEGORIES.contains(&sample.category.as_str())
                 || category.as_os_str() != sample.category.as_str()
                 || !CATEGORIES.iter().any(|c| c.to_ascii_lowercase().replace(' ', "-") == prefix)
                 || number.len() != 3
@@ -106,7 +157,9 @@ impl Kit {
             .map(|s| {
                 [&s.id, &s.name, &s.category, &s.path, &s.original_name, &s.original_path, &s.kind]
                     .into_iter()
-                    .chain(s.aliases.iter())
+                    .map(String::as_str)
+                    .chain([s.browse_category(), s.display_name.as_deref().unwrap_or_default()])
+                    .chain(s.aliases.iter().map(String::as_str))
                     .map(|text| text.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" "))
                     .collect::<Vec<_>>()
                     .join("\n")
@@ -122,21 +175,28 @@ impl Kit {
     }
 
     fn reference(&self, path: &str) -> Option<String> {
-        let path = Path::new(path);
+        // Projects can carry a Windows path when opened on another platform.
+        let normalized = path.contains('\\').then(|| path.replace('\\', "/"));
+        let path = Path::new(normalized.as_deref().unwrap_or(path));
         let canonical = path.canonicalize().ok();
         let relative = if let Some(path) = canonical.as_ref() {
             path.strip_prefix(&self.root).ok()?
         } else if path.is_absolute() {
-            path.strip_prefix(&self.root).ok()?
+            path.strip_prefix(&self.root)
+                .ok()
+                .filter(|relative| self.paths.contains_key(*relative))
+                .or_else(|| historical_kit_relative(path))?
         } else {
-            path
+            if self.paths.contains_key(path) { path } else { historical_kit_relative(path)? }
         };
         let sample = &self.samples[*self.paths.get(relative)?];
         Some(format!("{PREFIX}{}", sample.id))
     }
 
     fn matches(&self, id: &str, query: &str) -> bool {
-        let Some(&index) = self.ids.get(id) else { return false };
+        let Some(&index) = self.ids.get(id) else {
+            return false;
+        };
         let query = query.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
         !query.is_empty() && self.search[index].contains(&query)
     }
@@ -241,6 +301,57 @@ mod tests {
         assert!(kit.matches("bass-008", "[008]"));
         assert!(!kit.matches("bass-008", "snare"));
         assert!(!kit.matches("missing", "bass"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn physical_categories_and_old_installation_paths_resolve_to_stable_ids() {
+        let root = std::env::temp_dir().join(format!("haze-kit-layout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Vocals")).unwrap();
+        std::fs::write(root.join("Vocals/Bounce Chant [001].wav"), b"audio").unwrap();
+        let manifest = serde_json::json!({"version": 2, "layout": "category-folders-v1", "samples": [{
+            "id": "percussion-001", "name": "Bounce Chant", "category": "Vocals",
+            "path": "Vocals/Bounce Chant [001].wav",
+            "aliases": ["Percussion/5 bouns chant [001].wav"]
+        }]});
+        std::fs::write(root.join("manifest.json"), manifest.to_string()).unwrap();
+        let kit = Kit::read(&root).unwrap();
+        let previous_install = root.join("old/share/haze-kits/essentials/Percussion/5 bouns chant [001].wav");
+        assert_eq!(kit.reference(previous_install.to_str().unwrap()).as_deref(), Some("haze-kit:percussion-001"));
+        assert!(kit.resolve("percussion-001").unwrap().ends_with("Vocals/Bounce Chant [001].wav"));
+        assert_eq!(
+            kit.reference(r"C:\Old\share\haze-kits\essentials\Percussion\5 bouns chant [001].wav").as_deref(),
+            Some("haze-kit:percussion-001")
+        );
+        let unrelated = root.join("old/other/essentials/Percussion/5 bouns chant [001].wav");
+        assert!(kit.reference(unrelated.to_str().unwrap()).is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn browse_metadata_does_not_change_stored_paths_or_legacy_identity() {
+        let root = std::env::temp_dir().join(format!("haze-kit-browse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Percussion")).unwrap();
+        std::fs::write(root.join("Percussion/5 bouns chant [001].wav"), b"audio").unwrap();
+        let manifest = serde_json::json!({"version": 2, "samples": [{
+            "id": "percussion-001", "name": "5 bouns chant", "category": "Percussion",
+            "path": "Percussion/5 bouns chant [001].wav", "browse_category": "Vocals",
+            "display_name": "Bounce Chant 01"
+        }, {
+            "id": "percussion-002", "name": "Other", "category": "Percussion",
+            "path": "Percussion/Other [002].wav", "browse_category": "Unknown"
+        }]});
+        std::fs::write(root.join("manifest.json"), manifest.to_string()).unwrap();
+        let kit = Kit::read(&root).unwrap();
+        assert_eq!(kit.samples[0].browse_category(), "Vocals");
+        assert_eq!(kit.samples[1].browse_category(), "Percussion");
+        assert_eq!(kit.samples[0].display_filename(), "Bounce Chant 01");
+        assert!(kit.matches("percussion-001", "vocals"));
+        assert!(kit.matches("percussion-001", "bounce"));
+        assert!(kit.matches("percussion-001", "bouns"));
+        assert!(kit.resolve("percussion-001").unwrap().ends_with("Percussion/5 bouns chant [001].wav"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }
