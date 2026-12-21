@@ -63,6 +63,15 @@ pub fn take_keys() -> Vec<KeyMsg> {
     KEYS.with(|k| std::mem::take(&mut *k.borrow_mut()))
 }
 
+/// Return keyboard focus to the main window without closing the plugin editor.
+pub fn focus_main() {
+    let Some(owner) = (unsafe { view_of(OWNER.with(Cell::get)) }) else { return };
+    if let Some(window) = owner.window() {
+        window.makeKeyAndOrderFront(None);
+        window.makeFirstResponder(Some(owner));
+    }
+}
+
 /// Docked frames are views AppKit composites over the main window's own layer, which keeps the whole canvas: nothing
 /// they uncover needs presenting again (Windows and Linux do).
 pub fn take_exposed() -> bool {
@@ -1142,6 +1151,7 @@ fn monitor(e: &NSEvent) -> bool {
             pressed: t == NSEventType::KeyDown,
             ctrl: flags.intersects(NSEventModifierFlags::Control | NSEventModifierFlags::Command),
             alt: flags.contains(NSEventModifierFlags::Option),
+            shift: flags.contains(NSEventModifierFlags::Shift),
         };
         KEYS.with(|q| q.borrow_mut().push(k));
         clap::wake();
@@ -1165,8 +1175,11 @@ fn install_monitor(_mtm: MainThreadMarker) {
         | NSEventMask::OtherMouseDown;
     let block = RcBlock::new(|e: NonNull<NSEvent>| -> *mut NSEvent {
         // With the editors' keyboard focus off (`editor_keys`), a key meant for an editor is taken away from it.
-        if monitor(unsafe { e.as_ref() }) && !super::editor_keys() {
-            return std::ptr::null_mut();
+        if monitor(unsafe { e.as_ref() }) {
+            let escape = unsafe { e.as_ref() }.keyCode() == 53;
+            if escape || !super::editor_keys() {
+                return std::ptr::null_mut();
+            }
         }
         e.as_ptr()
     });

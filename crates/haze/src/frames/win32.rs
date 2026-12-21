@@ -23,7 +23,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetActiveWindow, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_MENU,
+    GetActiveWindow, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -84,10 +84,13 @@ unsafe extern "system" fn key_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
                             pressed: !up,
                             ctrl: down(VK_CONTROL),
                             alt: down(VK_MENU),
+                            shift: down(VK_SHIFT),
                         });
                     }
                 }
-                if in_frame && !super::editor_keys() {
+                // Escape returns focus to Haze even when the editor otherwise owns keys.
+                let escape = (lp >> 16) & 0xff == 0x01;
+                if in_frame && (escape || !super::editor_keys()) {
                     return 1;
                 }
             }
@@ -127,11 +130,11 @@ pub fn focus_main() {
             return;
         }
         let Some(frame) = frame_of(focus) else { return };
-        if GetWindowLongPtrW(frame, GWL_STYLE) as u32 & WS_CHILD == 0 {
-            return;
-        }
-        let main = GetAncestor(frame, GA_ROOT);
+        let root = GetAncestor(frame, GA_ROOT);
+        let main =
+            if GetWindowLongPtrW(frame, GWL_STYLE) as u32 & WS_CHILD == 0 { GetWindow(root, GW_OWNER) } else { root };
         if !main.is_null() {
+            SetForegroundWindow(main);
             SetFocus(main);
         }
     }

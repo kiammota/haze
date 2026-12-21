@@ -221,12 +221,21 @@ impl App {
         }
         self.state.session.transport.listen(listen);
         // Keys pressed while a plugin window has the focus still play the typing keyboard.
-        #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
+        #[cfg(all(plugin_windows, any(windows, target_os = "macos", target_os = "linux")))]
         for k in self.state.editor_host.frames.take_keys() {
             let code = k.code;
             if code != KeyCode::Unidentified {
-                // Space keeps playing / stopping the song (the typing keyboard does not use it).
-                if !self.typing_key(code, k.pressed, k.ctrl, k.alt) && k.pressed && code == crate::keys::KeyCode::Space
+                if k.pressed && code == KeyCode::Escape {
+                    self.state.editor_host.frames.focus_main();
+                    self.state.no_focus = true;
+                    self.typing_focus_lost();
+                    continue;
+                }
+                // Leave Space to the editor when it owns the keyboard, including text fields.
+                if !self.typing_key(code, k.pressed, k.ctrl || k.shift, k.alt)
+                    && k.pressed
+                    && code == crate::keys::KeyCode::Space
+                    && !crate::plugin_window::editor_keys()
                 {
                     self.key(&crate::keys::Key::Named(crate::keys::NamedKey::Space), k.ctrl, k.alt);
                 }
@@ -234,7 +243,7 @@ impl App {
         }
         // X11 gives a key let go of over a docked editor to the editor: its typed note ends once the key is up.
         #[cfg(all(plugin_windows, target_os = "linux"))]
-        if (!self.typing_held.is_empty() || !self.perf_typed.is_empty())
+        if (!self.typing_held.is_empty() || !self.perf_typed.is_empty() || !self.typing_blocked.is_empty())
             && let Some(map) = self.state.editor_host.frames.keys_down()
         {
             let frames = &self.state.editor_host.frames;
@@ -243,6 +252,7 @@ impl App {
                 .iter()
                 .map(|h| h.0)
                 .chain(self.perf_typed.iter().map(|h| h.0))
+                .chain(self.typing_blocked.iter().copied())
                 .filter(|&c| frames.in_keymap(&map, c))
                 .collect();
             self.release_keys_up(|code| down.contains(&code));

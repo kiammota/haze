@@ -33,6 +33,7 @@ pub struct KeyMsg {
     /// Control (or Command on macOS).
     pub ctrl: bool,
     pub alt: bool,
+    pub shift: bool,
 }
 
 /// A plugin editor's frame window as the program's window code makes it (control-plane step 10): the interface keeps

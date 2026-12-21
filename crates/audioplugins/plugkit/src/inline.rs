@@ -73,6 +73,10 @@ pub trait Editor {
     fn wants_keyboard(&self) -> bool {
         false
     }
+    /// Whether the focused editor is editing text and needs characters in their original case.
+    fn text_input_active(&self) -> bool {
+        false
+    }
     /// Whether a dropped file can be opened by this editor.
     fn accepts_file_drop(&self) -> bool {
         false

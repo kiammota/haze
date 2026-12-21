@@ -93,7 +93,9 @@ impl App {
         if pressed && (self.info_editing() || self.folder_cell_editing() || self.name_editing()) {
             return false;
         }
-        if pressed && self.focused_hosted_keyboard().is_some() {
+        // An editor may want shortcuts without editing text. In that case the
+        // computer piano still owns its note keys. Releases always pass through.
+        if pressed && self.focused_hosted_text() {
             return false;
         }
         if !pressed {
@@ -141,7 +143,7 @@ impl App {
         // Snap incoming MIDI ▸ Typing to piano keyboard puts the note on the scale (spec: ui/piano-scale-snap.md §4).
         let key = crate::scale_snap::typed(&self.state, 48 + semi + 12 * self.typing_octave);
         // A channel locked to the computer keyboard takes its notes (spec: ui/channel-rack.md §18 Receive notes from).
-        let row = self.state.rack.note_row(crate::rack::NoteSrc::Typing, self.state.selected_channel);
+        let row = self.state.rack.note_row(crate::rack::NoteSrc::Typing, self.typing_channel());
         if !(0..=127).contains(&key) || row >= self.state.session.project.channels.len() {
             return true;
         }
@@ -160,6 +162,21 @@ impl App {
         self.typing_lit_changed();
         self.key_tap(); // spec: ui/tempo-tapper.md §8
         true
+    }
+
+    /// A focused channel editor receives the computer piano even when another rack row was selected.
+    /// Mixer effects have separate keys and leave the rack selection as the target.
+    fn typing_channel(&self) -> usize {
+        if self.state.surface.is_none()
+            && !self.state.no_focus
+            && let Some(Win::Hosted(row)) = self.state.z.last()
+            && self.state.session.project.channels.get(*row).is_some_and(|channel| {
+                matches!(channel.kind, ChannelKind::Plugin | ChannelKind::Sampler | ChannelKind::Layer)
+            })
+        {
+            return *row;
+        }
+        self.state.selected_channel
     }
 
     /// A note of `src` plays its locked channel `row` while another one is focused: the hint bar says so, as the
@@ -192,6 +209,13 @@ impl App {
             self.state.session.live(crate::session::Live::NoteOffTagged { row, key, token: typing_voice(code) });
         }
         self.typing_lit_changed();
+    }
+
+    /// Release typing voices when focus moves and ignore repeats until each key is lifted.
+    pub(crate) fn typing_focus_lost(&mut self) {
+        self.typing_blocked.extend(self.typing_held.iter().map(|h| h.0));
+        self.typing_blocked.extend(self.perf_typed.iter().map(|h| h.0));
+        self.typing_release_all();
     }
 
     /// Held typing-keyboard keys and MIDI notes light on the piano roll's keyboard (§4).

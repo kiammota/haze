@@ -63,6 +63,19 @@ impl App {
         if self.palette_key(key, ctrl, alt) {
             return;
         }
+        // Return keyboard focus to the workspace without closing the editor.
+        // A text field gets Escape first so it can end its edit.
+        if matches!(key, crate::keys::Key::Named(crate::keys::NamedKey::Escape))
+            && !ctrl
+            && !alt
+            && self.release_hosted_keyboard()
+        {
+            return;
+        }
+        // Text fields own editing keys and their repeats before timeline and transport shortcuts.
+        if self.focused_hosted_text() && self.hosted_key(key, ctrl, alt) {
+            return;
+        }
         use crate::keys::{Key, NamedKey};
         // Esc cancels a browser drag (spec: ui/browser.md §3).
         if matches!(key, Key::Named(NamedKey::Escape)) && self.browser_cancel() {
@@ -395,6 +408,7 @@ impl App {
             .iter()
             .map(|h| h.0)
             .chain(self.perf_typed.iter().map(|h| h.0))
+            .chain(self.typing_blocked.iter().copied())
             .filter(|&c| !down(c))
             .collect();
         for code in up {

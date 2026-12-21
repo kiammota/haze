@@ -38,6 +38,8 @@ use x11rb::wrapper::ConnectionExt as _;
 
 use super::*;
 
+mod keyboard;
+
 x11rb::atom_manager! {
     Atoms: AtomsCookie {
         WM_PROTOCOLS,
@@ -87,6 +89,8 @@ struct Conn {
     above: Cell<bool>,
     /// The main window when it is an X11 one (0 under Wayland): frames dock into it.
     owner: Cell<xproto::Window>,
+    /// Keys are observed only on the focused plugin child, never on the root window.
+    keyboard: keyboard::Keyboard,
 }
 
 thread_local! {
@@ -160,6 +164,7 @@ fn conn() -> Result<Rc<Conn>, String> {
         frame_active: Cell::new(false),
         above: Cell::new(above),
         owner: Cell::new(0),
+        keyboard: keyboard::Keyboard::default(),
     });
     CONN.with(|c| *c.borrow_mut() = Some(conn.clone()));
     Ok(conn)
@@ -237,6 +242,7 @@ impl FrameWindow {
         let events = EventMask::EXPOSURE
             | EventMask::BUTTON_PRESS
             | EventMask::BUTTON_RELEASE
+            | EventMask::FOCUS_CHANGE
             | EventMask::POINTER_MOTION
             | EventMask::STRUCTURE_NOTIFY;
         let canvas = Canvas::new(u32::from(px(w, k)), u32::from(px(h, k)), k)?;
@@ -361,6 +367,7 @@ impl FrameWindow {
             hypr_drag: RefCell::new(None),
         });
         conn.frames.borrow_mut().insert(win, Rc::downgrade(&f));
+        conn.keyboard.focus_changed();
         Ok(FrameWindow { f })
     }
 
@@ -1207,7 +1214,11 @@ fn window_of(e: &Event) -> Option<xproto::Window> {
 /// UI tick: handles the frames' window events (input, close, expose) and follows the active window.
 pub fn pump() {
     let Some(conn) = CONN.with(|c| c.borrow().clone()) else { return };
+    let mut keys = Vec::new();
     while let Ok(Some(e)) = conn.c.poll_for_event() {
+        if keyboard::collect(&conn, &e, &mut keys) {
+            continue;
+        }
         if let Event::PropertyNotify(p) = &e {
             if p.window == conn.root && p.atom == conn.atoms._NET_ACTIVE_WINDOW {
                 let active =
@@ -1249,6 +1260,13 @@ pub fn pump() {
             let _ = conn.c.flush();
         }
     }
+    conn.keyboard.enqueue(keys);
+    conn.keyboard.refresh(&conn);
+}
+
+/// Keys sent to the focused plugin child since the last UI tick.
+pub fn take_keys() -> Vec<KeyMsg> {
+    CONN.with(|c| c.borrow().as_ref().map_or_else(Vec::new, |conn| conn.keyboard.take()))
 }
 
 /// The main window gained or lost the keyboard focus: the frames follow (see the module notes).

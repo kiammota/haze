@@ -30,6 +30,49 @@ fn shared_editor_scratch() -> Rc<EditorScratch> {
     })
 }
 
+/// Translate host key events without changing the established shortcut keys.
+/// A text field receives original Unicode characters, including their case.
+fn hosted_editor_keys(key: &crate::keys::Key, ctrl: bool, alt: bool, text_input: bool) -> Option<Vec<api::EditorKey>> {
+    use crate::keys::{Key, NamedKey};
+    use api::EditorKey as K;
+    let key = match key {
+        Key::Character(s) if text_input && !ctrl && !alt => {
+            if s.is_empty() || s.chars().any(char::is_control) {
+                return None;
+            }
+            return Some(s.chars().map(K::Char).collect());
+        }
+        Key::Character(s) => {
+            let mut chars = s.chars();
+            let c = chars.next().filter(char::is_ascii_alphanumeric)?;
+            if chars.next().is_some() {
+                return None;
+            }
+            K::Char(c.to_ascii_uppercase())
+        }
+        Key::Named(k) => match k {
+            NamedKey::Enter => K::Char('\n'),
+            NamedKey::Backspace => K::Char('\u{8}'),
+            NamedKey::Space => K::Space,
+            NamedKey::Delete => K::Delete,
+            NamedKey::Insert => K::Insert,
+            NamedKey::ArrowLeft => K::Left,
+            NamedKey::ArrowRight => K::Right,
+            NamedKey::ArrowUp => K::Up,
+            NamedKey::ArrowDown => K::Down,
+            NamedKey::PageUp => K::PageUp,
+            NamedKey::PageDown => K::PageDown,
+            NamedKey::Home => K::Home,
+            NamedKey::End => K::End,
+            NamedKey::F2 => K::F2,
+            NamedKey::Escape => K::Escape,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(vec![key])
+}
+
 fn with_editor_scratch(scratch: &EditorScratch, w: u32, h: u32, draw: impl FnOnce(&mut Canvas, &mut [u32])) {
     let Some(len) = (w as usize).checked_mul(h as usize) else { return };
     let mut slot = scratch.borrow_mut();
@@ -367,8 +410,8 @@ impl crate::app::App {
         true
     }
 
-    /// A focused internal editor can reserve shortcuts without taking keys from other windows.
-    pub(crate) fn focused_hosted_keyboard(&self) -> Option<usize> {
+    /// The visible internal editor that owns focus, including editors without keyboard shortcuts.
+    fn focused_hosted_window(&self) -> Option<usize> {
         if self.state.surface.is_some()
             || self.state.no_focus
             || self.state.menu_open.is_some()
@@ -391,49 +434,65 @@ impl crate::app::App {
         let crate::app::Win::Hosted(row) = *self.state.z.last()? else { return None };
         let editor = self.state.editor_host.inline(row)?;
         let editor = editor.borrow();
-        let InlineEditor::Plugin(editor) = &*editor else { return None };
-        (!editor.window.get().mini && editor.view.wants_keyboard()).then_some(row)
+        let mini = match &*editor {
+            InlineEditor::Plugin(editor) => editor.window.get().mini,
+            InlineEditor::Sampler(editor) => editor.window.get().mini,
+        };
+        (!mini).then_some(row)
+    }
+
+    /// A focused internal editor can reserve shortcuts without taking keys from other windows.
+    pub(crate) fn focused_hosted_keyboard(&self) -> Option<usize> {
+        let row = self.focused_hosted_window()?;
+        let editor = self.state.editor_host.inline(row)?;
+        matches!(&*editor.borrow(), InlineEditor::Plugin(editor) if editor.view.wants_keyboard() || editor.view.text_input_active())
+            .then_some(row)
+    }
+
+    pub(crate) fn focused_hosted_text(&self) -> bool {
+        let Some(row) = self.focused_hosted_window() else { return false };
+        let Some(editor) = self.state.editor_host.inline(row) else { return false };
+        matches!(&*editor.borrow(), InlineEditor::Plugin(editor) if editor.view.text_input_active())
+    }
+
+    /// Give the workspace its keyboard back while leaving the editor visible.
+    pub(crate) fn release_hosted_keyboard(&mut self) -> bool {
+        let Some(row) = self.focused_hosted_window() else { return false };
+        if self.focused_hosted_text() {
+            self.hosted_key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+        } else if let Some(editor) = self.state.editor_host.inline(row) {
+            let output = match &mut *editor.borrow_mut() {
+                InlineEditor::Plugin(editor) => editor.input(api::Input::Cancel),
+                InlineEditor::Sampler(_) => Vec::new(),
+            };
+            self.hosted_outputs(row, output);
+            self.cancel_inline_editor(row);
+        }
+        self.state.no_focus = true;
+        self.typing_focus_lost();
+        self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
+        true
     }
 
     pub(crate) fn hosted_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
-        use crate::keys::{Key, NamedKey};
-        use api::EditorKey as K;
         let Some(row) = self.focused_hosted_keyboard() else { return false };
-        let key = match key {
-            Key::Character(s) => {
-                let mut chars = s.chars();
-                let Some(c) = chars.next().filter(|c| c.is_ascii_alphanumeric()) else { return false };
-                if chars.next().is_some() {
-                    return false;
-                }
-                K::Char(c.to_ascii_uppercase())
-            }
-            Key::Named(k) => match k {
-                NamedKey::Space => K::Space,
-                NamedKey::Delete => K::Delete,
-                NamedKey::Insert => K::Insert,
-                NamedKey::ArrowLeft => K::Left,
-                NamedKey::ArrowRight => K::Right,
-                NamedKey::ArrowUp => K::Up,
-                NamedKey::ArrowDown => K::Down,
-                NamedKey::PageUp => K::PageUp,
-                NamedKey::PageDown => K::PageDown,
-                NamedKey::Home => K::Home,
-                NamedKey::End => K::End,
-                NamedKey::F2 => K::F2,
-                NamedKey::Escape => K::Escape,
-                _ => return false,
-            },
-            _ => return false,
-        };
         let Some(editor) = self.state.editor_host.inline(row) else { return false };
-        let out = {
+        let text_input = match &*editor.borrow() {
+            InlineEditor::Plugin(editor) => editor.view.text_input_active(),
+            InlineEditor::Sampler(_) => false,
+        };
+        let Some(keys) = hosted_editor_keys(key, ctrl, alt, text_input) else { return false };
+        let mut out = Vec::new();
+        {
             let mut editor = editor.borrow_mut();
             let InlineEditor::Plugin(editor) = &mut *editor else { return false };
-            editor.input(api::Input::Key { key, mods: api::Mods { ctrl, alt, shift: self.shift } })
-        };
+            let mods = api::Mods { ctrl, alt, shift: self.shift };
+            for key in keys {
+                out.extend(editor.input(api::Input::Key { key, mods }));
+            }
+        }
         if out.is_empty() {
-            return false;
+            return text_input;
         }
         self.hosted_outputs(row, out);
         self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
@@ -820,7 +879,7 @@ mod tests {
         assert!(shared_editor_scratch().borrow().is_none());
     }
 
-    struct KeyboardEditor(std::sync::Arc<std::sync::Mutex<Vec<api::Input>>>);
+    struct KeyboardEditor(std::sync::Arc<std::sync::Mutex<Vec<api::Input>>>, bool);
 
     impl api::Editor for KeyboardEditor {
         fn size(&self) -> (u32, u32) {
@@ -835,6 +894,9 @@ mod tests {
         }
         fn wants_keyboard(&self) -> bool {
             true
+        }
+        fn text_input_active(&self) -> bool {
+            self.1
         }
         fn accepts_file_drop(&self) -> bool {
             true
@@ -861,7 +923,7 @@ mod tests {
         let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let factory = api::EditorFactory(std::sync::Arc::new({
             let events = events.clone();
-            move || Box::new(KeyboardEditor(events.clone()))
+            move || Box::new(KeyboardEditor(events.clone(), true))
         }));
         app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
         app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
@@ -875,6 +937,17 @@ mod tests {
             e,
             api::Input::Key { key: api::EditorKey::Char('C'), mods: api::Mods { ctrl: true, .. } }
         )));
+        let playing = app.state.session.transport.playing();
+        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Enter), false, false);
+        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Backspace), false, false);
+        app.key(&crate::keys::Key::Character("éß".into()), false, false);
+        assert_eq!(app.state.session.transport.playing(), playing);
+        let received = events.lock().unwrap();
+        for expected in ['\n', '\u{8}', 'é', 'ß'] {
+            assert!(received.iter().any(|event| matches!(event,
+                api::Input::Key { key: api::EditorKey::Char(ch), .. } if *ch == expected)));
+        }
+        drop(received);
 
         let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);
@@ -932,10 +1005,82 @@ mod tests {
     }
 
     #[test]
+    fn instrument_focus_plays_notes_and_escape_returns_focus_without_closing() {
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let factory = api::EditorFactory(std::sync::Arc::new({
+            let events = events.clone();
+            move || Box::new(KeyboardEditor(events.clone(), false))
+        }));
+        let mut app = hosted_test_app(factory);
+        assert!(app.state.session.project.channels.len() > 1);
+        app.state.selected_channel = 1;
+        if !app.typing_on() {
+            app.toggle_typing();
+        }
+
+        assert!(app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false));
+        assert_eq!(app.typing_held.len(), 1);
+        assert_eq!(app.typing_held[0].1, 0, "the focused instrument receives the note");
+        assert!(app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false));
+        assert_eq!(app.typing_held.len(), 1, "repeats do not retrigger the note");
+
+        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+        assert!(app.state.shown(Win::Hosted(0)));
+        assert!(app.focused_hosted_keyboard().is_none());
+        assert!(app.state.no_focus);
+        assert!(app.typing_held.is_empty(), "Escape releases the sustained note");
+        assert!(app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false));
+        assert!(app.typing_held.is_empty(), "a held key cannot retrigger after focus changes");
+        assert!(app.typing_key(crate::keys::KeyCode::KeyZ, false, false, false));
+        assert!(app.typing_held.is_empty(), "key-up survives the focus change");
+        assert!(app.typing_key(crate::keys::KeyCode::KeyX, true, false, false));
+        assert_eq!(app.typing_held[0].1, 1, "the rack selection resumes after Escape");
+        assert!(app.typing_key(crate::keys::KeyCode::KeyX, false, false, false));
+        assert!(events.lock().unwrap().iter().any(|event| matches!(event, api::Input::Cancel)));
+
+        app.state.raise(Win::Hosted(0));
+        assert_eq!(app.focused_hosted_keyboard(), Some(0));
+    }
+
+    #[test]
+    fn escape_leaves_editor_text_focus_without_closing_the_window() {
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let factory = api::EditorFactory(std::sync::Arc::new({
+            let events = events.clone();
+            move || Box::new(KeyboardEditor(events.clone(), true))
+        }));
+        let mut app = hosted_test_app(factory);
+        if !app.typing_on() {
+            app.toggle_typing();
+        }
+        assert!(!app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false));
+        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+        assert!(app.state.shown(Win::Hosted(0)));
+        assert!(app.focused_hosted_keyboard().is_none());
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|event| matches!(event, api::Input::Key { key: api::EditorKey::Escape, .. }))
+        );
+    }
+
+    #[test]
+    fn escape_releases_an_editor_without_keyboard_shortcuts() {
+        let factory = api::EditorFactory(std::sync::Arc::new(|| Box::new(ResizableEditor(Cell::new((300, 200))))));
+        let mut app = hosted_test_app(factory);
+        assert!(app.focused_hosted_keyboard().is_none());
+        app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
+        assert!(app.state.shown(Win::Hosted(0)));
+        assert!(app.state.no_focus);
+    }
+
+    #[test]
     fn fixed_editor_keeps_its_content_geometry_and_has_no_resize_or_maximize_controls() {
         use crate::app::{Action, EDGE_B, EDGE_R};
         let factory = api::EditorFactory(std::sync::Arc::new(|| {
-            Box::new(KeyboardEditor(std::sync::Arc::new(std::sync::Mutex::new(Vec::new()))))
+            Box::new(KeyboardEditor(std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), true))
         }));
         let mut app = hosted_test_app(factory);
         let win = Win::Hosted(0);
