@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Time stretching and pitch shifting. A portable WSOLA implementation is used by default; builds with a C++ toolchain
-//! can opt into the higher-quality Signalsmith implementation with `native-stretch`.
+//! Time stretching and pitch shifting. Uses Signalsmith Stretch (`native-stretch`, enabled by default);
+//! builds without a C++ toolchain can disable default features to use the portable WSOLA fallback.
 
 #[cfg(feature = "native-stretch")]
 #[path = "stretch/native.rs"]
@@ -210,6 +210,8 @@ mod portable {
         pub fn set_transpose(&mut self, factor: f64) {
             self.transpose = if factor.is_finite() { factor.clamp(0.125, 8.0) } else { 1.0 };
         }
+
+        pub fn set_formant(&mut self, _preserve: bool) {}
 
         pub fn process(&mut self, input: &[f32], left: &mut [f32], right: &mut [f32]) {
             self.input.extend(input.as_chunks::<2>().0.iter().copied());

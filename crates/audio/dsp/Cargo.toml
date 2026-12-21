@@ -9,7 +9,7 @@ license.workspace = true
 doctest = false
 
 [features]
-default = []
+default = ["native-stretch"]
 native-stretch = ["dep:signalsmith-stretch"]
 
 [dependencies]

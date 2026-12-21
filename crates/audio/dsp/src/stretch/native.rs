@@ -96,12 +96,18 @@ pub struct Stream {
     st: Stretch,
     rate: u32,
     out: Vec<f32>,
+    formant: bool,
 }
 
 impl Stream {
     /// A stretcher for audio at `rate` Hz.
     pub fn new(rate: u32) -> Stream {
-        Stream { st: Stretch::preset_default(2, rate.max(1)), rate, out: Vec::new() }
+        Stream {
+            st: Stretch::preset_default(2, rate.max(1)),
+            rate,
+            out: Vec::with_capacity(512),
+            formant: false,
+        }
     }
 
     /// The rate it was made for.
@@ -141,6 +147,14 @@ impl Stream {
     /// Multiplies the pitch by `factor` from the next frames on.
     pub fn set_transpose(&mut self, factor: f64) {
         self.st.set_transpose_factor(factor as f32, None);
+    }
+
+    /// Enables or disables formant preservation (Stretch Pro).
+    pub fn set_formant(&mut self, preserve: bool) {
+        if self.formant != preserve {
+            self.formant = preserve;
+            self.st.set_formant_factor(1.0, preserve);
+        }
     }
 
     /// Feeds `input` (interleaved stereo) and writes `left.len()` frames out.
