@@ -24,7 +24,13 @@ fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().expect("fixed ZIP header"))
 }
 
+#[cfg(test)]
 pub(crate) fn validate_zip_layout(target: &Path) -> Result<(), String> {
+    validate_zip_layout_cancelled(target, &|| false)
+}
+
+pub(crate) fn validate_zip_layout_cancelled(target: &Path, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+    crate::check_open_cancelled(cancelled)?;
     let mut file = File::open(target).map_err(|error| error.to_string())?;
     let size = file.metadata().map_err(|error| error.to_string())?.len();
     if size > MAX_FILE_BYTES {
@@ -61,6 +67,7 @@ pub(crate) fn validate_zip_layout(target: &Path) -> Result<(), String> {
     let mut ranges = Vec::with_capacity(count);
     let mut names = BTreeSet::new();
     for _ in 0..count {
+        crate::check_open_cancelled(cancelled)?;
         if pos + 46 > central_end {
             return Err("HZ contains a truncated ZIP central entry".into());
         }

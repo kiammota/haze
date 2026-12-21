@@ -710,7 +710,9 @@ fn read_checked_project(
     if cancelled() {
         return Err(("Project opening cancelled".into(), None));
     }
-    loaded
+    let loaded = loaded?;
+    progress("Project ready", 1.0);
+    Ok(loaded)
 }
 
 pub fn read_with_metadata_cancelled(
@@ -719,11 +721,18 @@ pub fn read_with_metadata_cancelled(
     mut progress: impl FnMut(&str, f32),
     cancelled: impl Fn() -> bool,
 ) -> Result<OpenedProject, (String, Option<String>)> {
+    // A failed associated HZ can fall back to its FLP after reporting substantial progress.
+    // Keep the panel moving forward through that fallback and through metadata loading.
+    let mut highest = 0.0f32;
+    let mut report = |stage: &str, amount: f32| {
+        highest = highest.max(amount);
+        progress(stage, highest);
+    };
     let mut warning = None;
     if let Some(associated) = associated_hz.filter(|_| crate::project_files::is_flp(path)) {
         if crate::project_files::is_hz(associated) {
-            progress("Reading associated HZ project", 0.0);
-            match read_checked_project(associated, &mut progress, &cancelled) {
+            report("Reading associated HZ project", 0.0);
+            match read_checked_project(associated, &mut report, &cancelled) {
                 Ok(CheckedProject { file, project, converted, metadata, identity }) => {
                     return Ok(OpenedProject {
                         file,
@@ -747,7 +756,7 @@ pub fn read_with_metadata_cancelled(
         }
     }
     let CheckedProject { file, project, converted, metadata, identity } =
-        read_checked_project(path, &mut progress, &cancelled)?;
+        read_checked_project(path, &mut report, &cancelled)?;
     if !metadata.opaque_entries.is_empty() {
         hazelog::warn!(
             "HZ contains {} invalid metadata entries, preserving their bytes",
@@ -783,7 +792,7 @@ fn read_with_progress_and_assets(
 ) -> Result<LoadedProject, OpenError> {
     let native = if is_hz_archive(path) {
         progress("Reading HZ container", 0.0);
-        hz::read_project(path).map_err(|e| (e, None))?
+        hz::read_project_cancelled(path, &cancelled).map_err(|e| (e, None))?
     } else {
         let mut file = std::fs::File::open(path).map_err(|e| (e.to_string(), None))?;
         let size = file.metadata().ok().map(|m| m.len());
@@ -836,7 +845,7 @@ fn read_with_progress_and_assets(
         return Err(("Project opening cancelled".into(), None));
     }
     progress("Building project", 0.75);
-    let result = match upgraded.and_then(|converted| Ok((flp::project::load(&f)?, converted))) {
+    match upgraded.and_then(|converted| Ok((flp::project::load(&f)?, converted))) {
         Ok((mut p, converted)) => {
             let provenance = if is_hz_archive(path) {
                 progress("Restoring embedded samples", 0.9);
@@ -853,11 +862,7 @@ fn read_with_progress_and_assets(
             Err((flp::project::ProjectError::LegacyLayout(v.clone()).to_string(), Some(v)))
         }
         Err(e) => Err((e.to_string(), None)),
-    };
-    if result.is_ok() {
-        progress("Project ready", 1.0);
     }
-    result
 }
 
 /// The plugin host's work on one tick without an interface (`--render`, `--serve`): the opened project's loading, the
@@ -1133,13 +1138,16 @@ fn save_asset_paths(
     project: &Project,
     metadata: &hz::HazeMetadata,
 ) -> Vec<(String, PathBuf)> {
+    let mut provenance = std::collections::HashMap::new();
+    for entry in &metadata.asset_provenance {
+        provenance.entry(entry.source_path.as_str()).or_insert(entry);
+    }
     asset_paths(settings, project)
         .into_iter()
         .map(|(source, resolved)| {
-            let path =
-                metadata.asset_provenance.iter().find(|entry| entry.source_path == source).map_or(resolved, |entry| {
-                    PathBuf::from(crate::plugins::resolve_sample(settings, &entry.runtime_path))
-                });
+            let path = provenance
+                .get(source.as_str())
+                .map_or(resolved, |entry| PathBuf::from(crate::plugins::resolve_sample(settings, &entry.runtime_path)));
             (source, path)
         })
         .collect()
@@ -1165,11 +1173,19 @@ fn load_hz_assets_with_recovery(
     metadata: &mut hz::HazeMetadata,
     cancelled: &impl Fn() -> bool,
 ) -> Result<Vec<hz::Asset>, String> {
+    use std::collections::{HashMap, HashSet, VecDeque};
+
     let mut assets = Vec::new();
     let mut unavailable = Vec::new();
+    let mut by_source: HashMap<String, VecDeque<usize>> = HashMap::new();
+    for (index, entry) in metadata.asset_provenance.iter().enumerate() {
+        by_source.entry(entry.source_path.clone()).or_default().push_back(index);
+    }
+    let mut replaced = HashSet::new();
     for (raw, resolved) in paths {
         save_not_cancelled(cancelled)?;
-        let existing = metadata.asset_provenance.iter().find(|entry| entry.source_path == *raw);
+        let previous = by_source.get(raw).and_then(|indices| indices.front()).copied();
+        let existing = previous.map(|index| &metadata.asset_provenance[index]);
         if let Some(entry) = existing {
             // A linked-only reference must remain linked-only. A cache contains the
             // stored representation rather than the original source bytes.
@@ -1183,7 +1199,9 @@ fn load_hz_assets_with_recovery(
             });
             if entry.chunk.is_some()
                 && entry.preservation_error.is_none()
-                && original.is_some_and(|hash| hz::asset_file_matches(resolved, hash))
+                && let Some(hash) = original
+                && hz::asset_file_matches_cancelled(resolved, hash, cancelled)
+                    .map_err(|_| "Project saving cancelled".to_string())?
             {
                 continue;
             }
@@ -1206,15 +1224,19 @@ fn load_hz_assets_with_recovery(
             if n == 0 {
                 break;
             }
+            if (data.len() as u64).saturating_add(n as u64) > hz::MAX_ASSET_BYTES {
+                return Err(format!("Sample exceeds the safe HZ asset limit: {}", resolved.display()));
+            }
+            data.try_reserve(n)
+                .map_err(|error| format!("Could not allocate sample {}: {error}", resolved.display()))?;
             data.extend_from_slice(&chunk[..n]);
         }
         // Only discard the old index entry after the replacement has been read successfully.
-        let previous = metadata
-            .asset_provenance
-            .iter()
-            .position(|entry| entry.source_path == *raw)
-            .map(|index| metadata.asset_provenance.remove(index));
-        let reference = previous.as_ref().map(|entry| &entry.reference);
+        if let Some(index) = previous {
+            by_source.get_mut(raw).expect("indexed asset").pop_front();
+            replaced.insert(index);
+        }
+        let reference = previous.map(|index| &metadata.asset_provenance[index].reference);
         assets.push(hz::Asset {
             source_path: raw.clone(),
             data,
@@ -1230,6 +1252,12 @@ fn load_hz_assets_with_recovery(
             embedded: true,
         });
     }
+    let mut index = 0;
+    metadata.asset_provenance.retain(|_| {
+        let keep = !replaced.contains(&index);
+        index += 1;
+        keep
+    });
     crate::project_assets::recover_missing_assets(previous, &mut unavailable, metadata, cancelled)?;
     for (_, path) in unavailable {
         hazelog::warn!("Could not embed sample {}", path.display());

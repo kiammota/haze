@@ -655,7 +655,121 @@ pub fn memory_load_percent() -> Option<u32> {
     Some((100 * total.saturating_sub(kb("MemAvailable:")?) / total).min(100) as u32)
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+/// Estimate resident, non-cache memory from Mach page counters. File-backed
+/// pages are excluded, and purgeable pages are subtracted from anonymous
+/// pages. This intentionally errs toward retaining warm rings when cache is
+/// reclaimable. An inconsistent snapshot must not trigger memory pressure.
+#[cfg(any(target_os = "macos", test))]
+fn mac_memory_load(
+    total_bytes: u64,
+    page_bytes: u64,
+    internal: u32,
+    purgeable: u32,
+    wired: u32,
+    compressed: u32,
+) -> Option<u32> {
+    if !page_bytes.is_power_of_two() {
+        return None;
+    }
+    let total = total_bytes / page_bytes;
+    let (internal, purgeable, wired, compressed) =
+        (u64::from(internal), u64::from(purgeable), u64::from(wired), u64::from(compressed));
+    if total == 0 || [internal, purgeable, wired, compressed].iter().any(|&count| count > total) {
+        return None;
+    }
+    let used = internal.saturating_sub(purgeable).checked_add(wired)?.checked_add(compressed)?;
+    if used > total {
+        return None;
+    }
+    Some(((u128::from(used) * 100) / u128::from(total)) as u32)
+}
+
+#[cfg(target_os = "macos")]
+pub fn memory_load_percent() -> Option<u32> {
+    mod mach {
+        use std::ffi::{c_char, c_void};
+
+        // Matches vm_statistics64 in <mach/vm_statistics.h>, including the
+        // fields added in revisions 1 and 2. Counts are in 32-bit Mach words.
+        #[repr(C)]
+        #[derive(Default)]
+        pub struct VmStatistics64 {
+            pub _free: u32,
+            pub _active: u32,
+            pub _inactive: u32,
+            pub wired: u32,
+            pub _counters: [u64; 9],
+            pub purgeable: u32,
+            pub _speculative: u32,
+            pub _compression_counters: [u64; 4],
+            pub compressed: u32,
+            pub _throttled: u32,
+            pub _external: u32,
+            pub internal: u32,
+            pub _uncompressed: u64,
+            pub _swapped: u64,
+        }
+        const _: () = assert!(std::mem::size_of::<VmStatistics64>() == 160);
+
+        unsafe extern "C" {
+            pub fn sysctlbyname(
+                name: *const c_char,
+                old: *mut c_void,
+                old_len: *mut usize,
+                new: *mut c_void,
+                new_len: usize,
+            ) -> i32;
+            pub fn mach_host_self() -> u32;
+            pub fn host_page_size(host: u32, page_size: *mut usize) -> i32;
+            pub fn host_statistics64(host: u32, flavor: i32, info: *mut i32, count: *mut u32) -> i32;
+            pub fn mach_port_deallocate(task: u32, port: u32) -> i32;
+            pub static mach_task_self_: u32;
+        }
+    }
+
+    const HOST_VM_INFO64: i32 = 4;
+    let mut total: u64 = 0;
+    let mut total_len = size_of::<u64>();
+    // SAFETY: the pointers address writable values of the declared sizes.
+    let result = unsafe {
+        mach::sysctlbyname(
+            c"hw.memsize".as_ptr(),
+            std::ptr::from_mut(&mut total).cast(),
+            &mut total_len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if result != 0 || total_len != size_of::<u64>() || total == 0 {
+        return None;
+    }
+
+    // mach_host_self returns a send right. Release it on every path after
+    // obtaining the page size and statistics.
+    let host = unsafe { mach::mach_host_self() };
+    if host == 0 || host == u32::MAX {
+        return None;
+    }
+    let mut page_size = 0usize;
+    let mut stats = mach::VmStatistics64::default();
+    let mut count = (size_of::<mach::VmStatistics64>() / size_of::<i32>()) as u32;
+    // SAFETY: the output buffers have the layouts and word count required by
+    // Mach. The host send right remains valid until it is deallocated.
+    let (page_result, stats_result) = unsafe {
+        let page_result = mach::host_page_size(host, &mut page_size);
+        let stats_result =
+            mach::host_statistics64(host, HOST_VM_INFO64, std::ptr::from_mut(&mut stats).cast(), &mut count);
+        let _ = mach::mach_port_deallocate(mach::mach_task_self_, host);
+        (page_result, stats_result)
+    };
+    let required_words = (std::mem::offset_of!(mach::VmStatistics64, internal) + size_of::<u32>()) / size_of::<i32>();
+    if page_result != 0 || stats_result != 0 || (count as usize) < required_words {
+        return None;
+    }
+    mac_memory_load(total, page_size as u64, stats.internal, stats.purgeable, stats.wired, stats.compressed)
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub fn memory_load_percent() -> Option<u32> {
     None
 }
@@ -1246,6 +1360,27 @@ mod residency_tests {
         assert!(under_memory_pressure(false, 85));
         assert!(under_memory_pressure(true, 79));
         assert!(!under_memory_pressure(true, 74));
+    }
+
+    #[test]
+    fn mac_memory_load_excludes_file_cache_and_purgeable_pages() {
+        const PAGE: u64 = 16_384;
+        let total = 1000 * PAGE;
+        assert_eq!(mac_memory_load(total, PAGE, 500, 100, 200, 100), Some(70));
+        assert_eq!(mac_memory_load(total, PAGE, 0, 0, 100, 0), Some(10));
+        assert_eq!(mac_memory_load(total, PAGE, 740, 0, 100, 0), Some(84));
+        assert_eq!(mac_memory_load(total, PAGE, 750, 0, 100, 0), Some(85));
+        assert!(!under_memory_pressure(false, mac_memory_load(total, PAGE, 740, 0, 100, 0).unwrap()));
+        assert!(under_memory_pressure(false, mac_memory_load(total, PAGE, 750, 0, 100, 0).unwrap()));
+    }
+
+    #[test]
+    fn invalid_mac_memory_snapshots_cannot_trigger_pressure() {
+        assert_eq!(mac_memory_load(1024, 0, 0, 0, 0, 0), None);
+        assert_eq!(mac_memory_load(1024, 3, 0, 0, 0, 0), None);
+        assert_eq!(mac_memory_load(1024, 4096, 0, 0, 0, 0), None);
+        assert_eq!(mac_memory_load(4096 * 100, 4096, 101, 0, 0, 0), None);
+        assert_eq!(mac_memory_load(4096 * 100, 4096, 80, 0, 20, 1), None);
     }
 
     #[test]

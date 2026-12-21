@@ -17,10 +17,12 @@ mod zip_layout;
 mod opaque;
 pub mod recovery;
 
-use zip_layout::validate_zip_layout;
+use zip_layout::validate_zip_layout_cancelled;
 
 pub use error::HzError;
-pub use assets::{AssetProvenance, AssetReader, EmbeddedAsset, asset_cache_key, asset_file_matches};
+pub use assets::{
+    AssetProvenance, AssetReader, EmbeddedAsset, asset_cache_key, asset_file_matches, asset_file_matches_cancelled,
+};
 pub use opaque::OpaqueChunk;
 pub use format::{FORMAT_VERSION, MAGIC, MANIFEST, PROJECT_CHUNK};
 pub use endian::{read_f32_le, read_f64_le, read_u16_le, read_u32_le, read_u64_le};
@@ -39,6 +41,7 @@ pub const INDEX: &str = "index.json";
 pub const MAX_ENTRIES: usize = limits::LIMITS.max_entries;
 pub const MAX_FILE_BYTES: u64 = limits::LIMITS.max_file_bytes;
 pub const MAX_CHUNK_BYTES: u64 = limits::LIMITS.max_chunk_bytes;
+pub const MAX_ASSET_BYTES: u64 = limits::LIMITS.max_asset_bytes;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Manifest {
@@ -1719,16 +1722,24 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
 }
 
 pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
-    validate_zip_layout(target)?;
+    read_project_cancelled(target, || false)
+}
+
+/// Reads and validates the project, checking cancellation between bounded reads and hashes.
+pub fn read_project_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> Result<Vec<u8>, String> {
+    let cancelled: &dyn Fn() -> bool = &cancelled;
+    check_open_cancelled(cancelled)?;
+    validate_zip_layout_cancelled(target, cancelled)?;
+    check_open_cancelled(cancelled)?;
     let file = File::open(target).map_err(|e| e.to_string())?;
     let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
     if zip.len() > MAX_ENTRIES {
         return Err(format!("HZ holds too many chunks (more than {MAX_ENTRIES})"));
     }
-    let manifest = read_entry_limited(&mut zip, MANIFEST, 4 * 1024 * 1024)?;
+    let manifest = read_entry_limited_cancelled(&mut zip, MANIFEST, 4 * 1024 * 1024, cancelled)?;
     let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
     validate_manifest(&manifest)?;
-    let index = read_entry_limited(&mut zip, INDEX, 16 * 1024 * 1024)?;
+    let index = read_entry_limited_cancelled(&mut zip, INDEX, 16 * 1024 * 1024, cancelled)?;
     let index: Index = serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
     if index.format_version != manifest.format_version || !matches!(index.format_version, 1 | FORMAT_VERSION) {
         return Err(format!("unsupported HZ index version {}", index.format_version));
@@ -1741,6 +1752,7 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
         return Err("HZ index contains too many chunks".into());
     }
     for entry in &index.chunks {
+        check_open_cancelled(cancelled)?;
         if !safe_name(&entry.name) {
             return Err(format!("unsafe HZ entry name: {}", entry.name));
         }
@@ -1810,20 +1822,24 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
         }
     }
     let project_entry = project_entry.ok_or_else(|| "HZ index has no project chunk".to_string())?;
-    let project = read_chunk_limited(&mut zip, &project_entry, limits::LIMITS.max_project_chunk_bytes)?;
+    let project = read_chunk_limited_cancelled(
+        &mut zip,
+        &project_entry,
+        limits::LIMITS.max_project_chunk_bytes,
+        Some(cancelled),
+    )?;
     if project.len() as u64 != project_entry.uncompressed_size {
         return Err("HZ project chunk size mismatch".into());
     }
-    if sha256_hex(&project) != project_entry.sha256.as_deref().unwrap_or_default() {
-        return Err("HZ project chunk SHA-256 mismatch".into());
-    }
-    let project_hash = sha256_hex(&project);
+    // The chunk reader already verified the hash. The project must have one even when empty.
+    let project_hash = project_entry.sha256.as_deref().ok_or_else(|| "HZ project chunk has no SHA-256".to_string())?;
     for entry in &index.chunks {
+        check_open_cancelled(cancelled)?;
         if matches!(entry.name.as_str(), "model/patterns.hzn" | "model/automations.hza") {
-            if entry.source_sha256.as_deref() != Some(project_hash.as_str()) {
+            if entry.source_sha256.as_deref() != Some(project_hash) {
                 continue;
             }
-            if let Ok(cache) = read_chunk_limited(&mut zip, entry, MAX_CHUNK_BYTES) {
+            if let Ok(cache) = read_chunk_limited_cancelled(&mut zip, entry, MAX_CHUNK_BYTES, Some(cancelled)) {
                 let valid = if entry.name == "model/patterns.hzn" {
                     validate_compact_patterns(&cache)
                 } else {
@@ -1835,26 +1851,39 @@ pub fn read_project(target: &Path) -> Result<Vec<u8>, String> {
             }
         }
     }
+    check_open_cancelled(cancelled)?;
     Ok(project)
 }
 
 /// Reads the container manifest and chunk index without decompressing project or plugin payloads.
 pub fn read_manifest_and_index(target: &Path) -> Result<(Manifest, Index), String> {
-    validate_zip_layout(target)?;
+    read_manifest_and_index_cancelled(target, || false)
+}
+
+/// Reads the manifest and index with cancellation during bounded decompression.
+pub fn read_manifest_and_index_cancelled(
+    target: &Path,
+    cancelled: impl Fn() -> bool,
+) -> Result<(Manifest, Index), String> {
+    let cancelled: &dyn Fn() -> bool = &cancelled;
+    check_open_cancelled(cancelled)?;
+    validate_zip_layout_cancelled(target, cancelled)?;
+    check_open_cancelled(cancelled)?;
     let file = File::open(target).map_err(|e| e.to_string())?;
     let mut zip = ZipArchive::new(file).map_err(|e| format!("invalid HZ container: {e}"))?;
     if zip.len() > MAX_ENTRIES {
         return Err(format!("HZ holds too many chunks (more than {MAX_ENTRIES})"));
     }
-    let manifest = read_entry_limited(&mut zip, MANIFEST, 4 * 1024 * 1024)?;
+    let manifest = read_entry_limited_cancelled(&mut zip, MANIFEST, 4 * 1024 * 1024, cancelled)?;
     let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|e| format!("invalid HZ manifest: {e}"))?;
     validate_manifest(&manifest)?;
-    let index = read_entry_limited(&mut zip, INDEX, 16 * 1024 * 1024)?;
+    let index = read_entry_limited_cancelled(&mut zip, INDEX, 16 * 1024 * 1024, cancelled)?;
     let index: Index = serde_json::from_slice(&index).map_err(|e| format!("invalid HZ index: {e}"))?;
     if index.format_version != manifest.format_version || index.chunks.len() > limits::LIMITS.max_entries {
         return Err("invalid HZ index".into());
     }
     for entry in &index.chunks {
+        check_open_cancelled(cancelled)?;
         if !safe_name(&entry.name)
             || entry.uncompressed_size > MAX_CHUNK_BYTES
             || entry.compressed_size > MAX_CHUNK_BYTES
@@ -1872,7 +1901,7 @@ pub fn read_metadata(target: &Path) -> Result<HazeMetadata, String> {
 }
 
 pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> Result<HazeMetadata, String> {
-    let (manifest, index) = read_manifest_and_index(target)?;
+    let (manifest, index) = read_manifest_and_index_cancelled(target, &cancelled)?;
     let file = File::open(target).map_err(|error| error.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|error| error.to_string())?;
     let mut total = 0u64;
@@ -1923,7 +1952,12 @@ pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> R
         {
             return Err("HZ metadata exceeds the safe size limit".into());
         }
-        let bytes = read_chunk_limited(&mut archive, entry, limits::LIMITS.max_metadata_json_bytes)?;
+        let bytes = read_chunk_limited_cancelled(
+            &mut archive,
+            entry,
+            limits::LIMITS.max_metadata_json_bytes,
+            Some(&cancelled),
+        )?;
         match serde_json::from_slice(&bytes) {
             Ok(value) => metadata.entries.push(MetadataEntry { name: entry.name.clone(), value }),
             Err(_) => metadata.opaque_entries.push(OpaqueMetadataEntry { name: entry.name.clone(), bytes }),
@@ -1947,6 +1981,7 @@ pub fn read_metadata_cancelled(target: &Path, cancelled: impl Fn() -> bool) -> R
     let project_metadata =
         metadata.entries.iter().find(|entry| entry.name == "meta/project.json").map(|entry| &entry.value);
     metadata.project_identity = Some(identity_from_manifest(&manifest, project_metadata));
+    check_open_cancelled(&cancelled)?;
     Ok(metadata)
 }
 
@@ -1974,10 +2009,61 @@ fn read_chunk_limited<R: Read + Seek>(
     entry: &ChunkEntry,
     limit: u64,
 ) -> Result<Vec<u8>, String> {
-    let stored = read_entry_limited(zip, &entry.name, limit.max(entry.compressed_size))?;
+    read_chunk_limited_cancelled(zip, entry, limit, None)
+}
+
+fn check_open_cancelled(cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+    if cancelled() { Err("Project opening cancelled".into()) } else { Ok(()) }
+}
+
+/// Reads bounded blocks so cancellation also interrupts decompression of a large chunk.
+fn read_blocks_cancelled(
+    reader: impl Read,
+    limit: u64,
+    name: &str,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, String> {
+    let mut reader = reader.take(limit.saturating_add(1));
+    let mut bytes = Vec::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        check_open_cancelled(cancelled)?;
+        let count = match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error.to_string()),
+        };
+        if (bytes.len() as u64).saturating_add(count as u64) > limit {
+            return Err(format!("HZ chunk {name} exceeds the safe size limit"));
+        }
+        bytes.try_reserve(count).map_err(|error| format!("Could not allocate HZ chunk {name}: {error}"))?;
+        bytes.extend_from_slice(&buffer[..count]);
+    }
+    check_open_cancelled(cancelled)?;
+    Ok(bytes)
+}
+
+fn read_chunk_limited_cancelled<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    entry: &ChunkEntry,
+    limit: u64,
+    cancelled: Option<&dyn Fn() -> bool>,
+) -> Result<Vec<u8>, String> {
+    let stored = match cancelled {
+        Some(cancelled) => read_entry_limited_cancelled(zip, &entry.name, limit.max(entry.compressed_size), cancelled)?,
+        None => read_entry_limited(zip, &entry.name, limit.max(entry.compressed_size))?,
+    };
     let decoded = match entry.codec.as_str() {
         "stored" => stored,
-        "zstd" => compression::decode_zstd(&stored, limit, &entry.name).map_err(|error| error.to_string())?,
+        "zstd" => match cancelled {
+            Some(cancelled) => {
+                let decoder = zstd::stream::read::Decoder::new(stored.as_slice())
+                    .map_err(|error| format!("invalid Zstandard chunk {}: {error}", entry.name))?;
+                read_blocks_cancelled(decoder, limit, &entry.name, cancelled)?
+            }
+            None => compression::decode_zstd(&stored, limit, &entry.name).map_err(|error| error.to_string())?,
+        },
         "deflate" => stored,
         other => return Err(format!("unsupported HZ codec {other} for {}", entry.name)),
     };
@@ -1986,7 +2072,14 @@ fn read_chunk_limited<R: Read + Seek>(
     }
     // Early writers omitted the hash for empty chunks. Their contents are unambiguous.
     let valid_hash = match entry.sha256.as_deref() {
-        Some(hash) => sha256_hex(&decoded) == hash,
+        Some(hash) => match cancelled {
+            Some(cancelled) => {
+                checksum::sha256_hex_cancelled(&decoded, cancelled)
+                    .map_err(|_| "Project opening cancelled".to_string())?
+                    == hash
+            }
+            None => sha256_hex(&decoded) == hash,
+        },
         None => decoded.is_empty(),
     };
     if !valid_hash {
@@ -1997,6 +2090,20 @@ fn read_chunk_limited<R: Read + Seek>(
         return Err(format!("HZ chunk {} CRC32 mismatch", entry.name));
     }
     Ok(decoded)
+}
+
+fn read_entry_limited_cancelled<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    name: &str,
+    limit: u64,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, String> {
+    check_open_cancelled(cancelled)?;
+    let entry = zip.by_name(name).map_err(|error| format!("missing HZ chunk {name}: {error}"))?;
+    if entry.size() > limit {
+        return Err(format!("HZ chunk {name} exceeds the safe size limit"));
+    }
+    read_blocks_cancelled(entry, limit, name, cancelled)
 }
 
 fn read_entry_limited<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, limit: u64) -> Result<Vec<u8>, String> {

@@ -9,7 +9,7 @@
 //!
 // spec: ui/project-loading.md
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
@@ -32,6 +32,29 @@ struct SampleRequest {
     raw_path: String,
     decode: bool,
     waveform: bool,
+}
+
+/// Resolves each raw path only once, even when thousands of channels share a sample.
+fn sample_requests(project: &model::Project) -> (usize, Vec<SampleRequest>) {
+    let mut rows = 0;
+    let mut requests: Vec<SampleRequest> = Vec::new();
+    let mut by_path = HashMap::new();
+    for ch in project.channels.iter().filter(|ch| ch.kind.is_sampler()) {
+        rows += 1;
+        let Some(path) = ch.sample_path.as_deref().filter(|path| !path.is_empty()) else { continue };
+        let flags = ch.sound.sampler_flags.unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
+        let waveform = ch.kind == model::ChannelKind::AudioClip;
+        let decode = waveform || flags & model::ChannelSound::KEEP_ON_DISK == 0;
+        if let Some(&index) = by_path.get(path) {
+            let request: &mut SampleRequest = &mut requests[index];
+            request.decode |= decode;
+            request.waveform |= waveform;
+        } else {
+            by_path.insert(path, requests.len());
+            requests.push(SampleRequest { raw_path: path.to_owned(), decode, waveform });
+        }
+    }
+    (rows, requests)
 }
 
 struct SampleJob {
@@ -145,26 +168,15 @@ pub struct Loading {
     wave_paths: Vec<String>,
     ready_waves: Vec<(String, Option<crate::edit::playlist::Wave>)>,
     planned: bool,
+    /// The loading window prevents edits while rows are being hosted.
+    sampler_cursor: usize,
     cancelled: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Loading {
     /// Starts decoding the sample files of `project`'s sampler channels on worker threads.
     pub fn start(st: &crate::settings_file::SettingsStore, project: &model::Project) -> Loading {
-        let samplers: Vec<&model::Channel> = project.channels.iter().filter(|c| c.kind.is_sampler()).collect();
-        let mut sample_paths = Vec::new();
-        for ch in &samplers {
-            let Some(path) = ch.sample_path.as_deref().filter(|path| !path.is_empty()) else {
-                continue;
-            };
-            let flags = ch.sound.sampler_flags.unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
-            let waveform = ch.kind == model::ChannelKind::AudioClip;
-            sample_paths.push(SampleRequest {
-                raw_path: path.to_owned(),
-                decode: waveform || flags & model::ChannelSound::KEEP_ON_DISK == 0,
-                waveform,
-            });
-        }
+        let (rows, sample_paths) = sample_requests(project);
         let wave_paths: BTreeSet<String> =
             sample_paths.iter().filter(|request| request.waveform).map(|request| request.raw_path.clone()).collect();
         let queue = Arc::new(Mutex::new(Vec::new()));
@@ -319,7 +331,7 @@ impl Loading {
         Loading {
             files: 0,
             decoded: 0,
-            rows: samplers.len(),
+            rows,
             hosted: 0,
             plugins,
             plugins_done: 0,
@@ -344,6 +356,7 @@ impl Loading {
             wave_paths: wave_paths.into_iter().collect(),
             ready_waves: Vec::new(),
             planned: false,
+            sampler_cursor: 0,
             cancelled,
         }
     }
@@ -486,7 +499,7 @@ impl Loading {
 
     /// Progress 0..=1 over decoding, starting instances, starting plugins and building the played samples.
     pub fn progress(&self) -> f32 {
-        let built = self.builds.map_or(0, |most| most - self.builds_left());
+        let built = self.builds.map_or(0, |most| most.saturating_sub(self.builds_left()));
         let total = self.files + self.rows + self.plugins + self.builds.unwrap_or(0);
         if total == 0 {
             return 1.0;
@@ -724,17 +737,28 @@ pub fn tick(ses: &mut crate::session::Session, scanning: bool) -> Option<bool> {
 /// With a `deadline` it stops after the instance that passes it; returns whether every sampler row is done.
 pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::time::Instant>) -> bool {
     let Some(index) = ses.plugins.index_of(crate::plugins::LEMON_SAMPLER) else { return true };
+    // These lists grow with the project. Membership checks in the channel loop must stay constant-time.
+    let hosted: HashSet<_> = ses.hosted_rows.iter().copied().collect();
+    let failed: HashSet<_> = ses.plugins.sampler_failed.iter().copied().collect();
     let mut added = false;
     let mut done = true;
-    for row in 0..ses.project.channels.len() {
+    let start = ses.loading.as_ref().map_or(0, |loading| loading.sampler_cursor).min(ses.project.channels.len());
+    let mut cursor = start;
+    let mut attempted = false;
+    for row in start..ses.project.channels.len() {
         let ch = &ses.project.channels[row];
-        if !ch.kind.is_sampler() || ses.hosted_rows.contains(&row) || ses.plugins.sampler_failed.contains(&row) {
+        if !ch.kind.is_sampler() || hosted.contains(&row) || failed.contains(&row) {
+            cursor = row + 1;
             continue;
         }
-        if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+        // Starting one pending row guarantees progress even if an earlier stage
+        // consumed this tick's entire time budget.
+        if attempted && deadline.is_some_and(|d| std::time::Instant::now() >= d) {
             done = false;
             break;
         }
+        attempted = true;
+        cursor = row + 1;
         let planning_error = ses.loading.as_ref().and_then(|l| l.planning_error.clone());
         if let Some(error) = planning_error {
             ses.plugins.sampler_failed.push(row);
@@ -810,6 +834,9 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
                 ses.touched.views.push(crate::session::View::Message(format!("Lemon Sampler: {e}")));
             }
         }
+    }
+    if let Some(loading) = &mut ses.loading {
+        loading.sampler_cursor = cursor;
     }
     if added {
         ses.transport.set_instruments(ses.plugins.instruments());

@@ -29,26 +29,60 @@ fn extension(asset: &hz::EmbeddedAsset, source: &str) -> String {
         .map_or_else(|| "raw".into(), |ext| ext.to_ascii_lowercase())
 }
 
-fn reference<'a>(assets: &'a [hz::EmbeddedAsset], source: &str) -> Option<&'a hz::EmbeddedAsset> {
-    // Repeated references to the same payload are common when channels share a sample.
-    let unique = |matches: Vec<&'a hz::EmbeddedAsset>| {
-        let first = *matches.first()?;
-        matches.iter().all(|asset| asset.sha256 == first.sha256).then_some(first)
-    };
-    let exact: Vec<_> = assets
-        .iter()
-        .filter(|asset| asset.source_path.as_deref() == Some(source) || asset.relative_path.as_deref() == Some(source))
-        .collect();
-    if !exact.is_empty() {
-        return unique(exact);
+/// Indexes paths once. An ambiguous path remains present with no match, so it cannot
+/// accidentally fall back to a portable name. Repeated references to the same hash are safe.
+struct ReferenceIndex<'a> {
+    exact: HashMap<&'a str, Option<&'a hz::EmbeddedAsset>>,
+    portable: HashMap<&'a str, Option<&'a hz::EmbeddedAsset>>,
+}
+
+impl<'a> ReferenceIndex<'a> {
+    fn new(assets: &'a [hz::EmbeddedAsset]) -> Self {
+        fn insert<'a>(
+            map: &mut HashMap<&'a str, Option<&'a hz::EmbeddedAsset>>,
+            name: &'a str,
+            asset: &'a hz::EmbeddedAsset,
+        ) {
+            map.entry(name)
+                .and_modify(|entry| {
+                    if entry.is_some_and(|first| first.sha256 != asset.sha256) {
+                        *entry = None;
+                    }
+                })
+                .or_insert(Some(asset));
+        }
+        let mut index = Self { exact: HashMap::new(), portable: HashMap::new() };
+        for asset in assets {
+            for path in [asset.source_path.as_deref(), asset.relative_path.as_deref()].into_iter().flatten() {
+                insert(&mut index.exact, path, asset);
+            }
+            if asset.source_path.is_none()
+                && let Some(name) = asset.portable_name.as_deref()
+            {
+                insert(&mut index.portable, name, asset);
+            }
+        }
+        index
     }
-    // Portable profiles may omit the private path. Only match an unambiguous basename.
-    unique(
-        assets
-            .iter()
-            .filter(|asset| asset.source_path.is_none() && asset.portable_name.as_deref() == Some(basename(source)))
-            .collect(),
-    )
+
+    fn get(&self, source: &str) -> Option<&'a hz::EmbeddedAsset> {
+        self.exact.get(source).or_else(|| self.portable.get(basename(source))).copied().flatten()
+    }
+}
+
+fn file_matches(path: &Path, hash: Option<&str>, cancelled: &impl Fn() -> bool) -> Result<bool, String> {
+    if cancelled() {
+        return Err("Project opening cancelled".into());
+    }
+    if !path.is_file() {
+        return Ok(false);
+    }
+    match hash {
+        Some(hash) => {
+            hz::asset_file_matches_cancelled(path, hash, cancelled).map_err(|_| "Project opening cancelled".to_string())
+        }
+        None => Ok(true),
+    }
 }
 
 /// Resolves samples before the session starts loading its audio graph. Cache filenames are content hashes, never
@@ -59,8 +93,9 @@ pub(crate) fn restore(
     cache: &Path,
     cancelled: impl Fn() -> bool,
 ) -> Result<Vec<hz::AssetProvenance>, String> {
-    let mut reader = hz::AssetReader::open(path)?;
+    let mut reader = hz::AssetReader::open_cancelled(path, &cancelled)?;
     let assets = reader.references().to_vec();
+    let references = ReferenceIndex::new(&assets);
     let mut resolved = HashMap::<String, String>::new();
     let mut provenance = Vec::new();
     let mut chunks = HashMap::new();
@@ -73,7 +108,7 @@ pub(crate) fn restore(
             channel.sample_path = Some(replacement.clone());
             continue;
         }
-        let Some(asset) = reference(&assets, source) else { continue };
+        let Some(asset) = references.get(source) else { continue };
         let (chunk, preservation_error) = if asset.embedded {
             chunks
                 .entry(asset.sha256.clone())
@@ -86,13 +121,10 @@ pub(crate) fn restore(
             (None, None)
         };
         let original_hash = asset.original_sha256.as_deref();
-        let exists = |candidate: &Path| {
-            candidate.is_file() && original_hash.is_none_or(|hash| hz::asset_file_matches(candidate, hash))
-        };
-        let replacement = if exists(Path::new(source)) {
+        let replacement = if file_matches(Path::new(source), original_hash, &cancelled)? {
             source.to_owned()
         } else if let Some(relative) = relative_to_project(path, asset.relative_path.as_deref().unwrap_or(source))
-            .filter(|candidate| exists(candidate))
+            && file_matches(&relative, original_hash, &cancelled)?
         {
             relative.to_string_lossy().into_owned()
         } else if asset.embedded
@@ -104,10 +136,13 @@ pub(crate) fn restore(
             let directory = cache.join(hz::asset_cache_key(source));
             let name = format!("{}.{}", asset.sha256, extension(asset, source));
             let destination = directory.join(name);
-            if !hz::asset_file_matches(&destination, &asset.sha256) {
-                let bytes = match reader.read(&asset.sha256) {
+            if !file_matches(&destination, Some(&asset.sha256), &cancelled)? {
+                let bytes = match reader.read_cancelled(&asset.sha256, &cancelled) {
                     Ok(bytes) => bytes,
                     Err(error) => {
+                        if cancelled() {
+                            return Err("Project opening cancelled".into());
+                        }
                         hazelog::warn!("Could not restore embedded sample {source}: {error}");
                         resolved.insert(source.to_owned(), source.to_owned());
                         provenance.push(hz::AssetProvenance {
@@ -124,8 +159,11 @@ pub(crate) fn restore(
                     return Err("Project opening cancelled".into());
                 }
                 if let Err(error) = std::fs::create_dir_all(&directory)
-                    .and_then(|()| crate::replace_file::replace(&destination, &bytes))
+                    .and_then(|()| crate::replace_file::replace_cancelled(&destination, &bytes, &cancelled))
                 {
+                    if cancelled() {
+                        return Err("Project opening cancelled".into());
+                    }
                     hazelog::warn!("Could not restore embedded sample {source}: {error}");
                     resolved.insert(source.to_owned(), source.to_owned());
                     provenance.push(hz::AssetProvenance {
@@ -159,11 +197,17 @@ pub(crate) fn restore(
 /// entries still used by the project being saved.
 pub(crate) fn for_save(project: &mut model::Project, metadata: &mut hz::HazeMetadata) {
     let mut used = std::collections::HashSet::new();
-    for channel in &mut project.channels {
-        let Some(path) = channel.sample_path.as_deref() else { continue };
-        if let Some(index) = metadata.asset_provenance.iter().position(|entry| entry.runtime_path == path) {
-            used.insert(index);
-            channel.sample_path = Some(metadata.asset_provenance[index].source_path.clone());
+    {
+        let mut by_path = HashMap::new();
+        for (index, entry) in metadata.asset_provenance.iter().enumerate() {
+            by_path.entry(entry.runtime_path.as_str()).or_insert(index);
+        }
+        for channel in &mut project.channels {
+            let Some(path) = channel.sample_path.as_deref() else { continue };
+            if let Some(&index) = by_path.get(path) {
+                used.insert(index);
+                channel.sample_path = Some(metadata.asset_provenance[index].source_path.clone());
+            }
         }
     }
     let mut index = 0;
@@ -203,20 +247,29 @@ pub(crate) fn recover_missing_assets(
     }
     let mut reader = hz::AssetReader::open(previous)
         .map_err(|error| format!("Could not recover assets from {}: {error}", previous.display()))?;
+    // Keep references independent of the reader while spooling payloads from it.
+    let assets = reader.references().to_vec();
+    let references = ReferenceIndex::new(&assets);
+    let mut existing = HashMap::new();
+    for (index, entry) in metadata.asset_provenance.iter().enumerate() {
+        existing.entry(entry.source_path.clone()).or_insert(index);
+    }
     let mut recovered = std::collections::HashSet::new();
     for (source, _) in paths.iter() {
         if cancelled() {
             return Err("Project saving cancelled".into());
         }
-        let Some(asset) = reference(reader.references(), source).cloned() else { continue };
+        let Some(asset) = references.get(source).cloned() else { continue };
         let chunk = if asset.embedded { reader.preserve(&asset.sha256, cancelled)? } else { None };
         // A preceding save may have refreshed this asset while the session still holds
         // its opening provenance. Prefer the last committed payload when the source is gone.
-        if let Some(existing) = metadata.asset_provenance.iter_mut().find(|entry| entry.source_path == *source) {
-            existing.reference = asset;
-            existing.chunk = chunk;
-            existing.preservation_error = None;
+        if let Some(&index) = existing.get(source) {
+            let entry = &mut metadata.asset_provenance[index];
+            entry.reference = asset;
+            entry.chunk = chunk;
+            entry.preservation_error = None;
         } else {
+            existing.insert(source.clone(), metadata.asset_provenance.len());
             metadata.asset_provenance.push(hz::AssetProvenance {
                 source_path: source.clone(),
                 runtime_path: source.clone(),
@@ -238,6 +291,39 @@ pub(crate) fn cache_dir() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reference_index_preserves_exact_precedence_and_rejects_ambiguous_names() {
+        fn asset(source: Option<&str>, relative: Option<&str>, portable: &str, hash: &str) -> hz::EmbeddedAsset {
+            hz::EmbeddedAsset {
+                source_path: source.map(str::to_owned),
+                relative_path: relative.map(str::to_owned),
+                portable_name: Some(portable.to_owned()),
+                embedded: true,
+                sha256: hash.to_owned(),
+                original_sha256: None,
+                codec: None,
+                extra: Default::default(),
+            }
+        }
+        let assets = vec![
+            asset(Some("/a/kick.wav"), Some("shared.wav"), "kick.wav", "a"),
+            asset(Some("/b/kick.wav"), Some("shared.wav"), "kick.wav", "b"),
+            asset(Some("/alias.wav"), None, "alias.wav", "a"),
+            asset(Some("/alias.wav"), None, "alias.wav", "a"),
+            asset(None, None, "shared.wav", "c"),
+            asset(None, None, "portable.wav", "d"),
+            asset(None, None, "ambiguous.wav", "e"),
+            asset(None, None, "ambiguous.wav", "f"),
+        ];
+        let index = ReferenceIndex::new(&assets);
+        assert_eq!(index.get("/a/kick.wav").unwrap().sha256, "a");
+        assert_eq!(index.get("/alias.wav").unwrap().sha256, "a");
+        assert!(index.get("shared.wav").is_none(), "ambiguous exact paths must not fall back");
+        assert_eq!(index.get("/else/portable.wav").unwrap().sha256, "d");
+        assert!(index.get("/else/ambiguous.wav").is_none());
+        assert!(index.get("/else/kick.wav").is_none(), "private paths cannot match by basename");
+    }
 
     fn wave(frames: usize) -> Vec<u8> {
         let samples: Vec<i16> = (0..frames).map(|i| ((i % 97) as i16 - 48) * 400).collect();

@@ -186,7 +186,7 @@ impl Locked {
     }
 
     /// The revision is cheap to compare even when the project contains millions of notes.
-    pub(crate) fn revision(&self) -> u64 {
+    pub fn revision(&self) -> u64 {
         self.1.revision
     }
 
