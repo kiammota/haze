@@ -146,7 +146,6 @@ jobs:
         run: python -m eng build --check -p haze --timeout 7200
         env:
           HAZE_CHANNEL: stable
-          HAZE_VERSION: 0.1.0
 
       - name: Summarize platform validation
         if: always()

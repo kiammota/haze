@@ -32,6 +32,11 @@ def workflow_steps():
 
 
 class PlatformValidationTests(unittest.TestCase):
+    def test_tagged_build_uses_the_workspace_version(self):
+        tagged = workflow_steps()["Check a tagged release"]
+        self.assertIn("HAZE_CHANNEL: stable", tagged)
+        self.assertNotIn("HAZE_VERSION:", tagged)
+
     def test_workflow_selects_native_smokes_and_preserves_shared_tests(self):
         steps = workflow_steps()
         linux = steps["Smoke test X11 and Wayland"]
