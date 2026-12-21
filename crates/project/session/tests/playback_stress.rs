@@ -361,32 +361,44 @@ fn playback_during_live_edits() {
     let callback = session::device::take_callback_timing();
     let slot = transport.take_slot_timing();
     let (feeder_realtime, callback_realtime) = session::rt::roles();
-    let report = serde_json::json!({
-        "outcome": if failure.is_none() { "PASS" } else { "FAIL" }, "reason": failure,
-        "mode": if seconds == TARGET_SECONDS { "full" } else { "smoke" }, "requested_seconds": seconds,
-        "ten_minute_target_met": seconds == TARGET_SECONDS && failure.is_none(),
-        "seconds": elapsed, "sample_rate": info.rate, "device_block_frames": transport.block(),
-        "tracks": TRACKS, "notes": project.patterns[0].notes.len(), "edits": edits, "note_edits": note_edits,
-        "underruns": measured_underruns, "heard_dropouts": measured_heard, "guard_trips": guard_trips,
-        "feeder_dropouts": drops.feeder.saturating_sub(initial_drops.feeder),
-        "plugin_dropouts": drops.plugin.saturating_sub(initial_drops.plugin),
-        "device_dropouts": drops.device.saturating_sub(initial_drops.device), "render_load": transport.load(),
-        "underruns_total": transport.underruns(), "heard_dropouts_total": transport.heard_dropouts(),
-        "monitor_frames": monitor_frames, "monitor_peak": f32::from_bits(monitor.peak.load(Ordering::Relaxed)),
-        "non_finite_samples": monitor.non_finite.load(Ordering::Relaxed),
-        "first_dropout": first_dropout, "callback_count": callback.callbacks,
-        "callback_max_work_ns": callback.max_work_ns, "callback_max_gap_ns": callback.max_gap_ns,
-        "feeder_realtime": feeder_realtime, "callback_realtime": callback_realtime,
-        "render_max_tick_ns": transport.take_render_max_ns(),
-        "feeder_slot_wait_max_ns": slot.feeder_wait_ns,
-        "feeder_slot_hold_max_ns": slot.feeder_hold_ns,
-        "control_slot_hold_max_ns": slot.control_hold_ns,
-        "priority_inheritance": slot.priority_inheritance,
-        "startup_control_slot_hold_max_ns": startup_slot.control_hold_ns,
-        "startup_callback_max_gap_ns": startup_callback.max_gap_ns, "startup_render_max_tick_ns": startup_render_max,
-        "process_cpu_seconds": cpu_seconds, "process_cpu_percent_one_core": 100.0 * cpu_seconds / elapsed,
-        "process_peak_rss_kib_lifetime": peak_rss, "process_max_observed_threads": max_threads,
-    });
+    // Keep the report flat for the validation wrapper while limiting each JSON macro's size.
+    let mut report = serde_json::Map::new();
+    for section in [
+        json!({
+            "outcome": if failure.is_none() { "PASS" } else { "FAIL" }, "reason": failure,
+            "mode": if seconds == TARGET_SECONDS { "full" } else { "smoke" }, "requested_seconds": seconds,
+            "ten_minute_target_met": seconds == TARGET_SECONDS && failure.is_none(),
+            "seconds": elapsed, "sample_rate": info.rate, "device_block_frames": transport.block(),
+            "tracks": TRACKS, "notes": project.patterns[0].notes.len(), "edits": edits, "note_edits": note_edits,
+        }),
+        json!({
+            "underruns": measured_underruns, "heard_dropouts": measured_heard, "guard_trips": guard_trips,
+            "feeder_dropouts": drops.feeder.saturating_sub(initial_drops.feeder),
+            "plugin_dropouts": drops.plugin.saturating_sub(initial_drops.plugin),
+            "device_dropouts": drops.device.saturating_sub(initial_drops.device), "render_load": transport.load(),
+            "underruns_total": transport.underruns(), "heard_dropouts_total": transport.heard_dropouts(),
+            "monitor_frames": monitor_frames, "monitor_peak": f32::from_bits(monitor.peak.load(Ordering::Relaxed)),
+            "non_finite_samples": monitor.non_finite.load(Ordering::Relaxed),
+        }),
+        json!({
+            "first_dropout": first_dropout, "callback_count": callback.callbacks,
+            "callback_max_work_ns": callback.max_work_ns, "callback_max_gap_ns": callback.max_gap_ns,
+            "feeder_realtime": feeder_realtime, "callback_realtime": callback_realtime,
+            "render_max_tick_ns": transport.take_render_max_ns(),
+            "feeder_slot_wait_max_ns": slot.feeder_wait_ns, "feeder_slot_hold_max_ns": slot.feeder_hold_ns,
+            "control_slot_hold_max_ns": slot.control_hold_ns, "priority_inheritance": slot.priority_inheritance,
+            "startup_control_slot_hold_max_ns": startup_slot.control_hold_ns,
+            "startup_callback_max_gap_ns": startup_callback.max_gap_ns, "startup_render_max_tick_ns": startup_render_max,
+        }),
+        json!({
+            "process_cpu_seconds": cpu_seconds, "process_cpu_percent_one_core": 100.0 * cpu_seconds / elapsed,
+            "process_peak_rss_kib_lifetime": peak_rss, "process_max_observed_threads": max_threads,
+        }),
+    ] {
+        let serde_json::Value::Object(fields) = section else { unreachable!("report section must be an object") };
+        report.extend(fields);
+    }
+    let report = serde_json::Value::Object(report);
     println!("\nPLAYBACK_STRESS_REPORT={report}");
     transport.stop();
     drop(transport);
