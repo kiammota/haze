@@ -86,12 +86,13 @@ fn keyboard_colors_show_notes_without_recoloring_the_entire_key() {
     for hand in [false, true] {
         let idle = render(&palette, 1.0, hand, false);
         let active = render(&palette, 1.0, hand, true);
-        let changed_pixels =
-            idle.pixels.chunks_exact(4).zip(active.pixels.chunks_exact(4)).filter(|(a, b)| a != b).count();
+        let idle_pixels = idle.pixels.as_chunks::<4>().0;
+        let active_pixels = active.pixels.as_chunks::<4>().0;
+        let changed_pixels = idle_pixels.iter().zip(active_pixels).filter(|(a, b)| a != b).count();
         assert!(changed_pixels > 0);
         assert!(changed_pixels < idle.pixels.len() / 4 / 8, "markers should occupy only a small part of the keys");
         for (r, g, b) in [keys::ACTIVE_MARK, keys::ACTIVE_MARK_ON_WHITE].map(|c| (c.r, c.g, c.b)) {
-            assert!(active.pixels.chunks_exact(4).any(|p| p == [r, g, b, 255]));
+            assert!(active_pixels.contains(&[r, g, b, 255]));
         }
     }
 }
