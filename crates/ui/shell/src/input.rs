@@ -16,17 +16,35 @@ pub fn set_cursor_position(window: &Window, position: PhysicalPosition<f64>) -> 
     window.set_cursor_position(position)
 }
 
-/// Whether `window`'s backend supports programmatic cursor repositioning (`Windows`, `MacOS`, `X11`).
+/// Whether `window`'s backend supports programmatic cursor repositioning (Windows, macOS, X11, or Hyprland).
 pub fn can_reposition_cursor(window: &Window) -> bool {
-    crate::display::PlatformCapabilities::for_window(window).cursor_reposition
+    if crate::display::PlatformCapabilities::for_window(window).cursor_reposition {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    if crate::platform::backend(window) == crate::display::Backend::Wayland {
+        return std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|s| !s.is_empty());
+    }
+    false
 }
 
-/// Repositions the cursor within `window` when supported by the backend, returning `true` if moved.
-pub fn reposition_cursor(window: &Window, position: PhysicalPosition<f64>) -> bool {
-    if !can_reposition_cursor(window) {
-        return false;
+/// Repositions the cursor within `window` to `position` (physical window coordinates), or moves by `delta`
+/// (physical pixels) on compositors such as Hyprland where global pointer warping uses relative compositor offsets.
+/// Returns `true` if the OS/compositor cursor was moved.
+pub fn reposition_cursor(window: &Window, position: PhysicalPosition<f64>, delta: (f64, f64)) -> bool {
+    if crate::display::PlatformCapabilities::for_window(window).cursor_reposition {
+        return window.set_cursor_position(position).is_ok();
     }
-    window.set_cursor_position(position).is_ok()
+    #[cfg(target_os = "linux")]
+    if crate::platform::backend(window) == crate::display::Backend::Wayland {
+        let scale = window.scale_factor().max(1e-6);
+        if crate::platform::linux::hyprland_move_cursor_by(delta.0 / scale, delta.1 / scale) {
+            return true;
+        }
+        return window.set_cursor_position(position).is_ok();
+    }
+    let _ = delta;
+    false
 }
 
 pub fn set_cursor_visible(window: &Window, visible: bool) {

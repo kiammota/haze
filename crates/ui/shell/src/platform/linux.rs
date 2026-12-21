@@ -112,3 +112,55 @@ pub fn global_pointer() -> Option<(i32, i32)> {
         Some((pointer.root_x.into(), pointer.root_y.into()))
     })
 }
+
+/// Moves the global compositor cursor by `(dx, dy)` logical pixels via Hyprland's IPC socket when running under
+/// Hyprland (`HYPRLAND_INSTANCE_SIGNATURE`). Returns `true` if the compositor acknowledged the move.
+pub fn hyprland_move_cursor_by(dx: f64, dy: f64) -> bool {
+    use std::io::{Read, Write};
+    use std::net::Shutdown;
+    use std::os::unix::net::UnixStream;
+    use std::path::PathBuf;
+
+    let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let mut sock = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    sock.push("hypr");
+    sock.push(&sig);
+    sock.push(".socket.sock");
+    if !sock.exists() {
+        let mut fallback = PathBuf::from("/tmp/hypr");
+        fallback.push(&sig);
+        fallback.push(".socket.sock");
+        if fallback.exists() {
+            sock = fallback;
+        } else {
+            return false;
+        }
+    }
+
+    let query = |cmd: &str| -> Option<String> {
+        let mut stream = UnixStream::connect(&sock).ok()?;
+        stream.write_all(cmd.as_bytes()).ok()?;
+        let _ = stream.shutdown(Shutdown::Write);
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply).ok()?;
+        Some(reply)
+    };
+
+    let Some(pos) = query("cursorpos") else {
+        return false;
+    };
+    let mut parts = pos.trim().split(',');
+    let (Some(x), Some(y)) = (
+        parts.next().and_then(|s| s.trim().parse::<f64>().ok()),
+        parts.next().and_then(|s| s.trim().parse::<f64>().ok()),
+    ) else {
+        return false;
+    };
+    let nx = (x + dx).round() as i32;
+    let ny = (y + dy).round() as i32;
+    query(&format!("dispatch movecursor {nx} {ny}")).is_some_and(|r| r.trim() == "ok")
+}
