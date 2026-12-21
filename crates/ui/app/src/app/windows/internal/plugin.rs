@@ -8,11 +8,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use lemon_sampler::{editor as sampler, params::SamplerParams, view, Shared};
-use ui::{Canvas, Rect};
+use ui::{Canvas, RasterImage, Rect};
 
 use crate::app::WinState;
 
-type SamplerScratch = RefCell<Option<(Canvas, Vec<u32>, Vec<u32>)>>;
+#[cfg(test)]
+mod raster_tests;
+
+type SamplerScratch = RefCell<Option<(Canvas, Vec<u32>)>>;
 
 thread_local! {
     static SCRATCH: SamplerScratch = const { RefCell::new(None) };
@@ -30,10 +33,24 @@ pub(crate) struct InlineSampler {
     menu: Option<(sampler::MenuReq, Vec<sampler::Cmd>, f32, f32)>,
     locked: bool,
     last_paint: Option<(u64, u64, u32)>,
+    paint_key: Option<SamplerPaintKey>,
+    raster: Option<RasterImage>,
     pending: BTreeMap<String, (f64, f64)>,
     updates: Vec<(String, f64)>,
     completed: Vec<(String, f64, f64)>,
     last_press: Option<(std::time::Instant, (f32, f32))>,
+}
+
+/// Inputs to the fixed-size sampler view. Window movement and DPI affect only its
+/// destination rectangle and never require rerasterizing the source.
+#[derive(PartialEq)]
+struct SamplerPaintKey {
+    stamp: (u64, u64, u32),
+    view: view::ViewState,
+    hint: String,
+    palette: theme::Palette,
+    wave_generation: u64,
+    path: String,
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +86,8 @@ impl InlineSampler {
             menu: None,
             locked: false,
             last_paint: None,
+            paint_key: None,
+            raster: None,
             pending: BTreeMap::new(),
             updates: Vec::new(),
             completed: Vec::new(),
@@ -95,7 +114,8 @@ impl InlineSampler {
     /// Paint the same sampler view used by its native editor into the shared workspace.
     pub(crate) fn paint(&mut self, canvas: &mut Canvas, body: Rect, palette: &theme::Palette) {
         self.logic.vals.expire();
-        self.last_paint = Some(self.stamp());
+        let stamp = self.stamp();
+        self.last_paint = Some(stamp);
         let k = (body.w / view::EDITOR_W as f32).min(body.h / view::EDITOR_H as f32).clamp(0.0, 1.0);
         let (w, h) = (view::EDITOR_W as f32 * k, view::EDITOR_H as f32 * k);
         let area = Rect::new(body.cx() - w * 0.5, body.y, w, h);
@@ -105,40 +125,55 @@ impl InlineSampler {
         }
         canvas.push_clip(body);
         canvas.fill_rect(body, palette.window_title);
-        SCRATCH.with(|scratch| {
-            let mut scratch = scratch.borrow_mut();
-            let (c, full, pixels) = scratch.get_or_insert_with(|| {
-                (
-                    Canvas::new(view::W, view::H, 1.0).expect("sampler editor canvas"),
-                    vec![0; (view::W * view::H) as usize],
-                    vec![0; (view::EDITOR_W * view::EDITOR_H) as usize],
-                )
+        let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
+        let key = SamplerPaintKey {
+            stamp,
+            view: self.logic.view.clone(),
+            hint: self.logic.hint.clone(),
+            palette: palette.clone(),
+            wave_generation: theme::waves::generation(),
+            path,
+        };
+        if self.paint_key.as_ref() != Some(&key) || self.raster.is_none() {
+            SCRATCH.with(|scratch| {
+                let mut scratch = scratch.borrow_mut();
+                let (c, full) = scratch.get_or_insert_with(|| {
+                    (
+                        Canvas::new(view::W, view::H, 1.0).expect("sampler editor canvas"),
+                        vec![0; (view::W * view::H) as usize],
+                    )
+                });
+                let shown = sampler::Shown::of(&self.shared, &self.logic.view, Some(&mut self.near));
+                let bits = (self.shared.bits.load(std::sync::atomic::Ordering::Relaxed) & 0x1ff) as u16;
+                let ver = self.shared.version();
+                let spectrum = if self.logic.view.spectrum {
+                    shown.spectrum(&mut self.spectrum, ver, &self.logic.view)
+                } else {
+                    None
+                };
+                let waves = theme::waves::current();
+                let tones = if waves.on() { shown.tones(&mut self.tones, ver) } else { None };
+                let sv = view::SampleView {
+                    sample: shown.wave(),
+                    path: &key.path,
+                    bits,
+                    spectrum,
+                    tones: tones.map(|t| (t, &*waves)),
+                };
+                self.logic.hits =
+                    view::paint(c, palette, &self.logic.vals, &self.logic.view, &sv, &self.logic.hint, false);
+                c.copy_to_xrgb(full);
+                let image = self.raster.get_or_insert_with(|| {
+                    RasterImage::new(view::EDITOR_W, view::EDITOR_H).expect("bounded sampler raster")
+                });
+                update_raster(image, full);
             });
-            let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
-            let shown = sampler::Shown::of(&self.shared, &self.logic.view, Some(&mut self.near));
-            let bits = (self.shared.bits.load(std::sync::atomic::Ordering::Relaxed) & 0x1ff) as u16;
-            let ver = self.shared.version();
-            let spectrum =
-                if self.logic.view.spectrum { shown.spectrum(&mut self.spectrum, ver, &self.logic.view) } else { None };
-            let waves = theme::waves::current();
-            let tones = if waves.on() { shown.tones(&mut self.tones, ver) } else { None };
-            let sv = view::SampleView {
-                sample: shown.wave(),
-                path: &path,
-                bits,
-                spectrum,
-                tones: tones.map(|t| (t, &*waves)),
-            };
-            self.logic.hits = view::paint(c, palette, &self.logic.vals, &self.logic.view, &sv, &self.logic.hint, false);
-            let (cw, ch) = (view::EDITOR_W as usize, view::EDITOR_H as usize);
-            c.copy_to_xrgb(full);
-            let stride = view::W as usize;
-            for y in 0..ch {
-                let start = (y + view::CROP_Y as usize) * stride + view::CROP_X as usize;
-                pixels[y * cw..(y + 1) * cw].copy_from_slice(&full[start..start + cw]);
-            }
-            canvas.image(area, cw, ch, pixels);
-        });
+            self.paint_key = Some(key);
+        }
+        if let Some(image) = &self.raster {
+            // RasterImage records the same geometry for the GPU and CPU paths.
+            canvas.raster(area, image);
+        }
         canvas.pop_clip();
     }
 
@@ -254,6 +289,25 @@ impl InlineSampler {
         let Some((req, cmds, x, y)) = self.menu.take() else { return (Vec::new(), false) };
         let Some(cmd) = cmds.get(index).cloned() else { return (Vec::new(), false) };
         self.edit(plugin, |logic, _| logic.pick(&req, cmd, x, y))
+    }
+}
+
+/// Copy only changed sampler pixels into the revisioned image. Unchanged frames
+/// keep their revision, allowing the GPU backend to reuse its existing texture.
+fn update_raster(image: &mut RasterImage, full: &[u32]) {
+    let width = view::EDITOR_W as usize;
+    let height = view::EDITOR_H as usize;
+    let stride = view::W as usize;
+    let row = |y: usize| {
+        let start = (y + view::CROP_Y as usize) * stride + view::CROP_X as usize;
+        &full[start..start + width]
+    };
+    let changed = (0..height).any(|y| image.pixels()[y * width..(y + 1) * width] != *row(y));
+    if changed {
+        let pixels = image.pixels_mut();
+        for y in 0..height {
+            pixels[y * width..(y + 1) * width].copy_from_slice(row(y));
+        }
     }
 }
 
