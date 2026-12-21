@@ -156,6 +156,9 @@ fn playback_during_live_edits() {
     });
 
     let (root, _sink, input, cfg) = private_endpoint();
+    // This isolated test uses the same scheduling requests as the application.
+    // The ordinary test suite keeps promotions disabled.
+    session::rt::enable_in_tests();
     // test-util suppresses writes to the user's audio settings.
     let expected_name = cfg.device.clone().expect("private sink name");
     cfg.apply();
@@ -350,6 +353,7 @@ fn playback_during_live_edits() {
     }
     let cpu_seconds = (final_resources.cpu_seconds - initial.cpu_seconds).max(0.0);
     let callback = session::device::take_callback_timing();
+    let (feeder_realtime, callback_realtime) = session::rt::roles();
     let report = serde_json::json!({
         "outcome": if failure.is_none() { "PASS" } else { "FAIL" }, "reason": failure,
         "mode": if seconds == TARGET_SECONDS { "full" } else { "smoke" }, "requested_seconds": seconds,
@@ -365,6 +369,7 @@ fn playback_during_live_edits() {
         "non_finite_samples": monitor.non_finite.load(Ordering::Relaxed),
         "first_dropout": first_dropout, "callback_count": callback.callbacks,
         "callback_max_work_ns": callback.max_work_ns, "callback_max_gap_ns": callback.max_gap_ns,
+        "feeder_realtime": feeder_realtime, "callback_realtime": callback_realtime,
         "render_max_tick_ns": transport.take_render_max_ns(),
         "startup_callback_max_gap_ns": startup_callback.max_gap_ns, "startup_render_max_tick_ns": startup_render_max,
         "process_cpu_seconds": cpu_seconds, "process_cpu_percent_one_core": 100.0 * cpu_seconds / elapsed,
