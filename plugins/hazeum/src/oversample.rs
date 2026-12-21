@@ -41,22 +41,22 @@ impl Factor {
 struct Path {
     synth: Synth,
     factor: Factor,
-    stages: [[HalfBand; 2]; 2],
-    delay: [[f32; LATENCY]; 2],
+    stages: [[HalfBand; 2]; 4],
+    delay: [[f32; LATENCY]; 4],
     delay_pos: usize,
     tail: usize,
 }
 
 impl Path {
     fn new(factor: Factor, synth: Synth) -> Self {
-        Self { synth, factor, stages: [[HalfBand::default(); 2]; 2], delay: [[0.0; LATENCY]; 2], delay_pos: 0, tail: 0 }
+        Self { synth, factor, stages: [[HalfBand::default(); 2]; 4], delay: [[0.0; LATENCY]; 4], delay_pos: 0, tail: 0 }
     }
 
     fn reset(&mut self, factor: Factor) {
         self.synth.reset();
         self.factor = factor;
-        self.stages = [[HalfBand::default(); 2]; 2];
-        self.delay = [[0.0; LATENCY]; 2];
+        self.stages = [[HalfBand::default(); 2]; 4];
+        self.delay = [[0.0; LATENCY]; 4];
         self.delay_pos = 0;
         self.tail = 0;
     }
@@ -64,8 +64,8 @@ impl Path {
     fn copy_from(&mut self, source: &Self, factor: Factor) {
         self.synth.copy_state_from(&source.synth);
         self.factor = factor;
-        self.stages = [[HalfBand::default(); 2]; 2];
-        self.delay = [[0.0; LATENCY]; 2];
+        self.stages = [[HalfBand::default(); 2]; 4];
+        self.delay = [[0.0; LATENCY]; 4];
         self.delay_pos = 0;
         self.tail = 0;
     }
@@ -75,14 +75,18 @@ impl Path {
         kernel: &HalfBandKernel,
         context: RenderContext<'_>,
         output: (&mut [f32], &mut [f32]),
+        direct: (&mut [f32], &mut [f32]),
         ended: impl FnMut(Note),
     ) {
         let (left, right) = output;
+        let (direct_left, direct_right) = direct;
         let n = left.len();
         debug_assert!(n <= BLOCK && right.len() == n);
         let ratio = self.factor.ratio();
         let mut l = [0.0; BLOCK * 4];
         let mut r = [0.0; BLOCK * 4];
+        let mut direct_l = [0.0; BLOCK * 4];
+        let mut direct_r = [0.0; BLOCK * 4];
         let was_active = self.synth.active();
         // Preserve the in-band level of white noise after decimation.
         let context = RenderContext {
@@ -90,15 +94,22 @@ impl Path {
             noise_scale: context.noise_scale * (ratio as f32).sqrt(),
             ..context
         };
-        self.synth.render(context, (&mut l[..n * ratio], &mut r[..n * ratio]), ended);
+        self.synth.render_routed(
+            context,
+            (&mut l[..n * ratio], &mut r[..n * ratio]),
+            (&mut direct_l[..n * ratio], &mut direct_r[..n * ratio]),
+            ended,
+        );
         self.tail = if was_active || self.synth.active() { TAIL } else { self.tail.saturating_sub(n) };
         let padding = match self.factor {
             Factor::X1 => LATENCY,
             Factor::X2 => LATENCY - 16,
             Factor::X4 => 0,
         };
+        let inputs = [&l[..], &r[..], &direct_l[..], &direct_r[..]];
+        let mut outputs = [left, right, direct_left, direct_right];
         for i in 0..n {
-            for (ch, (input, output)) in [(&l[..], &mut *left), (&r[..], &mut *right)].into_iter().enumerate() {
+            for (ch, (input, output)) in inputs.iter().zip(outputs.iter_mut()).enumerate() {
                 let mut y = match self.factor {
                     Factor::X1 => input[i],
                     Factor::X2 => self.stages[ch][0].down(kernel, [input[2 * i], input[2 * i + 1]]),
@@ -221,6 +232,7 @@ impl Renderer {
         self.paths[self.current].synth.active() || self.paths[self.current].tail != 0 || self.remaining != 0
     }
 
+    /// Render a combined signal for clients without a post-synthesis effects chain.
     pub fn render(
         &mut self,
         context: RenderContext<'_>,
@@ -231,14 +243,49 @@ impl Renderer {
         debug_assert_eq!(left.len(), right.len());
         for (left, right) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)) {
             let n = left.len();
-            self.paths[self.current].render(&self.kernel, context, (left, right), &mut ended);
+            let (mut dl, mut dr) = ([0.0; BLOCK], [0.0; BLOCK]);
+            self.render_routed(context, (left, right), (&mut dl[..n], &mut dr[..n]), &mut ended);
+            for i in 0..n {
+                left[i] += dl[i];
+                right[i] += dr[i];
+            }
+        }
+    }
+
+    /// Render the filtered and direct buses with identical latency and crossfades.
+    pub fn render_routed(
+        &mut self,
+        context: RenderContext<'_>,
+        output: (&mut [f32], &mut [f32]),
+        direct: (&mut [f32], &mut [f32]),
+        mut ended: impl FnMut(Note),
+    ) {
+        let (left, right) = output;
+        let (direct_left, direct_right) = direct;
+        debug_assert_eq!(left.len(), right.len());
+        debug_assert_eq!(left.len(), direct_left.len());
+        debug_assert_eq!(left.len(), direct_right.len());
+        for (block_index, (left, right)) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)).enumerate() {
+            let n = left.len();
+            let offset = block_index * BLOCK;
+            let dl = &mut direct_left[offset..offset + n];
+            let dr = &mut direct_right[offset..offset + n];
+            self.paths[self.current].render(&self.kernel, context, (left, right), (dl, dr), &mut ended);
             if self.remaining != 0 {
-                let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
-                self.paths[1 - self.current].render(&self.kernel, context, (&mut l[..n], &mut r[..n]), |_| {});
+                let (mut l, mut r, mut old_dl, mut old_dr) = ([0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK]);
+                self.paths[1 - self.current].render(
+                    &self.kernel,
+                    context,
+                    (&mut l[..n], &mut r[..n]),
+                    (&mut old_dl[..n], &mut old_dr[..n]),
+                    |_| {},
+                );
                 for i in 0..n {
                     let weight = (FADE.saturating_sub(self.remaining.saturating_sub(LATENCY))) as f32 / FADE as f32;
                     left[i] = l[i] + (left[i] - l[i]) * weight;
                     right[i] = r[i] + (right[i] - r[i]) * weight;
+                    dl[i] = old_dl[i] + (dl[i] - old_dl[i]) * weight;
+                    dr[i] = old_dr[i] + (dr[i] - old_dr[i]) * weight;
                     self.remaining = self.remaining.saturating_sub(1);
                 }
             }

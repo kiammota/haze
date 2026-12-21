@@ -69,6 +69,8 @@ pub struct Hazeum {
     sequence: sequencer::Sequencer,
     transport: sequencer::TransportState,
     effects: effects::Effects,
+    // Separate direct output from the effects input. Sized during initialization.
+    direct: [Vec<f32>; 2],
     #[cfg(feature = "editor")]
     preview: preview::PreviewRenderer,
     #[cfg(feature = "editor")]
@@ -95,6 +97,7 @@ impl Default for Hazeum {
             sequence: sequencer::Sequencer::default(),
             transport: sequencer::TransportState::default(),
             effects,
+            direct: [Vec::new(), Vec::new()],
             #[cfg(feature = "editor")]
             preview: preview::PreviewRenderer::new(factor),
             #[cfg(feature = "editor")]
@@ -107,6 +110,21 @@ impl Default for Hazeum {
             plugkit::inline::EditorFactory(Arc::new(move || Box::new(editor::View::new(state.clone(), None))))
         });
         plugin
+    }
+}
+
+/// Apply effects only to the filtered bus, then sum the latency-aligned direct bus.
+fn process_effect_buses(
+    effects: &mut effects::Effects,
+    output: (&mut [f32], &mut [f32]),
+    direct: (&mut [f32], &mut [f32]),
+) {
+    let (left, right) = output;
+    let (direct_left, direct_right) = direct;
+    for (((l, r), dl), dr) in left.iter_mut().zip(right).zip(direct_left).zip(direct_right) {
+        let [wet_l, wet_r] = effects.process([*l, *r]);
+        *l = wet_l + *dl;
+        *r = wet_r + *dr;
     }
 }
 
@@ -178,6 +196,7 @@ impl Plugin for Hazeum {
         #[cfg(feature = "editor")]
         self.params.live.clear();
         self.rate = f64::from(config.sample_rate);
+        self.direct = std::array::from_fn(|_| vec![0.0; config.max_buffer_size as usize]);
         self.params.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
         self.synth.reset(self.params.oversampling());
         self.sequence.reset();
@@ -215,6 +234,15 @@ impl Plugin for Hazeum {
             ch.fill(0.0);
         }
         let [left, right] = out else { return ProcessStatus::Normal };
+        let [direct_left, direct_right] = &mut self.direct;
+        // Hosts must honor BufferConfig::max_buffer_size. Do not allocate in the callback.
+        if len > direct_left.len() || len > direct_right.len() {
+            return ProcessStatus::Normal;
+        }
+        let direct_left = &mut direct_left[..len];
+        let direct_right = &mut direct_right[..len];
+        direct_left.fill(0.0);
+        direct_right.fill(0.0);
         let settings = self.params.settings_with_shapes(&self.shapes);
         let tables = self.table.refs();
         let spectra = self.table.spectra();
@@ -251,12 +279,12 @@ impl Plugin for Hazeum {
         while let Some(event) = ctx.next_event() {
             let t = (event.timing() as usize).min(len);
             if t > at {
-                self.sequence.render(
+                self.sequence.render_routed(
                     &mut self.synth,
                     render,
                     &sequence,
-                    &mut left[at..t],
-                    &mut right[at..t],
+                    (&mut left[at..t], &mut right[at..t]),
+                    (&mut direct_left[at..t], &mut direct_right[at..t]),
                     |offset, note| end(ctx, (at + offset) as u32, note),
                 );
                 at = t;
@@ -285,21 +313,26 @@ impl Plugin for Hazeum {
             }
         }
         if at < len {
-            self.sequence.render(
+            self.sequence.render_routed(
                 &mut self.synth,
                 render,
                 &sequence,
-                &mut left[at..],
-                &mut right[at..],
+                (&mut left[at..], &mut right[at..]),
+                (&mut direct_left[at..], &mut direct_right[at..]),
                 |offset, note| end(ctx, (at + offset) as u32, note),
             );
         }
         #[cfg(feature = "editor")]
-        self.preview.mix(&self.params.preview, self.params.oversampling(), render, &sequence, left, right);
+        self.preview.mix(
+            &self.params.preview,
+            self.params.oversampling(),
+            render,
+            &sequence,
+            (left, right),
+            (direct_left, direct_right),
+        );
         self.effects.set(self.params.effects());
-        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            [*l, *r] = self.effects.process([*l, *r]);
-        }
+        process_effect_buses(&mut self.effects, (left, right), (direct_left, direct_right));
         #[cfg(feature = "editor")]
         if self.scope.active() {
             self.scope.write(left, right);
@@ -345,3 +378,6 @@ plugkit::linked_clap_entry!(Hazeum);
 #[cfg(test)]
 #[path = "../tests/integration/liveness.rs"]
 mod liveness_tests;
+
+#[cfg(test)]
+mod routing_tests;

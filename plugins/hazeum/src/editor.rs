@@ -716,6 +716,11 @@ impl View {
         self.wave_slot = None;
         self.route_drag = None;
         self.shape_at_drag = None;
+        if let Some(ids) = self.modulation.envelope_up() {
+            for id in ids.into_iter().flatten() {
+                self.end(id);
+            }
+        }
         self.modulation.cancel();
         self.menu = None;
         self.text_edit = None;
@@ -1261,6 +1266,12 @@ impl View {
                 if self.modulation.click(x, y, self.body()) {
                     return;
                 }
+                if let Some(ids) = self.modulation.envelope_down(x, y, self.body(), &self.vals) {
+                    for id in ids.into_iter().flatten() {
+                        self.begin(id);
+                    }
+                    return;
+                }
                 if self.modulation.pointer_down(x, y, self.body(), &self.state.params.shapes, &self.vals) {
                     self.shape_at_drag = Some(self.state.params.shapes.snapshot());
                     return;
@@ -1337,6 +1348,12 @@ impl View {
             self.wave_action(action);
             return;
         }
+        if let Some(edits) = self.modulation.envelope_move(x, y, self.body(), &self.vals) {
+            for (id, value) in edits.into_iter().flatten() {
+                self.set_value(id, value);
+            }
+            return;
+        }
         if self.modulation.capturing() {
             self.modulation.pointer_move(x, y, self.body());
             return;
@@ -1374,6 +1391,11 @@ impl View {
             }
         }
         self.shape_at_drag = None;
+        if let Some(ids) = self.modulation.envelope_up() {
+            for id in ids.into_iter().flatten() {
+                self.end(id);
+            }
+        }
         if let Some(drag) = self.drag.take() {
             self.end(drag.id);
         }

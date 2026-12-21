@@ -170,7 +170,13 @@ impl Voice {
         }
     }
 
-    fn render(&mut self, context: VoiceContext<'_>, left: &mut [f32], right: &mut [f32]) -> bool {
+    fn render(
+        &mut self,
+        context: VoiceContext<'_>,
+        left: &mut [f32],
+        right: &mut [f32],
+        mut direct: Option<(&mut [f32], &mut [f32])>,
+    ) -> bool {
         let VoiceContext { render, mut clock, .. } = context;
         let s = render.settings;
         let note = self.note.expect("active voice");
@@ -178,12 +184,17 @@ impl Voice {
         if !modulated {
             let sources = self.sources(note, context, clock, 0);
             let step = self.matrix.advance(&s.matrix, sources, render.rate, left.len());
-            return self.render_chunk(context, step, left, right);
+            return self.render_chunk(context, step, left, right, direct);
         }
-        for (left, right) in left.chunks_mut(CONTROL_FRAMES).zip(right.chunks_mut(CONTROL_FRAMES)) {
+        for (index, (left, right)) in left.chunks_mut(CONTROL_FRAMES).zip(right.chunks_mut(CONTROL_FRAMES)).enumerate()
+        {
+            let offset = index * CONTROL_FRAMES;
+            let direct = direct
+                .as_mut()
+                .map(|(l, r)| (&mut l[offset..offset + left.len()], &mut r[offset..offset + left.len()]));
             let sources = self.sources(note, context, clock, left.len() / 2);
             let step = self.matrix.advance(&s.matrix, sources, render.rate, left.len());
-            if self.render_chunk(context, step, left, right) {
+            if self.render_chunk(context, step, left, right, direct) {
                 return true;
             }
             clock.advance(&s.matrix.lfos, render.tempo_bpm, render.rate, left.len());
@@ -209,7 +220,14 @@ impl Voice {
         }
     }
 
-    fn render_chunk(&mut self, context: VoiceContext<'_>, step: Step, left: &mut [f32], right: &mut [f32]) -> bool {
+    fn render_chunk(
+        &mut self,
+        context: VoiceContext<'_>,
+        step: Step,
+        left: &mut [f32],
+        right: &mut [f32],
+        mut direct: Option<(&mut [f32], &mut [f32])>,
+    ) -> bool {
         let VoiceContext { render, bend, filters, .. } = context;
         let RenderContext { tables, settings: s, rate, noise_scale, .. } = render;
         let note = self.note.expect("active voice");
@@ -332,10 +350,16 @@ impl Voice {
             let noise = (self.noise as f64 / u32::MAX as f64 * 2.0 - 1.0) as f32 * noise_level * domain;
             sources[3] = [sub * sub_pan[0], sub * sub_pan[1]];
             sources[4] = [noise * noise_pan[0], noise * noise_pan[1]];
-            let [a, b] = self.filters.process(sources);
+            let [[a, b], [direct_a, direct_b]] = self.filters.process_buses(sources);
             let velocity = lerp(velocity_start, velocity_end);
-            *l += a * scale * velocity * env * lerp(gain_start[0], gain_end[0]);
-            *r += b * scale * velocity * env * lerp(gain_start[1], gain_end[1]);
+            let gain_l = scale * velocity * env * lerp(gain_start[0], gain_end[0]);
+            let gain_r = scale * velocity * env * lerp(gain_start[1], gain_end[1]);
+            *l += (a + if direct.is_none() { direct_a } else { 0.0 }) * gain_l;
+            *r += (b + if direct.is_none() { direct_b } else { 0.0 }) * gain_r;
+            if let Some((dl, dr)) = &mut direct {
+                dl[j] += direct_a * gain_l;
+                dr[j] += direct_b * gain_r;
+            }
         }
         false
     }
@@ -608,8 +632,34 @@ impl Synth {
         }
     }
 
-    pub fn render(&mut self, render: RenderContext<'_>, output: (&mut [f32], &mut [f32]), mut ended: impl FnMut(Note)) {
+    /// Render a combined signal for clients without a post-synthesis effects chain.
+    pub fn render(&mut self, render: RenderContext<'_>, output: (&mut [f32], &mut [f32]), ended: impl FnMut(Note)) {
+        self.render_internal(render, output, None, ended);
+    }
+
+    /// Render the filtered and direct buses separately, including voice gain and envelopes.
+    pub fn render_routed(
+        &mut self,
+        render: RenderContext<'_>,
+        output: (&mut [f32], &mut [f32]),
+        direct: (&mut [f32], &mut [f32]),
+        ended: impl FnMut(Note),
+    ) {
+        self.render_internal(render, output, Some(direct), ended);
+    }
+
+    fn render_internal(
+        &mut self,
+        render: RenderContext<'_>,
+        output: (&mut [f32], &mut [f32]),
+        mut direct: Option<(&mut [f32], &mut [f32])>,
+        mut ended: impl FnMut(Note),
+    ) {
         let (left, right) = output;
+        if let Some((dl, dr)) = &direct {
+            assert_eq!(left.len(), dl.len());
+            assert_eq!(left.len(), dr.len());
+        }
         let s = render.settings;
         let rate = render.rate;
         assert_eq!(left.len(), right.len());
@@ -630,6 +680,7 @@ impl Synth {
                     },
                     left,
                     right,
+                    direct.as_mut().map(|(l, r)| (&mut **l, &mut **r)),
                 )
             {
                 voice.note = None;
