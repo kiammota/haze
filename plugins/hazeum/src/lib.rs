@@ -17,7 +17,11 @@ pub mod modulation;
 pub mod oversample;
 pub mod params;
 pub mod presets;
+pub mod sequencer;
+#[cfg(feature = "editor")]
+mod preview;
 pub mod shapes;
+pub mod sources;
 #[cfg(feature = "editor")]
 mod scope;
 pub mod synth;
@@ -59,8 +63,14 @@ pub struct Hazeum {
     table: Arc<TableSnapshot>,
     retired: Option<Arc<TableSnapshot>>,
     shapes: ShapeBank,
+    sources: Arc<sources::SourceSnapshot>,
+    retired_sources: Option<Arc<sources::SourceSnapshot>>,
     synth: Renderer,
+    sequence: sequencer::Sequencer,
+    transport: sequencer::TransportState,
     effects: effects::Effects,
+    #[cfg(feature = "editor")]
+    preview: preview::PreviewRenderer,
     #[cfg(feature = "editor")]
     scope: Arc<scope::Scope>,
     rate: f64,
@@ -69,17 +79,24 @@ pub struct Hazeum {
 impl Default for Hazeum {
     fn default() -> Self {
         let params: Arc<WaveParams> = Arc::default();
-        let synth = Renderer::new(params.oversampling());
+        let factor = params.oversampling();
+        let synth = Renderer::new(factor);
         let effects = effects::Effects::new(48000.0, params.effects());
         #[cfg(feature = "editor")]
         let scope = Arc::default();
         let plugin = Self {
             table: params.table.snapshot_bank(),
             shapes: params.shapes.snapshot(),
+            sources: params.sources.snapshot(),
+            retired_sources: None,
             params,
             retired: None,
             synth,
+            sequence: sequencer::Sequencer::default(),
+            transport: sequencer::TransportState::default(),
             effects,
+            #[cfg(feature = "editor")]
+            preview: preview::PreviewRenderer::new(factor),
             #[cfg(feature = "editor")]
             scope,
             rate: 48000.0,
@@ -163,6 +180,10 @@ impl Plugin for Hazeum {
         self.rate = f64::from(config.sample_rate);
         self.params.rate.store(config.sample_rate.to_bits(), std::sync::atomic::Ordering::Relaxed);
         self.synth.reset(self.params.oversampling());
+        self.sequence.reset();
+        self.transport = sequencer::TransportState::default();
+        #[cfg(feature = "editor")]
+        self.preview.reset(self.params.oversampling());
         self.effects = effects::Effects::new(self.rate, self.params.effects());
         ctx.set_latency_samples(LATENCY as u32);
         true
@@ -170,6 +191,10 @@ impl Plugin for Hazeum {
 
     fn reset(&mut self) {
         self.synth.reset(self.params.oversampling());
+        self.sequence.reset();
+        self.transport = sequencer::TransportState::default();
+        #[cfg(feature = "editor")]
+        self.preview.reset(self.params.oversampling());
         self.effects.reset(self.params.effects());
         #[cfg(feature = "editor")]
         self.scope.reset();
@@ -183,6 +208,7 @@ impl Plugin for Hazeum {
     ) -> ProcessStatus {
         self.params.table.take_bank(&mut self.table, &mut self.retired);
         self.params.shapes.take(&mut self.shapes);
+        self.params.sources.take(&mut self.sources, &mut self.retired_sources);
         let len = buffer.samples();
         let out = buffer.as_slice();
         for ch in out.iter_mut() {
@@ -191,9 +217,18 @@ impl Plugin for Hazeum {
         let [left, right] = out else { return ProcessStatus::Normal };
         let settings = self.params.settings_with_shapes(&self.shapes);
         let tables = self.table.refs();
-        let tempo_bpm = ctx.transport().tempo.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(120.0);
+        let spectra = self.table.spectra();
+        let transport = ctx.transport();
+        let playing = transport.playing;
+        let tempo_bpm = transport.tempo.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(120.0);
         let render = RenderContext {
             tables: [tables[settings.osc_a.table], tables[settings.osc_b.table], tables[settings.osc_c.table]],
+            spectra: [
+                Some(spectra[settings.osc_a.table]),
+                Some(spectra[settings.osc_b.table]),
+                Some(spectra[settings.osc_c.table]),
+            ],
+            sources: Some(&self.sources),
             settings: &settings,
             rate: self.rate,
             noise_scale: 1.0,
@@ -201,46 +236,66 @@ impl Plugin for Hazeum {
         };
         self.synth.set_factor(self.params.oversampling());
         self.synth.set_mode(settings.voice_mode, |note| end(ctx, 0, note));
+        let sequence = self.params.sequence_settings();
+        self.sequence.set_mode(sequence.mode, |action| {
+            sequencer::dispatch(&mut self.synth, &settings, action, |note| end(ctx, 0, note));
+        });
+        if self.transport.stopped(playing) {
+            // Some hosts stop the transport without sending note-offs. Handle
+            // the edge before processing this block's live MIDI events.
+            self.sequence.stop(|action| {
+                sequencer::dispatch(&mut self.synth, &settings, action, |note| end(ctx, 0, note));
+            });
+        }
         let mut at = 0;
         while let Some(event) = ctx.next_event() {
             let t = (event.timing() as usize).min(len);
             if t > at {
-                self.synth.render(render, (&mut left[at..t], &mut right[at..t]), |note| {
-                    end(ctx, t.saturating_sub(1) as u32, note)
-                });
+                self.sequence.render(
+                    &mut self.synth,
+                    render,
+                    &sequence,
+                    &mut left[at..t],
+                    &mut right[at..t],
+                    |offset, note| end(ctx, (at + offset) as u32, note),
+                );
                 at = t;
             }
+            let mut apply = |action| {
+                sequencer::dispatch(&mut self.synth, &settings, action, |note| end(ctx, t as u32, note));
+            };
             match event {
                 NoteEvent::NoteOn { channel, note, voice_id, velocity, .. } => {
-                    self.synth.note_on(Note { channel, key: note, id: voice_id }, velocity, &settings, |note| {
-                        end(ctx, t as u32, note)
-                    });
+                    self.sequence.note_on(Note { channel, key: note, id: voice_id }, velocity, &mut apply);
                 }
                 NoteEvent::NoteOff { channel, note, voice_id, .. } => {
-                    self.synth.note_off(Note { channel, key: note, id: voice_id }, false, &settings, |note| {
-                        end(ctx, t as u32, note)
-                    });
+                    self.sequence.note_off(Note { channel, key: note, id: voice_id }, false, &mut apply);
                 }
                 NoteEvent::Choke { channel, note, voice_id, .. } => {
-                    self.synth.note_off(Note { channel, key: note, id: voice_id }, true, &settings, |note| {
-                        end(ctx, t as u32, note)
-                    });
+                    self.sequence.note_off(Note { channel, key: note, id: voice_id }, true, &mut apply);
                 }
                 NoteEvent::MidiPitchBend { channel, value, .. } => {
                     self.synth.bend(channel, f64::from(value * 2.0 - 1.0) * 2.0)
                 }
                 NoteEvent::MidiCC { channel, cc: 1, value, .. } => self.synth.wheel(channel, value),
                 NoteEvent::MidiCC { channel, cc: cc @ (120 | 123), .. } => {
-                    self.synth.all_off(channel, cc == 120, &settings, |note| end(ctx, t as u32, note))
+                    self.sequence.all_off(channel, cc == 120, &mut apply);
                 }
                 _ => {}
             }
         }
         if at < len {
-            self.synth.render(render, (&mut left[at..], &mut right[at..]), |note| {
-                end(ctx, len.saturating_sub(1) as u32, note)
-            });
+            self.sequence.render(
+                &mut self.synth,
+                render,
+                &sequence,
+                &mut left[at..],
+                &mut right[at..],
+                |offset, note| end(ctx, (at + offset) as u32, note),
+            );
         }
+        #[cfg(feature = "editor")]
+        self.preview.mix(&self.params.preview, self.params.oversampling(), render, &sequence, left, right);
         self.effects.set(self.params.effects());
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             [*l, *r] = self.effects.process([*l, *r]);
@@ -249,7 +304,16 @@ impl Plugin for Hazeum {
         if self.scope.active() {
             self.scope.write(left, right);
         }
-        if self.synth.active() || self.effects.active() || needs_free_lfo_clock(&settings.matrix) {
+        #[cfg(feature = "editor")]
+        let preview_active = self.preview.active();
+        #[cfg(not(feature = "editor"))]
+        let preview_active = false;
+        if self.synth.active()
+            || self.sequence.running()
+            || preview_active
+            || self.effects.active()
+            || needs_free_lfo_clock(&settings.matrix)
+        {
             ProcessStatus::KeepAlive
         } else {
             ProcessStatus::Normal

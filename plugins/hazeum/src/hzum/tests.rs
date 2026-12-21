@@ -72,3 +72,4 @@ mod validation;
 mod migration;
 mod synth;
 mod files;
+mod source_banks;

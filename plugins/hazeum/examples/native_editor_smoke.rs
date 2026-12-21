@@ -8,6 +8,7 @@
 #[cfg(target_os = "linux")]
 mod linux {
     use std::error::Error;
+    use std::io::Write;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
@@ -93,6 +94,23 @@ mod linux {
         Ok(c.get_image(ImageFormat::Z_PIXMAP, window, 0, 0, WIDTH, HEIGHT, u32::MAX)?.reply()?.data)
     }
 
+    /// Optionally save the painted editor for visual review on the isolated display.
+    fn capture(frame: &[u8], little_endian: bool) -> Result<()> {
+        let Some(path) = std::env::var_os("HAZEUM_EDITOR_CAPTURE_PATH") else { return Ok(()) };
+        let pixels = usize::from(WIDTH) * usize::from(HEIGHT);
+        if frame.len() < pixels * 4 {
+            return Err("Incomplete X11 capture".into());
+        }
+        let mut file = std::io::BufWriter::new(std::fs::File::create(path)?);
+        write!(file, "P6\n{WIDTH} {HEIGHT}\n255\n")?;
+        for bytes in frame[..pixels * 4].as_chunks::<4>().0 {
+            let pixel = if little_endian { u32::from_le_bytes(*bytes) } else { u32::from_be_bytes(*bytes) };
+            file.write_all(&[(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8])?;
+        }
+        file.flush()?;
+        Ok(())
+    }
+
     fn has_painted_body(data: &[u8], little_endian: bool) -> bool {
         if data.len() < usize::from(WIDTH) * usize::from(HEIGHT) * 4 {
             return false;
@@ -170,10 +188,11 @@ mod linux {
             let frame = image(&c, child)?;
             Ok(has_painted_body(&frame, little_endian).then_some(frame))
         })?;
+        capture(&before, little_endian)?;
 
-        // Oscillator A's Enabled toggle, in logical coordinates scaled to device pixels.
-        let x = (96.0 * SCALE) as i16;
-        let y = (407.0 * SCALE) as i16;
+        // Overview oscillator A's enable toggle, scaled from logical coordinates.
+        let x = (248.5 * SCALE) as i16;
+        let y = (108.0 * SCALE) as i16;
         let press = ButtonPressEvent {
             response_type: BUTTON_PRESS_EVENT,
             detail: 1,

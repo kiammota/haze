@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use crossbeam_queue::ArrayQueue;
 use dsp::wavetable::{Error as DspError, Wavetable};
 use nih_plug::params::persist::PersistentField;
+use crate::sources::spectral::Spectrum;
 
 /// Slot zero is the original, separately persisted wavetable.
 pub const TABLE_SLOTS: usize = 4;
@@ -46,6 +47,7 @@ impl From<DspError> for TableError {
 #[derive(Clone)]
 pub struct TableSnapshot {
     slots: [Arc<Wavetable>; TABLE_SLOTS],
+    spectra: [Arc<Spectrum>; TABLE_SLOTS],
     slot_revisions: [u64; TABLE_SLOTS],
     revision: u64,
 }
@@ -58,6 +60,11 @@ impl TableSnapshot {
     /// Borrow all tables for a render segment without cloning any reference counts.
     pub fn refs(&self) -> [&Wavetable; TABLE_SLOTS] {
         std::array::from_fn(|slot| self.slots[slot].as_ref())
+    }
+
+    /// Spectral analysis is prepared together with the corresponding table.
+    pub fn spectra(&self) -> [&Spectrum; TABLE_SLOTS] {
+        std::array::from_fn(|slot| self.spectra[slot].as_ref())
     }
 }
 
@@ -78,16 +85,25 @@ pub struct ExtraTables {
     core: Arc<Core>,
 }
 
-fn factory_table() -> Arc<Wavetable> {
-    static FACTORY: OnceLock<Arc<Wavetable>> = OnceLock::new();
-    FACTORY.get_or_init(|| Arc::new(crate::synth::factory_table())).clone()
+fn factory_tables() -> &'static [Arc<Wavetable>; TABLE_SLOTS] {
+    use crate::presets::TableShape;
+    static FACTORY: OnceLock<[Arc<Wavetable>; TABLE_SLOTS]> = OnceLock::new();
+    FACTORY.get_or_init(|| {
+        [TableShape::Legacy, TableShape::Round, TableShape::Reed, TableShape::Glass]
+            .map(|shape| Arc::new(shape.build()))
+    })
+}
+
+fn factory_spectra() -> &'static [Arc<Spectrum>; TABLE_SLOTS] {
+    static FACTORY: OnceLock<[Arc<Spectrum>; TABLE_SLOTS]> = OnceLock::new();
+    FACTORY.get_or_init(|| std::array::from_fn(|slot| Arc::new(Spectrum::from_table(factory_tables()[slot].as_ref()))))
 }
 
 impl Default for TableStore {
     fn default() -> Self {
-        let table = factory_table();
         let initial = Arc::new(TableSnapshot {
-            slots: std::array::from_fn(|_| table.clone()),
+            slots: factory_tables().clone(),
+            spectra: factory_spectra().clone(),
             slot_revisions: [0; TABLE_SLOTS],
             revision: 0,
         });
@@ -126,6 +142,12 @@ impl Core {
         }
         let mut next = published.as_ref().clone();
         change(&mut next);
+        // FFT analysis is performed on the publishing thread, never in the callback.
+        for slot in 0..TABLE_SLOTS {
+            if !Arc::ptr_eq(&next.slots[slot], &published.slots[slot]) {
+                next.spectra[slot] = Arc::new(Spectrum::from_table(next.slots[slot].as_ref()));
+            }
+        }
         next.revision = next.revision.wrapping_add(1);
         let revision = next.revision;
         let next = Arc::new(next);
@@ -224,14 +246,14 @@ impl TableStore {
     }
 
     pub fn restore_slot_factory(&self, slot: usize) -> Result<(), TableError> {
-        self.publish_slot_if_revision(slot, factory_table().as_ref().clone(), None)
+        let table = factory_tables().get(slot).ok_or(TableError::InvalidSlot)?;
+        self.publish_slot_if_revision(slot, table.as_ref().clone(), None)
     }
 
     pub fn restore_all_factory(&self) {
-        let factory = factory_table();
         self.core
             .update(None, None, |next| {
-                next.slots = std::array::from_fn(|_| factory.clone());
+                next.slots = factory_tables().clone();
                 for revision in &mut next.slot_revisions {
                     *revision = revision.wrapping_add(1);
                 }
@@ -298,11 +320,10 @@ fn frame_data(table: &Wavetable) -> Vec<Vec<f32>> {
 impl<'a> PersistentField<'a, Vec<Vec<f32>>> for TableStore {
     fn set(&self, frames: Vec<Vec<f32>>) {
         let Ok(table) = build_persisted(&frames) else { return };
-        let factory = factory_table();
         // Legacy projects do not contain the extra field. Reset its slots before
         // that field is restored, if present, in the serialized BTreeMap.
         let _ = self.core.update(None, None, |next| {
-            next.slots = std::array::from_fn(|_| factory.clone());
+            next.slots = factory_tables().clone();
             next.slots[0] = Arc::new(table);
             for revision in &mut next.slot_revisions {
                 *revision = revision.wrapping_add(1);
@@ -353,6 +374,24 @@ mod tests {
 
     fn flat(value: f32) -> Wavetable {
         Wavetable::from_frames(&[&[value; 16]]).unwrap()
+    }
+
+    #[test]
+    fn factory_slots_have_distinct_audio_and_restore_independently() {
+        let store = TableStore::default();
+        let original = store.snapshot_bank();
+        for a in 0..TABLE_SLOTS {
+            for b in a + 1..TABLE_SLOTS {
+                let first = original.table(a).unwrap();
+                let second = original.table(b).unwrap();
+                let x = first.frame(first.len() - 1).unwrap();
+                let y = second.frame(second.len() - 1).unwrap();
+                assert!(x.iter().zip(y).any(|(x, y)| (x - y).abs() > 0.1), "slots {a} and {b}");
+            }
+        }
+        store.publish_slot_if_revision(2, flat(0.2), None).unwrap();
+        store.restore_slot_factory(2).unwrap();
+        assert_eq!(frame_data(store.snapshot_slot(2).unwrap().0.as_ref()), frame_data(original.table(2).unwrap()));
     }
 
     #[test]

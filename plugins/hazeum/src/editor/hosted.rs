@@ -43,7 +43,7 @@ impl View {
         if let Some(request) = self.take_file_request() {
             let id = request.id();
             match request {
-                FileRequest::Audio { .. } => outputs.push(Output::OpenFile {
+                FileRequest::Audio { .. } | FileRequest::Source { .. } => outputs.push(Output::OpenFile {
                     id,
                     extensions: AUDIO_EXTENSIONS.iter().map(|ext| (*ext).to_owned()).collect(),
                 }),

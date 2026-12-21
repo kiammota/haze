@@ -10,7 +10,7 @@ pub const RATE: f64 = 48000.0;
 pub const NOTE: Note = Note { channel: 0, key: 69, id: Some(1) };
 
 pub fn context<'a>(settings: &'a Settings, tables: [&'a Wavetable; 3], rate: f64) -> RenderContext<'a> {
-    RenderContext { tables, settings, rate, noise_scale: 1.0, tempo_bpm: 120.0 }
+    RenderContext { tables, spectra: [None; 3], sources: None, settings, rate, noise_scale: 1.0, tempo_bpm: 120.0 }
 }
 
 /// Render a fresh instance so that differences cannot be caused by voice history.

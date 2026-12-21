@@ -33,7 +33,15 @@ fn only_an_audible_routed_free_lfo_keeps_the_host_processing() {
 fn render_note(settings: &Settings, factor: Factor, silence_blocks: usize) -> Vec<[f32; 2]> {
     let table = factory_table();
     let mut renderer = Renderer::new(factor);
-    let context = RenderContext { tables: [&table; 3], settings, rate: 48000.0, noise_scale: 1.0, tempo_bpm: 120.0 };
+    let context = RenderContext {
+        spectra: [None; 3],
+        sources: None,
+        tables: [&table; 3],
+        settings,
+        rate: 48000.0,
+        noise_scale: 1.0,
+        tempo_bpm: 120.0,
+    };
     let (mut left, mut right) = ([0.0; 256], [0.0; 256]);
     for _ in 0..silence_blocks {
         renderer.render(context, (&mut left, &mut right), |_| {});

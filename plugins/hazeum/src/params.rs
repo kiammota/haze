@@ -314,6 +314,9 @@ pub struct WaveParams {
     /// Edits shared by this instance's editor and audio renderer.
     #[cfg(feature = "editor")]
     pub live: Arc<LiveEdits>,
+    /// Transient editor audition state, never persisted or automated.
+    #[cfg(feature = "editor")]
+    pub preview: Arc<crate::preview::PreviewKey>,
     // Keep new parameters after every legacy parameter. Hosts may persist parameters by index,
     // so adding this nested module anywhere earlier would redirect existing automation.
     #[nested(id_prefix = "ob", group = "Oscillator B")]
@@ -400,6 +403,17 @@ pub struct WaveParams {
     pub shapes: crate::shapes::ShapeStore,
     #[persist = "preset-identity"]
     pub preset_identity: Mutex<Option<StoredPresetIdentity>>,
+    // Appended after legacy parameters so existing automation indices remain stable.
+    #[nested(id_prefix = "seq", group = "Sequencer")]
+    pub sequence: crate::sequencer::SequenceParams,
+    #[nested(id_prefix = "srca", group = "Oscillator A source")]
+    pub source_a: crate::sources::SourceParams,
+    #[nested(id_prefix = "srcb", group = "Oscillator B source")]
+    pub source_b: crate::sources::SourceParams,
+    #[nested(id_prefix = "srcc", group = "Oscillator C source")]
+    pub source_c: crate::sources::SourceParams,
+    #[persist = "sample-banks"]
+    pub sources: crate::sources::SourceStore,
 }
 
 #[derive(Params)]
@@ -929,6 +943,8 @@ impl Default for WaveParams {
             table,
             #[cfg(feature = "editor")]
             live: Arc::default(),
+            #[cfg(feature = "editor")]
+            preview: Arc::default(),
             osc_b: Default::default(),
             osc_a: Default::default(),
             osc_b_options: Default::default(),
@@ -971,6 +987,11 @@ impl Default for WaveParams {
             extra_tables,
             shapes: Default::default(),
             preset_identity: Mutex::default(),
+            sequence: Default::default(),
+            source_a: Default::default(),
+            source_b: Default::default(),
+            source_c: Default::default(),
+            sources: Default::default(),
         }
     }
 }
@@ -979,9 +1000,7 @@ impl WaveParams {
     /// Old host states omit the newer controls and fields. Supply their defaults so
     /// loading an old project over an already used instance cannot retain its edits.
     pub fn migrate_legacy_state(state: &mut PluginState) {
-        if state.fields.contains_key("preset-identity") {
-            return;
-        }
+        let has_identity = state.fields.contains_key("preset-identity");
         use nih_plug::wrapper::state::ParamValue;
 
         let defaults = Self::default();
@@ -998,10 +1017,32 @@ impl WaveParams {
                 }
             });
         }
+        // Projects saved before sample sources were added must clear any banks
+        // left in an already-used plugin instance.
+        if !state.fields.contains_key("sample-banks") {
+            let mut fields = defaults.serialize_fields();
+            if let Some(banks) = fields.remove("sample-banks") {
+                state.fields.insert("sample-banks".into(), banks);
+            }
+        }
+        if has_identity {
+            return;
+        }
         // In particular, clear the preset identity and reset missing LFO curves and
         // wavetable slots. Fields present in the old state remain untouched.
         for (name, value) in defaults.serialize_fields() {
             state.fields.entry(name).or_insert(value);
+        }
+    }
+
+    pub fn sequence_settings(&self) -> crate::sequencer::Settings {
+        #[cfg(feature = "editor")]
+        {
+            self.sequence.settings(&self.live)
+        }
+        #[cfg(not(feature = "editor"))]
+        {
+            self.sequence.settings()
         }
     }
 
@@ -1065,6 +1106,18 @@ impl WaveParams {
     /// Construct a bounded, allocation-free render snapshot from parameter
     /// values and the caller's current LFO shape bank.
     pub fn settings_with_shapes(&self, shapes: &crate::shapes::ShapeBank) -> crate::synth::Settings {
+        macro_rules! source {
+            ($field:ident) => {{
+                #[cfg(feature = "editor")]
+                {
+                    self.$field.settings(&self.live)
+                }
+                #[cfg(not(feature = "editor"))]
+                {
+                    self.$field.settings()
+                }
+            }};
+        }
         macro_rules! value {
             ($($field:ident).+) => {{
                 #[cfg(feature = "editor")]
@@ -1266,6 +1319,7 @@ impl WaveParams {
                 pan: value!(sub_options.pan),
             },
             noise_pan: value!(noise_pan),
+            sources: [source!(source_a), source!(source_b), source!(source_c)],
         }
     }
 }

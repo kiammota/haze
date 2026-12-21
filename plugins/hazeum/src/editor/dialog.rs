@@ -31,6 +31,7 @@ pub(super) enum Action {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Audio,
+    Sample,
     OpenPreset,
     SavePreset,
 }
@@ -39,7 +40,7 @@ impl Kind {
     fn accepts(self, path: &Path) -> bool {
         let Some(extension) = path.extension().and_then(|e| e.to_str()) else { return false };
         match self {
-            Self::Audio => AUDIO_EXTENSIONS.iter().any(|ext| extension.eq_ignore_ascii_case(ext)),
+            Self::Audio | Self::Sample => AUDIO_EXTENSIONS.iter().any(|ext| extension.eq_ignore_ascii_case(ext)),
             Self::OpenPreset | Self::SavePreset => extension.eq_ignore_ascii_case("hzum"),
         }
     }
@@ -47,6 +48,7 @@ impl Kind {
     fn title(self) -> &'static str {
         match self {
             Self::Audio => "Import wavetable",
+            Self::Sample => "Import sample",
             Self::OpenPreset => "Open Hazeum presets",
             Self::SavePreset => "Save Hazeum preset",
         }
@@ -226,6 +228,7 @@ impl Dialog {
     pub(super) fn new(request: &FileRequest, initial: Option<&Path>) -> Self {
         let kind = match request {
             FileRequest::Audio { .. } => Kind::Audio,
+            FileRequest::Source { .. } => Kind::Sample,
             FileRequest::PresetOpen => Kind::OpenPreset,
             FileRequest::PresetSave => Kind::SavePreset,
         };

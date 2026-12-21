@@ -34,6 +34,7 @@ fn choice(id: &str) -> Option<Choices> {
         "voice-mode" => &["Poly", "Mono", "Legato"],
         "fx_delay-mode" => &["Stereo", "Ping-pong"],
         "oa_table" | "ob_table" | "oc_table" => TABLE,
+        "srca_mode" | "srcb_mode" | "srcc_mode" => crate::sources::MODES,
         "sub_shape" => &["Sine", "Triangle", "Saw", "Square"],
         "routing_mode" => &["Serial", "Parallel"],
         "routing_oa" | "routing_ob" | "routing_oc" | "routing_sub" | "routing_noise" => ROUTING,
@@ -234,6 +235,8 @@ pub fn capture_preset_with(
         preset.set_wavetable(slot, table, &mut additions)?;
     }
     preset.set_shapes(&shapes)?;
+    let sources = params.sources.snapshot();
+    super::sources::capture(&mut preset, &sources.banks, &mut additions)?;
     preset.content_hash = preset.computed_hash()?;
     // Check the entire batch before changing the caller's shared resource bank.
     // A matching hash must not overwrite an existing kind or extension field.

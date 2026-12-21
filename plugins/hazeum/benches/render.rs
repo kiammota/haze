@@ -31,6 +31,8 @@ fn main() {
             left.fill(0.0);
             right.fill(0.0);
             let context = RenderContext {
+                spectra: [None; 3],
+                sources: None,
                 tables: [black_box(&table); 3],
                 settings: black_box(&settings),
                 rate: 48_000.0,

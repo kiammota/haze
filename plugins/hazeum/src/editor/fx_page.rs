@@ -20,7 +20,7 @@ fn rect(b: Rect, x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::new(b.x + x * b.w / W, b.y + y * b.h / H, w * b.w / W, h * b.h / H)
 }
 
-fn name(kind: Kind) -> &'static str {
+pub(super) fn name(kind: Kind) -> &'static str {
     match kind {
         Kind::Distortion => "Distortion",
         Kind::Chorus => "Chorus",
@@ -32,7 +32,7 @@ fn name(kind: Kind) -> &'static str {
     }
 }
 
-fn knobs(kind: Kind) -> &'static [(&'static str, &'static str, ControlKind)] {
+pub(super) fn knobs(kind: Kind) -> &'static [(&'static str, &'static str, ControlKind)] {
     use ControlKind::{Choice, Knob};
     match kind {
         Kind::Distortion => &[("fx_distortion-mix", "Mix", Knob), ("fx_distortion-drive", "Drive", Knob)],

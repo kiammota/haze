@@ -13,6 +13,7 @@ mod prepare;
 mod io;
 mod registry;
 mod shapes;
+mod sources;
 
 pub use value::{Map, Value};
 pub use model::*;

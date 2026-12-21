@@ -78,7 +78,7 @@ const LEGACY_TARGETS: &[&str] = &[
     "Noise pan",
 ];
 
-const ENVELOPES: [[&str; 7]; 3] = [
+pub(super) const ENVELOPES: [[&str; 7]; 3] = [
     ["attack", "decay", "sustain", "release", "env1_attack-curve", "env1_decay-curve", "env1_release-curve"],
     [
         "env2_attack",
@@ -114,7 +114,7 @@ macro_rules! lfo_ids {
         ]
     };
 }
-const LFOS: [[&str; 7]; 4] = [lfo_ids!(1), lfo_ids!(2), lfo_ids!(3), lfo_ids!(4)];
+pub(super) const LFOS: [[&str; 7]; 4] = [lfo_ids!(1), lfo_ids!(2), lfo_ids!(3), lfo_ids!(4)];
 const LFO_LABELS: [&str; 7] = ["Shape", "Rate", "Depth", "Sync", "Division", "Retrigger", "Custom"];
 const MACROS: [&str; 4] = ["macro1", "macro2", "macro3", "macro4"];
 macro_rules! old_route {
@@ -265,6 +265,17 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn show_envelopes(&mut self) {
+        self.page = Page::Envelopes;
+        self.drag = None;
+    }
+
+    pub(super) fn show_lfo(&mut self, index: usize) {
+        self.page = Page::Lfos;
+        self.lfo = index.min(3);
+        self.drag = None;
+    }
+
     fn tab(i: usize, b: Rect) -> Rect {
         rect(b, i as f32 * 158.0, 0.0, 150.0, 31.0)
     }

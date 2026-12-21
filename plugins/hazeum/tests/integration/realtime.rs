@@ -9,7 +9,10 @@ use std::hint::black_box;
 use hazeum::effects::{Effects, Settings as EffectSettings};
 use hazeum::oversample::{Factor, Renderer};
 use hazeum::shapes::ShapeStore;
-use hazeum::synth::{factory_table, Note, Settings};
+use hazeum::sources::sample::{SampleBank, SampleZone, SampleZoneSpec};
+use hazeum::sources::spectral::Spectrum;
+use hazeum::sources::{SourceMode, SourceStore};
+use hazeum::synth::{factory_table, Note, RenderContext, Settings};
 use hazeum::table::TableStore;
 
 use crate::common::{context, NOTE, RATE};
@@ -146,4 +149,36 @@ fn callback_events_oversampling_fx_and_publication_do_not_allocate_or_destroy() 
     assert_eq!(counts, (0, 0), "callback allocated or destroyed heap storage");
     assert_eq!(shape, next_shape);
     assert_eq!(ended, 4);
+}
+
+#[test]
+fn alternate_sources_and_bank_publication_do_not_allocate_in_the_callback() {
+    let table = factory_table();
+    let spectrum = Spectrum::from_table(&table);
+    let store = SourceStore::default();
+    let mut current = store.snapshot();
+    let mut retired = None;
+    let samples = (0..4096).map(|i| (i as f32 * 0.1).sin()).collect();
+    let zone = SampleZone::new(SampleZoneSpec { sample_rate: RATE, ..Default::default() }, samples).unwrap();
+    store.publish_slot(0, SampleBank::new(vec![zone]).unwrap(), None).unwrap();
+    let mut settings = Settings::default();
+    settings.sources[0].looping = true;
+    let mut renderer = Renderer::new(Factor::X1);
+    let (mut left, mut right) = ([0.0; 256], [0.0; 256]);
+    let counts = measure(|| {
+        store.take(&mut current, &mut retired);
+        for mode in [SourceMode::Sample, SourceMode::Multisample, SourceMode::Granular, SourceMode::Spectral] {
+            settings.sources[0].mode = mode;
+            renderer.note_on(NOTE, 0.8, &settings, |_| {});
+            let context = RenderContext {
+                sources: Some(&current),
+                spectra: [Some(&spectrum); 3],
+                ..context(&settings, [&table; 3], RATE)
+            };
+            renderer.render(context, (&mut left, &mut right), |_| {});
+            black_box((&left, &right));
+            renderer.all_off(0, true, &settings, |_| {});
+        }
+    });
+    assert_eq!(counts, (0, 0), "alternate source callback allocated or destroyed heap storage");
 }

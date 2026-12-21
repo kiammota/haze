@@ -25,8 +25,12 @@ mod browser_visual_tests;
 mod dialog;
 mod fx_page;
 mod hosted;
+mod keyboard;
 mod mod_page;
 mod osc;
+mod overview;
+mod sequencer_page;
+mod source_page;
 mod wave_view;
 #[cfg(windows)]
 mod win;
@@ -37,8 +41,8 @@ use osc::{FilterUi, OscUi};
 use wave_view::{WaveAction, WaveView};
 use browser::BrowserAction;
 
-pub const SIZE: (u32, u32) = (660, 735);
-const BODY: Rect = Rect::new(18.0, 94.0, 624.0, 584.0);
+pub const SIZE: (u32, u32) = (1080, 820);
+const BODY: Rect = Rect::new(18.0, 94.0, 1044.0, 584.0);
 // Formats supported by the shared sample decoder.
 const AUDIO_EXTENSIONS: &[&str] =
     &["wav", "wave", "aif", "aiff", "aifc", "flac", "ogg", "oga", "mp3", "wv", "m4a", "mp4", "aac", "alac"];
@@ -198,21 +202,32 @@ impl Editor for HazeumEditor {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Page {
     #[default]
+    Overview,
     Osc,
     Mix,
     Fx,
     Matrix,
+    Sequence,
+    Sources,
     Global,
     Browser,
     Scope,
 }
 
 impl Page {
-    const MAIN: [(Self, &'static str); 5] =
-        [(Self::Osc, "OSC"), (Self::Mix, "MIX"), (Self::Fx, "FX"), (Self::Matrix, "MATRIX"), (Self::Global, "GLOBAL")];
+    const MAIN: [(Self, &'static str); 8] = [
+        (Self::Overview, "OVERVIEW"),
+        (Self::Osc, "OSC"),
+        (Self::Mix, "FILTERS"),
+        (Self::Fx, "FX"),
+        (Self::Matrix, "MATRIX"),
+        (Self::Sequence, "SEQUENCE"),
+        (Self::Sources, "SOURCES"),
+        (Self::Global, "GLOBAL"),
+    ];
 
     fn tab(index: usize, width: f32) -> Rect {
-        let step = (width - 36.0) / 5.0;
+        let step = (width - 36.0) / Self::MAIN.len() as f32;
         Rect::new(18.0 + index as f32 * step, 49.0, step - 5.0, 32.0)
     }
 
@@ -254,6 +269,7 @@ struct ChoiceMenu {
 #[derive(Clone)]
 enum FileRequest {
     Audio { slot: usize, revision: u64, frame_size: usize },
+    Source { slot: usize, revision: u64, append: bool },
     PresetOpen,
     PresetSave,
 }
@@ -262,6 +278,7 @@ impl FileRequest {
     fn id(&self) -> u32 {
         match self {
             Self::Audio { .. } => 1,
+            Self::Source { .. } => 4,
             Self::PresetOpen => 2,
             Self::PresetSave => 3,
         }
@@ -279,6 +296,7 @@ enum UiEvent {
 
 enum JobResult {
     Audio,
+    Sources { slot: usize, count: usize },
     TableEdited,
     Preview(crate::library::ImportPreview),
     InstallFailed(crate::library::ImportPreview, String),
@@ -294,6 +312,7 @@ struct PreparedJob {
     revision: u64,
     values: u64,
     shapes: crate::shapes::ShapeBank,
+    source_revision: u64,
     tables: [dsp::wavetable::Wavetable; crate::table::TABLE_SLOTS],
 }
 
@@ -316,6 +335,10 @@ pub struct View {
     page: Page,
     global: GlobalSection,
     osc: OscUi,
+    overview: overview::State,
+    sequence: sequencer_page::State,
+    source_page: source_page::SourcePage,
+    keyboard: keyboard::State,
     filters: FilterUi,
     wave: WaveView,
     modulation: mod_page::State,
@@ -323,7 +346,7 @@ pub struct View {
     browser: browser::Browser,
     library: crate::library::Library,
     library_loaded: bool,
-    table_hash: Cell<(u64, u64)>,
+    table_hash: Cell<((u64, u64), u64)>,
     ui_revision: u64,
     inline: bool,
     drag: Option<Drag>,
@@ -359,6 +382,7 @@ impl View {
         let vals = Vals::new(&*state.params, state.params.live.clone(), context);
         let initial = state.params.table.revision() == 0
             && state.params.shapes.snapshot() == crate::shapes::ShapeBank::default()
+            && state.params.sources.snapshot().banks.iter().all(|bank| bank.zones().is_empty())
             && vals.ptrs.keys().all(|id| (vals.actual(id) - vals.default_norm(id)).abs() < 1e-6);
         let library = crate::library::Library::memory();
         // A fresh instance starts at Init. Store its identity once so later edits and
@@ -373,7 +397,7 @@ impl View {
                 entry.key().preset_id.clone(),
                 entry.name().to_owned(),
                 parameter_snapshot(&vals),
-                table_hash(&state.params.table.snapshot_bank()),
+                sound_hash(&state.params.table.snapshot_bank(), &state.params.sources.snapshot()),
                 shape_hash(&state.params.shapes.snapshot()),
             );
             *state.params.preset_identity.lock().expect("preset lock poisoned") = Some(identity);
@@ -381,9 +405,13 @@ impl View {
         Self {
             state,
             vals,
-            page: Page::Osc,
+            page: Page::Overview,
             global: GlobalSection::Voice,
             osc: Default::default(),
+            overview: Default::default(),
+            sequence: Default::default(),
+            source_page: Default::default(),
+            keyboard: Default::default(),
             filters: FilterUi,
             wave: Default::default(),
             modulation: Default::default(),
@@ -391,7 +419,7 @@ impl View {
             browser: Default::default(),
             library,
             library_loaded: false,
-            table_hash: Cell::new((u64::MAX, 0)),
+            table_hash: Cell::new(((u64::MAX, u64::MAX), 0)),
             ui_revision: 0,
             inline,
             drag: None,
@@ -482,10 +510,13 @@ impl View {
 
     fn controls(&self) -> Vec<Control> {
         match self.page {
+            Page::Overview => self.overview.controls(&self.vals),
             Page::Osc => self.osc.controls(self.body(), &self.vals),
             Page::Mix => self.filters.controls(self.body(), &self.vals),
             Page::Fx => self.effects.controls(self.body(), &self.vals),
             Page::Matrix => self.modulation.controls(self.body(), &self.vals),
+            Page::Sequence => self.sequence.controls(self.body(), &self.vals),
+            Page::Sources => self.source_page.controls(&self.vals),
             Page::Global => self.global_controls(),
             Page::Browser | Page::Scope => Vec::new(),
         }
@@ -549,19 +580,19 @@ impl View {
     }
 
     fn preset_prev() -> Rect {
-        Rect::new(156.0, 10.0, 30.0, 27.0)
+        Rect::new(212.0, 10.0, 30.0, 27.0)
     }
     fn preset_bar() -> Rect {
-        Rect::new(190.0, 10.0, 270.0, 27.0)
+        Rect::new(246.0, 10.0, 382.0, 27.0)
     }
     fn preset_next() -> Rect {
-        Rect::new(464.0, 10.0, 30.0, 27.0)
+        Rect::new(632.0, 10.0, 30.0, 27.0)
     }
     fn browser_button() -> Rect {
-        Rect::new(501.0, 10.0, 66.0, 27.0)
+        Rect::new(670.0, 10.0, 82.0, 27.0)
     }
     fn scope_button() -> Rect {
-        Rect::new(575.0, 10.0, 67.0, 27.0)
+        Rect::new(760.0, 10.0, 74.0, 27.0)
     }
     fn source_button(&self, index: usize) -> Rect {
         Rect::new(SIZE.0 as f32 - 308.0 + index as f32 * 72.0, SIZE.1 as f32 - 45.0, 67.0, 29.0)
@@ -591,12 +622,12 @@ impl View {
     }
 
     fn table_signature(&self) -> u64 {
-        let revision = self.state.params.table.revision();
+        let revision = (self.state.params.table.revision(), self.state.params.sources.revision());
         let (cached_revision, hash) = self.table_hash.get();
         if revision == cached_revision {
             return hash;
         }
-        let hash = table_hash(&self.state.params.table.snapshot_bank());
+        let hash = sound_hash(&self.state.params.table.snapshot_bank(), &self.state.params.sources.snapshot());
         self.table_hash.set((revision, hash));
         hash
     }
@@ -673,6 +704,7 @@ impl View {
     }
 
     fn cancel_interaction(&mut self) {
+        self.keyboard.release(&self.state.params.preview);
         self.browser.blur_search();
         if let Some(drag) = self.drag.take() {
             self.end(drag.id);
@@ -781,6 +813,19 @@ impl View {
                     Ok(JobResult::Audio)
                 });
             }
+            FileRequest::Source { slot, revision, append } => {
+                let params = self.state.params.clone();
+                self.spawn_job("Importing sample...", move || {
+                    if params.sources.revision() != revision {
+                        return Err("Sample bank changed during import".into());
+                    }
+                    let snapshot = params.sources.snapshot();
+                    let bank = crate::sources::import::load(&path, &snapshot.banks[slot], append)?;
+                    let count = bank.zones().len();
+                    params.sources.publish_slot(slot, bank, Some(revision)).map_err(str::to_owned)?;
+                    Ok(JobResult::Sources { slot, count })
+                });
+            }
             FileRequest::PresetOpen => self.spawn_job("Reading preset bank...", move || {
                 crate::library::ImportPreview::read(&path).map(JobResult::Preview)
             }),
@@ -797,9 +842,17 @@ impl View {
         let request = match extension.as_str() {
             "hzum" => FileRequest::PresetOpen,
             ext if AUDIO_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)) => {
-                let slot = self.current_slot();
-                let Some(revision) = self.state.params.table.slot_revision(slot) else { return };
-                FileRequest::Audio { slot, revision, frame_size: self.frame_size() }
+                if self.page == Page::Sources {
+                    FileRequest::Source {
+                        slot: self.source_page.oscillator(),
+                        revision: self.state.params.sources.revision(),
+                        append: false,
+                    }
+                } else {
+                    let slot = self.current_slot();
+                    let Some(revision) = self.state.params.table.slot_revision(slot) else { return };
+                    FileRequest::Audio { slot, revision, frame_size: self.frame_size() }
+                }
             }
             _ => {
                 self.status = "Unsupported file".into();
@@ -822,6 +875,13 @@ impl View {
             (Ok(()), Some(Ok(JobResult::Audio))) => {
                 self.edited();
                 self.status = "Wavetable imported".into();
+            }
+            (Ok(()), Some(Ok(JobResult::Sources { slot, count }))) => {
+                if slot == self.source_page.oscillator() {
+                    self.source_page.select_last(count);
+                }
+                self.edited();
+                self.status = "Sample bank imported".into();
             }
             (Ok(()), Some(Ok(JobResult::TableEdited))) => {
                 self.edited();
@@ -1101,7 +1161,14 @@ impl View {
             }
             return;
         }
+        if !right && self.keyboard.down(x, y, &self.state.params.preview) {
+            return;
+        }
         if right {
+            if self.page == Page::Browser && self.browser.search_at(x, y, self.body()) {
+                self.request_text("browser-search", x, y);
+                return;
+            }
             if self.page == Page::Matrix
                 && self.modulation.remove_point(x, y, self.body(), &self.state.params.shapes, &self.vals)
             {
@@ -1144,6 +1211,27 @@ impl View {
             }
         }
         match self.page {
+            Page::Overview => {
+                if let Some(action) = self.overview.click(x, y) {
+                    match action {
+                        overview::Action::Osc(i) => {
+                            self.osc.select(i);
+                            self.set_page(Page::Osc);
+                        }
+                        overview::Action::Page(page) => self.set_page(page),
+                        overview::Action::Envelope => {
+                            self.modulation.show_envelopes();
+                            self.set_page(Page::Matrix);
+                        }
+                        overview::Action::Lfo(i) => {
+                            self.modulation.show_lfo(i);
+                            self.set_page(Page::Matrix);
+                        }
+                        overview::Action::Select => (),
+                    }
+                    return;
+                }
+            }
             Page::Browser => {
                 let action = self.browser.down(x, y, double, self.body(), &self.library);
                 self.browser_action(action);
@@ -1175,6 +1263,19 @@ impl View {
                 }
                 if self.modulation.pointer_down(x, y, self.body(), &self.state.params.shapes, &self.vals) {
                     self.shape_at_drag = Some(self.state.params.shapes.snapshot());
+                    return;
+                }
+            }
+            Page::Sequence => {
+                if self.sequence.click(x, y, self.body(), &self.vals) {
+                    return;
+                }
+            }
+            Page::Sources => {
+                let snapshot = self.state.params.sources.snapshot();
+                let slot = self.source_page.oscillator();
+                if let Some(action) = self.source_page.click(x, y, &self.vals, &snapshot.banks[slot]) {
+                    self.source_action(action);
                     return;
                 }
             }
@@ -1222,6 +1323,10 @@ impl View {
             self.browser.move_to(x, self.body());
             return;
         }
+        if self.keyboard.captured() {
+            self.keyboard.move_to(x, y, &self.state.params.preview);
+            return;
+        }
         if let Some(drag) = &mut self.route_drag {
             drag.x = x;
             drag.y = y;
@@ -1245,6 +1350,7 @@ impl View {
     pub fn up(&mut self) {
         self.touch();
         self.browser.up();
+        self.keyboard.release(&self.state.params.preview);
         if self.dialog.is_some() {
             return;
         }
@@ -1309,6 +1415,7 @@ impl View {
 
     fn captured(&self) -> bool {
         self.browser.captured()
+            || self.keyboard.captured()
             || self.drag.is_some()
             || self.route_drag.is_some()
             || self.wave.captured()
@@ -1326,6 +1433,7 @@ impl View {
         };
         let params = self.state.params.clone();
         let revision = params.table.revision();
+        let source_revision = params.sources.revision();
         let values = self.vals.signature();
         let shapes = params.shapes.snapshot();
         self.spawn_job("Preparing preset...", move || {
@@ -1345,6 +1453,7 @@ impl View {
                 key,
                 name,
                 revision,
+                source_revision,
                 values,
                 shapes,
                 tables,
@@ -1353,8 +1462,9 @@ impl View {
     }
 
     fn apply_prepared(&mut self, job: PreparedJob) {
-        let PreparedJob { preset, key, name, revision, values, shapes, tables } = job;
+        let PreparedJob { preset, key, name, revision, source_revision, values, shapes, tables } = job;
         if self.state.params.table.revision() != revision
+            || self.state.params.sources.revision() != source_revision
             || self.state.params.shapes.snapshot() != shapes
             || self.vals.signature() != values
         {
@@ -1369,6 +1479,7 @@ impl View {
             self.status = format!("Preset curves: {error}");
             return;
         }
+        self.state.params.sources.publish_all(preset.sources);
         for (id, value) in preset.params {
             if self.vals.ptrs.contains_key(&id) && (self.vals.norm(&id) - value).abs() > 1e-6 {
                 self.edit(&id, value);
@@ -1392,10 +1503,15 @@ impl View {
         let values: std::collections::BTreeMap<_, _> =
             self.vals.ptrs.keys().map(|id| (id.clone(), self.vals.norm(id))).collect();
         let revision = params.table.revision();
+        let source_revision = params.sources.revision();
         let shapes = params.shapes.snapshot();
         let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Hazeum Preset").to_owned();
         self.spawn_job("Saving preset...", move || {
-            let check = || params.table.revision() == revision && params.shapes.snapshot() == shapes;
+            let check = || {
+                params.table.revision() == revision
+                    && params.sources.revision() == source_revision
+                    && params.shapes.snapshot() == shapes
+            };
             if !check() {
                 return Err("Preset changed before it could be saved".into());
             }
@@ -1455,6 +1571,7 @@ impl View {
     fn stamp(&self, palette: &Palette) -> u64 {
         self.vals.signature()
             ^ self.state.params.table.revision().rotate_left(17)
+            ^ self.state.params.sources.revision().rotate_left(37)
             ^ self.shape_signature().rotate_left(29)
             ^ self.ui_revision.rotate_left(7)
             ^ self.wave.revision().rotate_left(13)
@@ -1497,12 +1614,12 @@ impl View {
         self.analyze_scope();
         let small = Font::new(10).bold();
         c.text(small, 20.0, 98.0, t.text_dim, "STEREO SPECTROGRAM");
-        c_fill_scope(c, t, Rect::new(18.0, 118.0, 624.0, 310.0));
-        self.spectrogram.draw(c, Rect::new(18.0, 118.0, 624.0, 310.0), [t.sunken_dark, t.accent, t.text]);
+        c_fill_scope(c, t, Rect::new(18.0, 118.0, 1044.0, 310.0));
+        self.spectrogram.draw(c, Rect::new(18.0, 118.0, 1044.0, 310.0), [t.sunken_dark, t.accent, t.text]);
         c.text(small, 20.0, 445.0, t.text_dim, "SPECTRUM");
-        c.text(small, 340.0, 445.0, t.text_dim, "OSCILLOSCOPE");
-        let a = Rect::new(18.0, 466.0, 304.0, 200.0);
-        let b = Rect::new(338.0, 466.0, 304.0, 200.0);
+        c.text(small, 548.0, 445.0, t.text_dim, "OSCILLOSCOPE");
+        let a = Rect::new(18.0, 466.0, 516.0, 200.0);
+        let b = Rect::new(546.0, 466.0, 516.0, 200.0);
         c_fill_scope(c, t, a);
         c_fill_scope(c, t, b);
         let rate = f32::from_bits(self.state.params.rate.load(Ordering::Relaxed));
@@ -1538,6 +1655,7 @@ impl View {
         c.begin_frame(None);
         c.clear(t.window_body.mix(t.sunken_dark, 0.3));
         c.text(Font::condensed(30, 0).bold(), 18.0, 8.0, t.text, "Hazeum");
+        c.text(Font::new(11).bold(), 875.0, 15.0, t.text_dim, "WAVETABLE INSTRUMENT");
         let small = Font::new(11).bold();
         for (rect, label, active) in [
             (Self::preset_prev(), "‹".to_owned(), false),
@@ -1556,6 +1674,12 @@ impl View {
         }
         let b = self.body();
         match self.page {
+            Page::Overview => {
+                let tables = self.state.params.table.snapshot_bank();
+                let shapes = self.state.params.shapes.snapshot();
+                let rate = f64::from(f32::from_bits(self.state.params.rate.load(Ordering::Relaxed)));
+                self.overview.paint(c, t, &self.vals, &tables, &shapes, rate);
+            }
             Page::Osc => {
                 self.osc.paint(c, t, &self.vals, b);
                 if let Some((table, revision)) = self.state.params.table.snapshot_slot(self.current_slot()) {
@@ -1575,6 +1699,11 @@ impl View {
             }
             Page::Fx => self.effects.paint(c, t, &self.vals, b),
             Page::Matrix => self.modulation.paint(c, t, &self.vals, b, &self.state.params.shapes),
+            Page::Sequence => self.sequence.paint(c, t, &self.vals, b),
+            Page::Sources => {
+                let snapshot = self.state.params.sources.snapshot();
+                self.source_page.paint(c, t, &self.vals, &snapshot.banks[self.source_page.oscillator()]);
+            }
             Page::Global => {
                 for (i, (section, label)) in [
                     (GlobalSection::Voice, "Voice"),
@@ -1592,8 +1721,13 @@ impl View {
             Page::Browser => self.browser.paint(c, t, b, &self.library),
             Page::Scope => self.paint_scope(c, t),
         }
-        paint_controls(c, t, &self.vals, &self.controls());
-        c.text(Font::new(10), 18.0, 696.0, t.text_dim, &self.status);
+        if self.page == Page::Overview {
+            overview::paint_controls(c, t, &self.vals, &self.controls());
+        } else {
+            paint_controls(c, t, &self.vals, &self.controls());
+        }
+        self.keyboard.paint(c, t);
+        c.text(Font::new(10), 18.0, 790.0, t.text_dim, &self.status);
         for (i, source) in [1usize, 2, 5, 6].into_iter().enumerate() {
             let name = mod_page::source_items()[source];
             let r = self.source_button(i);
@@ -1677,6 +1811,17 @@ fn table_hash(bank: &crate::table::TableSnapshot) -> u64 {
                 let bits = if value == 0.0 { 0 } else { value.to_bits() };
                 hash = (hash ^ u64::from(bits)).wrapping_mul(0x100000001b3);
             }
+        }
+    }
+    hash
+}
+
+fn sound_hash(tables: &crate::table::TableSnapshot, sources: &crate::sources::SourceSnapshot) -> u64 {
+    let mut hash = table_hash(tables);
+    // Preserve the old identity hash when no sample banks are present.
+    if sources.hashes.iter().any(|hash| *hash != 0) {
+        for value in sources.hashes {
+            hash = (hash ^ value).wrapping_mul(0x100000001b3);
         }
     }
     hash
@@ -1869,8 +2014,15 @@ mod tests {
         let out = click(&mut view, BODY.x + BODY.w * 0.1, BODY.y + BODY.h * 0.13, Button::Left);
         assert!(matches!(&out[..], [Output::Repaint]));
         assert!(view.browser.search_focused());
-        InlineEditor::input(&mut view, Input::TextNamed { id: "browser-search".into(), value: "glass".into() });
+        for ch in "glass".chars() {
+            InlineEditor::input(
+                &mut view,
+                Input::Key { key: plugkit::inline::EditorKey::Char(ch), mods: Default::default() },
+            );
+        }
         assert_eq!(view.browser.query(), "glass");
+        view.key(0xff08, None, false, false);
+        assert_eq!(view.browser.query(), "glas");
 
         view.inline = false;
         view.set_page(Page::Global);
@@ -1906,6 +2058,18 @@ mod tests {
         assert!(!InlineEditor::animating(&view));
         assert!(InlineEditor::text_input_active(&view));
         assert_eq!(view.browser.query(), "b");
+    }
+
+    #[test]
+    fn hosted_search_can_open_the_host_text_editor() {
+        let mut view = view();
+        view.set_page(Page::Browser);
+        wait_for_job(&mut view);
+        let out = click(&mut view, BODY.x + BODY.w * 0.1, BODY.y + BODY.h * 0.13, Button::Right);
+        assert!(matches!(&out[..], [Output::TypeIn { id, .. }, Output::Repaint] if id == "browser-search"));
+        InlineEditor::input(&mut view, Input::TextNamed { id: "browser-search".into(), value: "Baß 🎹".into() });
+        assert_eq!(view.browser.query(), "Baß 🎹");
+        assert!(InlineEditor::animating(&view));
     }
 
     #[test]

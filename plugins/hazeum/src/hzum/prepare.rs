@@ -24,6 +24,8 @@ pub struct PreparedPreset {
     pub tables: BTreeMap<OscillatorSlot, Wavetable>,
     /// Absent in older presets. Reset to ShapeBank::default() when applying such a preset.
     pub shapes: Option<ShapeBank>,
+    /// Missing in legacy presets, which use empty sample banks.
+    pub sources: [crate::sources::sample::SampleBank; 3],
 }
 
 /// A borrowed resource set whose hashes and HZWT payloads have been checked once.
@@ -159,7 +161,9 @@ fn prepare_inner(
             "Migrate the legacy wavetable section first",
         ));
     }
-    if let Some(name) = preset.sections.keys().find(|name| !matches!(name.as_str(), "wavetables" | "lfo_shapes")) {
+    if let Some(name) =
+        preset.sections.keys().find(|name| !matches!(name.as_str(), "wavetables" | "lfo_shapes" | "sample_banks"))
+    {
         return Err(ValidationIssue::rejected(
             format!("sections.{name}"),
             "unsupported_section",
@@ -220,5 +224,6 @@ fn prepare_inner(
         }
     }
     let shapes = preset.sections.get("lfo_shapes").map(shapes::decode_shapes).transpose()?;
-    Ok(PreparedPreset { params, tables, shapes })
+    let sources = super::sources::prepare(preset.sections.get("sample_banks"), &referenced, resources)?;
+    Ok(PreparedPreset { params, tables, shapes, sources })
 }

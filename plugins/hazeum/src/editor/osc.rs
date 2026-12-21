@@ -132,6 +132,10 @@ pub(super) struct OscUi {
 }
 
 impl OscUi {
+    pub(super) fn select(&mut self, index: usize) {
+        self.selected = index.min(2);
+    }
+
     #[cfg(test)]
     pub(super) fn index(&self) -> usize {
         self.selected

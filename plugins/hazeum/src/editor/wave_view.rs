@@ -7,11 +7,13 @@
 
 use std::cell::RefCell;
 
-use dsp::wavetable::{TABLE_SIZE, Wavetable};
+use dsp::wavetable::{MAX_SOURCE_AMPLITUDE, TABLE_SIZE, Wavetable};
 use theme::Palette;
 use ui::{Canvas, Font, Rect};
 
-const MAX_LAYERS: usize = 32;
+// More layers make adjacent waveforms indistinguishable at the editor's height.
+const MAX_LAYERS: usize = 17;
+const SURFACE_RAILS: usize = 9;
 const HIT_DISTANCE: f32 = 12.0;
 
 #[derive(Debug, PartialEq)]
@@ -69,6 +71,7 @@ struct Point {
 struct Layer {
     position: f32,
     points: Vec<Point>,
+    rails: [Point; SURFACE_RAILS],
 }
 
 #[derive(Default)]
@@ -91,6 +94,19 @@ struct CacheKey {
 struct Cache {
     key: Option<CacheKey>,
     geometry: Geometry,
+    scale_key: Option<(usize, u64)>,
+    scale: f32,
+}
+
+impl Cache {
+    fn scale(&mut self, table: &Wavetable, revision: u64) -> f32 {
+        let key = (std::ptr::from_ref(table) as usize, revision);
+        if self.scale_key != Some(key) {
+            self.scale = display_scale(table);
+            self.scale_key = Some(key);
+        }
+        self.scale
+    }
 }
 
 struct Stroke {
@@ -98,6 +114,7 @@ struct Stroke {
     samples: Vec<f32>,
     previous: usize,
     revision: u64,
+    scale: f32,
 }
 
 enum Capture {
@@ -139,18 +156,55 @@ fn sample(samples: &[f32], phase: f32) -> f32 {
     let b = (a + 1) % samples.len();
     let frac = p.fract();
     let v = samples[a] + (samples[b] - samples[a]) * frac;
-    if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 }
+    if v.is_finite() { v } else { 0.0 }
+}
+
+/// Use one vertical scale for the whole bank. Imported periods may exceed
+/// unity, and clipping their display would hide real shape and amplitude.
+fn display_scale(table: &Wavetable) -> f32 {
+    (0..table.len())
+        .filter_map(|index| table.frame(index))
+        .flatten()
+        .map(|value| value.abs())
+        .filter(|value| value.is_finite())
+        .fold(1.0_f32, f32::max)
+        .min(MAX_SOURCE_AMPLITUDE)
+}
+
+/// Orthographic projection of phase, frame position and amplitude. Reserve
+/// screen space for depth in both axes so wide editors retain a visible tilt.
+struct Projection {
+    plot: Rect,
+    width: f32,
+    height: f32,
+    depth_x: f32,
+    depth_y: f32,
+}
+
+impl Projection {
+    fn new(plot: Rect, mode: Mode) -> Self {
+        let (depth_x, depth_y) =
+            if mode == Mode::ThreeD { ((plot.w * 0.32).min(plot.h * 1.55), plot.h * 0.43) } else { (0.0, 0.0) };
+        Self {
+            plot,
+            width: (plot.w - depth_x - 12.0).max(0.0),
+            height: (plot.h - depth_y - 12.0).max(0.0),
+            depth_x,
+            depth_y,
+        }
+    }
+
+    fn point(&self, position: f32, phase: f32, value: f32) -> Point {
+        let depth = unit(position);
+        Point {
+            x: self.plot.x + 6.0 + self.depth_x * depth + unit(phase) * self.width,
+            y: self.plot.y + 6.0 + self.depth_y * (1.0 - depth) + self.height * (0.5 - value.clamp(-1.0, 1.0) * 0.46),
+        }
+    }
 }
 
 fn projection(plot: Rect, mode: Mode, position: f32, phase: f32, value: f32) -> Point {
-    let depth = if mode == Mode::ThreeD { unit(position) } else { 0.0 };
-    let dx = (plot.w * 0.12).min(48.0) * depth;
-    let dy = if mode == Mode::ThreeD { (plot.h * 0.26).min(32.0) } else { 0.0 };
-    let depth_width = if mode == Mode::ThreeD { (plot.w * 0.12).min(48.0) } else { 0.0 };
-    let width = (plot.w - depth_width - 12.0).max(0.0);
-    let height = (plot.h - dy - 12.0).max(0.0);
-    let top = plot.y + 6.0 + dy * (1.0 - depth);
-    Point { x: plot.x + 6.0 + dx + unit(phase) * width, y: top + height * (0.5 - value.clamp(-1.0, 1.0) * 0.46) }
+    Projection::new(plot, mode).point(if mode == Mode::ThreeD { position } else { 0.0 }, phase, value)
 }
 
 /// Preserve peaks that fall between display columns, including for dense frames
@@ -206,7 +260,7 @@ fn morph(table: &Wavetable, position: f32, phase: f32) -> f32 {
     x + (y - x) * p.fract()
 }
 
-fn geometry(plot: Rect, mode: Mode, table: &Wavetable, position: f32, stroke: Option<&Stroke>) -> Geometry {
+fn geometry(plot: Rect, mode: Mode, table: &Wavetable, position: f32, scale: f32, stroke: Option<&Stroke>) -> Geometry {
     let mut layers = Vec::new();
     if mode == Mode::ThreeD && table.len() > 1 {
         let count = table.len().min(MAX_LAYERS);
@@ -214,13 +268,19 @@ fn geometry(plot: Rect, mode: Mode, table: &Wavetable, position: f32, stroke: Op
         for i in (0..count).rev() {
             let frame = (i as f32 * (table.len() - 1) as f32 / (count - 1) as f32).round() as usize;
             let p = frame_position(frame, table.len());
-            let points = path(plot, mode, p, 97, |phase| table.frame(frame).map_or(0.0, |f| sample(f, phase)));
-            layers.push(Layer { position: p, points });
+            let source = table.frame(frame).unwrap_or_default();
+            let points = path(plot, mode, p, 97, |phase| sample(source, phase) / scale);
+            let projection = Projection::new(plot, mode);
+            let rails = std::array::from_fn(|rail| {
+                let phase = rail as f32 / (SURFACE_RAILS - 1) as f32;
+                projection.point(p, phase, sample(source, phase) / scale)
+            });
+            layers.push(Layer { position: p, points, rails });
         }
     }
     let steps = if mode == Mode::TwoD { (plot.w.ceil() as usize + 1).clamp(64, 513) } else { 129 };
     let selected = path(plot, mode, position, steps, |phase| {
-        stroke.map_or_else(|| morph(table, position, phase), |s| sample(&s.samples, phase))
+        stroke.map_or_else(|| morph(table, position, phase), |s| sample(&s.samples, phase)) / scale
     });
     Geometry { layers, selected }
 }
@@ -238,8 +298,61 @@ fn path_distance(p: Point, points: &[Point]) -> f32 {
 }
 
 fn draw_path(c: &mut Canvas, points: &[Point], width: f32, color: theme::Color) {
-    for pair in points.windows(2) {
-        c.line(pair[0].x, pair[0].y, pair[1].x, pair[1].y, width, color);
+    let coordinates: Vec<_> = points.iter().map(|p| (p.x, p.y)).collect();
+    c.polyline_smooth(&coordinates, width, color);
+}
+
+fn draw_grid(c: &mut Canvas, t: &Palette, plot: Rect, mode: Mode) {
+    let grid = t.text_dim.with_alpha(38);
+    if mode == Mode::ThreeD {
+        // Draw the floor in the same projection as the waveform. The rails
+        // identify phase and the cross lines identify frame position.
+        let projection = Projection::new(plot, mode);
+        for i in 0..=8 {
+            let phase = i as f32 / 8.0;
+            let front = projection.point(0.0, phase, -1.0);
+            let back = projection.point(1.0, phase, -1.0);
+            c.line(front.x, front.y, back.x, back.y, 1.0, grid);
+        }
+        for i in 0..=4 {
+            let depth = i as f32 / 4.0;
+            let left = projection.point(depth, 0.0, -1.0);
+            let right = projection.point(depth, 1.0, -1.0);
+            c.line(left.x, left.y, right.x, right.y, 1.0, grid);
+        }
+    } else {
+        for i in 1..4 {
+            let y = plot.y + plot.h * i as f32 / 4.0;
+            c.line(plot.x, y, plot.right(), y, 1.0, grid);
+        }
+        for i in 1..8 {
+            let x = plot.x + plot.w * i as f32 / 8.0;
+            c.line(x, plot.y, x, plot.bottom(), 1.0, grid);
+        }
+    }
+}
+
+fn draw_surface(c: &mut Canvas, t: &Palette, layers: &[Layer]) {
+    let mut previous: Option<&Layer> = None;
+    for layer in layers {
+        if let Some(back) = previous {
+            // A subtle fill separates adjacent periods without hiding their
+            // shape. Paths are ordered from the rear of the table to the front.
+            let outline: Vec<_> = back.points.iter().chain(layer.points.iter().rev()).map(|p| (p.x, p.y)).collect();
+            let shade = t.accent.mix(t.sunken_dark, 0.25 + layer.position * 0.25);
+            c.fill_polygon(&outline, shade.with_alpha(58));
+        }
+        let near = 1.0 - layer.position;
+        let color = t.accent.mix(t.text_dim, 0.55).with_alpha((65.0 + 75.0 * near) as u8);
+        draw_path(c, &layer.points, 1.1, color);
+        previous = Some(layer);
+    }
+    if layers.len() < 2 {
+        return;
+    }
+    for rail in 0..SURFACE_RAILS {
+        let points: Vec<_> = layers.iter().map(|layer| layer.rails[rail]).collect();
+        draw_path(c, &points, 0.9, t.accent.with_alpha(48));
     }
 }
 
@@ -247,7 +360,7 @@ impl Stroke {
     fn point(&mut self, plot: Rect, x: f32, y: f32) {
         let index = (unit((x - plot.x - 6.0) / (plot.w - 12.0).max(1.0)) * self.samples.len().saturating_sub(1) as f32)
             .round() as usize;
-        let value = ((plot.cy() - y) / ((plot.h - 12.0).max(1.0) * 0.46)).clamp(-1.0, 1.0);
+        let value = ((plot.cy() - y) / ((plot.h - 12.0).max(1.0) * 0.46)).clamp(-1.0, 1.0) * self.scale;
         let previous = self.previous;
         let old = self.samples[previous];
         let (a, b) = (previous.min(index), previous.max(index));
@@ -302,9 +415,13 @@ impl WaveView {
             return;
         }
         let layout = Layout::new(bounds);
+        let scale = self.cache.borrow_mut().scale(table, revision);
         c.fill_rrect(bounds, 7.0, t.sunken_dark);
         let font = Font::new(10).bold();
         c.text(font, bounds.x + 9.0, bounds.y + 9.0, t.text_dim, "WAVETABLE");
+        if scale > 1.001 {
+            c.text(font, bounds.x + 86.0, bounds.y + 9.0, t.text_dim, &format!("±{scale:.1}"));
+        }
         for (rect, label, active) in [
             (layout.modes[0], "2D", self.mode == Mode::TwoD),
             (layout.modes[1], "3D", self.mode == Mode::ThreeD),
@@ -315,18 +432,11 @@ impl WaveView {
             c.text_center(font, rect, if active { t.text } else { t.text_dim }, label);
         }
         c.fill_rrect(layout.size, 4.0, t.window_body);
-        c.text_center(font, layout.size, t.text_dim, &format!("Size {frame_size}"));
+        c.text_center(font, layout.size, t.text_dim, &format!("Import {frame_size}"));
 
         let plot = layout.plot;
         c.push_clip(plot);
-        for i in 1..4 {
-            let y = plot.y + plot.h * i as f32 / 4.0;
-            c.line(plot.x, y, plot.right(), y, 1.0, t.text_dim.with_alpha(40));
-        }
-        for i in 1..8 {
-            let x = plot.x + plot.w * i as f32 / 8.0;
-            c.line(x, plot.y, x, plot.bottom(), 1.0, t.text_dim.with_alpha(35));
-        }
+        draw_grid(c, t, plot, self.mode);
 
         let key = self.key(plot, table, position, revision);
         let mut cache = self.cache.borrow_mut();
@@ -335,13 +445,17 @@ impl WaveView {
                 Some(Capture::Stroke(s)) => Some(s),
                 _ => None,
             };
-            cache.geometry = geometry(plot, self.mode, table, position, stroke);
+            cache.geometry = geometry(plot, self.mode, table, position, scale, stroke);
             cache.key = Some(key);
         }
-        for layer in &cache.geometry.layers {
-            draw_path(c, &layer.points, 1.0, t.text_dim.with_alpha(110));
+        if self.mode == Mode::ThreeD {
+            draw_surface(c, t, &cache.geometry.layers);
+            // Separate the selected/interpolated period from crossing wires.
+            draw_path(c, &cache.geometry.selected, 4.0, t.sunken_dark.with_alpha(215));
+            draw_path(c, &cache.geometry.selected, 2.1, t.accent);
+        } else {
+            draw_path(c, &cache.geometry.selected, 1.8, t.accent);
         }
-        draw_path(c, &cache.geometry.selected, 1.8, t.accent);
         drop(cache);
         c.pop_clip();
 
@@ -403,13 +517,14 @@ impl WaveView {
         if !layout.plot.contains(x, y) {
             return WaveAction::None;
         }
+        let scale = self.cache.get_mut().scale(table, revision);
         if self.draw {
             let frame = frame_at(position, table.len());
             if let Some(samples) = table.frame(frame).filter(|s| !s.is_empty()) {
                 let previous = (unit((x - layout.plot.x - 6.0) / (layout.plot.w - 12.0).max(1.0))
                     * samples.len().saturating_sub(1) as f32)
                     .round() as usize;
-                let mut stroke = Stroke { frame, samples: samples.to_vec(), previous, revision };
+                let mut stroke = Stroke { frame, samples: samples.to_vec(), previous, revision, scale };
                 stroke.point(layout.plot, x, y);
                 self.capture = Some(Capture::Stroke(stroke));
                 self.touch();
@@ -419,7 +534,7 @@ impl WaveView {
                 }
             }
         } else if self.mode == Mode::ThreeD && table.len() > 1 {
-            let geometry = geometry(layout.plot, self.mode, table, position, None);
+            let geometry = geometry(layout.plot, self.mode, table, position, scale, None);
             let p = Point { x, y };
             let nearest = geometry
                 .layers
@@ -500,6 +615,25 @@ mod tests {
     }
 
     #[test]
+    fn imported_amplitudes_above_unity_remain_visible_and_editable() {
+        let table = Wavetable::from_frames(&[&[0.0, 2.0, 0.0, -2.0], &[0.0, 0.5, 0.0, -0.5]]).unwrap();
+        let scale = display_scale(&table);
+        assert_eq!(scale, 2.0);
+        assert_eq!(sample(table.frame(0).unwrap(), 0.25), 2.0);
+
+        let plot = Layout::new(bounds()).plot;
+        let geo = geometry(plot, Mode::TwoD, &table, 0.0, scale, None);
+        let peak = projection(plot, Mode::TwoD, 0.0, 0.25, 1.0);
+        assert!(path_distance(peak, &geo.selected) < 0.001);
+
+        let mut stroke = Stroke { frame: 0, samples: vec![0.0; TABLE_SIZE], previous: 0, revision: 0, scale };
+        let x = plot.x + 6.0 + (plot.w - 12.0) * 0.25;
+        let y = plot.cy() - (plot.h - 12.0) * 0.46;
+        stroke.point(plot, x, y);
+        assert!((stroke.samples[TABLE_SIZE / 4] - 2.0).abs() < 1e-5);
+    }
+
+    #[test]
     fn display_columns_retain_peaks_between_sampled_phases() {
         let plot = Layout::new(bounds()).plot;
         let points = path(plot, Mode::TwoD, 0.0, 9, |p| (p * 16.0 * std::f32::consts::PI).sin());
@@ -507,6 +641,27 @@ mod tests {
         assert!(points.iter().any(|p| p.y < plot.cy() - 0.4 * plot.h));
         assert!(points.iter().any(|p| p.y > plot.cy() + 0.4 * plot.h));
         assert!(points.windows(2).all(|p| p[0].x <= p[1].x));
+    }
+
+    #[test]
+    fn three_dimensional_projection_separates_depth_and_preserves_phase() {
+        let plot = Layout::new(bounds()).plot;
+        let projection = Projection::new(plot, Mode::ThreeD);
+        let front = projection.point(0.0, 0.25, 0.0);
+        let back = projection.point(1.0, 0.25, 0.0);
+        assert!(back.x > front.x + 0.20 * plot.w);
+        assert!(back.y < front.y - 0.30 * plot.h);
+        for position in [0.0, 0.5, 1.0] {
+            for phase in [0.0, 0.5, 1.0] {
+                for value in [-1.0, 0.0, 1.0] {
+                    let point = projection.point(position, phase, value);
+                    assert!(point.x >= plot.x && point.x <= plot.right());
+                    assert!(point.y >= plot.y && point.y <= plot.bottom());
+                }
+            }
+        }
+        let flat = Projection::new(plot, Mode::TwoD);
+        assert_eq!(flat.point(0.0, 0.25, 0.0), flat.point(1.0, 0.25, 0.0));
     }
 
     #[test]
@@ -550,8 +705,16 @@ mod tests {
         let mut view = WaveView::default();
         view.down(bounds(), &table, 0.0, 0, layout.modes[1].cx(), layout.modes[1].cy());
         assert!(view.mode == Mode::ThreeD);
-        let geo = geometry(layout.plot, view.mode, &table, 0.0, None);
+        let geo = geometry(layout.plot, view.mode, &table, 0.0, display_scale(&table), None);
         assert_eq!(geo.layers.len(), table.len());
+        for layer in &geo.layers {
+            for (rail, point) in layer.rails.iter().enumerate() {
+                let phase = rail as f32 / (SURFACE_RAILS - 1) as f32;
+                let frame = frame_at(layer.position, table.len());
+                let value = sample(table.frame(frame).unwrap(), phase);
+                assert_eq!(*point, projection(layout.plot, Mode::ThreeD, layer.position, phase, value));
+            }
+        }
         let target = geo.layers[0].points[24];
         assert!(matches!(
             view.down(bounds(), &table, 0.0, 0, target.x, target.y),

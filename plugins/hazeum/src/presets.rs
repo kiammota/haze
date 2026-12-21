@@ -144,7 +144,7 @@ macro_rules! preset {
 }
 
 pub const FACTORY: &[Preset] = &[
-    preset!("01", "Init", "Utility", ["init"], [Legacy, Legacy, Legacy], &[]),
+    preset!("01", "Init", "Utility", ["init"], [Round, Reed, Glass], &[]),
     preset!(
         "02",
         "Deep Bass",
@@ -171,7 +171,7 @@ pub const FACTORY: &[Preset] = &[
         "Glass Pluck",
         "Plucks",
         ["glass", "echo"],
-        [Legacy, Legacy, Legacy],
+        [Legacy, Reed, Glass],
         &[
             ("position", 0.16),
             ("mod-mode", 1.0),
@@ -931,13 +931,15 @@ impl Preset {
         if values.len() != self.values.len() {
             return Err(format!("{} contains duplicate parameters", self.name));
         }
-        // Slots 1–3 belong to the preset's A/B/C resources. Slot 0 remains
-        // available for projects using the original wavetable.
-        values.insert("oa_table", 1.0);
-        values.insert("ob_table", 2.0);
-        values.insert("oc_table", 3.0);
-        values.insert("ob_follow-table", 0.0);
-        values.insert("oc_follow-table", 0.0);
+        // Init must match a fresh instance, including the legacy table and
+        // linked oscillators. Other presets use slots 1–3 independently.
+        if self.id != FACTORY[0].id {
+            values.insert("oa_table", 1.0);
+            values.insert("ob_table", 2.0);
+            values.insert("oc_table", 3.0);
+            values.insert("ob_follow-table", 0.0);
+            values.insert("oc_follow-table", 0.0);
+        }
         let mut edits = Vec::with_capacity(map.len());
         for (id, param, _) in map {
             let plain = values.remove(id.as_str());
@@ -1060,11 +1062,18 @@ mod tests {
             assert!(edits.iter().all(|(_, value)| value.is_finite() && (0.0..=1.0).contains(value)));
             assert_eq!(edits.len(), params.param_map().len());
             let edits: HashMap<_, _> = edits.into_iter().collect();
-            assert_eq!(edits["ob_follow-table"], 0.0);
-            assert_eq!(edits["oc_follow-table"], 0.0);
-            assert!((edits["oa_table"] - 1.0 / 3.0).abs() < 1e-6);
-            assert!((edits["ob_table"] - 2.0 / 3.0).abs() < 1e-6);
-            assert_eq!(edits["oc_table"], 1.0);
+            if preset.id == FACTORY[0].id {
+                for (id, param, _) in params.param_map() {
+                    // SAFETY: the parameter pointer belongs to `params`.
+                    assert_eq!(edits[&id], unsafe { param.default_normalized_value() }, "{id}");
+                }
+            } else {
+                assert_eq!(edits["ob_follow-table"], 0.0);
+                assert_eq!(edits["oc_follow-table"], 0.0);
+                assert!((edits["oa_table"] - 1.0 / 3.0).abs() < 1e-6);
+                assert!((edits["ob_table"] - 2.0 / 3.0).abs() < 1e-6);
+                assert_eq!(edits["oc_table"], 1.0);
+            }
         }
     }
 
@@ -1090,6 +1099,24 @@ mod tests {
         assert_eq!(decoded.presets.len(), FACTORY.len());
         assert_eq!(decoded.resources.len(), bank.resources.len());
         assert_eq!(crate::hzum::encode(&decoded.into_container().unwrap()).unwrap(), bytes);
+    }
+
+    #[test]
+    fn init_restores_the_same_wavetables_as_a_fresh_instance() {
+        use crate::hzum::{prepare_preset, OscillatorSlot, WaveRegistry};
+
+        let params = WaveParams::default();
+        let bank = factory_bank();
+        let prepared = prepare_preset(&bank.presets[0], &bank.resources, &WaveRegistry::new(&params)).unwrap();
+        let initial = params.table.snapshot_bank();
+        for slot in [OscillatorSlot::A, OscillatorSlot::B, OscillatorSlot::C] {
+            let restored = &prepared.tables[&slot];
+            let default = initial.table(slot.bank_index()).unwrap();
+            assert_eq!(restored.len(), default.len(), "{slot:?}");
+            for frame in 0..default.len() {
+                assert_eq!(restored.frame(frame), default.frame(frame), "{slot:?} frame {frame}");
+            }
+        }
     }
 
     #[test]

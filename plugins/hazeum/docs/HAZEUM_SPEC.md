@@ -2,17 +2,17 @@
 
 ## Overview
 
-Phase 1 audits Hazeum at `09ac11a669d7674df34b65b900f08dbb1677fb55` on Linux x86-64. The first half describes the existing instrument. The target and acceptance criteria describe future work. No runtime behavior, presets or file formats change in this phase.
+The historical Phase 1 audit examined Hazeum at `09ac11a669d7674df34b65b900f08dbb1677fb55` on Linux x86-64. The first half describes the existing instrument. The target and acceptance criteria describe future work. That audit did not change runtime behavior, presets or file formats. Later implementation and current limitations are described in the [Serum 2 comparison](SERUM2_COMPARISON.md).
 
 **Main finding.** Hazeum already has a playable wavetable voice, modulation routes, editable periods, two effects and a host bridge. The first design constraints are preserving existing automation and sound, removing synchronization from the audio path and making the displayed state agree with the sound. A second oscillator multiplies the cost of the current voice. A change in parameter order can redirect an existing automation clip even if every parameter keeps its name.
 
-The requested document lives at `hazeum/docs/HAZEUM_SPEC.md`. The actual workspace member is [plugins/hazeum](../../plugins/hazeum/Cargo.toml). Local paths below start at the repository root unless stated otherwise. No applicable `AGENTS.md` was found in the checkout or its ancestors. This document follows the repository's [documentation style](../../docs/documentation-style.md).
+This specification is maintained alongside the [Hazeum plugin](../../../plugins/hazeum/Cargo.toml) in `plugins/hazeum/docs/HAZEUM_SPEC.md`. Local paths below start at the repository root unless stated otherwise. The initial audit found no applicable `AGENTS.md`; the current repository guide is [AGENTS.md](../../../AGENTS.md). This document follows the repository's [documentation style](../../../docs/documentation-style.md).
 
 ## Evidence and scope
 
 - **Code** denotes behavior traced through the named files and functions at the audited revision. **Tested** means an existing test or a diagnostic actually ran. Risks inferred from code are identified separately.
 - **[MANUAL]** denotes a documented reference workflow, including official product material. The source keys below identify its scope. It does not establish how the reference DSP is implemented.
-- **[IMAGEM]** would denote an observation from a supplied instrument screenshot. No Hazeum, Serum or Omnisphere screenshots were attached for this audit. The Playlist image is unrelated. No finding uses this tag as evidence.
+- **[IMAGEM]** would denote an observation from a supplied instrument screenshot. The initial audit had no Hazeum, Serum or Omnisphere screenshots. The later interface redesign uses the Hazeum and Serum 2 screenshots supplied with the request as visual references.
 - **[NÃO VERIFICADO]** identifies an unverified reference detail or an independent Hazeum design decision. This includes all image-dependent claims about layout, spacing, color, gestures, animation and visual fidelity. Technical reasons accompany the proposed decisions. The user's requirements define the target even where the reference behavior is unknown.
 
 ### Official sources consulted
@@ -30,33 +30,33 @@ The requested document lives at `hazeum/docs/HAZEUM_SPEC.md`. The actual workspa
 
 The linked Omnisphere guide describes layers A/B in its edit overview. The product page describes a newer feature set. **[NÃO VERIFICADO]** Exact version parity, module counts across versions, parameter ranges, DSP formulas and proprietary assets cannot be inferred by combining those pages.
 
-## Code map
+## Historical code map
 
-Paths in the first table are relative to [plugins/hazeum/src](../../plugins/hazeum/src/).
+Paths in the first table are relative to [plugins/hazeum/src](../../../plugins/hazeum/src/).
 
 | Files and entry points | Responsibility and boundary |
 | --- | --- |
-| [lib.rs](../../plugins/hazeum/src/lib.rs) — `Hazeum`, `HazeumState`, `Plugin::process` | Own the renderer, FX and audio table. Share parameters and scope per instance. Register an inline factory when linked with the editor. Consume events, render stereo, report latency and activity. |
-| [params.rs](../../plugins/hazeum/src/params.rs) — `WaveParams`, `settings`, `effects`, `oversampling` | Define host IDs, defaults, conversions, nested groups, transient edit overlays and the persistent wavetable field. |
-| [synth.rs](../../plugins/hazeum/src/synth.rs) — `Synth`, `Voice`, `Envelope`, `factory_table` | Allocate notes, track held keys, generate and sum voice audio, apply gain, envelope and glide. |
-| [modulation.rs](../../plugins/hazeum/src/modulation.rs), [matrix.rs](../../plugins/hazeum/src/matrix.rs) | Apply a sine modulator and periodic phase maps at audio rate. Evaluate two per-voice LFOs and four routes at control rate. |
-| [filter.rs](../../plugins/hazeum/src/filter.rs), [oversample.rs](../../plugins/hazeum/src/oversample.rs) | Prepare and smooth a stereo state-variable filter per voice. Render at 1×, 2× or 4× and compensate latency across changes. |
-| [effects.rs](../../plugins/hazeum/src/effects.rs), [scope.rs](../../plugins/hazeum/src/scope.rs) | Run stereo chorus then delay at host rate. Publish post-FX samples through an atomic ring only while subscribed. |
-| [import.rs](../../plugins/hazeum/src/import.rs), [table.rs](../../plugins/hazeum/src/table.rs) | Decode through the engine, split periods, build a table, publish revisions and retire snapshots. Persist source periods through NIH-plug. |
-| [presets.rs](../../plugins/hazeum/src/presets.rs), [editor.rs](../../plugins/hazeum/src/editor.rs) — `View::step_preset` | Store factory overrides in plain units. Apply defaults and overrides, replace the table, track the displayed preset locally. |
-| [editor.rs](../../plugins/hazeum/src/editor.rs) — `HazeumEditor`, `View` | Own layout, hit testing, page flags, drawing, scope analysis, route gestures, import worker and feedback in the same file. |
-| [editor/hosted.rs](../../plugins/hazeum/src/editor/hosted.rs), [editor/unix.rs](../../plugins/hazeum/src/editor/unix.rs), [editor/win.rs](../../plugins/hazeum/src/editor/win.rs) | Adapt the same view to the inline editor protocol or native windows. Coordinate conversion, file dialogs, cancellation and right-click behavior differ. |
+| [lib.rs](../../../plugins/hazeum/src/lib.rs) — `Hazeum`, `HazeumState`, `Plugin::process` | Own the renderer, FX and audio table. Share parameters and scope per instance. Register an inline factory when linked with the editor. Consume events, render stereo, report latency and activity. |
+| [params.rs](../../../plugins/hazeum/src/params.rs) — `WaveParams`, `settings`, `effects`, `oversampling` | Define host IDs, defaults, conversions, nested groups, transient edit overlays and the persistent wavetable field. |
+| [synth.rs](../../../plugins/hazeum/src/synth.rs) — `Synth`, `Voice`, `Envelope`, `factory_table` | Allocate notes, track held keys, generate and sum voice audio, apply gain, envelope and glide. |
+| [modulation.rs](../../../plugins/hazeum/src/modulation.rs), [matrix.rs](../../../plugins/hazeum/src/matrix.rs) | Apply a sine modulator and periodic phase maps at audio rate. Evaluate two per-voice LFOs and four routes at control rate. |
+| [filter.rs](../../../plugins/hazeum/src/filter.rs), [oversample.rs](../../../plugins/hazeum/src/oversample.rs) | Prepare and smooth a stereo state-variable filter per voice. Render at 1×, 2× or 4× and compensate latency across changes. |
+| [effects.rs](../../../plugins/hazeum/src/effects.rs), [scope.rs](../../../plugins/hazeum/src/scope.rs) | Run stereo chorus then delay at host rate. Publish post-FX samples through an atomic ring only while subscribed. |
+| [import.rs](../../../plugins/hazeum/src/import.rs), [table.rs](../../../plugins/hazeum/src/table.rs) | Decode through the engine, split periods, build a table, publish revisions and retire snapshots. Persist source periods through NIH-plug. |
+| [presets.rs](../../../plugins/hazeum/src/presets.rs), [editor.rs](../../../plugins/hazeum/src/editor.rs) — `View::step_preset` | Store factory overrides in plain units. Apply defaults and overrides, replace the table, track the displayed preset locally. |
+| [editor.rs](../../../plugins/hazeum/src/editor.rs) — `HazeumEditor`, `View` | Own layout, hit testing, page flags, drawing, scope analysis, route gestures, import worker and feedback in the same file. |
+| [editor/hosted.rs](../../../plugins/hazeum/src/editor/hosted.rs), [editor/unix.rs](../../../plugins/hazeum/src/editor/unix.rs), [editor/win.rs](../../../plugins/hazeum/src/editor/win.rs) | Adapt the same view to the inline editor protocol or native windows. Coordinate conversion, file dialogs, cancellation and right-click behavior differ. |
 
 | Workspace dependency | Integration point |
 | --- | --- |
-| [Shared wavetable DSP](../../crates/audio/dsp/src/wavetable.rs) | `Wavetable::from_frames`, `replace_frame`, `reader` and `Reader::sample` define the actual stored period, harmonic levels and interpolation. |
-| [Engine decoder](../../crates/audio/engine/src/sample.rs) | `length_from_header`, `load` and `decode` supply stereo PCM. |
-| [Editor values](../../crates/audioplugins/plugkit/src/vals.rs), [live edits](../../crates/audioplugins/plugkit/src/live.rs), [linked entry](../../crates/audioplugins/plugkit/src/linked.rs) | Convert normalized values, deliver gestures, preview pending changes and expose the linked CLAP entry. |
-| [Session plugins](../../crates/project/session/src/plugins.rs), [project wrapper](../../crates/project/session/src/project_plugins.rs) | Register the stock instrument, manage its instance and save/restore the plugin state stream. |
-| [Inline adapter](../../crates/ui/app/src/app/windows/internal/hosted.rs), [parameter lookup](../../crates/ui/app/src/app/windows/internal/plugin.rs), [recording](../../crates/ui/app/src/params_ui.rs) | Resolve gestures, host parameter changes, history, file requests and editor geometry. |
-| [Targets](../../crates/project/session/src/params.rs), [automation](../../crates/audio/engine/src/engine/param_auto.rs), [instruments](../../crates/audio/engine/src/engine/instruments.rs), [CLAP](../../crates/audioplugins/clap/src/lib.rs), [CLAP parameter events](../../crates/audioplugins/clap/src/params.rs) | Store automation destinations, sample curves, schedule MIDI and parameter events and process the instance. |
+| [Shared wavetable DSP](../../../crates/audio/dsp/src/wavetable.rs) | `Wavetable::from_frames`, `replace_frame`, `reader` and `Reader::sample` define the actual stored period, harmonic levels and interpolation. |
+| [Engine decoder](../../../crates/audio/engine/src/sample.rs) | `length_from_header`, `load` and `decode` supply stereo PCM. |
+| [Editor values](../../../crates/audioplugins/plugkit/src/vals.rs), [live edits](../../../crates/audioplugins/plugkit/src/live.rs), [linked entry](../../../crates/audioplugins/plugkit/src/linked.rs) | Convert normalized values, deliver gestures, preview pending changes and expose the linked CLAP entry. |
+| [Session plugins](../../../crates/project/session/src/plugins.rs), [project wrapper](../../../crates/project/session/src/project_plugins.rs) | Register the stock instrument, manage its instance and save/restore the plugin state stream. |
+| [Inline adapter](../../../crates/ui/app/src/app/windows/internal/hosted.rs), [parameter lookup](../../../crates/ui/app/src/app/windows/internal/plugin.rs), [recording](../../../crates/ui/app/src/params_ui.rs) | Resolve gestures, host parameter changes, history, file requests and editor geometry. |
+| [Targets](../../../crates/project/session/src/params.rs), [automation](../../../crates/audio/engine/src/engine/param_auto.rs), [instruments](../../../crates/audio/engine/src/engine/instruments.rs), [CLAP](../../../crates/audioplugins/clap/src/lib.rs), [CLAP parameter events](../../../crates/audioplugins/clap/src/params.rs) | Store automation destinations, sample curves, schedule MIDI and parameter events and process the instance. |
 
-## Current signal path
+## Signal path at the audited baseline
 
 `note events → voice allocation → wavetable unison with FM/PM/AM and phase warp → sum with sub and noise → one stereo filter per voice → velocity × ADSR × level × modulation → sum voices → decimate and align latency → chorus → delay → scope and stereo output`
 
@@ -69,7 +69,7 @@ Paths in the first table are relative to [plugins/hazeum/src](../../plugins/haze
 - **Matrix.** Active routes or glide use chunks of up to 16 internal samples. LFO phases also advance with no assigned routes. Key is centered at MIDI 60 and scaled by 60, velocity is unipolar. Contributions sum per destination, saturate at ±1 and smooth over 4 ms. Full pitch and cutoff excursions mean ±12 semitones and ±4 octaves respectively. Position has additional 12 ms smoothing. Gain and pan interpolate within a chunk.
 - **Filter and FX.** A stereo TPT state-variable filter smooths coefficients and mode weights over 5 ms. Cutoff is bounded by 0.45 times the internal rate. The displayed response uses the host rate and base parameters, so it can diverge with oversampling or modulation. The oversampler renders up to 64 host samples per chunk and crossfades factor changes over 128 samples after latency fill. Chorus and delay use preallocated lines and 10 ms smoothing for continuous settings. A settled zero mix clears that module's history.
 
-## Control and state audit
+## Control and state audit at the baseline
 
 The linked CLAP instance exposed **47 parameters, 46 automatable**. Only `frame-size` is marked non-automatable. The view binds 22 main controls, 16 matrix controls, seven FX controls, Quality and import size. No inert knob was identified by tracing these bindings. Some require a specific signal path. Individual audible changes for all 47 were not tested.
 

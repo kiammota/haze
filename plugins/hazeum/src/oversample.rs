@@ -264,7 +264,15 @@ mod tests {
     }
 
     fn context<'a>(table: &'a dsp::wavetable::Wavetable, settings: &'a Settings) -> RenderContext<'a> {
-        RenderContext { tables: [table; 3], settings, rate: RATE, noise_scale: 1.0, tempo_bpm: 120.0 }
+        RenderContext {
+            spectra: [None; 3],
+            sources: None,
+            tables: [table; 3],
+            settings,
+            rate: RATE,
+            noise_scale: 1.0,
+            tempo_bpm: 120.0,
+        }
     }
 
     fn note(key: u8) -> Note {
