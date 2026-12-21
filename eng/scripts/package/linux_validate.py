@@ -242,63 +242,34 @@ def check_runtime_assets(source, destination):
             raise ValueError(f"Missing or changed packaged resource: {relative}")
 
 
-def kit_category_groups(source):
-    """Group playable paths by browser category, including empty categories."""
+def kit_examples(source):
+    """Choose an audible PCM example per category for packaged playback checks."""
     import json
-    from eng.scripts.assets.bwb_review import BROWSE_CATEGORIES
+    from eng.scripts.assets.validate_bwb import CATEGORIES
 
     manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
-    groups = {category: [] for category in BROWSE_CATEGORIES}
-    for item in manifest["samples"]:
-        category = item.get("browse_category", item["category"])
-        if category not in groups or item["category"] not in groups:
-            raise ValueError(f"Unknown kit category: {category}")
-        groups[category].append(source / item["path"])
-    return groups
-
-
-def audible_kit_sample(path):
-    """Check for a playback-test level in any PCM frame."""
-    with wave.open(str(path), "rb") as audio:
-        width = audio.getsampwidth()
-        if width not in (1, 2, 3, 4):
-            raise ValueError(f"Unsupported kit sample width: {path}")
-        scale = 1 << (8 * width - 1)
-        for frames in iter(lambda: audio.readframes(8192), b""):
-            if width == 1:
-                if any(abs(value - 128) / scale >= 0.1 for value in frames):
-                    return True
-            elif any(abs(int.from_bytes(frames[i:i + width], "little", signed=True)) / scale >= 0.1
-                     for i in range(0, len(frames), width)):
-                return True
-    return False
-
-
-def kit_examples(source, groups=None):
-    """Choose an audible PCM example for every populated browser category."""
-    groups = kit_category_groups(source) if groups is None else groups
-    if not any(groups.values()):
-        raise ValueError("Kit contains no samples")
     examples = {}
-    for category, paths in groups.items():
-        for path in paths:
-            if audible_kit_sample(path):
-                examples[category] = path
-                break
-    missing = [category for category, paths in groups.items() if paths and category not in examples]
-    if missing:
-        raise ValueError(f"No audible kit example for {missing}")
+    for item in manifest["samples"]:
+        category = item["category"]
+        if category in examples or category not in CATEGORIES or item["duration"] < 0.05:
+            continue
+        with wave.open(str(source / item["path"]), "rb") as audio:
+            width = audio.getsampwidth()
+            frames = audio.readframes(min(audio.getnframes(), audio.getframerate()))
+        peak = max((abs((frames[i] - 128) / 128) if width == 1 else
+                    abs(int.from_bytes(frames[i:i + width], "little", signed=True)) / (1 << (8 * width - 1))
+                    for i in range(0, len(frames), width)), default=0)
+        if peak >= 0.1:
+            examples[category] = source / item["path"]
+    if set(examples) != set(CATEGORIES):
+        raise ValueError(f"No audible kit example for {set(CATEGORIES) - set(examples)}")
     return examples
 
 
 def check_kit_audio(reference, packages, work):
     """Render each category from the installed resources and compare with the source."""
     source = ROOT / "assets/haze-kits/essentials"
-    groups = kit_category_groups(source)
-    examples = kit_examples(source, groups)
-    empty = [category for category, paths in groups.items() if not paths]
-    if empty:
-        print(f"SKIP empty kit categories: {', '.join(empty)}", flush=True)
+    examples = kit_examples(source)
     for category, sample in examples.items():
         folder = work / category
         project = make_project(folder / "source", sample)

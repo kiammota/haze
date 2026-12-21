@@ -130,14 +130,11 @@ impl App {
                 Drag::NotePaint { key, start, len } => self.paint_notes(key, start, len),
                 Drag::Marquee { anchor, base, .. } => {
                     if let Some(g) = self.piano_geom() {
-                        let selection =
-                            crate::timeline_selection::TimelineSelection::new(anchor, g.selection_point(x, y));
+                        let selection = crate::timeline_selection::TimelineSelection::new(anchor, g.selection_point(x, y));
                         let s = &mut self.state;
                         s.piano.overlay = Some(Overlay::Marquee(selection));
                         let mut sel = base.clone();
-                        sel.extend(
-                            piano::notes_in_selection(s, &g, selection).into_iter().filter(|i| !base.contains(i)),
-                        );
+                        sel.extend(piano::notes_in_selection(s, &g, selection).into_iter().filter(|i| !base.contains(i)));
                         if let Some(ch) = piano::channel(s) {
                             s.piano.select(s.pattern(), ch, sel);
                         }

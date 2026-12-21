@@ -8,8 +8,6 @@ use plugkit::vals::Vals;
 use theme::Palette;
 use ui::{visualization, Canvas, Font, Rect};
 
-mod envelope;
-
 use super::{Control, ControlKind};
 use crate::matrix::{self, LfoPoints, Point};
 use crate::params::{DIVISIONS, POLARITIES, RETRIGGERS, SOURCE_V2, TARGET_V2};
@@ -264,7 +262,6 @@ pub(super) struct State {
     lfo: usize,
     bank: usize,
     drag: Option<PointDrag>,
-    envelope_drag: Option<envelope::Handle>,
 }
 
 impl State {
@@ -412,14 +409,24 @@ impl State {
                         t.text_dim,
                         ["ENVELOPE 1  /  AMPLITUDE", "ENVELOPE 2", "ENVELOPE 3"][i],
                     );
-                    let plot = envelope::plot(b, i);
+                    let plot = rect(b, 10.0, y + 29.0, 187.0, 131.0);
                     graph_grid(c, t, plot);
-                    let shape = envelope::Shape::read(*ids, vals);
-                    let inner = plot.inset(7.0);
-                    visualization::plot_curve(c, inner, 193, 1.8, t.accent, |p| shape.sample(p));
-                    for (x, y) in shape.handles(inner) {
-                        c.fill_rrect(Rect::new(x - 3.5, y - 3.5, 7.0, 7.0), 3.5, t.accent);
-                    }
+                    let a = 0.07 + vals.norm(ids[0]) * 0.20;
+                    let d = 0.06 + vals.norm(ids[1]) * 0.20;
+                    let r = 0.07 + vals.norm(ids[3]) * 0.20;
+                    let sustain = vals.plain(ids[2]).clamp(0.0, 1.0);
+                    let curves = [vals.plain(ids[4]), vals.plain(ids[5]), vals.plain(ids[6])];
+                    visualization::plot_curve(c, plot.inset(7.0), 193, 1.8, t.accent, |p| {
+                        if p < a {
+                            matrix::curve(p / a, curves[0])
+                        } else if p < a + d {
+                            1.0 + (sustain - 1.0) * matrix::curve((p - a) / d, curves[1])
+                        } else if p < 1.0 - r {
+                            sustain
+                        } else {
+                            sustain * (1.0 - matrix::curve((p - (1.0 - r)) / r, curves[2]))
+                        }
+                    });
                 }
             }
             Page::Lfos => {
@@ -495,35 +502,6 @@ impl State {
         }
     }
 
-    pub(super) fn envelope_down(
-        &mut self,
-        x: f32,
-        y: f32,
-        bounds: Rect,
-        vals: &Vals,
-    ) -> Option<[Option<&'static str>; 2]> {
-        if self.page != Page::Envelopes {
-            return None;
-        }
-        let handle = envelope::hit(bounds, x, y, vals)?;
-        self.envelope_drag = Some(handle);
-        Some(handle.ids())
-    }
-
-    pub(super) fn envelope_move(
-        &self,
-        x: f32,
-        y: f32,
-        bounds: Rect,
-        vals: &Vals,
-    ) -> Option<[Option<(&'static str, f32)>; 2]> {
-        self.envelope_drag.map(|handle| handle.values(bounds, x, y, vals))
-    }
-
-    pub(super) fn envelope_up(&mut self) -> Option<[Option<&'static str>; 2]> {
-        self.envelope_drag.take().map(envelope::Handle::ids)
-    }
-
     pub(super) fn pointer_down(&mut self, x: f32, y: f32, b: Rect, shapes: &ShapeStore, vals: &Vals) -> bool {
         let plot = Self::plot(b);
         if self.page != Page::Lfos || vals.plain(LFOS[self.lfo][6]) < 0.5 || !plot.contains(x, y) {
@@ -584,7 +562,6 @@ impl State {
     }
     pub(super) fn cancel(&mut self) {
         self.drag = None;
-        self.envelope_drag = None;
     }
 
     pub(super) fn remove_point(&mut self, x: f32, y: f32, b: Rect, shapes: &ShapeStore, vals: &Vals) -> bool {

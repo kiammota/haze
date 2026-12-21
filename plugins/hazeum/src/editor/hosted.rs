@@ -127,8 +127,7 @@ impl Editor for View {
         let audible = self.state.scope.audible();
         self.browser.search_pending()
             || (self.page == super::Page::Scope
-                && (audible != self.last_scope_audible
-                    || (audible && self.scope_revision() != self.last_scope_revision)))
+            && (audible != self.last_scope_audible || (audible && self.scope_revision() != self.last_scope_revision)))
             || !self.events.is_empty()
     }
 

@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use super::{pdc, InstClip, InstTuning, MixTrack, Voice};
 use super::mixer::{mix_track, Lane};
-use super::voices::{render_voice, render_voice_into, Resampling, VoiceOutput};
+use super::voices::{render_voice, render_voice_into, Resampling};
 use super::instruments::{instrument_job, InstCx, InstLane};
 use crate::parallel::{Graph, Pool};
 use crate::TransportInfo;
@@ -581,7 +581,10 @@ impl Multicore {
         // The voices into their tracks, in voice order, then the ones that ended go.
         if let Some((v, _)) = p.voices {
             for (i, voice) in v.iter().enumerate() {
-                VoiceOutput::routed(p.bus, &cx.channels[voice.channel]).add_buffer(&self.voice_buf[i]);
+                let into = &mut p.bus[cx.channels[voice.channel].insert];
+                for (x, s) in into.iter_mut().zip(&self.voice_buf[i]) {
+                    *x += *s;
+                }
             }
             let mut i = 0;
             v.retain(|_| {
@@ -881,7 +884,7 @@ impl GenJobs<'_> {
                 *self.keep.add(i) = render_voice_into(
                     &mut *self.voices.0.add(i),
                     cx.channels,
-                    VoiceOutput::plain(buf),
+                    buf,
                     0,
                     0,
                     cx.n,

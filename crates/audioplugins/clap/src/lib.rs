@@ -57,7 +57,6 @@ use engine::voices::VoiceLedger;
 
 mod context_menu;
 pub mod isolation;
-mod native_editor;
 mod params;
 
 /// A plugin a library offers (the hosting layer's descriptor, format `Clap`).
@@ -308,9 +307,6 @@ struct HostData {
     /// The editor asked for this size (`clap_host_gui.request_resize`, in its own units: device px, points on macOS);
     /// applied on the UI tick.
     resize: Mutex<Option<(u32, u32)>>,
-    /// A separate main-thread proxy owns GUI calls for an isolated instance.
-    external_gui: AtomicBool,
-    gui_closed: AtomicBool,
     /// The plugin's voice count changed (`clap_host_voice_info.changed`): read again on the UI tick.
     voice_info: AtomicBool,
     /// The plugin's delay changed (`clap_host_latency.changed`): read again on the UI tick.
@@ -551,12 +547,7 @@ unsafe extern "C" fn host_gui_request_resize(host: *const clap_host, width: u32,
 unsafe extern "C" fn host_gui_show_hide(_host: *const clap_host) -> bool {
     false
 }
-unsafe extern "C" fn host_gui_closed(host: *const clap_host, _was_destroyed: bool) {
-    if let Some(data) = unsafe { host_data(host) } {
-        data.gui_closed.store(true, Ordering::Release);
-        unsafe { attend(host) };
-    }
-}
+unsafe extern "C" fn host_gui_closed(_host: *const clap_host, _was_destroyed: bool) {}
 static HOST_PARAMS: clap_host_params = clap_host_params {
     rescan: Some(host_params_rescan),
     clear: Some(host_params_clear),
@@ -754,7 +745,7 @@ pub struct Plugin {
     bend: Option<engine::TuningBend>,
     /// Kept alive for the plugin, which holds a pointer to it.
     _host: Box<clap_host>,
-    host_data: Arc<HostData>,
+    host_data: Box<HostData>,
     /// Sample rate it is activated at (0 = not active).
     rate: u32,
     max_frames: u32,
@@ -1054,7 +1045,7 @@ impl Plugin {
             .find(|d| d.id == id)
             .cloned()
             .ok_or_else(|| format!("{}: no plugin {id}", lib.path.display()))?;
-        let host_data = Arc::new(HostData {
+        let host_data = Box::new(HostData {
             attention: Arc::default(),
             linked: lib._lib.is_none(),
             callback: Arc::new(AtomicBool::new(false)),
@@ -1063,8 +1054,6 @@ impl Plugin {
             rescan: AtomicU32::new(0),
             automate: Mutex::new(Vec::new()),
             resize: Mutex::new(None),
-            external_gui: AtomicBool::new(false),
-            gui_closed: AtomicBool::new(false),
             voice_info: AtomicBool::new(false),
             latency: AtomicBool::new(false),
             tail: AtomicBool::new(false),
@@ -1651,23 +1640,20 @@ impl Plugin {
     /// UI-thread housekeeping: callbacks the plugin asked for, restarts, rate changes, a closed editor window.
     pub fn idle(&mut self) {
         unsafe {
-            if !self.host_data.external_gui.load(Ordering::Acquire)
-                && self.host_data.callback.swap(false, Ordering::AcqRel)
+            if self.host_data.callback.swap(false, Ordering::AcqRel)
                 && let Some(f) = (*self.plugin).on_main_thread
             {
                 f(self.plugin);
             }
         }
         // The editor asked for a new size: it gets it (its own adjustment wins), and the frame follows `editor_size`.
-        if self.editor && !self.host_data.external_gui.load(Ordering::Acquire) {
-            let resize = self.host_data.resize.lock().ok().and_then(|mut r| r.take());
-            if let Some((w, h)) = resize {
-                unsafe {
-                    let g = &*self.gui;
-                    let (mut w, mut h) = (w, h);
-                    g.adjust_size.map(|f| f(self.plugin, &mut w, &mut h));
-                    g.set_size.map(|f| f(self.plugin, w, h));
-                }
+        let resize = self.host_data.resize.lock().ok().and_then(|mut r| r.take());
+        if let (Some((w, h)), true) = (resize, self.editor) {
+            unsafe {
+                let g = &*self.gui;
+                let (mut w, mut h) = (w, h);
+                g.adjust_size.map(|f| f(self.plugin, &mut w, &mut h));
+                g.set_size.map(|f| f(self.plugin, w, h));
             }
         }
         self.idle_params();

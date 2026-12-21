@@ -186,8 +186,12 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             None => {
                 let base = s.playlist.sel.clone();
                 let original = base.clone();
-                app.drag =
-                    Some(Drag::Pl(PlDrag::Marquee { anchor: g.selection_point(x, y), base, toggle: false, original }));
+                app.drag = Some(Drag::Pl(PlDrag::Marquee {
+                    anchor: g.selection_point(x, y),
+                    base,
+                    toggle: false,
+                    original,
+                }));
             }
         }
         app.invalidate();

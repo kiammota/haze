@@ -449,18 +449,31 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
             && !row.status.is_empty()
             && row.status != "ok"
             && row.status != db::Status::Unsupported.text();
+        let display_name = crate::project_plugins::display_name(&row.name);
+        let vendor = crate::project_plugins::display_name(&row.vendor);
         let cells: [(&str, Color); 6] = [
-            (&row.name, col),
+            (&display_name, col),
             (row.format, col),
             (row.kind, col),
-            (&row.vendor, col),
+            (&vendor, col),
             (&row.status, if failed { t.h(0xe8502a) } else { col }),
             (&row.file, col),
         ];
+        let rescan = !row.path.is_empty() && d.progress.is_none() && d.cache.files.iter().any(|f| f.path == row.path);
         for (k, (text, c)) in cells.iter().enumerate() {
             let (cx, cw) = COLS[k + 2];
-            let w = (cw - 8.0).min(rr.right() - (x0 + cx) - 6.0);
+            let reserve = if k == 5 && rescan { 18.0 } else { 0.0 };
+            let w = (cw - 8.0 - reserve).min(rr.right() - (x0 + cx) - 6.0 - reserve);
             ui.c.text_clip(f, x0 + cx + 4.0, ty, w, *c, text);
+        }
+        if rescan {
+            let b = Rect::new(x0 + COLS[7].0 + COLS[7].1 - 19.0, rr.y, 17.0, rr.h);
+            let hover = ui.hit(b, Action::Settings(SAct::Plug(Plug::Rescan(vi))), "Rescan this plugin file");
+            ui.c.icon(
+                &ui::tabler::ROTATE_CLOCKWISE_2,
+                Rect::new(b.cx() - 6.0, b.cy() - 6.0, 12.0, 12.0),
+                if hover { t.glyph } else { t.text_dim },
+            );
         }
     }
     if scroll {

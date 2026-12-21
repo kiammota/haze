@@ -18,7 +18,6 @@ import tempfile
 from .bwb_audio import measure
 from .bwb_catalog import CATEGORIES, category_for, describe_name, kind_for
 from .bwb_review import annotate, assign_display_names
-from .bwb_layout import LAYOUT, build_layout, source_manifest
 
 SUFFIX = re.compile(r" \[(\d{3})\]\.wav$")
 
@@ -31,25 +30,15 @@ def plan(root):
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("version") not in (1, 2):
         raise ValueError("Unsupported kit manifest")
-    physical_paths = None
-    if manifest.get("layout") == LAYOUT:
-        physical_paths = {item["id"]: item["path"] for item in manifest["samples"]}
-        manifest = source_manifest(manifest)
-    elif "layout" in manifest:
-        raise ValueError("Unsupported kit layout")
     samples = []
     for old in manifest["samples"]:
         path = PurePosixPath(old["path"])
         if (len(path.parts) != 2 or path.parts[0] not in CATEGORIES or
                 not SUFFIX.search(path.name) or "\\" in old["path"]):
             raise ValueError(f"Unsafe sample path: {path}")
-        physical = PurePosixPath(physical_paths[old["id"]]) if physical_paths is not None else path
-        if (len(physical.parts) != 2 or physical.parts[0] not in (*CATEGORIES, "Vocals", "Loops")
-                or not SUFFIX.search(physical.name) or "\\" in str(physical)):
-            raise ValueError(f"Unsafe physical path: {physical}")
-        file = root.joinpath(*physical.parts)
+        file = root.joinpath(*path.parts)
         if file.is_symlink() or not file.resolve(strict=True).is_relative_to(root.resolve()):
-            raise ValueError(f"Unsafe sample file: {physical}")
+            raise ValueError(f"Unsafe sample file: {path}")
         signal = measure(file)
         if (signal.pop("sha256") != old["sha256"] or
                 signal["sample_rate"] != old["sample_rate"] or
@@ -135,17 +124,7 @@ def plan(root):
         "browse_categories": dict(Counter(x["browse_category"] for x in result)),
         "browse_changes": browse_changes, "name_changes": name_changes,
     }
-    legacy = {"version": 2, "samples": result}
-    if physical_paths is None:
-        return legacy, report, moves
-    if moves:
-        raise ValueError("The original catalog is no longer reproducible")
-    expected, report, _ = build_layout(legacy, report)
-    actual_moves = [
-        (PurePosixPath(physical_paths[item["id"]]), PurePosixPath(item["path"]))
-        for item in expected["samples"] if physical_paths[item["id"]] != item["path"]
-    ]
-    return expected, report, actual_moves
+    return {"version": 2, "samples": result}, report, moves
 
 
 def apply(root, manifest, report, moves):

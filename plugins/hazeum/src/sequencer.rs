@@ -392,41 +392,6 @@ pub fn dispatch(
 }
 
 impl Sequencer {
-    /// Render up to the next event boundary, preserving separate effects and direct buses.
-    /// The callback receives the offset within this slice.
-    pub fn render_routed(
-        &mut self,
-        renderer: &mut crate::oversample::Renderer,
-        context: crate::synth::RenderContext<'_>,
-        settings: &Settings,
-        output: (&mut [f32], &mut [f32]),
-        direct: (&mut [f32], &mut [f32]),
-        mut ended: impl FnMut(usize, Note),
-    ) {
-        let (left, right) = output;
-        let (direct_left, direct_right) = direct;
-        let mut at = 0;
-        while at < left.len() {
-            self.fire(settings, context.rate, context.tempo_bpm, |action| {
-                dispatch(renderer, context.settings, action, |note| ended(at, note));
-            });
-            let frames = self.frames_until_event().min(left.len() - at).max(1);
-            let end = at + frames;
-            renderer.render_routed(
-                context,
-                (&mut left[at..end], &mut right[at..end]),
-                (&mut direct_left[at..end], &mut direct_right[at..end]),
-                |note| {
-                    if !generated(note) {
-                        ended(end - 1, note);
-                    }
-                },
-            );
-            self.advance(frames);
-            at = end;
-        }
-    }
-
     /// Render up to the next event boundary without quantizing events to the
     /// host's block size. The callback receives the offset within this slice.
     pub fn render(

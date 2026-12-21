@@ -94,6 +94,8 @@ pub enum Plug {
     Table,
     /// Table row i (its hint: the path, why a file failed).
     Row(usize),
+    /// Recheck the file represented by this row.
+    Rescan(usize),
     Star(usize),
     Show(usize),
     /// The Find box: typing filters the table.

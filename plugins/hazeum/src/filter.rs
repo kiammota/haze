@@ -297,14 +297,6 @@ impl FilterBank {
     /// Parallel splits Both equally between the filters to preserve dry gain.
     #[inline]
     pub fn process(&mut self, sources: [[f32; 2]; SOURCE_COUNT]) -> [f32; 2] {
-        let [filtered, direct] = self.process_buses(sources);
-        [filtered[0] + direct[0], filtered[1] + direct[1]]
-    }
-
-    /// Return the filter output and the bypass signal separately. Direct
-    /// sources must reach the output after the global effects chain.
-    #[inline]
-    pub fn process_buses(&mut self, sources: [[f32; 2]; SOURCE_COUNT]) -> [[f32; 2]; 2] {
         let mut inputs = [[0.0; 2]; 3];
         if self.moving {
             let mut moving = false;
@@ -341,7 +333,7 @@ impl FilterBank {
         let first = self.filters[0].process(first);
         let serial = self.serial as f32;
         let second = self.filters[1].process([second[0] + first[0] * serial, second[1] + first[1] * serial]);
-        [[first[0] * (1.0 - serial) + second[0], first[1] * (1.0 - serial) + second[1]], dry]
+        [dry[0] + first[0] * (1.0 - serial) + second[0], dry[1] + first[1] * (1.0 - serial) + second[1]]
     }
 }
 

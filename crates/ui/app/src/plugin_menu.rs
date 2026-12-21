@@ -88,7 +88,8 @@ pub fn pick(target: Target, effect: bool, index: usize) -> Cmd {
 }
 
 fn item(e: &Entry, target: Target, effect: bool) -> PItem {
-    PItem::new(e.label.clone(), pick(target, effect, e.index))
+    let label = crate::project_plugins::display_name(&e.label).into_owned();
+    PItem::new(label, pick(target, effect, e.index))
 }
 
 /// A header with a run-time label.
@@ -124,7 +125,8 @@ fn section(s: &State, effect: bool, target: Target, nested: bool) -> Vec<PItem> 
         MenuView::Vendor => {
             let mut by: BTreeMap<String, (String, Vec<&Entry>)> = BTreeMap::new();
             for e in &rest {
-                by.entry(e.vendor.to_lowercase()).or_insert_with(|| (e.vendor.clone(), Vec::new())).1.push(e);
+                let vendor = crate::project_plugins::display_name(&e.vendor).into_owned();
+                by.entry(vendor.to_lowercase()).or_insert_with(|| (vendor, Vec::new())).1.push(e);
             }
             for (_, (vendor, es)) in by {
                 let items: Vec<PItem> = es.iter().map(|e| item(e, target, effect)).collect();
@@ -265,7 +267,7 @@ pub fn add_generator(app: &mut App, index: usize, after: Option<usize>) -> Optio
         let view_h = crate::views::rack::panel(r).h;
         s.rack_scroll = (crate::views::rack::content_h(s) - view_h).max(0.0);
     }
-    sampler.then(|| "Added a sampler channel (Lemon Sampler)".into())
+    sampler.then(|| "Added a sampler channel (Haze Sampler)".into())
 }
 
 /// Whether generator `d` is the built-in Lemon Sampler (a channel of its own kind, no plugin).

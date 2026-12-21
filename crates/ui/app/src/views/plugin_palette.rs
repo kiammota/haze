@@ -282,7 +282,8 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
         Row::Note(text) => super::strum::label(ui, Font::new(14), r.x + 12.0, r.cy(), -1, t.text_faint, text),
         &Row::Plugin { effect, at } => {
             let Some(e) = pal::entry(s, effect, at) else { return };
-            let hint = format!("Add {} (Shift+click: keep the palette open)", e.label);
+            let label = crate::project_plugins::display_name(&e.label);
+            let hint = format!("Add {label} (Shift+click: keep the palette open)");
             let hov = hit.is_some_and(|(i, place)| ui.hit(place, Action::Palette(PalAct::Row(i)), hint));
             let sel = hit.is_some_and(|(i, _)| i == s.palette.sel);
             let bar = Rect::new(r.x + 3.0, r.y + 1.0, r.w - 6.0, r.h - 2.0);
@@ -308,7 +309,7 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
             let dx = r.right() - 10.0 - dw;
             ui.c.text_clip(small, dx, (r.cy() - slh / 2.0).round(), dw, t.text_dim, &detail);
             let nx = r.x + 27.0;
-            ui.c.text_clip(name_f, nx, (r.cy() - lh / 2.0).round(), dx - 10.0 - nx, ink, &e.label);
+            ui.c.text_clip(name_f, nx, (r.cy() - lh / 2.0).round(), dx - 10.0 - nx, ink, &label);
         }
     }
 }

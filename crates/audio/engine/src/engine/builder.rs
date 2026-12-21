@@ -151,8 +151,6 @@ impl Engine {
                     pan: ch.pan,
                     pan_law,
                     insert,
-                    route_fade: None,
-                    route_pending: None,
                     base_rate: src_ratio,
                     enabled: ch.enabled,
                     stored: (ch.enabled, insert),

@@ -11,6 +11,9 @@ mod audio_3;
 mod audio_4;
 mod audio_5;
 mod sampler_history;
+mod rack_drop;
+mod playlist_drop_audit;
+mod kit_browser;
 mod interaction_1;
 mod interaction_2;
 mod interaction_3;
@@ -27,12 +30,9 @@ mod piano_1;
 mod piano_2;
 mod piano_3;
 mod piano_4;
-mod actions;
-mod piano_overlap_regression;
-
-mod piano_overlap;
 mod piano_visual;
+mod piano_overlap;
 mod timeline_selection;
-mod playlist_drop_audit;
-mod rack_drop;
-mod kit_browser;
+mod actions;
+
+mod piano_overlap_regression;

@@ -563,6 +563,8 @@ fn browser_sample_shows_its_waveform_panel() {
     wav.extend(body);
     std::fs::write(dir.join("Tone.wav"), &wav).unwrap();
     let mut app = App::new(None);
+    let path = dir.join("Tone.wav").to_string_lossy().into_owned();
+    assert!(app.state.session.samples.wave(&app.state.session.settings, &path).is_some(), "prepare the fixture");
     app.state.browser_folders.push(dir.clone());
     app.state.browser_open.insert(disk_key(&dir));
     frame(&mut app, &mut c, None);

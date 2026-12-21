@@ -46,12 +46,13 @@ pub fn releases() -> &'static str {
     releases_of(CHANNEL, VERSION)
 }
 
-/// How far along a build says it is: a tagged release says what it is, an alpha or nothing at all. What is not tagged
-/// (a nightly, a build from source) comes before the first alpha, until that is out and this changes.
+/// The stage shown beside the version. Version 1 and later no longer use the pre-alpha label.
 fn stage_of(channel: Option<&str>, version: &str) -> Option<&'static str> {
     match channel {
+        Some("stable") if version.contains("-rc.") => Some("release candidate"),
         Some("stable") => (releases_of(channel, version) == "alpha").then_some("alpha"),
-        _ => Some("pre-alpha"),
+        Some("nightly") => env!("CARGO_PKG_VERSION").starts_with("0.").then_some("pre-alpha"),
+        _ => version.starts_with("0.").then_some("pre-alpha"),
     }
 }
 
@@ -82,8 +83,10 @@ mod tests {
         assert_eq!(stage_of(Some("stable"), "0.12.3"), Some("alpha"));
         assert_eq!(stage_of(Some("stable"), "1.0.0"), None);
         assert_eq!(stage_of(Some("stable"), "10.0.0"), None);
-        assert_eq!(stage_of(Some("nightly"), "2026.11.8.1"), Some("pre-alpha"));
+        assert_eq!(stage_of(Some("nightly"), "2026.11.8.1"), None);
         assert_eq!(stage_of(None, "0.0.1"), Some("pre-alpha"));
+        assert_eq!(stage_of(None, "1.0.0"), None);
+        assert_eq!(stage_of(Some("stable"), "1.0.0-rc.1"), Some("release candidate"));
         assert_eq!(releases_of(Some("stable"), "0.1.0"), "alpha");
         assert_eq!(releases_of(Some("stable"), "1.0.0"), "stable");
         assert_eq!(releases_of(Some("nightly"), "2026.11.8.1"), "nightly");

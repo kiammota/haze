@@ -126,8 +126,9 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
         nx += 21.0;
     }
     let room = (p.x - 8.0 - nx).max(0.0);
-    let nw = title_width(c, &st.info.name).min(room);
-    title_text(c, nx, ty, room, c_text(), &st.info.name);
+    let name = crate::project_plugins::display_name(&st.info.name);
+    let nw = title_width(c, &name).min(room);
+    title_text(c, nx, ty, room, c_text(), &name);
     let target = format!("({})", st.info.target);
     let tx = nx + nw + title_width(c, " ");
     let troom = (p.x - 8.0 - tx).max(0.0);
@@ -204,7 +205,7 @@ pub fn strip(c: &mut Canvas, st: &State, w: f32) {
     }
     let lemon = lemon_look();
     caption(c, if lemon { range_rect(dx).cx() } else { 484.0 + dx }, "RANGE");
-    let track = if st.info.track == 0 { "---".to_string() } else { st.info.track.to_string() };
+    let track = if st.info.track == 0 { "M".to_string() } else { st.info.track.to_string() };
     value_box(c, at(track_rect(dx)), &track);
     caption(c, if lemon { track_rect(dx).cx() } else { 537.0 + dx }, "TRACK");
     // Greyed out (`strip_off`): from ON on in an effect's window.

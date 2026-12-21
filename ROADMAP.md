@@ -112,3 +112,110 @@ Keep one active workstream at a time. Each task should state the reproduction or
 - A 600-second Linux private PulseAudio null-sink stress run at 48 kHz and 512 frames recorded zero underruns, 2,385 edits and 28,801,980 monitored frames. This run preceded the final preparation-worker fix. Physical audio devices and Windows/macOS hardware remain unverified.
 - Large-project measurements used 1,000 clips, 32,000 notes and 64 automation targets. The two-worker render took 4.517 s versus 11.808 s serial with equal energy. The 100,000-clip UI benchmark reduced p95 zoom from 3,768.5 ms to 11.481 ms.
 - Project I/O and sample residency were exercised with 64 channels, 10,000 clips, 64,000 notes and 64 sample files. Cache limits and cancellation are covered by automated tests.
+
+## Playlist editing and visual quality
+
+This work extends section 5. Audio stability remains the highest priority. Check items only after the relevant tests and visual review.
+
+- [ ] Make Song playback use only clips placed in the arrangement. Verify that selecting a pattern never plays it in an empty Song and that Pattern playback remains available.
+- [ ] Support fluid drag and drop from the Playlist pickers and Browser into the arrangement for patterns, audio and automation. Show the snapped destination while dragging, clear feedback on cancellation and verify Undo/Redo.
+- [ ] Render overlapping Piano Roll notes without stray edges. Keep the visible note lanes consistent with hit testing, selection and partial redraws.
+- [ ] Anchor selection rectangles to timeline and track or pitch coordinates across scrolling, zooming and resizing. Verify that the displayed selection and edited items remain aligned.
+
+- [ ] Improve waveform resolution in the browser, Playlist, sampler, mixer and previews. Preserve transients and amplitude across zoom and DPI, use bounded background preparation, and verify CPU and GPU rendering.
+- [ ] Resolve Playlist tool shortcuts with the typing keyboard enabled, show the active shortcuts in hints, and test key release and focus changes.
+- [ ] Synchronize the visible grid and clip placement for Main, Line, Cell, None, fixed subdivisions, Events and Markers, including time signatures and tempo changes.
+- [ ] Add immediate clip deletion feedback with a short fade. Support repeated, multiple and Erase-drag deletion, immediate playback removal, and Undo/Redo without deleting the original sources.
+- [ ] Make adaptive Snap the Playlist default. Refine placement with horizontal zoom toward audio-sample precision, retain explicit fixed settings and Alt bypass, and keep the cursor anchored without moving existing clips.
+- [ ] Verify clip starts, ends and resizing with short transients and long recordings at low, medium and extreme zoom. Review the Playlist and browser visually at multiple DPI scales and record hardware limitations.
+
+## Sampler routing and sample history
+
+- [ ] Restore a visible Mixer destination selector in the Sampler. Synchronize it with the Channel Rack, Mixer, audio engine and saved projects. Check window sizes, DPI and changes during playback.
+- [ ] Verify Reverse → Undo → Redo updates the button, Sampler, Playlist and previews immediately and changes the audio actually played. Cover multiple instances of the same sample.
+- [ ] Audit history and cache invalidation for Pitch, Stretch, Normalize, Gain and other sample properties. Test safe live restoration without clicks or interruption.
+
+## Channel Rack drag and drop
+
+- [ ] Show a thin insertion line above or below a channel while dragging samples. Insert at the displayed position, including the first and last boundaries and while scrolling.
+- [ ] Keep sample replacement on the sampler name distinct from insertion. Clear feedback on leaving or cancelling the drag.
+- [ ] Verify external files, Browser samples and channel reordering with Undo/Redo. Review insertion and replacement visually.
+
+## Piano Roll Snap
+
+- [ ] Synchronize note creation, movement, resizing and the visible grid with the active signature and zoom. Preserve fixed subdivisions and temporary Alt bypass.
+- [ ] Verify grouped edits, ghost channels, boundary clamping, Undo/Redo and cursor-anchored zoom without changing existing notes.
+- [ ] Exercise different tempos, signatures and zoom levels in automated tests. Review the grid and edit feedback visually at multiple DPI scales.
+
+## Piano Roll keyboard and note rendering
+
+- [ ] Render overlapping notes at their full pitch-row height, with clear stacking and matching hit testing. Verify the reported G#5 overlap at different zoom levels.
+- [ ] Align white and black key shapes, hit testing, note rows and sounding highlights at fractional DPI scales.
+- [ ] Keep physical keys neutral across themes and use separate indicators for sounding notes and roots. Adapt pitch labels to vertical zoom and the configured note names.
+- [ ] Verify keyboard interaction, note labels, theme contrast and partial redraws with CPU and GPU rendering at multiple DPI scales.
+
+## 10. Compact Sampler channel header
+
+- [ ] Keep Sampler piano keys neutral and consistent across all themes, with clear active-note and root-key indicators.
+- [ ] Verify that changing themes never recolors the physical Sampler piano keys. Check the normal and multi-touch keyboards in the rendered interface.
+- [ ] Verify the reported clipped Sampler header and body at narrow window sizes and fractional DPI. Keep controls and waveform within the window's visible bounds.
+- [ ] Compare the complete header against the FL Studio reference at native scale. Verify the ON LED, visible PAN/VOL/PITCH knobs and values, compact TRACK selector, consistent spacing, and Haze Sampler branding. Preserve File, Time Stretching, Playback and Precomputed Effects.
+- [ ] Show ON, PAN, VOL, PITCH and a numeric TRACK control in the Sampler header. Support wheel and drag changes, direct entry, Master and destination hints.
+- [ ] Keep routing synchronized with the Channel Rack, Mixer and audio engine, including Undo/Redo and project save/reopen.
+- [ ] Verify the compact header in inline and native editor windows at different sizes and DPI. Test routing changes during playback and record visual and hardware limits.
+
+## 13. Sampler envelopes
+
+- [ ] Enable the corresponding envelope when an envelope control or graph point is edited. Keep LFO edits independent and allow manual disabling.
+- [ ] Verify the LED, graph, DSP, grouped Undo/Redo and saved state, including an explicitly disabled envelope.
+
+## 14. Interactive Sampler waveform
+
+- [ ] Show Start, Length, In, Out, Crossfade, Trim, Reverse and Normalize edits immediately, including Undo/Redo. Preserve the exact played waveform when background processing finishes.
+- [ ] Reflect Pitch, Time and Stretch in the waveform and duration for each playback mode. Keep preview work bounded and outside the audio callback.
+- [ ] Verify memory and disk samples, long recordings, live edits, playback, CPU/GPU rendering and DPI scales. Record visual and hardware limits.
+
+## 15. Sampler identity
+
+- [ ] Present Haze Sampler and Haze in the application and native title. Preserve legacy plugin names, IDs and project compatibility internally.
+- [ ] Verify legacy project loading and search, and check the visible name in the rack, browser, plugin menus and editor.
+
+## 16. Plugin discovery and editors
+
+- [ ] Probe VST3 and CLAP classes in the scanner before caching them. Report initialization, activation, architecture, timeout and crash failures, and refresh old cache entries.
+- [ ] Support individual and complete rescans. Open native editors when available and offer host parameter controls when an editor cannot be embedded.
+- [ ] Verify real installed and bundled plugins, distinguish instruments from effects, and record which native editors could be opened on each platform.
+
+## 17. Integrated editing validation
+
+- [ ] Exercise parameter changes during playback, envelope activation and manual disabling, Reverse/Undo/Redo with multiple instances, and project save/reopen.
+- [ ] Review Sampler and Piano Roll captures at multiple DPI scales, check CPU and GPU rendering, and record hardware and graphical-session limits.
+
+## 18. Haze Kits Essentials catalog
+
+- [x] Audit the 2,612 bundled BWB WAV files against their hashes, source names and folders, and measured PCM characteristics. Record classification rules, source provenance and screening measurements in the manifest.
+- [x] Correct explicit category and spelling errors while preserving WAV bytes and existing kit IDs. Keep historical paths as aliases and search names, provenance, aliases and sound types in the Browser.
+- [x] Validate the manifest, numbering, audio hashes and repeatable audit. Cover the reported bass drum, electric bass slide, bass drop, haunted bass, bass quake and kit bass examples in tests.
+- [ ] Review the 421 entries flagged for category or sound-type uncertainty. The catalog currently classifies 39 loops, 2,320 one-shots and 253 uncertain sounds. The audit did not include a listening review.
+- [ ] Verify the migrated catalog and search in the integrated application and packaged builds. See [the audit procedure](docs/haze-kits-essentials.md).
+
+
+## 19. Hazeum interface and Serum 2 comparison
+
+- [ ] Show a selectable category menu in the Hazeum preset browser. Filter without Enter after 500 ms of inactivity, including clearing and changing categories.
+- [ ] Verify category selection by mouse and keyboard, scrolling through long lists, and search updates while the editor is idle.
+- [ ] Route computer-keyboard notes to the focused instrument while piano typing is enabled. Escape returns focus to the workspace and releases held notes without closing the plugin.
+- [ ] Check internal and native instrument editors separately, including text entry, key releases and focus restoration on each supported platform.
+- [ ] Move the Hazeum specification alongside the plugin code and verify the references.
+- [ ] Validate the compact overview, parameter interaction and audition keyboard visually at supported scales and platforms.
+- [ ] Validate the new keyboard's audio, release and host behavior under playback load.
+- [ ] Implement and validate sample, multisample, granular and spectral oscillator workflows for the requested Serum 2 functional comparison.
+- [ ] Implement and validate arpeggiator and clip sequencing, including project and preset persistence.
+- [ ] Audit remaining filter, modulation and effect behavior against the documented reference. Track differences in the [comparison](plugins/hazeum/docs/SERUM2_COMPARISON.md).
+
+## 20. Precise audio clip editing
+
+- [ ] Reproduce the reported sample cut and stretch failure through Playlist pointer gestures. Verify visible handles, tool selection, Snap and preview agree at low and high zoom.
+- [ ] Preserve fractional audio positions when slicing, moving and resizing. Test fixed and adaptive Snap, Alt bypass, and tempo or time-signature changes.
+- [ ] Stretch individual clip instances without changing other uses of the same sample. Verify playback, export, save/reopen and Undo/Redo.
+- [ ] Review the actual drag and cut feedback in an isolated graphical session and record any visual limits.

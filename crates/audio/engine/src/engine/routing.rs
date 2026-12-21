@@ -1,44 +1,4 @@
-use super::{ChannelState, Engine, MixTrack, Glide, notes, pdc};
-
-/// Linear crossfade between two mixer inputs for an internal sampler channel.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct RouteFade {
-    pub(super) from: usize,
-    elapsed: u32,
-    frames: u32,
-}
-
-impl RouteFade {
-    fn new(from: usize, frames: u32) -> Self {
-        Self { from, elapsed: 0, frames: frames.max(1) }
-    }
-
-    /// Gain of the new route at this frame of the current tick.
-    pub(super) fn target_gain(self, frame: usize) -> f32 {
-        (self.elapsed as f32 + frame as f32).min(self.frames as f32) / self.frames as f32
-    }
-}
-
-/// Duration of a route change, in seconds.
-pub(super) const ROUTE_FADE_SECONDS: f64 = 0.005;
-
-impl ChannelState {
-    /// Advance after rendering. A newer destination waits until the current crossfade finishes,
-    /// keeping the two audible routes continuous even when the control moves repeatedly.
-    pub(super) fn advance_route(&mut self, frames: u32) {
-        let Some(fade) = self.route_fade.as_mut() else { return };
-        fade.elapsed = fade.elapsed.saturating_add(frames);
-        if fade.elapsed >= fade.frames {
-            let duration = fade.frames;
-            self.route_fade = None;
-            if let Some(next) = self.route_pending.take().filter(|&next| next != self.insert) {
-                let from = self.insert;
-                self.insert = next;
-                self.route_fade = Some(RouteFade::new(from, duration));
-            }
-        }
-    }
-}
+use super::{Engine, MixTrack, Glide, notes, pdc};
 
 /// A send to another track: its gain and the gain as it glides there (spec: audio/mixer.md "Sends", "Gains ramp").
 pub(super) struct Route {
@@ -50,28 +10,19 @@ pub(super) struct Route {
 }
 
 impl Engine {
-    /// Move a channel's input to a mixer track. Internal voices crossfade between inputs;
-    /// hosted instruments retain their existing immediate routing and delay replanning.
+    /// Channel `c` plays into mixer track `track` from this tick on (the rack's mixer box): its voices, those under way
+    /// included, and its instrument's output go there. Haze's design, as for an edit of the box while the song
+    /// plays (heard from the next tick, `continue_from`): the move is made at the tick's start and nothing crossfades;
+    /// what the track left holds rings out there. A hosted instrument's channel has its delay compensation worked out
+    /// again before the tick renders (spec: audio/delay-compensation.md).
     pub(super) fn route_channel(&mut self, c: usize, track: usize) {
-        let track = track.min(self.tracks.len() - 1);
+        let last = self.tracks.len() - 1;
         let Some(ch) = self.channels.get_mut(c) else { return };
-        if ch.insert == track {
-            ch.route_pending = None;
-            return;
-        }
-        if ch.route_fade.is_some() {
-            ch.route_pending = Some(track);
-            return;
-        }
-        let hosted = ch.instrument.0.is_some();
-        let sounding = !hosted && self.voices.iter().any(|voice| voice.channel == c);
-        if sounding {
-            let frames = (f64::from(self.rate) * ROUTE_FADE_SECONDS).round() as u32;
-            ch.route_fade = Some(RouteFade::new(ch.insert, frames));
-        }
-        ch.insert = track;
-        if hosted {
-            self.replan();
+        if ch.insert != track.min(last) {
+            ch.insert = track.min(last);
+            if ch.instrument.0.is_some() {
+                self.replan();
+            }
         }
     }
 
@@ -168,6 +119,3 @@ pub(super) fn processing_order(tracks: &[MixTrack]) -> Vec<usize> {
     order.reverse(); // sources first, destinations (Master) last
     order
 }
-
-#[cfg(test)]
-mod fade_tests;

@@ -57,7 +57,7 @@ fn keyboard_colors_show_held_notes_without_recoloring_the_face() {
             idle.pixels.as_chunks::<4>().0.iter().zip(active.pixels.as_chunks::<4>().0).filter(|(a, b)| a != b).count();
         assert!(changed > 0 && changed < idle.pixels.len() / 4 / 20);
         let color = keys::marks(black).1;
-        assert!(active.pixels.as_chunks::<4>().0.contains(&[color.r, color.g, color.b, 255]));
+        assert!(active.pixels.as_chunks::<4>().0.iter().any(|p| *p == [color.r, color.g, color.b, 255]));
     }
 }
 

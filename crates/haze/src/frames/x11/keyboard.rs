@@ -1,7 +1,6 @@
 //! Observe keys on the focused plugin child. No root keyboard selection or grab is used.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
 
 use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _, EventMask, KeyPressEvent};
 use x11rb::protocol::Event;
@@ -16,8 +15,6 @@ pub(super) struct Keyboard {
     seen_focus: Cell<u32>,
     /// The focused plugin window and the event mask to restore when focus moves.
     target: Cell<Option<(u32, EventMask)>>,
-    /// Physical keys whose presses have been forwarded from the current child.
-    held: RefCell<HashSet<u8>>,
     events: RefCell<Vec<KeyMsg>>,
 }
 
@@ -39,7 +36,6 @@ impl Keyboard {
         if self.seen_focus.replace(focus) == focus {
             return;
         }
-        self.held.borrow_mut().clear();
         if let Some((old, mask)) = self.target.take() {
             let _ = conn.c.change_window_attributes(old, &ChangeWindowAttributesAux::new().event_mask(mask));
         }
@@ -62,22 +58,18 @@ impl Keyboard {
 
     pub(super) fn enqueue(&self, keys: Vec<(KeyPressEvent, bool)>) {
         let mut events = self.events.borrow_mut();
-        let mut held = self.held.borrow_mut();
         let mut keys = keys.into_iter().peekable();
         while let Some((event, pressed)) = keys.next() {
-            let detail = event.detail;
             // X11 emits a release/press pair with the same timestamp for auto-repeat.
-            // Only discard it if we actually forwarded the original press. Some
-            // clients deliver a release/press pair before our first observed press.
             if !pressed
-                && held.contains(&detail)
-                && keys.peek().is_some_and(|(next, down)| *down && next.detail == detail && next.time == event.time)
+                && keys
+                    .peek()
+                    .is_some_and(|(next, down)| *down && next.detail == event.detail && next.time == event.time)
             {
                 keys.next();
                 continue;
             }
-            let changed = if pressed { held.insert(detail) } else { held.remove(&detail) };
-            if changed && let Some(key) = key_message(event, pressed) {
+            if let Some(key) = key_message(event, pressed) {
                 events.push(key);
             }
         }
@@ -153,26 +145,6 @@ mod tests {
             (note_event(2), true),
             (note_event(3), false),
         ]);
-        let keys = keyboard.take();
-        assert_eq!(keys.len(), 2);
-        assert!(keys[0].pressed && !keys[1].pressed);
-    }
-    #[test]
-    fn initial_release_press_pair_does_not_discard_the_first_note() {
-        let keyboard = Keyboard::default();
-        keyboard.enqueue(vec![(note_event(1), false), (note_event(1), true)]);
-        keyboard.enqueue(vec![(note_event(2), false)]);
-        let keys = keyboard.take();
-        assert_eq!(keys.len(), 2);
-        assert!(keys[0].pressed && !keys[1].pressed);
-    }
-
-    #[test]
-    fn repeats_across_batches_do_not_retrigger_a_held_note() {
-        let keyboard = Keyboard::default();
-        keyboard.enqueue(vec![(note_event(1), true)]);
-        keyboard.enqueue(vec![(note_event(2), true)]);
-        keyboard.enqueue(vec![(note_event(3), false)]);
         let keys = keyboard.take();
         assert_eq!(keys.len(), 2);
         assert!(keys[0].pressed && !keys[1].pressed);

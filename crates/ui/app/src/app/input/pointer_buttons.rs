@@ -26,6 +26,7 @@ impl App {
                             | Plug::Remove(_)
                             | Plug::Prefer(_)
                             | Plug::Sort(_)
+                            | Plug::Rescan(_)
                             | Plug::Star(_)
                             | Plug::Show(_)
                     )

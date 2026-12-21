@@ -428,7 +428,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 format!("Device rate: {:?}", st.rate),
                 format!("Instruments listed: {}, effects listed: {}", s.plugdb.lists.gens.len(), s.plugdb.lists.fx.len()),
             ];
-            lines.extend(s.plugdb.lists.gens.iter().map(|e| format!("  {} ({})", e.label, db::format_label(e.format))));
+            lines.extend(s.plugdb.lists.gens.iter().map(|e| format!("  {} ({})", crate::project_plugins::display_name(&e.label), db::format_label(e.format))));
             if let Some(m) = &s.message {
                 lines.push(format!("Last message: {m}"));
             }

@@ -27,7 +27,7 @@ impl App {
     pub fn sync_lift(&mut self, canvas: &Canvas) {
         let lifted = self
             .popup_lift
-            .filter(|_| self.state.playlist.popup.is_some())
+            .filter(|_| self.state.playlist.popup.is_some() || crate::typein_ui::is_open(&self.state))
             .and_then(|r| self.state.editor_host.window_of(r));
         let bounds = self.overlays.iter().copied().reduce(|a, b| a.union(&b));
         match (lifted, bounds) {

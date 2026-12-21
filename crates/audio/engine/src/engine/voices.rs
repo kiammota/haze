@@ -5,7 +5,6 @@
 //! Sample-voice rendering and resampling.
 
 use super::{ChannelState, Voice, KEYBOARD_PREVIEW_LIMIT_SECONDS, RELEASE_SECONDS};
-use super::routing::RouteFade;
 use crate::laws;
 use crate::sample::Sample;
 use std::sync::OnceLock;
@@ -152,66 +151,14 @@ pub(super) fn render_voice(
     end: usize,
     resampling: Resampling,
 ) -> bool {
-    let output = VoiceOutput::routed(bus, &channels[v.channel]);
-    render_voice_into(v, channels, output, span, offset, end, resampling)
-}
-
-/// One voice's mixer input. During a route change, the same rendered sample is
-/// distributed to both inputs, preserving its phase and avoiding a second render.
-pub(super) struct VoiceOutput<'a> {
-    current: &'a mut [f32],
-    previous: Option<(&'a mut [f32], RouteFade)>,
-}
-
-impl<'a> VoiceOutput<'a> {
-    pub(super) fn plain(current: &'a mut [f32]) -> Self {
-        Self { current, previous: None }
-    }
-
-    pub(super) fn routed(bus: &'a mut [Vec<f32>], channel: &ChannelState) -> Self {
-        let current = channel.insert;
-        let Some(fade) = channel.route_fade.filter(|fade| fade.from != current) else {
-            return Self::plain(&mut bus[current]);
-        };
-        let (low, high) = bus.split_at_mut(current.max(fade.from));
-        let (current, previous) =
-            if current < fade.from { (&mut low[current], &mut high[0]) } else { (&mut high[0], &mut low[fade.from]) };
-        Self { current, previous: Some((previous, fade)) }
-    }
-
-    #[inline]
-    fn add(&mut self, frame: usize, left: f32, right: f32) {
-        if let Some((previous, fade)) = &mut self.previous {
-            let gain = fade.target_gain(frame);
-            previous[2 * frame] += left * (1.0 - gain);
-            previous[2 * frame + 1] += right * (1.0 - gain);
-            self.current[2 * frame] += left * gain;
-            self.current[2 * frame + 1] += right * gain;
-        } else {
-            self.current[2 * frame] += left;
-            self.current[2 * frame + 1] += right;
-        }
-    }
-
-    /// Add a voice rendered on a worker to the same route used by the serial path.
-    pub(super) fn add_buffer(&mut self, samples: &[f32]) {
-        if self.previous.is_none() {
-            for (dst, src) in self.current.iter_mut().zip(samples) {
-                *dst += *src;
-            }
-        } else {
-            for (frame, pair) in samples.as_chunks::<2>().0.iter().enumerate() {
-                self.add(frame, pair[0], pair[1]);
-            }
-        }
-    }
+    render_voice_into(v, channels, &mut bus[channels[v.channel].insert], span, offset, end, resampling)
 }
 
 /// `render_voice` into `out`, its track's input (or a buffer of its own, added into it later).
 pub(super) fn render_voice_into(
     v: &mut Voice,
     channels: &[ChannelState],
-    mut output: VoiceOutput<'_>,
+    out: &mut [f32],
     span: usize,
     offset: usize,
     end: usize,
@@ -349,7 +296,8 @@ pub(super) fn render_voice_into(
             }
         }
         let (l, r) = (l * gl * fade * env_gain * shape, r * gr * fade * env_gain * shape);
-        output.add(f, l, r);
+        out[f * 2] += l;
+        out[f * 2 + 1] += r;
         if v.playlist_track.is_some() {
             v.activity_peak = v.activity_peak.max(l.abs()).max(r.abs());
         }

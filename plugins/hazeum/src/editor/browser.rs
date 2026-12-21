@@ -100,11 +100,6 @@ impl Browser {
         self.search.focused()
     }
 
-    /// Hit testing for the host's optional text editor.
-    pub fn search_at(&self, x: f32, y: f32, bounds: Rect) -> bool {
-        search_rect(bounds).contains(x, y)
-    }
-
     pub fn captured(&self) -> bool {
         self.search.captured()
     }

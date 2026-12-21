@@ -12,9 +12,6 @@ use crate::sources::sample::{SampleBank, SampleZone};
 use crate::sources::{SourceMode, MODES};
 use super::{Control, ControlKind};
 
-mod slices;
-use slices::{SliceAction, SlicePanel};
-
 const ROWS: usize = 4;
 const MODE: [&str; 3] = ["srca_mode", "srcb_mode", "srcc_mode"];
 const LOOP: [&str; 3] = ["srca_loop", "srcb_loop", "srcc_loop"];
@@ -42,16 +39,12 @@ pub(super) enum Action {
     Import { append: bool },
     Remove,
     Adjust(ZoneField, i8),
-    EditSlices,
-    Slices(SliceAction),
 }
 
 #[derive(Default)]
 pub(super) struct SourcePage {
     oscillator: usize,
     zone: usize,
-    slices: Option<SlicePanel>,
-    slice_request: Option<(usize, usize, u64)>,
 }
 
 impl SourcePage {
@@ -82,16 +75,10 @@ impl SourcePage {
     pub fn apply_selection(&mut self, action: &Action) {
         match *action {
             Action::Oscillator(index) => {
-                self.slices = None;
-                self.slice_request = None;
                 self.oscillator = index.min(2);
                 self.zone = 0;
             }
-            Action::Zone(index) => {
-                self.slices = None;
-                self.slice_request = None;
-                self.zone = index;
-            }
+            Action::Zone(index) => self.zone = index,
             _ => {}
         }
     }
@@ -157,12 +144,6 @@ impl SourcePage {
         if !matches!(mode, SourceMode::Sample | SourceMode::Multisample | SourceMode::Granular) {
             return None;
         }
-        if let Some(panel) = &self.slices {
-            return panel.click(x, y).map(Action::Slices);
-        }
-        if slices::open_button().contains(x, y) && bank.zone_at(self.zone).is_some_and(|zone| zone.frame_count() >= 2) {
-            return Some(Action::EditSlices);
-        }
         if Self::button(0).contains(x, y) {
             return Some(Action::Import { append: false });
         }
@@ -218,15 +199,6 @@ impl SourcePage {
                 },
             );
             return;
-        }
-        if let Some(panel) = &self.slices {
-            panel.paint(c, t);
-            return;
-        }
-        if bank.zone_at(self.zone).is_some_and(|zone| zone.frame_count() >= 2) {
-            let rect = slices::open_button();
-            c.fill_rrect(rect, 5.0, t.window_body);
-            c.text_center(font, rect, t.text, "Edit slices");
         }
         for (i, label) in ["Load sample", "Add zone", "Remove", "Previous", "Next"].into_iter().enumerate() {
             if mode == SourceMode::Sample && i != 0 && i != 2 {
@@ -312,10 +284,6 @@ fn adjust_mapping(
 
 impl super::View {
     pub(super) fn source_action(&mut self, action: Action) {
-        if matches!(action, Action::EditSlices | Action::Slices(_)) {
-            self.slice_action(action);
-            return;
-        }
         self.source_page.apply_selection(&action);
         let slot = self.source_page.oscillator();
         let zone = self.source_page.zone();
@@ -323,7 +291,6 @@ impl super::View {
         let revision = store.revision();
         match action {
             Action::Oscillator(_) | Action::Zone(_) => {}
-            Action::EditSlices | Action::Slices(_) => unreachable!(),
             Action::Import { append } => {
                 self.request_file(super::FileRequest::Source { slot, revision, append });
             }
