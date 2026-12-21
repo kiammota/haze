@@ -109,8 +109,8 @@ pub const TAG_MAX_W: f32 = 220.0;
 /// A cancelled drag's tag falls 48 px and fades out over 400 ms (FL's: about 47 px and 400 ms).
 const FALL: Duration = Duration::from_millis(400);
 const FALL_DROP: f32 = 48.0;
-/// Deleted clips retain their drawing for a short 150 ms fade and retraction. The project no longer contains them.
-const RIPPLE_TIME: f64 = 0.150;
+/// Deleted clips show a brief luminous red outline for 250 ms. The project no longer contains them.
+const RIPPLE_TIME: f64 = 0.250;
 /// Limit temporary drawing records when many clips are removed at once.
 const RIPPLE_MAX: usize = 256;
 /// A clip the magnet moved is drawn on its way there with this time constant: the step is felt rather than seen
@@ -153,31 +153,22 @@ pub struct Motion {
     sweeps: Option<Instant>,
     /// Deleted clips rippling away.
     ripples: Vec<Ripple>,
-    next_ripple_id: u64,
     /// Clips on their way to where the magnet put them, by what they are known by (a whole selection can be).
     clip_glides: HashMap<u64, ClipGlide>,
 }
 
-/// A deleted clip rippling away. It is kept as a clip, so that it scrolls and zooms with the view,
-/// together with an optional cached visual snapshot (`Sprite`) captured on first paint.
+/// A deleted clip's outline fading away. Kept as a clip so its bounds follow scroll and zoom.
 struct Ripple {
-    id: u64,
     clip: Clip,
-    selected: bool,
     arrangement: Option<u16>,
     at: Instant,
-    sprite: Option<(std::rc::Rc<ui::Sprite>, Rect, f32)>,
 }
 
-/// A deleted clip's visual representation for this frame.
+/// A deleted clip's outline parameters for this frame.
 pub struct RippleDraw {
-    pub id: u64,
     pub clip: Clip,
-    pub selected: bool,
     pub arrangement: Option<u16>,
     pub alpha: f32,
-    pub scale: f32,
-    pub sprite: Option<(std::rc::Rc<ui::Sprite>, Rect, f32)>,
 }
 
 /// A clip on its way to where the magnet put it: how far from there its edges and its top were at `at` (px).
@@ -1032,19 +1023,10 @@ impl Motion {
 
     // ------------------------------------------------------------------------------------------------ clips
 
-    /// Keep only the visual clip while it fades. Playback uses the edited project immediately.
-    pub fn ripple(&mut self, clip: Clip, selected: bool, arrangement: Option<u16>) {
+    /// Keep only the deleted clip's bounds while its luminous outline fades. Playback uses the edited project immediately.
+    pub fn ripple(&mut self, clip: Clip, _selected: bool, arrangement: Option<u16>) {
         if glides() && self.ripples.len() < RIPPLE_MAX {
-            let id = self.next_ripple_id;
-            self.next_ripple_id = self.next_ripple_id.wrapping_add(1);
-            self.ripples.push(Ripple { id, clip, selected, arrangement, at: anim::now(), sprite: None });
-        }
-    }
-
-    /// Cache the captured visual snapshot for an active deletion ripple.
-    pub fn set_ripple_sprite(&mut self, id: u64, sprite: std::rc::Rc<ui::Sprite>, rect: Rect, scale: f32) {
-        if let Some(r) = self.ripples.iter_mut().find(|r| r.id == id) {
-            r.sprite = Some((sprite, rect, scale));
+            self.ripples.push(Ripple { clip, arrangement, at: anim::now() });
         }
     }
 
@@ -1059,18 +1041,12 @@ impl Motion {
         self.ripples
             .iter()
             .map(|r| {
-                let t = (since(now, r.at) / RIPPLE_TIME).clamp(0.0, 1.0);
-                let tf = t as f32;
-                let smooth = tf * tf * (3.0 - 2.0 * tf);
-                let ease = anim::ease_out(t) as f32;
+                let t = (since(now, r.at) / RIPPLE_TIME).clamp(0.0, 1.0) as f32;
+                let smooth = t * t * (3.0 - 2.0 * t);
                 RippleDraw {
-                    id: r.id,
                     clip: r.clip,
-                    selected: r.selected,
                     arrangement: r.arrangement,
-                    alpha: 0.92 * (1.0 - smooth),
-                    scale: 1.0 - 0.32 * ease,
-                    sprite: r.sprite.clone(),
+                    alpha: 1.0 - smooth,
                 }
             })
             .collect()

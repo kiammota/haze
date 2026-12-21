@@ -54,40 +54,25 @@ pub(super) fn clip_gliding(
     }
 }
 
-/// Paint deleted clips as a brief, non-interactive overlay. Captures the clip's full visual representation
-/// (title, color, waveform/notes/curve) into an offscreen sprite and smoothly retracts and fades it out.
+/// Paint deleted clips as a brief, luminous red outline on the exact bounds previously occupied by each clip,
+/// fading smoothly without retraction or solid fill.
 pub(super) fn ripples(ui: &mut Ui, s: &State, g: &PGeom) {
     let list = s.motion.borrow_mut().ripples();
-    let canvas_scale = ui.c.scale();
     for d in list {
         if d.arrangement != s.session.project.current_arrangement || d.alpha <= 0.0 {
             continue;
         }
-        let r = g.clip_rect(&d.clip);
-        let reach = r.outset(2.0).intersect(&g.grid);
+        let (r, _) = g.clip_draw_rect(&d.clip);
+        let reach = r.outset(6.0).intersect(&g.grid);
         if reach.is_empty() || !ui.c.visible(reach) {
             continue;
         }
         s.motion.borrow_mut().live(reach);
-        if let Some((sprite, orig_r, cap_scale)) = d.sprite
-            && (cap_scale - canvas_scale).abs() < 0.001
-            && (orig_r.w - r.w).abs() < 0.5
-            && (orig_r.h - r.h).abs() < 0.5
-        {
-            let dx = r.cx() - orig_r.cx();
-            let dy = r.cy() - orig_r.cy();
-            ui.c.sprite(&sprite, orig_r.cx(), orig_r.cy(), 0.0, d.scale, dx, dy, d.alpha);
-            continue;
-        }
-        let layer = ui.c.begin_layer(reach, true);
-        // This index cannot refer to a live clip or a hover handle.
-        let selected = Some(if d.selected { HashSet::from([usize::MAX]) } else { HashSet::new() });
-        clip_paint(ui, s, g, usize::MAX, &d.clip, r, &selected);
-        if let Some(sprite) = ui.c.take_layer(layer) {
-            let sprite = std::rc::Rc::new(sprite);
-            ui.c.sprite(&sprite, r.cx(), r.cy(), 0.0, d.scale, 0.0, 0.0, d.alpha);
-            s.motion.borrow_mut().set_ripple_sprite(d.id, sprite, r, canvas_scale);
-        }
+        let a = d.alpha.clamp(0.0, 1.0);
+        // Layered outer glow + crisp luminous red core along the clip border.
+        ui.c.stroke_rrect(r.outset(2.5), 3.5, 3.0, Color::rgb(0xff3838).with_alpha((80.0 * a).round() as u8));
+        ui.c.stroke_rrect(r.outset(1.0), 2.5, 2.0, Color::rgb(0xff4444).with_alpha((150.0 * a).round() as u8));
+        ui.c.stroke_rrect(r, 1.5, 1.5, Color::rgb(0xff6b6b).with_alpha((245.0 * a).round() as u8));
     }
 }
 

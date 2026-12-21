@@ -234,14 +234,15 @@ fn deleted_clips_fade_away() {
         b.g = pl::PGeom::new(&b.app.state, b.app.pl_grid().expect("playlist grid"));
         let r = b.g.clip_draw_rect(&clip).0;
         let (x, y) = (r.cx(), r.cy());
+        let (bx, by) = (r.cx(), r.y + 0.5);
         b.app.mouse_move(x, y);
         frame(&mut b.app, &mut b.gone, None);
         b.set(vec![clip]);
         b.app.mouse_down_right();
         b.app.mouse_up();
         assert!(pl::clips(&b.app.state.session).is_empty(), "{src:?} was removed immediately");
-        let seen = b.frames("the deletion fade", |b| b.shows(x, y));
-        assert!((10..=14).contains(&seen.len()), "a short fade: {seen:?}");
+        let seen = b.frames("the deletion fade", |b| b.shows(bx, by));
+        assert!((15..=18).contains(&seen.len()), "a short fade: {seen:?}");
         assert!(seen[0] > 0 && seen.last() == Some(&0), "{src:?}: {seen:?}");
         assert!(seen.windows(2).all(|w| w[1] <= w[0] + 2), "{src:?}: {seen:?}");
         b.assert_gone("nothing remains after the fade");
@@ -249,8 +250,8 @@ fn deleted_clips_fade_away() {
     crate::anim::set_clock(false);
 }
 
-/// A ripple shows from Polished up, as FL has none at its two lowest levels, and a selected clip's has its selected
-/// look's colour (spec: ui/animations.md Â§4.10).
+/// A ripple shows from Polished up, as FL has none at its two lowest levels, with a luminous red outline
+/// (spec: ui/animations.md §4.10).
 #[test]
 fn a_ripple_shows_from_polished_up_in_the_clips_look() {
     use crate::anim::{set_level, Level};
@@ -258,7 +259,7 @@ fn a_ripple_shows_from_polished_up_in_the_clips_look() {
     let Some(mut b) = ClipBench::new() else { return };
     let clip = b.pattern_clip();
     let r = b.g.clip_draw_rect(&clip).0;
-    let (x, y) = (r.cx(), r.cy());
+    let (bx, by) = (r.cx(), r.y + 0.5);
     let delete = |b: &mut ClipBench, level: Level, selected: bool| {
         set_level(level);
         b.set(vec![clip]);
@@ -267,18 +268,12 @@ fn a_ripple_shows_from_polished_up_in_the_clips_look() {
         b.app.invalidate();
         b.step("the ripple");
     };
-    let lean = |c: &Canvas| {
-        // Selection colours the title strip, while the body keeps its normal colour.
-        let p = c.pixmap.pixel((r.right() - 8.0) as u32, (r.y + 4.0) as u32).expect("in the canvas");
-        i32::from(p.red()) - i32::from(p.blue())
-    };
     for level in [Level::Playful, Level::Polished] {
         delete(&mut b, level, false);
-        assert!(b.app.animating() && b.shows(x, y) > 30, "{level:?} ripples");
+        assert!(b.app.animating() && b.shows(bx, by) > 30, "{level:?} ripples");
+        let p = b.c.pixmap.pixel(bx as u32, by as u32).expect("in the canvas");
+        assert!(p.red() > p.blue() + 50, "the deletion outline is red: {p:?}");
     }
-    let plain = lean(&b.c);
-    delete(&mut b, Level::Playful, true);
-    assert!(lean(&b.c) > plain + 15, "a selected clip's ripple is redder: {} against {plain}", lean(&b.c));
     for level in [Level::Subtle, Level::Off] {
         delete(&mut b, level, false);
         assert!(!b.app.animating(), "{level:?} has no ripple");
