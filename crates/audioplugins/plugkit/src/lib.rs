@@ -33,15 +33,13 @@ pub use x11 as gui;
 #[cfg(all(feature = "gui", target_os = "macos"))]
 pub use mac as gui;
 
-use theme::design::Design;
 use theme::Palette;
 use ui::kit::menu::{MenuItem, MenuStyle};
 use ui::Rect;
 
-/// The palette Haze's plugin editors draw with: always the Lemon design's, whatever design the app or a saved
-/// setting names (the plugins' Classic look is retired, spec ui/lemon-design.md §11.1). Their menus use it too.
+/// The palette Haze's plugin editors draw with.
 pub fn palette() -> Palette {
-    theme::design::palette(Design::Lemon, None)
+    theme::design::palette(None)
 }
 
 /// A menu to show: rows, what each does, submenus by row.

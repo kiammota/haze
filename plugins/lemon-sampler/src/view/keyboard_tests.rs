@@ -56,24 +56,22 @@ fn render(palette: &Palette, scale: f32, hand: bool, active: bool) -> KeyboardIm
 
 #[test]
 fn keyboard_colors_are_theme_independent_at_multiple_dpi_scales() {
-    for design in [theme::Design::Lemon, theme::Design::Citrus] {
-        for scale in [1.0, 1.5, 2.0] {
-            for hand in [false, true] {
-                for active in [false, true] {
-                    let baseline = render(&theme::design::palette(design, None), scale, hand, active);
-                    for (name, text) in theme::presets::PRESETS {
-                        let theme = theme::FlTheme::parse(text);
-                        let palette = theme::design::palette(design, Some(&theme));
-                        let image = render(&palette, scale, hand, active);
-                        assert_eq!(
-                            image.pixels, baseline.pixels,
-                            "{name}, {design:?}, {scale}, hand={hand}, active={active}"
-                        );
-                        assert_eq!(
-                            image.rectangles, baseline.rectangles,
-                            "GPU primitives: {name}, {design:?}, {scale}, hand={hand}, active={active}"
-                        );
-                    }
+    for scale in [1.0, 1.5, 2.0] {
+        for hand in [false, true] {
+            for active in [false, true] {
+                let baseline = render(&theme::design::palette(None), scale, hand, active);
+                for (name, text) in theme::presets::PRESETS {
+                    let theme = theme::FlTheme::parse(text);
+                    let palette = theme::design::palette(Some(&theme));
+                    let image = render(&palette, scale, hand, active);
+                    assert_eq!(
+                        image.pixels, baseline.pixels,
+                        "{name}, {scale}, hand={hand}, active={active}"
+                    );
+                    assert_eq!(
+                        image.rectangles, baseline.rectangles,
+                        "GPU primitives: {name}, {scale}, hand={hand}, active={active}"
+                    );
                 }
             }
         }
@@ -82,7 +80,7 @@ fn keyboard_colors_are_theme_independent_at_multiple_dpi_scales() {
 
 #[test]
 fn keyboard_colors_show_notes_without_recoloring_the_entire_key() {
-    let palette = theme::design::palette(theme::Design::Lemon, None);
+    let palette = theme::design::palette(None);
     for hand in [false, true] {
         let idle = render(&palette, 1.0, hand, false);
         let active = render(&palette, 1.0, hand, true);
@@ -102,7 +100,7 @@ fn capture_keyboard_for_visual_review_when_requested() {
     let Some(directory) = std::env::var_os("HAZE_SAMPLER_KEYS_CAPTURE_DIR") else { return };
     let directory = std::path::PathBuf::from(directory);
     std::fs::create_dir_all(&directory).unwrap();
-    let palette = theme::design::palette(theme::Design::Lemon, None);
+    let palette = theme::design::palette(None);
     for hand in [false, true] {
         let image = render(&palette, 1.0, hand, true);
         let size = tiny_skia::IntSize::from_wh(W, (image.pixels.len() / (W as usize * 4)) as u32).unwrap();

@@ -117,19 +117,13 @@ pub fn raised(c: &mut Canvas, r: Rect, base: Color, radius: f32) {
     c.fill_rect_gradient(r, base.shade(0.045), base.shade(-0.035), radius);
 }
 
-/// `raised` in the palette's design (Lemon: a flat rounded fill).
-pub fn raised_in(c: &mut Canvas, t: &Palette, r: Rect, base: Color, radius: f32) {
-    if lemon::on(t) {
-        return lemon::raised(c, r, base, radius);
-    }
+/// `raised` in the palette's design.
+pub fn raised_in(c: &mut Canvas, _t: &Palette, r: Rect, base: Color, radius: f32) {
     raised(c, r, base, radius);
 }
 
 /// Sunken panel (hint bar, monitors, value displays): flat fill inside a 1 px dark border.
 pub fn sunken(c: &mut Canvas, t: &Palette, r: Rect, fill: Color) {
-    if lemon::on(t) {
-        return lemon::well(c, t, r, fill);
-    }
     if t.style.borderless {
         c.fill_rect(r, fill);
         return;
@@ -156,9 +150,6 @@ pub fn grip(c: &mut Canvas, t: &Palette, x: f32, y: f32) {
 /// The FL-style raised button face (spec §1): 1 px border with softened corners, an elliptical radial face
 /// (light centre, darker edges) and a darker 1 px inner rim. `on`/pressed light it orange (Highlight role).
 pub fn button(c: &mut Canvas, t: &Palette, r: Rect, st: State) {
-    if lemon::on(t) {
-        return lemon::button(c, t, r, st);
-    }
     let bg = t.toolbar;
     let lit = st.on || st.pressed;
     if st.disabled && !lit {
@@ -205,9 +196,6 @@ pub fn icon_button(c: &mut Canvas, t: &Palette, r: Rect, st: State, icon: &crate
 
 /// Flat bevelled push button (small square buttons: scroll arrows, spin buttons).
 pub fn flat_button(c: &mut Canvas, t: &Palette, r: Rect, st: State) {
-    if lemon::on(t) {
-        return lemon::flat_button(c, t, r, st);
-    }
     c.fill_rect(r, t.s(0x131618));
     let (a, b) = (face(t.s(0x36383a), st), face(t.s(0x2c2e30), st));
     c.fill_rect_gradient(r.inset(1.0), a, b, 0.0);
@@ -250,9 +238,6 @@ pub fn triangle(c: &mut Canvas, cx: f32, cy: f32, size: f32, dir: Dir, col: Colo
 
 /// Scroll-bar end / stepper button with an arrow.
 pub fn arrow_button(c: &mut Canvas, t: &Palette, r: Rect, dir: Dir, st: State) {
-    if lemon::on(t) {
-        return lemon::arrow_button(c, t, r, dir, st);
-    }
     flat_button(c, t, r, st);
     let col = if st.hover { t.glyph } else { t.glyph.with_alpha(150) };
     chevron(c, r.cx().round(), r.cy().round(), 5.0, dir, col);
@@ -263,7 +248,7 @@ pub fn arrow_button(c: &mut Canvas, t: &Palette, r: Rect, dir: Dir, st: State) {
 pub fn scroll_arrow_button(c: &mut Canvas, t: &Palette, r: Rect, dir: Dir, st: State) {
     let Some(col) = scroll_arrow(t, st, high_visibility()) else { return arrow_button(c, t, r, dir, st) };
     flat_button(c, t, r, st);
-    chevron(c, r.cx().round(), r.cy().round(), if lemon::on(t) { 4.0 } else { 5.0 }, dir, col);
+    chevron(c, r.cx().round(), r.cy().round(), 5.0, dir, col);
 }
 
 /// Small up/down spin mark next to a number.
@@ -274,9 +259,6 @@ pub fn spin_mark(c: &mut Canvas, x: f32, cy: f32, col: Color) {
 
 /// Dropdown combo: dark box, text, right arrow.
 pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
-    if lemon::on(t) {
-        return lemon::combo(c, t, r, text, font, st);
-    }
     let m = METRICS;
     if t.style.borderless {
         c.fill_rrect(r, m.radius, face(t.s(0x222427), st));
@@ -297,9 +279,6 @@ pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: S
 
 /// Number box (step counts, track numbers): rounded, light text, spin mark.
 pub fn value_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
-    if lemon::on(t) {
-        return lemon::value_box(c, t, r, text, font, st);
-    }
     if t.style.borderless {
         c.fill_rrect(r, METRICS.radius, face(t.s(0x222427), st));
     } else {
@@ -312,9 +291,6 @@ pub fn value_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, s
 
 /// A pill-shaped segmented choice (PAT / SONG, picker tabs): active segment filled with the pill colour.
 pub fn pill(c: &mut Canvas, t: &Palette, r: Rect, label: &str, font: Font, st: State) {
-    if lemon::on(t) {
-        return lemon::pill(c, t, r, label, font, st);
-    }
     if st.on {
         c.fill_rrect(r, r.h / 2.0, t.pill);
         c.text_center(font, r, t.pill_text, label);
@@ -330,9 +306,6 @@ pub fn pill(c: &mut Canvas, t: &Palette, r: Rect, label: &str, font: Font, st: S
 
 /// Round LED (enable switches). `radius` 5 (rack) or 6 (mixer, playlist). Uses the Mute role (green).
 pub fn led(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, st: State) {
-    if lemon::on(t) {
-        return lemon::led(c, t, cx, cy, radius, st);
-    }
     let k = radius / 6.0;
     c.fill_circle(cx, cy, radius, if st.hover { t.s(0x6f7173) } else { t.s(0x595b5c) });
     c.fill_circle(cx, cy, 5.0 * k, t.s(0x283028));
@@ -350,30 +323,14 @@ pub fn led_level(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, lev
     // Keep the same geometry and color interpolation at rest and during playback.
     let level = 0.16 + 0.84 * level.clamp(0.0, 1.0);
     let white = Color::rgb(0xffffff);
-    if lemon::on(t) {
-        use theme::design::lemon as brand;
-        let h = radius - 0.5;
-        let r = Rect::new(cx - h, cy - h, 2.0 * h, 2.0 * h);
-        let rad = (radius * 0.45).max(2.0);
-        c.fill_rrect(r, rad, t.toolbar_line.shade(-0.2));
-        let dark = t.brand_led(brand::COLORED_DARK).mix(t.toolbar_line, 0.35);
-        let light = |col: Color| dark.mix(col, level).mix(white, level.powi(4) * 0.8);
-        c.fill_rect_gradient(
-            r.inset(1.0),
-            light(t.brand_led(brand::HIGHLIGHT)),
-            light(t.brand_led(brand::MAIN)),
-            rad - 1.0,
-        );
-    } else {
-        let k = radius / 6.0;
-        c.fill_circle(cx, cy, radius, t.s(0x595b5c));
-        c.fill_circle(cx, cy, 5.0 * k, t.s(0x283028));
-        let dark = t.s(0x1f2a14);
-        let light = |col: Color| dark.mix(col, level).mix(white, level.powi(4) * 0.8);
-        c.fill_circle(cx, cy, 4.2 * k, light(t.led(0x3d7803)));
-        c.fill_circle(cx, cy, 3.4 * k, light(t.led(0xa0dd48)));
-        c.fill_circle(cx - 0.6 * k, cy - 0.8 * k, 1.8 * k, light(t.led(0xe2f5b8)));
-    }
+    let k = radius / 6.0;
+    c.fill_circle(cx, cy, radius, t.s(0x595b5c));
+    c.fill_circle(cx, cy, 5.0 * k, t.s(0x283028));
+    let dark = t.s(0x1f2a14);
+    let light = |col: Color| dark.mix(col, level).mix(white, level.powi(4) * 0.8);
+    c.fill_circle(cx, cy, 4.2 * k, light(t.led(0x3d7803)));
+    c.fill_circle(cx, cy, 3.4 * k, light(t.led(0xa0dd48)));
+    c.fill_circle(cx - 0.6 * k, cy - 0.8 * k, 1.8 * k, light(t.led(0xe2f5b8)));
 }
 
 /// Square check mark / tick (menus).
@@ -389,9 +346,6 @@ pub fn cross(c: &mut Canvas, r: Rect, col: Color) {
 
 /// Selection frame (accent outline).
 pub fn focus_frame(c: &mut Canvas, t: &Palette, r: Rect, width: f32) {
-    if lemon::on(t) {
-        return lemon::focus_frame(c, t, r, width);
-    }
     c.fill_rect(Rect::new(r.x, r.y, r.w, width), t.accent);
     c.fill_rect(Rect::new(r.x, r.bottom() - width, r.w, width), t.accent);
     c.fill_rect(Rect::new(r.x, r.y, 1.0, r.h), t.accent);
@@ -428,9 +382,6 @@ pub fn knob(
     look: KnobLook,
     st: State,
 ) {
-    if lemon::on(t) {
-        return lemon::knob(c, t, cx, cy, r, value, bipolar, look, st);
-    }
     let v = value.clamp(0.0, 1.0);
     let start = 0.75 * PI;
     let sweep = 1.5 * PI;
@@ -491,9 +442,6 @@ pub fn knob(
 
 /// Fader handle centred at (cx, cy): grey cap, accent green when selected.
 pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: bool, st: State) {
-    if lemon::on(t) {
-        return lemon::fader_handle(c, t, cx, cy, selected, st);
-    }
     let h = Rect::new(cx - 7.0, cy - 11.0, 14.0, 23.0);
     c.fill_rrect(h.outset(1.0), 3.0, t.s(0x121416));
     let (top, mid, low) = if selected {
@@ -547,9 +495,6 @@ pub fn scroll_thumb(t: &Palette, st: State, high: bool) -> Color {
             0.0
         });
     }
-    if lemon::on(t) {
-        return lemon::scroll_thumb(t, st);
-    }
     if st.pressed {
         t.overview.shade(0.18)
     } else if st.hover {
@@ -571,9 +516,6 @@ pub fn scroll_arrow(t: &Palette, st: State, high: bool) -> Option<Color> {
     reason = "The scrollbar painter takes its track, orientation, scroll range and state."
 )]
 pub fn scrollbar(c: &mut Canvas, t: &Palette, track: Rect, vertical: bool, pos: f32, view: f32, total: f32, st: State) {
-    if lemon::on(t) {
-        return lemon::scrollbar(c, t, track, vertical, pos, view, total, st);
-    }
     c.fill_rect(track, t.scrollbar);
     let len = if vertical { track.h } else { track.w };
     let (off, tl) = thumb(len, pos, view, total);
@@ -601,12 +543,6 @@ pub fn title_bar(c: &mut Canvas, t: &Palette, r: Rect, title: &str, title_x: f32
 
 /// Floating window frame: 1 px border, 5 px frame, inner line around the client. Returns the inner rect.
 pub fn float_frame(c: &mut Canvas, t: &Palette, r: Rect) -> Rect {
-    if lemon::on(t) {
-        lemon::window(c, t, r);
-        let inner = Rect::new(r.x + 7.0, r.y + 5.0, r.w - 14.0, r.h - 12.0);
-        lemon::client(c, t, Rect::new(inner.x - 1.0, inner.y + 22.0, inner.w + 2.0, inner.h - 21.0));
-        return inner;
-    }
     if t.style.borderless {
         c.fill_rect(r, t.window_title);
         return Rect::new(r.x + 7.0, r.y + 5.0, r.w - 14.0, r.h - 12.0);
@@ -621,9 +557,6 @@ pub fn float_frame(c: &mut Canvas, t: &Palette, r: Rect) -> Rect {
 
 /// Dropdown / popup panel body with a soft shadow.
 pub fn popup(c: &mut Canvas, t: &Palette, r: Rect) {
-    if lemon::on(t) {
-        return lemon::popup(c, t, r);
-    }
     c.fill_rrect(r.outset(3.0), 6.0, Color::rgb(0).with_alpha(40));
     c.fill_rrect(r.outset(1.5), 4.0, Color::rgb(0).with_alpha(70));
     if t.style.borderless {
@@ -636,9 +569,6 @@ pub fn popup(c: &mut Canvas, t: &Palette, r: Rect) {
 
 /// Hovered row of a list or menu.
 pub fn row_highlight(c: &mut Canvas, t: &Palette, r: Rect) {
-    if lemon::on(t) {
-        return lemon::row_highlight(c, t, r);
-    }
     c.fill_rect(r, t.menu_pop_hi);
 }
 
@@ -666,13 +596,9 @@ pub fn title_button_back(c: &mut Canvas, t: &Palette, b: Rect, close: bool, hove
     if !hover && !down {
         return;
     }
-    if lemon::on(t) {
-        lemon::window_button_hover(c, t, b, close);
-    } else {
-        c.fill_rrect(b, 3.0, if close { t.record.with_alpha(170) } else { t.button_hi });
-    }
+    c.fill_rrect(b, 3.0, if close { t.record.with_alpha(170) } else { t.button_hi });
     if down {
-        c.fill_rrect(b, if lemon::on(t) { 4.0 } else { 3.0 }, Color::rgb(0).with_alpha(70));
+        c.fill_rrect(b, 3.0, Color::rgb(0).with_alpha(70));
     }
 }
 
@@ -712,17 +638,16 @@ mod tests {
 
     #[test]
     fn signal_led_has_a_visible_idle_and_continuous_brightness() {
-        for t in [Palette::default(), theme::design::palette(theme::Design::Lemon, None)] {
-            let pixel = |level| {
-                let mut c = Canvas::new(20, 20, 1.0).unwrap();
-                super::led_level(&mut c, &t, 10.0, 10.0, 6.0, level);
-                let p = c.pixmap.pixel(10, 10).unwrap();
-                u32::from(p.red()) + u32::from(p.green()) + u32::from(p.blue())
-            };
-            let idle = pixel(0.0);
-            assert!(idle > 0 && pixel(0.5) > idle && pixel(1.0) > pixel(0.5));
-            assert!(pixel(0.001).abs_diff(idle) <= 3);
-        }
+        let t = Palette::default();
+        let pixel = |level| {
+            let mut c = Canvas::new(20, 20, 1.0).unwrap();
+            super::led_level(&mut c, &t, 10.0, 10.0, 6.0, level);
+            let p = c.pixmap.pixel(10, 10).unwrap();
+            u32::from(p.red()) + u32::from(p.green()) + u32::from(p.blue())
+        };
+        let idle = pixel(0.0);
+        assert!(idle > 0 && pixel(0.5) > idle && pixel(1.0) > pixel(0.5));
+        assert!(pixel(0.001).abs_diff(idle) <= 3);
     }
     use super::*;
 
@@ -748,39 +673,30 @@ mod tests {
         assert_eq!(scroll_arrow(&t, State::hover(true), true), Some(t.glyph));
         let hover = scroll_thumb(&t, State::hover(true), true);
         assert!(hover.r > 0xb9 && hover.g > 0xbf, "lifts on hover: {hover:?}");
-
-        let l = theme::design::palette(theme::Design::Lemon, None);
-        assert_eq!(scroll_thumb(&l, State::NORMAL, false), l.overview);
-        let light = scroll_thumb(&l, State::NORMAL, true);
-        assert_eq!((light.r, light.g), (light.g, light.b), "a neutral grey: {light:?}");
-        assert!(light.r > 0xb0, "light: {light:?}");
-        let arrow = scroll_arrow(&l, State::NORMAL, true).unwrap();
-        assert!(arrow.r > 0xa0 && arrow.r == arrow.b, "{arrow:?}");
         assert!(!high_visibility(), "off unless the app turns it on");
     }
 
     /// Every title bar button shows the mouse over it and a press on it (feedback 2026-10-17: the Settings window's
-    /// close button did not change on hover): nothing at rest, a fill on hover, a darker one held down; in both looks.
+    /// close button did not change on hover): nothing at rest, a fill on hover, a darker one held down.
     /// Painted over an opaque title bar, as in a window (the blends assume an opaque canvas).
     #[test]
     fn title_buttons_show_hover_and_press() {
         let bar = Color::rgb(0x202020);
-        for t in [Palette::default(), theme::design::palette(theme::Design::Lemon, None)] {
-            let paint = |close: bool, hover: bool, down: bool| {
-                let mut c = Canvas::new(20, 20, 1.0).unwrap();
-                c.clear(bar);
-                title_button_back(&mut c, &t, Rect::new(0.0, 0.0, 20.0, 20.0), close, hover, down);
-                let p = c.pixmap.pixel(10, 10).unwrap();
-                [p.red(), p.green(), p.blue()]
-            };
-            let sum = |p: [u8; 3]| p.iter().map(|&v| i32::from(v)).sum::<i32>();
-            for close in [false, true] {
-                let (rest, hover, down) =
-                    (paint(close, false, false), paint(close, true, false), paint(close, true, true));
-                assert_eq!(rest, [0x20; 3], "nothing at rest");
-                assert_ne!(hover, rest, "a fill on hover (close {close})");
-                assert!(sum(down) < sum(hover), "darker held down (close {close}): {down:?} vs {hover:?}");
-            }
+        let t = Palette::default();
+        let paint = |close: bool, hover: bool, down: bool| {
+            let mut c = Canvas::new(20, 20, 1.0).unwrap();
+            c.clear(bar);
+            title_button_back(&mut c, &t, Rect::new(0.0, 0.0, 20.0, 20.0), close, hover, down);
+            let p = c.pixmap.pixel(10, 10).unwrap();
+            [p.red(), p.green(), p.blue()]
+        };
+        let sum = |p: [u8; 3]| p.iter().map(|&v| i32::from(v)).sum::<i32>();
+        for close in [false, true] {
+            let (rest, hover, down) =
+                (paint(close, false, false), paint(close, true, false), paint(close, true, true));
+            assert_eq!(rest, [0x20; 3], "nothing at rest");
+            assert_ne!(hover, rest, "a fill on hover (close {close})");
+            assert!(sum(down) < sum(hover), "darker held down (close {close}): {down:?} vs {hover:?}");
         }
     }
 
