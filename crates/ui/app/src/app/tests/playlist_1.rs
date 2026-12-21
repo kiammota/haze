@@ -773,6 +773,9 @@ fn playlist_colorful_waveforms() {
         })
         .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &sine).unwrap();
+    let path = wav.to_string_lossy().into_owned();
+    assert!(app.state.session.samples.wave(&app.state.session.settings, &path).is_some(), "prepare the waveform");
+    assert!(app.state.session.samples.tones(&app.state.session.settings, &path).is_some(), "prepare the colours");
     pl::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
     let clip = *pl::clips(&app.state.session).last().unwrap();
     let (w, h) = (1920, 1080);

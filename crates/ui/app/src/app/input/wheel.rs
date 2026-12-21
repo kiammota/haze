@@ -197,7 +197,7 @@ impl App {
                 let t = all[step(all.len(), at)];
                 self.state.playlist.tool = t;
                 self.state.playlist.overlay = None;
-                self.hint = Cow::Borrowed(t.hint());
+                self.hint = Cow::Borrowed(t.hint(self.typing_on()));
             }
             Some(Action::PianoGrid | Action::PianoNote(_)) => {
                 let all = piano::Tool::ALL;

@@ -1,6 +1,138 @@
 use crate::app::*;
 
 impl App {
+    /// Scroll the Playlist only while a valid transfer rests near an edge of its grid.
+    fn playlist_drag_velocity(&self) -> (f32, f32) {
+        let transferring = matches!(self.drag, Some(Drag::Transfer { started: true, .. }))
+            && self.state.drop_on.is_some_and(|(win, _)| win == Win::Playlist);
+        if !transferring && self.external_drop_preview.is_none() {
+            return (0.0, 0.0);
+        }
+        let Some(grid) = self.pl_grid.filter(|grid| grid.contains(self.mouse.0, self.mouse.1)) else {
+            return (0.0, 0.0);
+        };
+        let edge_speed = |p: f32, start: f32, end: f32| {
+            let edge = 28.0_f32.min((end - start) / 3.0);
+            if edge <= 0.0 {
+                0.0
+            } else if p < start + edge {
+                -480.0 * (start + edge - p) / edge
+            } else if p > end - edge {
+                480.0 * (p - (end - edge)) / edge
+            } else {
+                0.0
+            }
+        };
+        let mut dx = edge_speed(self.mouse.0, grid.x, grid.right());
+        let mut dy = edge_speed(self.mouse.1, grid.y, grid.bottom());
+        for (v, axis) in [(&mut dx, Scroll::PlaylistX), (&mut dy, Scroll::PlaylistY)] {
+            let position = self.scroll_get(axis);
+            let max = self.bar(axis).map_or(0.0, |bar| bar.max);
+            if (*v < 0.0 && position <= 0.0) || (*v > 0.0 && position >= max) {
+                *v = 0.0;
+            }
+        }
+        (dx, dy)
+    }
+
+    /// Wake the event loop only while an edge scroll can advance.
+    pub(crate) fn update_playlist_drag_scroll(&mut self) {
+        if self.playlist_drag_velocity() == (0.0, 0.0) {
+            self.playlist_drag_scroll_at = None;
+        } else {
+            self.playlist_drag_scroll_at.get_or_insert_with(crate::anim::now);
+        }
+    }
+
+    pub(crate) fn stop_playlist_drag_scroll(&mut self) {
+        self.playlist_drag_scroll_at = None;
+    }
+
+    /// Prepare a Browser sample's duration and waveform on the existing preview worker.
+    pub(crate) fn transfer_sample_preview(&mut self, path: &str) {
+        if self.audio_playlist_spot().is_some() {
+            // A transfer carries one immutable source. Resolve it only upon entering the grid, as resolving
+            // a factory path can inspect the filesystem.
+            if self.external_file_hover.is_none() {
+                let path = PathBuf::from(crate::plugins::resolve_sample(&self.state.session.settings, path));
+                self.hover_file(path);
+            }
+        } else if self.external_file_hover.is_some() {
+            self.cancel_hovered_file();
+        }
+    }
+
+    pub(in crate::app) fn playlist_drag_scroll_tick(&mut self, now: std::time::Instant) {
+        let Some(last) = self.playlist_drag_scroll_at.replace(now) else {
+            self.playlist_drag_scroll_at = None;
+            return;
+        };
+        let elapsed = now.saturating_duration_since(last).as_secs_f32().min(0.05);
+        let scroll = |app: &mut Self| {
+            let (dx, dy) = app.playlist_drag_velocity();
+            if dx == 0.0 && dy == 0.0 {
+                app.playlist_drag_scroll_at = None;
+                return;
+            }
+            if elapsed > 0.0 {
+                let before = app.state.playlist_scroll;
+                app.scroll_set(Scroll::PlaylistX, before.0 + dx * elapsed);
+                app.scroll_set(Scroll::PlaylistY, before.1 + dy * elapsed);
+                if app.state.playlist_scroll != before {
+                    app.damage_win(Win::Playlist);
+                    app.refresh_external_drop_preview();
+                    if let Some(Drag::Transfer { item, label, m0, started: true }) = app.drag.clone() {
+                        app.browser_drag_move(label, m0, true, item);
+                    }
+                }
+            }
+            app.update_playlist_drag_scroll();
+        };
+        if self.state.is_detached(Win::Playlist) && self.state.surface.is_none() {
+            self.on_surface(Win::Playlist, scroll);
+        } else {
+            scroll(self);
+        }
+    }
+
+    /// Continue scrolling when a held drag rests near the edge of the Rack.
+    pub(in crate::app) fn rack_drag_scroll_tick(&mut self, now: std::time::Instant) {
+        if !self.state.drop_on.is_some_and(|(w, _)| w == Win::ChannelRack) {
+            self.rack_drag_scroll_at = None;
+            return;
+        }
+        let last = self.rack_drag_scroll_at.replace(now).unwrap_or(now);
+        let elapsed = now.saturating_duration_since(last).as_secs_f32().min(0.05);
+        if elapsed == 0.0 {
+            return;
+        }
+        let scroll = |app: &mut Self| {
+            let (x, y) = app.mouse;
+            let d = views::rack::insertion::scroll_delta(&app.state, x, y) * elapsed * 60.0;
+            if d == 0.0 {
+                app.rack_drag_scroll_at = None;
+                return;
+            }
+            let old = app.scroll_get(Scroll::RackY);
+            app.scroll_set(Scroll::RackY, old + d);
+            if app.scroll_get(Scroll::RackY) != old {
+                let replace = app.external_file_hover.is_some()
+                    || matches!(app.drag, Some(Drag::Transfer { item: views::browser::Item::Sample(_), .. }));
+                app.state.drop_on = views::rack::insertion::at(&app.state, x, y, replace)
+                    .and_then(|t| views::rack::insertion::indicator(&app.state, t))
+                    .map(|r| (Win::ChannelRack, r));
+                app.damage_win(Win::ChannelRack);
+            } else {
+                app.rack_drag_scroll_at = None;
+            }
+        };
+        if self.state.is_detached(Win::ChannelRack) && self.state.surface.is_none() {
+            self.on_surface(Win::ChannelRack, scroll);
+        } else {
+            scroll(self);
+        }
+    }
+
     /// A file entered the native window. File identification and waveform extraction run on the preview worker; the
     /// release path still validates through the shared importer before committing anything to the project.
     pub fn hover_file(&mut self, path: PathBuf) {
@@ -39,6 +171,11 @@ impl App {
             _sample: sample,
         });
         self.refresh_external_drop_preview();
+        if let Some(Drag::Transfer { item: item @ views::browser::Item::Sample(_), label, m0, started: true }) =
+            self.drag.clone()
+        {
+            self.browser_drag_move(label, m0, true, item);
+        }
     }
 
     pub fn has_external_file_hover(&self) -> bool {
@@ -47,12 +184,17 @@ impl App {
 
     /// Remove the ghost when the OS drag leaves the window or is released.
     pub fn cancel_hovered_file(&mut self) {
+        self.playlist_drag_scroll_at = None;
         let had_preview = self.external_drop_preview.take().is_some();
         self.external_file_hover = None;
         self.external_preview_generation = self.external_preview_generation.wrapping_add(1).max(1);
         self.external_preview_data = None;
         if had_preview {
             self.damage_win(Win::Playlist);
+        }
+        if self.state.drop_on.is_some_and(|(w, _)| w == Win::ChannelRack) {
+            self.state.drop_on = None;
+            self.damage_win(Win::ChannelRack);
         }
     }
 
@@ -65,40 +207,50 @@ impl App {
             .as_ref()
             .filter(|details| details.path == *path && details.generation == self.external_preview_generation);
         if !crate::file_drop::has_audio_extension(path) && details.is_none() {
+            self.playlist_drag_scroll_at = None;
             if self.external_drop_preview.take().is_some() {
                 self.damage_win(Win::Playlist);
+            }
+            if self.state.drop_on.is_some_and(|(w, _)| w == Win::ChannelRack) {
+                self.state.drop_on = None;
+                self.damage_win(Win::ChannelRack);
             }
             return;
         }
         let over_rack = self.top_hit(self.mouse.0, self.mouse.1).and_then(|hit| hit.win) == Some(Win::ChannelRack);
+        let rack = over_rack
+            .then(|| views::rack::insertion::at(&self.state, self.mouse.0, self.mouse.1, true))
+            .flatten()
+            .and_then(|target| views::rack::insertion::indicator(&self.state, target))
+            .map(|r| (Win::ChannelRack, r));
         let next = if over_rack {
             None
         } else {
-            self.pl_grid.filter(|grid| grid.contains(self.mouse.0, self.mouse.1)).and_then(|grid| {
-                let g = crate::playlist::PGeom::new(&self.state, grid);
-                let track = g.track_at(self.mouse.1);
-                if track >= crate::playlist::TRACKS {
-                    return None;
-                }
-                let tick = crate::playlist::snap_place(&self.state, &g, g.tick_at(self.mouse.0), self.alt);
+            self.audio_playlist_spot().map(|spot| {
                 let name = path
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_else(|| path.to_string_lossy().into_owned());
-                Some(crate::file_drop::Preview {
+                crate::file_drop::Preview {
                     path: path.clone(),
                     name,
-                    track,
-                    tick,
+                    track: spot.track,
+                    tick: spot.tick,
                     len_ticks: details.map(|details| details.len_ticks),
                     wave: details.map(|details| details.wave.clone()),
-                })
+                }
             })
         };
+        let old_rack = self.state.drop_on.filter(|(w, _)| *w == Win::ChannelRack);
+        if old_rack != rack {
+            self.state.drop_on = rack;
+            self.damage_win(Win::ChannelRack);
+        }
         if self.external_drop_preview != next {
             self.external_drop_preview = next;
             self.damage_win(Win::Playlist);
         }
+        self.update_playlist_drag_scroll();
     }
 
     /// A file received from a native window backend. The shell supplies the path and this method routes it through the
@@ -172,10 +324,23 @@ impl App {
         if !self.modal_open() && paths.len() > 1 && paths.iter().all(|path| crate::file_drop::has_audio_extension(path))
         {
             if self.top_hit(x, y).and_then(|hit| hit.win) == Some(Win::ChannelRack) {
-                // A multi-file drop creates one Sampler Channel per file, even when the pointer is over an existing
-                // sampler row. A single-file drop retains the usual replace-sample behavior.
+                // A highlighted sampler receives the first file. Remaining files go immediately after it.
+                let (first, before) = match self.file_drop_target() {
+                    Some(target @ crate::file_drop::Target::Rack { channel, before }) => {
+                        let next = channel.and_then(|id| {
+                            let channels = &self.state.session.project.channels;
+                            channels.iter().position(|c| c.id.0 == id).and_then(|i| channels.get(i + 1)).map(|c| c.id.0)
+                        });
+                        (target, if channel.is_some() { next } else { before })
+                    }
+                    _ => return,
+                };
+                let mut paths = paths.into_iter();
+                if let Some(path) = paths.next() {
+                    self.queue_audio_drop(path, first);
+                }
                 for path in paths {
-                    self.queue_audio_drop(path, crate::file_drop::Target::Rack { channel: None });
+                    self.queue_audio_drop(path, crate::file_drop::Target::Rack { channel: None, before });
                 }
                 return;
             }
@@ -225,13 +390,17 @@ impl App {
     pub(crate) fn file_drop_target(&mut self) -> Option<crate::file_drop::Target> {
         let (x, y) = self.mouse;
         if self.top_hit(x, y).and_then(|h| h.win) == Some(Win::ChannelRack) {
-            let channel = views::rack::row_at(&self.state, y)
-                .filter(|&r| self.state.session.project.channels.get(r).is_some_and(|c| c.kind.is_sampler()))
-                .and_then(|r| self.state.session.project.channels.get(r).map(|c| c.id.0));
-            Some(crate::file_drop::Target::Rack { channel })
-        } else if let Some(grid) = self.pl_grid.filter(|g| g.contains(x, y)) {
-            let g = crate::playlist::PGeom::new(&self.state, grid);
-            let fallback_track = g.track_at(y);
+            use views::rack::insertion::Drop;
+            let target = views::rack::insertion::at(&self.state, x, y, true)?;
+            crate::control_ui::settle_ids(&mut self.state);
+            let channels = &self.state.session.project.channels;
+            let (channel, before) = match target {
+                Drop::Replace(row) => (Some(channels.get(row)?.id.0), None),
+                Drop::Insert(row) => (None, channels.get(row).map(|c| c.id.0)),
+            };
+            Some(crate::file_drop::Target::Rack { channel, before })
+        } else if let Some(spot) = self.audio_playlist_spot() {
+            let fallback_track = spot.track;
             // Playlist tracks have stable project IDs. Assign one before decoding so reordering tracks while a large
             // file loads cannot redirect the clip to a different row.
             let needs_ids = self
@@ -251,7 +420,7 @@ impl App {
                 .arrangement()
                 .and_then(|a| a.tracks.get(usize::from(fallback_track)))
                 .map(|t| t.id.0);
-            let tick = crate::playlist::snap_place(&self.state, &g, g.tick_at(x), self.alt);
+            let tick = spot.tick;
             Some(crate::file_drop::Target::Playlist {
                 track_id,
                 fallback_track,
@@ -357,16 +526,18 @@ impl App {
                 });
                 self.invalidate();
             }
-            crate::file_drop::Target::Rack { channel } => {
+            crate::file_drop::Target::Rack { channel, before } => {
                 let row = channel.and_then(|id| {
                     self.state.session.project.channels.iter().position(|c| c.id.0 == id && c.kind.is_sampler())
                 });
-                if channel.is_some() && row.is_none() {
+                let insertion =
+                    before.and_then(|id| self.state.session.project.channels.iter().position(|c| c.id.0 == id));
+                if (channel.is_some() && row.is_none()) || (before.is_some() && insertion.is_none()) {
                     self.state.message =
-                        Some("The target sampler was removed or changed before the audio import finished".into());
+                        Some("The target channel was removed or changed before the audio import finished".into());
                     self.invalidate();
                 } else {
-                    self.sample_to_channel(path, row);
+                    self.sample_to_channel_at(path, row, insertion);
                 }
             }
             crate::file_drop::Target::Plugin { channel } => self.file_on_plugin_window_audio(channel, completed.path),
@@ -388,6 +559,11 @@ impl App {
     /// Sample `path` into sampler row `row`, or into a new Lemon Sampler channel at the bottom of the rack (`None`), named
     /// after the file; that channel is selected.
     pub fn sample_to_channel(&mut self, path: String, row: Option<usize>) {
+        self.sample_to_channel_at(path, row, None);
+    }
+
+    /// Insert a new sampler before `before`, or replace `row` when it is a sampler.
+    pub(crate) fn sample_to_channel_at(&mut self, path: String, row: Option<usize>, before: Option<usize>) {
         let s = &mut self.state;
         let stem = std::path::Path::new(&path).file_stem().map(|n| n.to_string_lossy().into_owned());
         // With Copy used samples to the project folder: the sample's copy in the data folder (`data_folder::adopt`).
@@ -416,7 +592,14 @@ impl App {
                     children: Vec::new(),
                     state: None,
                 };
-                crate::control_ui::command(s, crate::history::LOAD_SAMPLE, None, vec![c]).map(|r| {
+                crate::control_ui::command_then(s, crate::history::LOAD_SAMPLE, vec![c], |_, results| {
+                    let id = results.first().and_then(|v| v["channel"].as_u64()).map(|id| id as u32);
+                    match (id, before) {
+                        (Some(channel), Some(row)) => vec![Command::MoveChannel { channel, row }],
+                        _ => Vec::new(),
+                    }
+                })
+                .map(|r| {
                     let id = r.first().and_then(|v| v["channel"].as_u64()).unwrap_or(0) as u32;
                     s.session.project.channels.iter().position(|c| c.id.0 == id).unwrap_or(0)
                 })
@@ -432,7 +615,7 @@ impl App {
         s.selected_channel = row;
         s.rack.select_only(row);
         s.session.dirty = true;
-        s.message = Some(format!("{} loaded in Lemon Sampler", stem.unwrap_or_default()));
+        s.message = Some(format!("{} loaded in Haze Sampler", stem.unwrap_or_default()));
         self.invalidate();
     }
 
@@ -516,3 +699,6 @@ impl App {
         true
     }
 }
+
+#[cfg(test)]
+mod playlist_drag_scroll_tests;

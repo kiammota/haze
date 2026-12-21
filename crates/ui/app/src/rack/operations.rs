@@ -251,6 +251,18 @@ pub(super) fn reorder_step(s: &mut State, name: &'static str, order: &[usize]) -
     apply(s, name, commands)
 }
 
+/// Move a channel to a boundary in the original row order. One gesture records one undo step.
+pub fn move_to(s: &mut State, from: usize, boundary: usize) -> Option<String> {
+    let n = s.session.project.channels.len();
+    if from >= n || boundary > n {
+        return Some("The channel is no longer available".into());
+    }
+    let mut order: Vec<_> = (0..n).collect();
+    order.remove(from);
+    order.insert(boundary.saturating_sub(usize::from(from < boundary)), from);
+    reorder_step(s, MOVE, &order)
+}
+
 /// The order (old rows top to bottom) that moves the rows in `sel` one row up (`dir` -1) or down (+1), the others
 /// making room; `None` when one of them is at the edge already.
 pub(super) fn moved_order(n: usize, sel: &BTreeSet<usize>, dir: i32) -> Option<Vec<usize>> {

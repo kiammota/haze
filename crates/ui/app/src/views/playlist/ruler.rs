@@ -215,65 +215,87 @@ pub fn marker_label(m: &TimeMarker) -> String {
     }
 }
 
-/// Vertical lines snapped to whole pixels for crisp FL Studio-style rendering:
-/// 4-bar groups tinted and strongly marked, regular bars medium, beats soft, and
-/// 8th/16th subdivisions fading in only when there is enough pixel room.
+/// Draw the same intervals used by placement, restarting at each time-signature boundary.
 pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32) {
     let t = ui.t;
     let grid = g.grid;
-    let bar_w = g.bar_w;
-    // A bar's width is the project's (the time signature); bars of another length follow its markers (`pl::Bars`).
-    let pb = s.session.project.bar_ticks() as f32 * g.ppt;
-    let mut bar_step = 1;
-    while pb * (bar_step as f32) < 14.0 {
-        bar_step *= 2;
-    }
-    // Lines at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
     let scale = ui.c.scale();
-    let beat = t.pl_line(t.grid_gap.mix(t.grid, 0.15));
-    let bar_line = t.pl_line(t.grid_bar);
-    let unit_t = pl::grid_ticks(g.ppq, bar_w);
-    let half_beat = (g.ppq / 2).max(1);
-    let unit = unit_t as f32 * g.ppt;
-    let ref_t = g.ppq * 4;
-    // Content x of `tick` (`PGeom::xs`): the same exact products as bars counted from 0 in 4/4.
-    let tick_x = |tick: u32, d: f32| g.xs(f64::from(tick) * f64::from(bar_w) / f64::from(ref_t) + f64::from(d));
-    let (grid_top, grid_bottom) = (pixel_snap(grid.y, scale), pixel_snap(grid.bottom(), scale));
-    let t0 = (g.scroll_x / g.ppt).max(0.0) as u32;
-    let t1 = ((g.scroll_x + grid.w) / g.ppt).max(0.0) as u32 + 1;
-    for (b, at, len) in bars.lines(t0, t1) {
-        if b.rem_euclid(bar_step) != 0 {
+    let beat_color = t.pl_line(t.grid_gap.mix(t.grid, 0.15));
+    let bar_color = t.pl_line(t.grid_bar);
+    let sn = pl::grid_snap(s);
+    let top = pixel_snap(grid.y, scale);
+    let bottom = pixel_snap(grid.bottom(), scale);
+    // Include lines whose centers round onto the viewport edge at device resolution.
+    let edge = 0.5 / f64::from(scale);
+    let t0 = ((f64::from(g.scroll_x) - edge) / f64::from(g.ppt)).max(0.0) as u32;
+    let t1 = (((f64::from(g.scroll_x + grid.w) + edge) / f64::from(g.ppt)).max(0.0) as u32).saturating_add(1);
+    let ppt = f64::from(g.ppt);
+    let x_at = |tick: u32| pixel_snap(g.x64(f64::from(tick)) as f32, scale);
+    // At very low zoom draw a subset of bars to keep the ruler legible.
+    let mut bar_stride = 1u32;
+    while f64::from(s.session.project.bar_ticks()) * ppt * f64::from(bar_stride) < 14.0 {
+        let next = bar_stride.saturating_mul(2);
+        if next == bar_stride {
+            break;
+        }
+        bar_stride = next;
+    }
+    for (number, at, len) in bars.lines(t0, t1) {
+        if number.rem_euclid(bar_stride as i32) != 0 {
             continue;
         }
-        let x = pixel_snap(tick_x(at, 0.0), scale);
-        if (b - sb).div_euclid(4).rem_euclid(2) == 1 {
-            let next = if bar_step == 1 { at + len } else { bars.floor(at + len * bar_step as u32).max(at + len) };
-            let nx = pixel_snap(tick_x(next, 0.0), scale);
+        let x = x_at(at);
+        if (number - sb).div_euclid(4).rem_euclid(2) == 1 {
+            let end = if bar_stride == 1 {
+                at.saturating_add(len)
+            } else {
+                bars.floor(at.saturating_add(len.saturating_mul(bar_stride))).max(at.saturating_add(len))
+            };
             ui.c.fill_rect(
-                pixel_rect(x, nx.max(x + 1.0 / scale), grid_top, grid_bottom, scale),
+                pixel_rect(x, x_at(end).max(x + 1.0 / scale), top, bottom, scale),
                 t.grid_alt.with_alpha(150),
             );
         }
-        if bar_step == 1 && unit_t < ref_t {
-            let mut q = 1;
-            while q * unit_t < len {
-                let rel = q * unit_t;
-                let c = if rel.is_multiple_of(g.ppq) {
-                    beat.with_alpha(235)
-                } else if rel.is_multiple_of(half_beat) {
-                    beat.mix(t.grid, 0.25).with_alpha(190)
-                } else {
-                    beat.mix(t.grid, 0.40).with_alpha(145)
-                };
-                let sx = pixel_snap(tick_x(at, q as f32 * unit), scale);
-                if sx > x {
-                    ui.c.fill_rect(pixel_line(sx, grid_top, grid_bottom, scale), c);
+        if bar_stride == 1 {
+            let beat = bars.beat_ticks(at);
+            // None, Events and Markers have no periodic snap. Keep only musical guides for orientation.
+            let unit = if sn == pl::Snap::None { f64::from(beat) } else { pl::grid_interval(sn, beat, len, ppt) };
+            // Skip only whole intervals when lines would otherwise overlap on screen.
+            let stride = (4.0 / (unit * ppt * f64::from(scale))).ceil().max(1.0);
+            let inc = unit * stride;
+            let lo = ((f64::from(g.scroll_x) - edge) / ppt - f64::from(at)).max(0.0);
+            let hi = ((f64::from(g.scroll_x + grid.w) + edge) / ppt - f64::from(at)).min(f64::from(len));
+            let mut rel = (lo / inc).ceil().max(1.0) * inc;
+            while rel < f64::from(len) && rel <= hi {
+                let at_multiple = |n: f64| (rel / n - (rel / n).round()).abs() < 1e-8;
+                if !at_multiple(f64::from(beat)) {
+                    let col = if at_multiple(f64::from(beat) / 2.0) {
+                        beat_color.mix(t.grid, 0.25).with_alpha(190)
+                    } else {
+                        beat_color.mix(t.grid, 0.40).with_alpha(145)
+                    };
+                    let x = pixel_snap(g.x64(f64::from(at) + rel) as f32, scale);
+                    ui.c.fill_rect(pixel_line(x, top, bottom, scale), col);
                 }
-                q += 1;
+                let next = rel + inc;
+                if next == rel {
+                    break;
+                }
+                rel = next;
+            }
+            // Beat lines stay visible even when thin subdivision lines are skipped at low zoom.
+            if f64::from(beat) * ppt * f64::from(scale) >= 4.0 {
+                let mut b = ((lo / f64::from(beat)).ceil().max(1.0) as u32).saturating_mul(beat);
+                while b < len && f64::from(b) <= hi {
+                    ui.c.fill_rect(
+                        pixel_line(x_at(at.saturating_add(b)), top, bottom, scale),
+                        beat_color.with_alpha(235),
+                    );
+                    b = b.saturating_add(beat);
+                }
             }
         }
-        let major_bar = (b - sb).rem_euclid(4) == 0;
-        let line_col = if major_bar { bar_line } else { bar_line.with_alpha(225) };
-        ui.c.fill_rect(pixel_line(x, grid_top, grid_bottom, scale), line_col);
+        let major = (number - sb).rem_euclid(4) == 0;
+        ui.c.fill_rect(pixel_line(x, top, bottom, scale), if major { bar_color } else { bar_color.with_alpha(225) });
     }
 }

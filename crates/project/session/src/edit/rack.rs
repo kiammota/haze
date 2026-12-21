@@ -707,7 +707,7 @@ pub fn play_project_in(s: &crate::session::Session) -> Project {
         (c.rack.locked, c.rack.zipped) = (false, false);
     }
     p.tempo = Some(s.tempo());
-    // The pattern shown: a song with no clips plays it (engine), not the one the project was opened or saved on.
+    // Pattern mode plays the one shown, independently of the pattern saved with the project.
     p.current_pattern = Some(s.pattern().max(1));
     // Each pattern plays its own loops, in its own loop mode (FL keeps them per pattern).
     expand_loops(&mut p, s, None);

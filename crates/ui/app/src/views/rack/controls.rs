@@ -67,7 +67,7 @@ pub(super) fn rack_led(ui: &mut Ui, cx: f32, cy: f32, on: bool) {
 
 /// A sample's waveform in `r` (Show waveform preview, §18): one column a pixel wide each, the peaks of its share of the
 /// sample, both channels mixed, around the middle.
-pub(super) fn name_wave(ui: &mut Ui, r: Rect, w: &crate::playlist::Wave, c: Color) {
+pub(super) fn name_wave(ui: &mut Ui, r: Rect, w: &crate::playlist::Wave, c: Color, reversed: bool) {
     let pcm = w.pcm();
     ui::kit::waveform::draw(
         ui.c,
@@ -81,8 +81,8 @@ pub(super) fn name_wave(ui: &mut Ui, r: Rect, w: &crate::playlist::Wave, c: Colo
             right: &sample.right,
             mode: ui::kit::waveform::PcmMode::Stereo,
         }),
-        0.0,
-        w.frames as f64 / f64::from(r.w.max(1.0)),
+        if reversed { w.frames as f64 } else { 0.0 },
+        (if reversed { -1.0 } else { 1.0 }) * w.frames as f64 / f64::from(r.w.max(1.0)),
         (r.h * 0.5 - 0.5).max(0.5),
         1.0 / ui.c.scale.max(1.0),
         |_| 1.0,

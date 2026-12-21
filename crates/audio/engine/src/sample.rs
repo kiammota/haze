@@ -16,9 +16,10 @@ use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::probe::{Hint, Probe};
-use symphonia::core::formats::{FormatOptions, TrackType};
+use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
+use symphonia::core::units::Timestamp;
 
 /// Decoded audio, always stereo (mono is duplicated, extra channels are dropped).
 #[derive(Debug, Clone, PartialEq)]
@@ -146,10 +147,20 @@ pub fn load_bounded(path: &Path, max_frames: usize) -> Result<Sample, SampleErro
     load_with_limit(path, Some(max_frames))
 }
 
+/// Decode a bounded window of playable frames without retaining the preceding audio.
+///
+/// Some compressed formats must decode preceding packets to preserve decoder state. Call this off the
+/// UI and audio threads. Container trimming is applied before the window's frame offset.
+pub fn load_window(path: &Path, start: usize, frames: usize) -> Result<Sample, SampleError> {
+    let source = DecodeSource::open(path, Some(MAX_BOUNDED_MOOV_BYTES))?;
+    decode(source, path, Some(frames), Some((start, frames)))
+        .map_err(|message| SampleError::Decode { path: path.to_owned(), message })
+}
+
 fn load_with_limit(path: &Path, max_frames: Option<usize>) -> Result<Sample, SampleError> {
     let source = DecodeSource::open(path, max_frames.map(|_| MAX_BOUNDED_MOOV_BYTES))?;
-    let audio =
-        decode(source, path, max_frames).map_err(|message| SampleError::Decode { path: path.to_owned(), message })?;
+    let audio = decode(source, path, max_frames, None)
+        .map_err(|message| SampleError::Decode { path: path.to_owned(), message })?;
     Ok(audio)
 }
 
@@ -759,7 +770,12 @@ impl StereoCollector {
     }
 }
 
-fn decode(source: DecodeSource, path: &Path, max_frames: Option<usize>) -> Result<Sample, String> {
+fn decode(
+    source: DecodeSource,
+    path: &Path,
+    max_frames: Option<usize>,
+    window: Option<(usize, usize)>,
+) -> Result<Sample, String> {
     let DecodeSource { mss, hint, moov, fact_frames } = source;
     let mut format =
         probe().probe(&hint, mss, FormatOptions::default(), MetadataOptions::default()).map_err(|e| e.to_string())?;
@@ -772,9 +788,41 @@ fn decode(source: DecodeSource, path: &Path, max_frames: Option<usize>) -> Resul
         .make_audio_decoder(params, &AudioDecoderOptions::default().gapless(!mp3))
         .map_err(|e| e.to_string())?;
 
+    // PCM WAVE packets can be decoded independently. Seek to the preceding packet instead of
+    // scanning hours of audio for each zoomed window. Other codecs keep the sequential path.
+    let mut window_start = window.map_or(0, |(start, _)| start);
+    use symphonia::core::codecs::audio::well_known::{
+        CODEC_ID_PCM_F32LE, CODEC_ID_PCM_S16LE, CODEC_ID_PCM_S24LE, CODEC_ID_PCM_S32LE,
+    };
+    let pcm_wave = format.format_info().short_name == "wave"
+        && matches!(params.codec, CODEC_ID_PCM_F32LE | CODEC_ID_PCM_S16LE | CODEC_ID_PCM_S24LE | CODEC_ID_PCM_S32LE);
+    // Seeking exactly to the end produces no packet from which to discover the
+    // sample rate. A window beyond a known PCM length is already empty.
+    if pcm_wave
+        && window.is_some()
+        && track.num_frames.is_some_and(|n| window_start as u64 >= n)
+        && let Some(rate) = params.sample_rate
+    {
+        return Ok(Sample { rate, left: Vec::new(), right: Vec::new() });
+    }
+    if window_start > 0
+        && pcm_wave
+        && track.num_frames.is_none_or(|n| window_start as u64 <= n)
+        && let Ok(timestamp) = i64::try_from(window_start)
+    {
+        let seek = format
+            .seek(SeekMode::Accurate, SeekTo::Timestamp { ts: Timestamp::new(timestamp), track_id })
+            .map_err(|e| e.to_string())?;
+        window_start = window_start.saturating_sub(usize::try_from(seek.actual_ts.get()).map_err(|e| e.to_string())?);
+    }
+
     let mut rate = 0;
     let silence = if mp3 { mp3_info_frame_file(path).unwrap_or(0) } else { 0 };
     let mut output = StereoCollector::new(max_frames, fact_frames);
+    if let Some((start, frames)) = window {
+        output.skip = window_start;
+        output.trim = Some(fact_frames.map_or(frames, |n| frames.min(n.saturating_sub(start))));
+    }
     output.silence(silence)?;
     let mut buf: Vec<f32> = Vec::new();
     loop {
@@ -803,7 +851,9 @@ fn decode(source: DecodeSource, path: &Path, max_frames: Option<usize>) -> Resul
         if rate == 0
             && let Some((skip, length)) = moov.as_deref().and_then(|m| mp4_trim(m, audio.spec().rate()))
         {
-            output.set_mp4_trim(skip, length);
+            let (offset, window_length) = window.unwrap_or((0, usize::MAX));
+            output
+                .set_mp4_trim(skip.saturating_add(offset), length.map(|n| n.saturating_sub(offset).min(window_length)));
         }
         rate = audio.spec().rate();
         let ch = audio.spec().channels().count().max(1);
@@ -820,6 +870,9 @@ fn decode(source: DecodeSource, path: &Path, max_frames: Option<usize>) -> Resul
     }
     Ok(Sample { rate, left: output.left, right: output.right })
 }
+
+#[cfg(test)]
+mod window_tests;
 
 /// The placeholders of sample paths: the FL Studio install folder and its `Data` folder (spec: flp/sample-paths.md).
 /// `%NAME%` placeholders read from the environment (FL writes files in the user's folder as `%USERPROFILE%\...`); a
@@ -1541,6 +1594,30 @@ mod tests {
             assert_eq!(peaks.rate, sample.rate, "{name}");
             assert_eq!(peaks.frames, sample.frames(), "{name}");
             assert_eq!(peaks.values, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn bounded_windows_match_playable_frames_in_each_container() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        for name in [
+            "click_sine.mp3",
+            "sine_aac.m4a",
+            "sine_alac.m4a",
+            "sine_aac_itunes.m4a",
+            "empty_first_block.wv",
+            "quiet_tail.wv",
+        ] {
+            let path = root.join(name);
+            let full = load(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            for start in [0, 17, 1151, full.frames() / 2, full.frames().saturating_sub(3), full.frames() + 5] {
+                let window = load_window(&path, start, 137).unwrap_or_else(|e| panic!("{name}: {e}"));
+                let first = start.min(full.frames());
+                let end = first.saturating_add(137).min(full.frames());
+                assert_eq!(window.rate, full.rate, "{name}");
+                assert_eq!(window.left, full.left[first..end], "{name} at {start}");
+                assert_eq!(window.right, full.right[first..end], "{name} at {start}");
+            }
         }
     }
 

@@ -10,6 +10,7 @@ mod key_events;
 mod wheel;
 
 mod piano_pointer;
+mod selection;
 
 mod pointer_buttons;
 

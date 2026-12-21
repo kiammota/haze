@@ -1,6 +1,32 @@
 use crate::app::*;
 
 impl App {
+    /// Repaint only the visible grid rows whose sounding state changed.
+    pub(in crate::app) fn damage_piano_keys(&mut self, keys: impl IntoIterator<Item = i32>) {
+        let Some(g) = self.piano_geom() else { return };
+        let mut rows = [false; crate::piano::TOP_KEY as usize + 1];
+        for key in keys {
+            if (0..=crate::piano::TOP_KEY).contains(&key) {
+                rows[key as usize] = true;
+            }
+        }
+        let mut key = 0;
+        while key < rows.len() {
+            if !rows[key] {
+                key += 1;
+                continue;
+            }
+            let first = key;
+            while key + 1 < rows.len() && rows[key + 1] {
+                key += 1;
+            }
+            let top = g.y_of(key as i32);
+            let bottom = g.y_of(first as i32) + g.row;
+            self.damage_rect(Rect::new(g.grid.x, top, g.grid.w, bottom - top).intersect(&g.grid));
+            key += 1;
+        }
+    }
+
     /// Velocity of a click on the piano roll's keyboard at `x`: soft at the keys' left end, loud at their tips (as FL).
     pub(in crate::app) fn key_click_velocity(&self, x: f32) -> u8 {
         let Some(g) = self.piano_grid else { return TYPING_VELOCITY };
@@ -12,7 +38,7 @@ impl App {
         if self.state.piano.held == key {
             return;
         }
-        self.state.piano.held = key;
+        let old = std::mem::replace(&mut self.state.piano.held, key);
         if let Some((row, k, _)) = self.mouse_note.take() {
             self.preview_note_off(row, k);
         }
@@ -30,6 +56,7 @@ impl App {
             Some(g) => self.damage_rect(Rect::new(g.x - 73.0, g.y, 73.0, g.h)),
             None => self.invalidate(),
         }
+        self.damage_piano_keys(old.into_iter().chain(key));
     }
 
     /// Left click in the piano roll (spec: ui/piano-roll.md §8 Draw tool, §9 other tools).
@@ -48,9 +75,10 @@ impl App {
             && matches!(a, Action::PianoGrid | Action::PianoNote(_))
         {
             let s = &mut self.state;
+            let original = s.piano.selection(s.pattern(), Some(ch));
             let base = if let Action::PianoNote(i) = *a { vec![i] } else { Vec::new() };
             s.piano.select(s.pattern(), ch, base.clone());
-            self.drag = Some(Drag::Marquee { x0: x, y0: y, base });
+            self.drag = Some(Drag::Marquee { anchor: g.selection_point(x, y), base, original });
             self.damage_piano();
             return;
         }
@@ -123,9 +151,10 @@ impl App {
                     return;
                 }
                 Tool::Select if note.is_none() => {
+                    let original = s.piano.selection(s.pattern(), Some(ch));
                     let base = if self.ctrl { s.piano.selection(s.pattern(), Some(ch)) } else { Vec::new() };
                     s.piano.select(s.pattern(), ch, base.clone());
-                    self.drag = Some(Drag::Marquee { x0: x, y0: y, base });
+                    self.drag = Some(Drag::Marquee { anchor: g.selection_point(x, y), base, original });
                     self.damage_piano();
                     return;
                 }
@@ -239,12 +268,35 @@ impl App {
                 self.paint_velocity(x, y, x, y);
             }
             Action::PianoKeys => {
-                let k = g.key_at(y).clamp(0, crate::piano::TOP_KEY);
+                let k = g.keyboard_key_at(x, y);
                 self.drag = Some(Drag::PianoKeys { key: k });
                 self.key_velocity = self.key_click_velocity(x);
                 self.hold_key(Some(k), true);
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::{App, Shown, Win};
+
+    #[test]
+    fn sounding_changes_damage_only_the_affected_grid_rows() {
+        let mut app = App::new(None);
+        app.state.z = vec![Win::PianoRoll];
+        app.state.selected_channel = 0;
+        let ch = crate::piano::channel(&app.state).unwrap();
+        let mut canvas = ui::Canvas::new(1920, 1080, 1.0).expect("canvas");
+        app.paint(&mut canvas, None);
+        let g = app.piano_geom().expect("piano grid");
+        app.show_playback(Shown { playing: true, ..Shown::default() });
+        let _ = app.take_damage();
+        app.show_playback(Shown { playing: true, sounding: vec![(ch, 60), (ch, 61)], ..Shown::default() });
+        let Some(Some(rects)) = app.take_damage() else { panic!("expected partial damage") };
+        let row = ui::Rect::new(g.grid.x, g.y_of(61), g.grid.w, g.row * 2.0);
+        assert!(rects.iter().any(|r| r.intersect(&row).w == row.w && r.intersect(&row).h == row.h));
+        assert!(!rects.iter().any(|r| r.intersect(&g.grid) == g.grid));
     }
 }

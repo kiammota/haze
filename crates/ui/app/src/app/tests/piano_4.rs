@@ -624,3 +624,61 @@ fn typed_notes_end_when_their_key_is_up() {
     app.release_keys_up(|_| false);
     assert!(app.typing_held.is_empty());
 }
+
+/// Visual and geometry regression fixture for selected notes, ghost channels and the snap grid.
+/// Set OS_SHOT_DIR to retain the frames for visual review.
+#[test]
+fn piano_selection_ghosts_and_snap_grid_visual_fixture() {
+    use crate::playlist::Snap;
+    use crate::snap::EditorSnap;
+
+    let mut app = App::new(None);
+    app.state.session.project = crate::locked::Locked::new(test_project());
+    app.state.z = vec![Win::PianoRoll];
+    app.state.selected_channel = 0;
+    let channel = app.state.session.project.channels[0].index;
+    let other = app.state.session.project.channels[1].index;
+    let notes = &mut app.state.session.project.project_mut_for_test().patterns[0].notes;
+    *notes = vec![
+        Note { key: 60, length: 48, ..Note::step(channel, 0) },
+        Note { key: 64, length: 48, ..Note::step(channel, 96) },
+        Note { key: 67, length: 96, ..Note::step(channel, 192) },
+        Note { key: 62, length: 24, ..Note::step(channel, 336) },
+        Note { key: 69, length: 72, ..Note::step(channel, 432) },
+        Note { key: 55, length: 72, ..Note::step(other, 48) },
+        Note { key: 72, length: 96, ..Note::step(other, 240) },
+    ];
+    app.state.piano.ghosts = true;
+    app.state.piano.select(app.state.pattern(), channel, vec![1, 2, 3]);
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    frame(&mut app, &mut canvas, None);
+    let grid = app.piano_grid.expect("piano grid");
+    piano::center_keys(&mut app.state, grid.h);
+    let mut adaptive = Vec::new();
+    let mut previous = Vec::new();
+    for (name, zoom, snap) in [
+        ("piano_adaptive_low.png", 48.0, Snap::Line),
+        ("piano_adaptive_high.png", 192.0, Snap::Line),
+        ("piano_fixed_half_beat.png", 192.0, Snap::HalfBeat),
+    ] {
+        app.state.piano.px_per_beat = zoom;
+        app.state.piano.snap = EditorSnap::Grid(snap);
+        let geom = piano::Geom::new(&app.state, grid);
+        let unit = crate::piano_snap::interval(&app.state, &geom, 0).expect("grid interval");
+        adaptive.push(unit);
+        let lines = crate::piano_snap::lines(&app.state, &geom, grid.x, grid.right(), 1.0);
+        assert!(lines.iter().any(|(_, kind)| *kind == crate::piano_snap::GridLine::Bar));
+        assert!(lines.iter().any(|(_, kind)| *kind == crate::piano_snap::GridLine::Beat));
+        assert_ne!(lines, previous, "the grid changes with zoom or snap");
+        previous = lines;
+        assert_eq!(app.state.piano.selection(app.state.pattern(), Some(channel)), [1, 2, 3]);
+        frame(&mut app, &mut canvas, None);
+        if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
+            let dir = std::path::PathBuf::from(dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            canvas.pixmap.save_png(dir.join(name)).unwrap();
+        }
+    }
+    assert!(adaptive[1] < adaptive[0], "adaptive snap refines with zoom");
+    assert_eq!(adaptive[2], f64::from(u32::from(app.state.session.project.ppq)) / 2.0);
+}

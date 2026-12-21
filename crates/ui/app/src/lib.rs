@@ -140,6 +140,7 @@ pub mod motion;
 pub use ::session::params;
 pub mod params_ui;
 pub mod piano;
+pub mod timeline_selection;
 pub use piano::snap as piano_snap;
 pub use ::session::piano_split;
 pub use piano::tools as piano_tools;

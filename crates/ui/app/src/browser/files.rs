@@ -4,24 +4,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 impl App {
-    /// Sample duration in seconds for the drag placement preview, cached per sample path.
-    pub(super) fn sample_drop_secs(&self, path: &str) -> f32 {
-        if let Some(play) = self.state.browser_play.as_ref().filter(|p| p.path == path && p.file_secs > 0.0) {
-            return play.file_secs;
-        }
-        let mut cache = self.state.browser_drop_secs.borrow_mut();
-        if let Some((cached_path, secs)) = cache.as_ref()
-            && cached_path == path
-        {
-            return *secs;
-        }
-        let file = crate::plugins::resolve_sample(&self.state.session.settings, path);
-        let secs =
-            engine::sample::length(std::path::Path::new(&file)).map_or(0.0, |(n, rate)| n as f32 / rate.max(1) as f32);
-        *cache = Some((path.to_string(), secs));
-        secs
-    }
-
     /// Where `item` would drop if released now, as `browser_drop` goes on to decide: a snapped clip placement
     /// preview on the playlist for clips, the playlist for what becomes a channel, the channel rack's rows, a mixer
     /// slot (the one under the mouse, else the current track's first free one). None: nowhere.
@@ -30,21 +12,18 @@ impl App {
         let hit = self.top_hit(x, y)?;
         let win = hit.win?;
         let s = &self.state;
-        let grid = self.pl_grid().filter(|g| g.contains(x, y) && win == Win::Playlist);
-        let track = grid.map(|grid| {
+        let clip_preview = |track: u16, tick: f64, len_ticks: u32| -> Option<Rect> {
+            let grid = self.pl_grid()?;
             let g = pl::PGeom::new(s, grid);
-            let t = g.track_at(y);
-            let (top, bottom) = (g.y_of(t).max(grid.y), g.y_of(t + 1).min(grid.bottom()));
-            Rect::new(grid.x, top, grid.w, (bottom - top).max(0.0))
-        });
-        let clip_preview = |len_ticks: u32| -> Option<Rect> {
-            let grid = grid?;
-            let g = pl::PGeom::new(s, grid);
-            let t = g.track_at(y);
-            let tick = pl::snap_place(s, &g, g.tick_at(x), self.alt);
-            playlist_drop_rect_geom(&g, grid, t, tick, Some(len_ticks))
+            playlist_drop_rect_precise(&g, grid, track, tick, Some(len_ticks))
         };
-        let rack = (win == Win::ChannelRack).then(|| crate::views::rack::panel(crate::views::rack::rect(s)));
+        let rack = || {
+            if win != Win::ChannelRack || !matches!(item, Item::Sample(_) | Item::Channel(_)) {
+                return None;
+            }
+            let target = crate::views::rack::insertion::at(s, x, y, matches!(item, Item::Sample(_)))?;
+            crate::views::rack::insertion::indicator(s, target)
+        };
         let slot = || {
             let k = match hit.action {
                 Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k)) => k,
@@ -56,39 +35,26 @@ impl App {
             Some(arrow.union(&name))
         };
         let r = match item {
-            Item::Pattern(n) => {
-                let len = crate::edit::playlist::source_len(&s.session, ClipSource::Pattern(*n)).max(1);
-                clip_preview(len).or(rack)
+            Item::Pattern(_) => self
+                .playlist_transfer_target(item)
+                .and_then(|t| clip_preview(t.track, t.precise_tick, t.len_ticks))
+                .or_else(rack),
+            // The asynchronous sample preview draws the Playlist ghost, including its waveform. Rack insertion
+            // still uses the regular drop indicator.
+            Item::Sample(_) => rack(),
+            Item::Channel(_) => self
+                .playlist_transfer_target(item)
+                .and_then(|t| clip_preview(t.track, t.precise_tick, t.len_ticks))
+                .or_else(rack),
+            Item::Generator(_) => self.playlist_spot().and_then(|_| self.pl_grid()),
+            Item::Param(key, index) => {
+                crate::params_ui::automation(s, *key, *index)?;
+                self.playlist_spot().and_then(|t| clip_preview(t.track, f64::from(t.tick), pl::parameter_drop_len(s)))
             }
-            Item::Sample(path) => {
-                let ppq = u32::from(s.session.project.ppq.max(1));
-                let tempo = s.session.project.tempo.unwrap_or(130.0).max(1.0);
-                let secs = self.sample_drop_secs(path);
-                let len = if secs > 0.0 {
-                    (f64::from(secs) * tempo / 60.0 * f64::from(ppq)).round().max(1.0) as u32
-                } else {
-                    ppq * 4
-                };
-                clip_preview(len).or(rack)
-            }
-            Item::Channel(c) => {
-                let ch = s.session.project.channels.get(*c);
-                let clip = ch.is_some_and(|ch| matches!(ch.kind, ChannelKind::AudioClip | ChannelKind::Automation));
-                let preview = if clip {
-                    let idx = ch.map_or(0, |ch| ch.index);
-                    let len = crate::edit::playlist::source_len(&s.session, ClipSource::Channel(idx)).max(1);
-                    clip_preview(len)
-                } else {
-                    None
-                };
-                preview.or(rack)
-            }
-            Item::Generator(_) => grid.or(rack),
-            Item::Param(..) => track,
             Item::Effect(_) => (win == Win::Mixer).then(slot).flatten(),
             Item::Container => match win {
                 Win::Mixer => slot(),
-                _ => grid.or(rack),
+                _ => self.playlist_spot().and_then(|_| self.pl_grid()),
             },
             Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) => None,
         }?;
@@ -97,12 +63,23 @@ impl App {
 
     /// Release: drop the dragged item on whatever is under the mouse (spec §3).
     pub fn browser_drop(&mut self, item: Item, started: bool) {
+        let playlist_target = self.playlist_transfer_target(&item);
+        let playlist_spot =
+            if matches!(item, Item::Sample(_)) { self.audio_playlist_spot() } else { self.playlist_spot() };
+        self.stop_playlist_drag_scroll();
+        if matches!(item, Item::Sample(_)) {
+            self.cancel_hovered_file();
+        }
         crate::browser_pick::release(&mut self.state, started);
         self.state.browser_drag = None;
         self.state.drag_on = None;
         self.state.drop_on = None;
         self.invalidate();
         if !started {
+            return;
+        }
+        if let Some(target) = playlist_target {
+            pl::commit_transfer(&mut self.state, target);
             return;
         }
         // A preset goes into the plugin under the mouse, or a new instance of its plugin (spec: plugins/presets.md).
@@ -124,48 +101,43 @@ impl App {
             && crate::browser_pick::other_samples(&self.state, path).is_empty()
             && let Some(target) = self.file_drop_target()
         {
+            let path = crate::plugins::resolve_sample(&self.state.session.settings, path);
             self.queue_audio_drop(std::path::PathBuf::from(path), target);
             return;
         }
         let (x, y) = self.mouse;
         let win = self.top_hit(x, y).and_then(|h| h.win);
-        let grid = self.pl_grid().filter(|g| g.contains(x, y) && win == Some(Win::Playlist));
-        let alt = self.alt;
         let s = &mut self.state;
-        // Snapped playlist position under the mouse.
-        let spot = grid.map(|grid| {
-            let g = pl::PGeom::new(s, grid);
-            (g.track_at(y), pl::snap_place(s, &g, g.tick_at(x), alt))
-        });
+        let spot = playlist_spot.map(|p| (p.track, p.tick));
         match item {
             Item::Pattern(n) => {
-                if let Some((track, tick)) = spot {
-                    pl::snapshot(&mut s.session);
-                    s.playlist.source = Some(ClipSource::Pattern(n));
-                    s.playlist.picker = PickKind::Pattern;
-                    let i = pl::place(s, track, tick);
-                    s.playlist.sel = vec![i];
-                } else if matches!(win, Some(Win::PianoRoll | Win::ChannelRack)) {
+                if matches!(win, Some(Win::PianoRoll | Win::ChannelRack)) {
                     s.set_pattern(n);
+                } else if spot.is_some() {
+                    s.message = Some("This pattern cannot be placed on the selected track".into());
                 }
             }
             Item::Channel(c) => {
                 let Some(ch) = s.session.project.channels.get(c) else { return };
-                let (kind, index) = (ch.kind, ch.index);
-                if let Some((track, tick)) = spot {
-                    if matches!(kind, ChannelKind::AudioClip | ChannelKind::Automation) {
-                        pl::snapshot(&mut s.session);
-                        s.playlist.source = Some(ClipSource::Channel(index));
-                        s.playlist.picker =
-                            if kind == ChannelKind::AudioClip { PickKind::Audio } else { PickKind::Automation };
-                        let i = pl::place(s, track, tick);
-                        s.playlist.sel = vec![i];
+                let kind = ch.kind;
+                if spot.is_some() {
+                    s.message = Some(if matches!(kind, ChannelKind::AudioClip | ChannelKind::Automation) {
+                        "This clip cannot be placed on the selected track".into()
                     } else {
-                        s.message = Some(
-                            "Only audio and automation channels go on the arranger; drop a pattern instead".into(),
-                        );
+                        "Only audio and automation channels go on the arranger; drop a pattern instead".into()
+                    });
+                } else if win == Some(Win::ChannelRack) {
+                    if let Some(crate::views::rack::insertion::Drop::Insert(pos)) =
+                        crate::views::rack::insertion::at(s, x, y, false)
+                    {
+                        if let Some(e) = crate::rack::move_to(s, c, pos) {
+                            s.message = Some(e);
+                        } else {
+                            s.selected_channel = pos.saturating_sub(usize::from(c < pos));
+                            s.rack.select_only(s.selected_channel);
+                        }
                     }
-                } else if matches!(win, Some(Win::PianoRoll | Win::ChannelRack)) {
+                } else if win == Some(Win::PianoRoll) {
                     s.selected_channel = c;
                     s.rack.select_only(c);
                 }
@@ -187,9 +159,21 @@ impl App {
                         false => format!("Could not read {name} as audio"),
                     });
                 } else if win == Some(Win::ChannelRack) {
-                    self.sample_to_rack(path, y);
-                    for p in more {
-                        self.sample_to_rack(p, y);
+                    // A highlighted sampler receives the first file, followed by the rest in order.
+                    use crate::views::rack::insertion::Drop;
+                    match crate::views::rack::insertion::at(s, x, y, true) {
+                        Some(Drop::Replace(row)) => {
+                            self.sample_to_channel_at(path, Some(row), None);
+                            for (i, p) in more.into_iter().enumerate() {
+                                self.sample_to_channel_at(p, None, Some(row + 1 + i));
+                            }
+                        }
+                        Some(Drop::Insert(pos)) => {
+                            for (i, p) in std::iter::once(path).chain(more).enumerate() {
+                                self.sample_to_channel_at(p, None, Some(pos + i));
+                            }
+                        }
+                        None => {}
                     }
                 } else if let Some(n) = crate::mixer::slot_drag::strip_at(self, x, y) {
                     // A sampler channel playing into that track (spec: ui/mixer-selection.md §3).

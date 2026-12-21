@@ -28,3 +28,9 @@ mod piano_3;
 mod piano_4;
 mod actions;
 mod piano_overlap_regression;
+
+mod piano_overlap;
+mod piano_visual;
+mod timeline_selection;
+mod playlist_drop_audit;
+mod rack_drop;

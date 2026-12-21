@@ -107,7 +107,11 @@ impl PGeom {
     }
 
     pub fn tick_at(&self, x: f32) -> f32 {
-        (x - self.grid.x + self.scroll_x) / self.ppt
+        self.tick_at64(x) as f32
+    }
+
+    pub fn tick_at64(&self, x: f32) -> f64 {
+        (f64::from(x) - f64::from(self.grid.x) + f64::from(self.scroll_x)) / f64::from(self.ppt)
     }
 
     pub fn y_of(&self, track: u16) -> f32 {
@@ -120,8 +124,9 @@ impl PGeom {
 
     /// A clip's rectangle: the row less its 3 px gap, or a thin bar on a collapsed group's strip (§6a).
     pub fn clip_rect(&self, c: &Clip) -> Rect {
-        let x = self.x64(f64::from(c.position));
-        let w = ((self.x64(f64::from(c.position) + f64::from(c.length)) - x) as f32).max(3.0);
+        let (start, end) = c.precise_range();
+        let x = self.x64(start);
+        let w = ((self.x64(end) - x) as f32).max(3.0);
         let x = x as f32;
         if self.rows.strip(c.track) {
             return Rect::new(x, self.y_of(c.track) + 1.0, w, STRIP_H - 2.0);
@@ -138,7 +143,7 @@ impl PGeom {
 
     pub fn clip_draw_rect_at(&self, c: &Clip, r: Rect) -> (Rect, f64) {
         const FAR: f64 = 2048.0;
-        let x = self.x64(f64::from(c.position));
+        let x = self.x64(c.precise_range().0);
         let x0 = x.max(f64::from(self.grid.x) - FAR);
         let x1 = (x + f64::from(r.w)).min(f64::from(self.grid.right()) + FAR);
         (Rect::new(x0 as f32, r.y, (x1 - x0).max(0.0) as f32, r.h), x)

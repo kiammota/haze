@@ -198,17 +198,28 @@ pub fn playlist_drop_rect_geom(
     tick: u32,
     len_ticks: Option<u32>,
 ) -> Option<Rect> {
+    playlist_drop_rect_precise(g, grid, track, f64::from(tick), len_ticks)
+}
+
+/// The same placement cue at a fractional audio-clip position.
+pub fn playlist_drop_rect_precise(
+    g: &pl::PGeom,
+    grid: Rect,
+    track: u16,
+    tick: f64,
+    len_ticks: Option<u32>,
+) -> Option<Rect> {
     if track >= pl::TRACKS {
         return None;
     }
     let (top, bottom) = (g.y_of(track).max(grid.y), g.y_of(track + 1).min(grid.bottom()));
-    let x0 = g.x_of(tick as f32).max(grid.x);
+    let x0 = (g.x64(tick) as f32).max(grid.x);
     let available = (grid.right() - x0).max(0.0);
     if bottom <= top || available < 1.0 {
         return None;
     }
     let raw_w = match len_ticks {
-        Some(n) => (g.x_of(tick.saturating_add(n.max(1)) as f32) - x0).max(0.0),
+        Some(n) => (g.x64(tick + f64::from(n.max(1))) as f32 - x0).max(0.0),
         None => DROP_PREVIEW_MAX_W,
     };
     let w = raw_w.clamp(DROP_PREVIEW_MIN_W, DROP_PREVIEW_MAX_W).min(available);

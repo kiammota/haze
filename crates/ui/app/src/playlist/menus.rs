@@ -415,17 +415,17 @@ pub fn clip_at(s: &crate::session::Session, g: &PGeom, x: f32, y: f32) -> Option
 /// (spec: ui/animations.md §4.10). The window goes with the edges, as in [`resize_left`] and [`resize_right`], so that
 /// the content stays put.
 pub fn with_edges(s: &crate::session::Session, g: &PGeom, c: &Clip, left: f32, right: f32) -> Clip {
-    let dl = f64::from(left / g.ppt).round() as i64;
-    let dr = f64::from(right / g.ppt).round() as i64;
-    let end = (i64::from(c.end()) + dr).max(1);
-    let pos = (i64::from(c.position) + dl).clamp(0, end - 1);
+    let (start, stop) = c.precise_range();
+    let dl = f64::from(left) / f64::from(g.ppt);
+    let dr = f64::from(right) / f64::from(g.ppt);
+    let end = (stop + dr).max(1.0);
+    let pos = (start + dl).clamp(0.0, end - 1.0);
     let mut drawn = *c;
-    drawn.position = pos as u32;
-    drawn.length = (end - pos) as u32;
-    if c.window.is_some() || dl != 0 {
+    drawn.set_precise_range(pos, end);
+    if c.window.is_some() || dl != 0.0 {
         let (w0, w1) = window(s, c);
-        let from = (w0 + to_src(s, c.source, (pos - i64::from(c.position)) as f64)).max(0.0);
-        drawn.window = Some((from, w1 + to_src(s, c.source, dr as f64)));
+        let from = (w0 + to_src(s, c.source, pos - start)).max(0.0);
+        drawn.window = Some((from, w1 + to_src(s, c.source, end - stop)));
     }
     drawn
 }
@@ -433,13 +433,13 @@ pub fn with_edges(s: &crate::session::Session, g: &PGeom, c: &Clip, left: f32, r
 /// Screen x of an automation point of clip `c`.
 pub fn point_x(s: &crate::session::Session, g: &PGeom, c: &Clip, beat: f64) -> f32 {
     let (w0, _) = window(s, c);
-    g.x_of(c.position as f32 + ((beat - w0) * f64::from(g.ppq)) as f32)
+    g.x64(c.precise_range().0 + (beat - w0) * f64::from(g.ppq)) as f32
 }
 
 /// Beat in the automation under screen x for clip `c`.
 pub fn beat_at(s: &crate::session::Session, g: &PGeom, c: &Clip, x: f32) -> f64 {
     let (w0, _) = window(s, c);
-    w0 + f64::from(g.tick_at(x) - c.position as f32) / f64::from(g.ppq)
+    w0 + (g.tick_at64(x) - c.precise_range().0) / f64::from(g.ppq)
 }
 
 /// The point of an automation clip near (x, y) (8 px).

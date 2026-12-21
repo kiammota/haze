@@ -146,7 +146,9 @@ fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: 
     let mut origin = (grid.x + 10.0, grid.y + 4.0);
     match case {
         "select" => {
-            app.drag = Some(Drag::Pl(PlDrag::Marquee { x0: origin.0, y0: origin.1, base: Vec::new(), toggle: false }));
+            let anchor = PGeom::new(&app.state, grid).selection_point(origin.0, origin.1);
+            app.drag =
+                Some(Drag::Pl(PlDrag::Marquee { anchor, base: Vec::new(), toggle: false, original: Vec::new() }));
         }
         "move" => {
             let geom = PGeom::new(&app.state, grid);

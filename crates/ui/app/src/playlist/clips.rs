@@ -148,12 +148,156 @@ pub fn grid_snap(s: &State) -> Snap {
     s.playlist.snap.grid(s.global_snap.now).unwrap_or(Snap::None)
 }
 
-/// `sn`'s unit in ticks in the playlist: as [`Snap::ticks`], but a bar is the project's (its time signature).
-pub fn snap_ticks(s: &State, sn: Snap, bar_w: f32) -> u32 {
+/// The interval shared by the visual grid and placement. `ppt` is logical pixels per tick.
+pub fn grid_unit(sn: Snap, beat: u32, bar: u32, ppt: f64) -> u32 {
+    let beat = beat.max(1);
+    let step = (beat / 4).max(1);
     match sn {
-        Snap::Bar => s.session.project.bar_ticks(),
-        sn => sn.ticks(ppq(&s.session), bar_w),
+        Snap::None => 1,
+        Snap::Line | Snap::Cell => {
+            // Refine as space permits, down to the motor's smallest schedulable tick.
+            let beat_px = f64::from(beat) * ppt;
+            let mut unit = if beat_px < 16.0 {
+                bar
+            } else if beat_px < 40.0 {
+                beat
+            } else if beat_px < 96.0 {
+                (beat / 2).max(1)
+            } else {
+                step
+            };
+            while unit > 1 && f64::from(unit) * ppt >= 24.0 {
+                unit = (unit / 2).max(1);
+            }
+            unit
+        }
+        Snap::SixthStep => step / 6,
+        Snap::QuarterStep => step / 4,
+        Snap::ThirdStep => step / 3,
+        Snap::HalfStep => step / 2,
+        Snap::Step => step,
+        Snap::SixthBeat => beat / 6,
+        Snap::QuarterBeat => beat / 4,
+        Snap::ThirdBeat => beat / 3,
+        Snap::HalfBeat => beat / 2,
+        Snap::Beat => beat,
+        Snap::Bar => bar,
     }
+    .max(1)
+}
+
+/// The interval in ticks, including fractions at high zoom in the adaptive modes.
+/// Explicit musical divisions retain their configured interval.
+pub fn grid_interval(sn: Snap, beat: u32, bar: u32, ppt: f64) -> f64 {
+    let beat_f = f64::from(beat.max(1));
+    let fixed = match sn {
+        Snap::SixthStep => Some(beat_f / 24.0),
+        Snap::QuarterStep => Some(beat_f / 16.0),
+        Snap::ThirdStep => Some(beat_f / 12.0),
+        Snap::HalfStep => Some(beat_f / 8.0),
+        Snap::Step => Some(beat_f / 4.0),
+        Snap::SixthBeat => Some(beat_f / 6.0),
+        Snap::QuarterBeat => Some(beat_f / 4.0),
+        Snap::ThirdBeat => Some(beat_f / 3.0),
+        Snap::HalfBeat => Some(beat_f / 2.0),
+        Snap::Beat => Some(beat_f),
+        Snap::Bar => Some(f64::from(bar.max(1))),
+        _ => None,
+    };
+    if let Some(unit) = fixed {
+        return unit;
+    }
+    let mut unit = f64::from(grid_unit(sn, beat, bar, ppt));
+    if matches!(sn, Snap::Line | Snap::Cell) && unit == 1.0 {
+        while unit * ppt > 1.0 && unit > 1.0 / 65536.0 {
+            unit *= 0.5;
+        }
+    }
+    unit
+}
+
+/// Audio clips use fractional ticks when the adaptive grid has been zoomed in.
+pub fn snap_place_precise(s: &State, g: &PGeom, tick: f64, alt: bool) -> f64 {
+    let t = tick.max(0.0);
+    let sn = grid_snap(s);
+    if alt {
+        return t;
+    }
+    if let Some(c) = catch_precise(s, g, t, &[]) {
+        return c;
+    }
+    if sn == Snap::None {
+        return t;
+    }
+    let bars = Bars::new(&s.session);
+    let origin = bars.floor(t as u32);
+    let len = bars.lines(origin, origin.saturating_add(1)).first().map_or(1, |&(_, _, len)| len);
+    if sn == Snap::Bar {
+        return if t - f64::from(origin) >= f64::from(len) / 2.0 {
+            f64::from(origin.saturating_add(len))
+        } else {
+            f64::from(origin)
+        };
+    }
+    let unit = grid_interval(sn, bars.beat_ticks(origin), len, f64::from(g.ppt));
+    let n = (t - f64::from(origin)).max(0.0) / unit;
+    let n = if sn == Snap::Cell { n.floor() } else { n.round() };
+    (f64::from(origin) + n * unit).min(f64::from(origin.saturating_add(len)))
+}
+
+/// The movement of a fractional audio edge, respecting event targets and the current snap.
+pub(super) fn snap_edge_precise(s: &State, g: &PGeom, from: f64, dt: f64, alt: bool, skip: &[usize]) -> f64 {
+    if dt.abs() < f64::EPSILON {
+        return 0.0;
+    }
+    let target = (from + dt).max(0.0);
+    if alt {
+        return target - from;
+    }
+    if let Some(c) = catch_precise(s, g, target, skip) {
+        return c - from;
+    }
+    if grid_snap(s) == Snap::None {
+        return target - from;
+    }
+    snap_place_precise(s, g, target, false) - from
+}
+
+fn catch_precise(s: &State, g: &PGeom, tick: f64, skip: &[usize]) -> Option<f64> {
+    let mut best: Option<(f64, f64)> = None;
+    let mut consider = |t: f64| {
+        let px = (t - tick).abs() * f64::from(g.ppt);
+        if px <= f64::from(CATCH_PX) && best.is_none_or(|(_, old)| px < old) {
+            best = Some((t, px));
+        }
+    };
+    match s.playlist.snap {
+        EditorSnap::Events => {
+            for (i, c) in clips(&s.session).iter().enumerate() {
+                if !skip.contains(&i) {
+                    let (a, b) = c.precise_range();
+                    consider(a);
+                    consider(b);
+                }
+            }
+        }
+        EditorSnap::Markers => markers(&s.session).iter().for_each(|m| consider(f64::from(m.position))),
+        _ => {}
+    }
+    best.map(|(t, _)| t)
+}
+
+/// The grid interval at this position, in the project's ticks.
+pub fn snap_ticks_at(s: &State, sn: Snap, bar_w: f32, at: u32) -> u32 {
+    let bars = Bars::new(&s.session);
+    let start = bars.floor(at);
+    let bar = bars.lines(start, start.saturating_add(1)).first().map_or(1, |&(_, _, len)| len);
+    grid_unit(sn, bars.beat_ticks(at), bar, f64::from(bar_w) / (f64::from(ppq(&s.session)) * 4.0))
+}
+
+/// The interval at the start of the song. Use `snap_ticks_at` when a position is known.
+pub fn snap_ticks(s: &State, sn: Snap, bar_w: f32) -> u32 {
+    snap_ticks_at(s, sn, bar_w, 0)
 }
 
 /// The playlist's current snap unit in ticks at the zoom `bar_w` ([`snap_ticks`]).
@@ -197,23 +341,9 @@ pub(super) fn catch(s: &State, g: &PGeom, tick: f32, skip: &[usize]) -> Option<u
 /// Where a click at `tick` lands (§4): the nearest unit (Cell: the start of the cell it is in), the tick under the
 /// pointer for (none); under Events and Markers a clip edge or marker within 7 px, else the tick. Alt: no snapping.
 pub fn snap_place(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
-    let t = tick.max(0.0);
-    if !alt && let Some(c) = catch(s, g, t, &[]) {
-        return c;
-    }
-    let sn = grid_snap(s);
-    if alt || sn == Snap::None {
-        return t as u32;
-    }
-    let bars = Bars::new(&s.session);
-    if sn == Snap::Bar {
-        return bars.nearest(t);
-    }
-    // Units count from the start of the bar the tick is in (the same as from 0 while every bar is a multiple of it).
-    let u = snap_ticks(s, sn, g.bar_w);
-    let o = bars.floor(t as u32);
-    let r = t - o as f32;
-    o + if sn == Snap::Cell { r as u32 / u * u } else { (r / u as f32).round() as u32 * u }
+    let t = f64::from(tick.max(0.0));
+    let result = snap_place_precise(s, g, t, alt);
+    if alt || grid_snap(s) == Snap::None { result as u32 } else { result.round() as u32 }
 }
 
 /// The song position set on the ruler: down to the unit (Alt: the tick under the pointer).
@@ -225,9 +355,11 @@ pub(super) fn snap_down(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
     if let Some(c) = catch(s, g, tick.max(0.0), &[]) {
         return c;
     }
-    let o = Bars::new(&s.session).floor(t);
-    let u = snap_unit(s, g.bar_w);
-    t - (t - o) % u
+    let bars = Bars::new(&s.session);
+    let o = bars.floor(t);
+    let len = bars.lines(o, o.saturating_add(1)).first().map_or(1, |&(_, _, len)| len);
+    let u = grid_interval(grid_snap(s), bars.beat_ticks(o), len, f64::from(g.ppt));
+    (f64::from(o) + (f64::from(t - o) / u).floor() * u).round() as u32
 }
 
 /// The ruler follows the nearest grid line, with Alt placing the cursor at the nearest tick.
@@ -239,12 +371,21 @@ pub(super) fn song_position_at(s: &State, g: &PGeom, x: f32, alt: bool) -> u32 {
 /// A drag's delta for the edge at `from` (a moved clip's start, a resized edge): under Events and Markers the edge goes
 /// to a clip edge or marker within 7 px (`skip`: the dragged clips); otherwise [`snap_delta`].
 pub(super) fn snap_edge(s: &State, g: &PGeom, from: u32, dt: f32, alt: bool, skip: &[usize]) -> i64 {
+    if dt.abs() < 0.5 {
+        return 0;
+    }
     if alt {
         return snap_delta(s, g, dt, true);
     }
     match catch(s, g, from as f32 + dt, skip) {
         Some(c) if !alt => i64::from(c) - i64::from(from),
-        _ => snap_delta(s, g, dt, alt),
+        _ => {
+            if grid_snap(s) == Snap::None {
+                return dt.round() as i64;
+            }
+            let target = snap_place(s, g, (from as f32 + dt).max(0.0), false);
+            i64::from(target) - i64::from(from)
+        }
     }
 }
 

@@ -254,6 +254,11 @@ impl App {
             // What the move leaves to paint, but for the kept pixels: those show the same as before. (Damage
             // waiting from before stays whole: it is what changed.)
             let mut paint = Vec::new();
+            // The viewport may start between device pixels. Its rounded boundary can contain a pixel
+            // from the previous view that is no longer inside the clip after scrolling.
+            let edge = 2.0 / self.px_scale;
+            paint.push(Rect::new(r.x, r.y, edge.min(r.w), r.h));
+            paint.push(Rect::new((r.right() - edge).max(r.x), r.y, edge.min(r.w), r.h));
             // Covers are painted where they are; the pixels of them that moved are content's.
             for &(c, _) in &covers {
                 paint.push(c.intersect(&r));
@@ -389,7 +394,11 @@ impl App {
     pub(in crate::app) fn damage_notes(&mut self, rects: &[Rect]) {
         let (Some(grid), Some(panel)) = (self.piano_grid, self.piano_panel) else { return self.invalidate() };
         let Some(first) = rects.first() else { return };
-        let u = rects.iter().fold(*first, |a, r| a.union(r)).outset(2.0).intersect(&grid);
+        let mut u = rects.iter().fold(*first, |a, r| a.union(r)).outset(2.0).intersect(&grid);
+        // Moving a note can repartition an entire overlap group on its pitch.
+        // Repaint the affected rows so neighboring notes cannot leave stale lanes.
+        u.x = grid.x;
+        u.w = grid.w;
         if u.w > 0.0 && u.h > 0.0 {
             self.damage_rect(u);
         }

@@ -210,11 +210,9 @@ fn audio_clip_double_click_opens_its_sampler() {
     let _ = std::fs::remove_file(&wav);
 }
 
-/// A deleted clip of any of the three kinds ripples away (spec: ui/animations.md Â§4.10): its fill shows at once under
-/// a brighter outline and is gone in about 210 ms, the outline grows out to 4 px and no further, and after 700 ms
-/// nothing is left of it.
+/// Deleted instances retain their drawing briefly, then fade away without remaining in the project.
 #[test]
-fn deleted_clips_ripple_away() {
+fn deleted_clips_fade_away() {
     use crate::playlist as pl;
     use model::{ChannelKind, Clip, ClipSource};
     let Some(mut b) = ClipBench::new() else { return };
@@ -239,23 +237,14 @@ fn deleted_clips_ripple_away() {
         b.app.mouse_move(x, y);
         frame(&mut b.app, &mut b.gone, None);
         b.set(vec![clip]);
-        assert!(b.shows(x, y) > 0, "{src:?} is there");
-        // The right button deletes what it is on.
         b.app.mouse_down_right();
         b.app.mouse_up();
-        assert!(pl::clips(&b.app.state.session).is_empty(), "{src:?} was deleted");
-        let seen =
-            b.frames("the ripple", |b| [b.shows(x, y), b.shows(r.x, y), b.shows(r.x - 4.0, y), b.shows(r.x - 6.0, y)]);
-        let all = format!("{src:?}: {seen:?}");
-        assert!((43..=46).contains(&seen.len()), "about 700 ms: {all}");
-        assert!(seen[0][0] > 30 && seen[0][1] > seen[0][0], "a fill under a brighter outline at once: {all}");
-        assert!(
-            seen.windows(2).all(|w| w[1][0] <= w[0][0]) && seen[14][0] == 0,
-            "the fill goes in about 210 ms: {all}"
-        );
-        assert!(seen[0][2] == 0 && seen[18..30].iter().all(|f| f[2] > 0), "the outline grows out: {all}");
-        assert!(seen.iter().all(|f| f[3] == 0), "no further than 4 px or so: {all}");
-        b.assert_gone("nothing is left of the ripple");
+        assert!(pl::clips(&b.app.state.session).is_empty(), "{src:?} was removed immediately");
+        let seen = b.frames("the deletion fade", |b| b.shows(x, y));
+        assert!((10..=14).contains(&seen.len()), "a short fade: {seen:?}");
+        assert!(seen[0] > 0 && seen.last() == Some(&0), "{src:?}: {seen:?}");
+        assert!(seen.windows(2).all(|w| w[1] <= w[0] + 2), "{src:?}: {seen:?}");
+        b.assert_gone("nothing remains after the fade");
     }
     crate::anim::set_clock(false);
 }
@@ -279,7 +268,8 @@ fn a_ripple_shows_from_polished_up_in_the_clips_look() {
         b.step("the ripple");
     };
     let lean = |c: &Canvas| {
-        let p = c.pixmap.pixel(x as u32, y as u32).expect("in the canvas");
+        // Selection colours the title strip, while the body keeps its normal colour.
+        let p = c.pixmap.pixel((r.right() - 8.0) as u32, (r.y + 4.0) as u32).expect("in the canvas");
         i32::from(p.red()) - i32::from(p.blue())
     };
     for level in [Level::Playful, Level::Polished] {
@@ -317,6 +307,31 @@ fn an_undo_ends_the_ripple() {
     b.step("the undo");
     assert!(!b.app.animating(), "nothing is rippling over it");
     assert!(b.grid_pixels(&b.c) == there, "the grid is as it was before the delete");
+    crate::anim::set_clock(false);
+}
+
+#[test]
+fn eraser_sweeps_clips_and_history_cancels_the_fade() {
+    use crate::playlist as pl;
+    use model::{Clip, ClipSource};
+    let Some(mut b) = ClipBench::new() else { return };
+    let clips: Vec<_> = (0..3).map(|n| Clip::new(n * b.bar, b.bar, 3, ClipSource::Pattern(1))).collect();
+    b.set(clips.clone());
+    let first = b.g.clip_rect(&clips[0]);
+    let last = b.g.clip_rect(&clips[2]);
+    b.app.state.playlist.tool = pl::PlTool::Delete;
+    b.app.mouse_move(first.cx(), first.cy());
+    b.app.mouse_down();
+    // A single pointer event crosses the middle clip.
+    b.app.mouse_move(last.cx(), last.cy());
+    b.app.mouse_up();
+    assert!(pl::clips(&b.app.state.session).is_empty());
+    assert!(b.app.state.session.project.pattern(1).is_some(), "the source remains in the project");
+    assert!(crate::history_ui::undo(&mut b.app.state).is_some());
+    assert_eq!(pl::clips(&b.app.state.session), &clips[..]);
+    assert!(b.app.state.motion.borrow_mut().ripples().is_empty(), "undo cancels the fading overlays");
+    assert!(crate::history_ui::redo(&mut b.app.state).is_some());
+    assert!(pl::clips(&b.app.state.session).is_empty());
     crate::anim::set_clock(false);
 }
 

@@ -11,8 +11,9 @@ pub(super) struct VisibleClip<'a> {
 
 /// Whether a clip's drawn extent (including the minimum-width sliver and painted outline) reaches the grid.
 pub(super) fn clip_intersects_grid_x(g: &PGeom, c: &Clip) -> bool {
-    let x = g.x64(f64::from(c.position));
-    let end = g.x64(f64::from(c.position) + f64::from(c.length));
+    let (start, stop) = c.precise_range();
+    let x = g.x64(start);
+    let end = g.x64(stop);
     let width = ((end - x) as f32).max(3.0);
     x - 2.0 < f64::from(g.grid.right()) && x + f64::from(width) + 2.0 > f64::from(g.grid.x)
 }
@@ -53,44 +54,24 @@ pub(super) fn clip_gliding(
     }
 }
 
-/// Deleted clips rippling away (spec: ui/animations.md §4.10): a rounded shape in the clip's title colour, lifted
-/// toward white, whose fill fades quickly while its outline grows a little and fades slowly.
+/// Paint deleted clips as a brief, non-interactive overlay. The layer preserves their title and content.
 pub(super) fn ripples(ui: &mut Ui, s: &State, g: &PGeom) {
     let list = s.motion.borrow_mut().ripples();
-    if list.is_empty() {
-        return;
-    }
-    let t = ui.t;
-    let corner = if crate::views::lemon(ui) { lk::r_btn(t) } else { 3.0 };
     for d in list {
-        if d.arrangement != s.session.project.current_arrangement {
+        if d.arrangement != s.session.project.current_arrangement || d.alpha <= 0.0 {
             continue;
         }
-        let c = &d.clip;
-        let base = g.clip_draw_rect(c).0;
-        let reach = base.outset(crate::motion::RIPPLE_REACH).intersect(&g.grid);
+        let r = g.clip_rect(&d.clip);
+        let reach = r.outset(2.0).intersect(&g.grid);
+        if reach.is_empty() || !ui.c.visible(reach) {
+            continue;
+        }
         s.motion.borrow_mut().live(reach);
-        if !ui.c.visible(reach) {
-            continue;
-        }
-        let top = if d.selected {
-            cc(t, SEL_TITLE)
-        } else if c.muted {
-            cc(t, MUTED_TITLE)
-        } else {
-            match (pl::source_kind(&s.session, c.source), pl::clip_tint(&s.session, c.source).map(rgb)) {
-                (PickKind::Audio | PickKind::Automation, Some(tint)) => offset(tint, -17),
-                _ => cc(t, TITLE_TOP),
-            }
-        };
-        let top = if pl::track_on(&s.session, c.track) { top } else { top.mix(t.grid, 0.5) };
-        let col = top.mix(t.tx(0xffffff), 0.45);
-        let r = base.outset(d.grow);
-        let radius = (corner + d.grow).min(r.w / 2.0).min(r.h / 2.0);
-        if d.fill > 0.0 {
-            ui.c.fill_rrect(r, radius, col.with_alpha((d.fill * 255.0).round() as u8));
-        }
-        ui.c.stroke_rrect(r, radius, 2.0 - d.grow / 4.0, col.with_alpha((d.line * 255.0).round() as u8));
+        let layer = ui.c.begin_layer(reach, false);
+        // This index cannot refer to a live clip or a hover handle.
+        let selected = Some(if d.selected { HashSet::from([usize::MAX]) } else { HashSet::new() });
+        clip_paint(ui, s, g, usize::MAX, &d.clip, r, &selected);
+        ui.c.end_layer(layer, d.alpha);
     }
 }
 
@@ -311,7 +292,7 @@ pub(super) fn clip_paint(
                     col,
                     waves.as_ref().map(|w| (w, &dim as &dyn Fn(Color) -> Color)),
                 );
-                if !c.muted {
+                if !c.muted && i != usize::MAX {
                     fades(ui, s, g, i, c, body_at, dim(wave));
                 }
                 if s.session.samples.wait {
@@ -326,7 +307,9 @@ pub(super) fn clip_paint(
         }
     }
     ui.c.pop_clip();
-    flash(ui, s, g, c.source, r, if lemon { lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0) } else { 0.0 });
+    if i != usize::MAX {
+        flash(ui, s, g, c.source, r, if lemon { lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0) } else { 0.0 });
+    }
 }
 
 /// An audio clip whose sample is still loading (spec: ui/project-loading.md): a soft highlight sweeps across its body
@@ -628,7 +611,7 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
     }
     // The beat under content x (measured from the clip's start, as `pl::beat_at`).
     let (w0, _) = pl::window(&s.session, c);
-    let clip_x = g.x64(f64::from(c.position));
+    let clip_x = g.x64(c.precise_range().0);
     let beat = |x: f64| w0 + (x - clip_x) / f64::from(g.ppt) / f64::from(g.ppq);
     let point = |x: f64| (pl::snap(x), pl::value_y(body, a.value_at(beat(x)).unwrap_or(0.0)));
     let mut pts = Vec::new();

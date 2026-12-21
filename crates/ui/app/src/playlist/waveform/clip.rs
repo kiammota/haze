@@ -7,7 +7,7 @@ use ui::{Canvas, Color, Rect};
 use crate::playlist::{self as pl, PGeom};
 use crate::session::Session;
 
-use super::{render, Source};
+use super::{render_window, Source};
 
 /// Draw the visible part of an audio clip using its source window and individual gain.
 #[allow(clippy::too_many_arguments)]
@@ -28,7 +28,7 @@ pub(crate) fn render_clip(
     let Some(channel) = s.project.channel(ch) else { return };
     let Some(path) = channel.sample_path.as_deref() else { return };
     let sample_reversed = channel.sound.fx.flags & model::SampleFx::REVERSE != 0;
-    let Some(wave) = s.samples.wave(&s.settings, path) else { return };
+    let Some(wave) = s.samples.display_wave(&s.settings, path) else { return };
     let (w0, w1) = pl::window(s, c);
     let rev = c.reversed();
     let ppt = f64::from(g.ppt);
@@ -37,9 +37,25 @@ pub(crate) fn render_clip(
         return;
     }
     let source = clip_source((w0, w1), wave.frames, wave.rate, rev, sample_reversed, ms_per_x, (body_x, body_w));
-    let side = body_x - g.x64(f64::from(c.position));
+    let bounds = body.intersect(&g.grid);
+    let window =
+        if wave.pcm().is_none() && source.frames_per_x.abs() / f64::from(canvas.scale.max(1.0)) < wave.per as f64 {
+            canvas.paint_bounds().map(|paint| bounds.intersect(&paint)).filter(|visible| !visible.is_empty()).and_then(
+                |visible| {
+                    let a = source.frame(f64::from(visible.x));
+                    let b = source.frame(f64::from(visible.right()));
+                    let first = (a.min(b).floor() - 2.0).max(0.0) as usize;
+                    let end = (a.max(b).ceil() + 2.0).max(0.0) as usize;
+                    s.samples.display_window(&s.settings, path, first, end, wave.frames)
+                },
+            )
+        } else {
+            None
+        };
+    let (clip_start, clip_end) = c.precise_range();
+    let side = body_x - g.x64(clip_start);
     let fade_ms = pl::fade_ms_per_tick(s);
-    let total_ms = f64::from(c.length) * fade_ms;
+    let total_ms = (clip_end - clip_start) * fade_ms;
     let (fin, fout, gain) = (c.stored_fade_in(), c.stored_fade_out(), f64::from(c.gain()));
     let shape = |x: f64| {
         let ms = (side + x - body_x) / ppt * fade_ms;
@@ -52,7 +68,7 @@ pub(crate) fn render_clip(
         }
         k
     };
-    let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.samples.tones(&s.settings, path));
+    let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.samples.display_tones(&s.settings, path));
     let pixel = 1.0 / f64::from(canvas.scale.max(1.0));
     let mut colour_at = |x: f64| {
         let (Some((waves, dim)), Some(tones)) = (colours, tones.as_ref()) else { return col };
@@ -62,7 +78,7 @@ pub(crate) fn render_clip(
         waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
     };
     let colour_fn = tones.as_ref().map(|_| &mut colour_at as &mut dyn FnMut(f64) -> Color);
-    render(canvas, &wave, body, body.intersect(&g.grid), source, shape, col, colour_fn);
+    render_window(canvas, &wave, body, bounds, source, window, shape, col, colour_fn);
 }
 
 fn clip_source(

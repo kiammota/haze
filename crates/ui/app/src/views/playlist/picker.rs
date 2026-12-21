@@ -245,25 +245,33 @@ fn preview(ui: &mut Ui, s: &State, src: ClipSource, r: Rect, tall: bool, face: C
         }
         (PickKind::Audio, ClipSource::Channel(ch)) if tall => {
             let Some(path) = s.session.project.channel(ch).and_then(|c| c.sample_path.clone()) else { return };
-            let Some(w) = s.session.samples.wave(&s.session.settings, &path) else { return };
+            let Some(w) = s.session.samples.display_wave(&s.session.settings, &path) else { return };
             if w.peaks.is_empty() {
                 return;
             }
-            // The whole sample: each pixel column spans its peaks' minimum to maximum.
             let wave = pl::clip_tint(&s.session, src).map(rgb).map_or(cc(t, WAVE), |c| offset(c, 80));
-            let (mid, amp) = (r.cy(), r.h / 2.0 - 1.0);
-            let n = r.w.floor().max(1.0) as usize;
-            let (mut top, mut bottom) = (Vec::with_capacity(n), Vec::with_capacity(n));
-            for i in 0..n {
-                let a = (i * w.peaks.len() / n).min(w.peaks.len() - 1);
-                let b = ((i + 1) * w.peaks.len() / n).max(a + 1).min(w.peaks.len());
-                let (lo, hi) = w.range(a, b).expect("a waveform column has at least one peak");
-                let x = r.x + i as f32 + 0.5;
-                top.push((x, mid - hi.clamp(-1.0, 1.0) * amp - 0.35));
-                bottom.push((x, mid - lo.clamp(-1.0, 1.0) * amp + 0.35));
-            }
-            top.extend(bottom.into_iter().rev());
-            ui.c.fill_polygon(&top, wave);
+            let pcm = w.pcm();
+            ui::kit::waveform::draw(
+                ui.c,
+                r,
+                f64::from(r.x),
+                w.frames,
+                w.per,
+                w.peaks.len(),
+                pcm.as_ref().map(|sample| ui::kit::waveform::Pcm {
+                    left: &sample.left,
+                    right: &sample.right,
+                    mode: ui::kit::waveform::PcmMode::Stereo,
+                }),
+                0.0,
+                w.frames as f64 / f64::from(r.w.max(1.0)),
+                (r.h * 0.5 - 0.5).max(0.5),
+                1.0 / ui.c.scale.max(1.0),
+                |_| 1.0,
+                wave,
+                None,
+                |a, b| w.range(a, b),
+            );
         }
         (PickKind::Automation, ClipSource::Channel(ch)) if tall => {
             let Some(a) = s.session.project.automation(ch) else { return };

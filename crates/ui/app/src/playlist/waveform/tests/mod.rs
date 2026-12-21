@@ -88,8 +88,8 @@ fn visual_review() {
             &wave,
             body,
             body,
-            Source { x0: 80.0, x1: 985.0, frame0: 48_000.0, frames_per_x: 0.25 },
-            |_| 1.0,
+            Source { x0: 80.0, x1: 985.0, frame0: [2_400.0, 480.0, 96.0, 40_000.0][kind], frames_per_x: 0.5 },
+            |_| if kind == 3 { 40.0 } else { 1.0 },
             colour(),
             None,
         );

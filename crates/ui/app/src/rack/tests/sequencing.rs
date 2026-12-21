@@ -167,8 +167,7 @@ fn undo_of_a_project_step_keeps_the_pattern_shown_and_its_loops() {
     assert_eq!(a.state.session.project.pattern(1).cloned(), before, "pattern 1's loops as they were");
 }
 
-/// A song with no clips plays the pattern shown: the engine is handed it, and a switch reaches playback
-/// (equivalence harness, I'll Be Your Madonna: the engine held the pattern the project was opened on).
+/// The current pattern follows the editor selection when preparing playback.
 #[test]
 fn the_engine_gets_the_pattern_shown() {
     let mut a = crate::app::App::new(None);

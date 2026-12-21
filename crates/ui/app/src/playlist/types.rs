@@ -43,17 +43,30 @@ impl PlTool {
         })
     }
 
-    pub fn hint(self) -> &'static str {
+    pub fn hint(self, typing: bool) -> &'static str {
+        macro_rules! hint {
+            ($name:literal, $key:literal, $description:literal) => {
+                if typing {
+                    concat!($name, " (Alt+", $key, ") - ", $description)
+                } else {
+                    concat!($name, " (", $key, ") - ", $description)
+                }
+            };
+        }
         match self {
-            PlTool::Draw => "Draw (P) - click places the current clip, drag moves, edges resize, right-click deletes",
-            PlTool::Paint => "Paint (B) - drag paints clips along the track",
-            PlTool::Delete => "Delete (D) - click or drag deletes clips",
-            PlTool::Mute => "Mute (T) - click or drag mutes / unmutes clips",
-            PlTool::Slip => "Slip (S) - drag moves a clip's content inside it",
-            PlTool::Slice => "Slice (C) - drag a line to cut clips",
-            PlTool::Select => "Select (E) - drag a box to select (Ctrl adds, Shift toggles), right-click clears",
-            PlTool::Zoom => "Zoom (Z) - drag a box to zoom, right-click toggles",
-            PlTool::Playback => "Playback (Y) - hold to play from the mouse",
+            PlTool::Draw => {
+                hint!("Draw", "P", "click places the current clip, drag moves, edges resize, right-click deletes")
+            }
+            PlTool::Paint => hint!("Paint", "B", "drag paints clips along the track"),
+            PlTool::Delete => hint!("Delete", "D", "click or drag deletes clips"),
+            PlTool::Mute => hint!("Mute", "T", "click or drag mutes / unmutes clips"),
+            PlTool::Slip => hint!("Slip", "S", "drag moves a clip's content inside it"),
+            PlTool::Slice => hint!("Slice", "C", "drag a line to cut clips"),
+            PlTool::Select => {
+                hint!("Select", "E", "drag a box to select (Ctrl adds, Shift toggles), right-click clears")
+            }
+            PlTool::Zoom => hint!("Zoom", "Z", "drag a box to zoom, right-click toggles"),
+            PlTool::Playback => hint!("Playback", "Y", "hold to play from the mouse"),
         }
     }
 }
@@ -140,7 +153,7 @@ impl Snap {
 /// What a tool drag draws over the grid.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Overlay {
-    Marquee(Rect),
+    Marquee(crate::timeline_selection::TimelineSelection),
     ZoomBox(Rect),
     /// Slice line at a tick over a span of tracks.
     Slice {
@@ -656,7 +669,9 @@ pub enum PlDrag {
         i: usize,
         orig: Clip,
     },
-    Erase,
+    Erase {
+        last: (f32, f32),
+    },
     Mute {
         on: bool,
     },
@@ -665,13 +680,13 @@ pub enum PlDrag {
         start: u32,
         len: u32,
     },
-    /// A box from (x0, y0): the clips it touches join `base`, or with `toggle` (Shift, the Select tool) change from how
+    /// A box anchored in the arrangement: clips it touches join `base`, or with `toggle` change from how
     /// they are in `base`.
     Marquee {
-        x0: f32,
-        y0: f32,
+        anchor: crate::timeline_selection::TimelinePoint,
         base: Vec<usize>,
         toggle: bool,
+        original: Vec<usize>,
     },
     Slice {
         y0: f32,

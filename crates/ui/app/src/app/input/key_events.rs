@@ -77,6 +77,15 @@ impl App {
             return;
         }
         use crate::keys::{Key, NamedKey};
+        if matches!(key, Key::Named(NamedKey::Escape)) && self.cancel_timeline_selection() {
+            return;
+        }
+        if matches!(key, Key::Named(NamedKey::Escape)) && matches!(self.drag, Some(Drag::RackChannel { .. })) {
+            self.drag = None;
+            self.state.drop_on = None;
+            self.pressed = None;
+            return;
+        }
         // Esc cancels a browser drag (spec: ui/browser.md §3).
         if matches!(key, Key::Named(NamedKey::Escape)) && self.browser_cancel() {
             return;
@@ -158,6 +167,16 @@ impl App {
         }
         // Ctrl+Z / Ctrl+Alt+Z: the project's undo history, whichever window is in front; Ctrl+Shift+Z redoes (spec:
         // ui/settings-choices.md "Undo history: the four checks (2026-10-16)").
+        if let Key::Character(c) = key
+            && ctrl
+            && !alt
+            && !self.shift
+            && c.eq_ignore_ascii_case("y")
+        {
+            let m = crate::history_ui::ctrl_shift_z(&mut self.state);
+            self.say(m);
+            return self.invalidate();
+        }
         if let Key::Character(c) = key
             && ctrl
             && c.eq_ignore_ascii_case("z")

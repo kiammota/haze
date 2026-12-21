@@ -43,6 +43,8 @@ impl App {
             || self.state.cables.borrow().moving()
             || self.state.motion.borrow().moving()
             || self.hold.is_some()
+            || self.rack_drag_scroll_at.is_some()
+            || self.playlist_drag_scroll_at.is_some()
             || self.smooth.running()
             || !self.state.session.ext_pending.is_empty()
             || self.remote.busy()

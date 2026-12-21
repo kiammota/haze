@@ -792,7 +792,7 @@ impl crate::app::App {
                 Output::DragFile(path) => {
                     let label = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                     let item = crate::views::browser::Item::Sample(path.to_string_lossy().into_owned());
-                    self.drag = Some(crate::app::Drag::Browser {
+                    self.drag = Some(crate::app::Drag::Transfer {
                         item: item.clone(),
                         label: label.clone(),
                         m0: self.mouse,

@@ -132,7 +132,7 @@ fn playlist_editing() {
 /// as notes); Shift+T and Shift+Z keep Place loop and Zoom to selection (as the piano roll's, spec: ui/piano-keys.md
 /// Â§4 rule 16).
 #[test]
-fn playlist_shift_letters_switch_tools() {
+fn playlist_alt_letters_switch_tools_with_typing_enabled() {
     use crate::playlist::PlTool;
     use crate::keys::{Key, KeyCode};
     let mut app = App::new(None);
@@ -171,13 +171,20 @@ fn playlist_shift_letters_switch_tools() {
         (KeyCode::KeyD, "D", PlTool::Delete),
         (KeyCode::KeyY, "Y", PlTool::Playback),
         (KeyCode::KeyP, "P", PlTool::Draw),
+        (KeyCode::KeyC, "C", PlTool::Slice),
+        (KeyCode::KeyT, "T", PlTool::Mute),
+        (KeyCode::KeyZ, "Z", PlTool::Zoom),
     ] {
-        press(&mut app, code, l, true);
-        assert_eq!(app.state.playlist.tool, t, "typing keyboard on: Shift+{l}");
+        assert!(!app.typing_key(code, true, false, true));
+        app.key(&Key::Character(l.into()), false, true);
+        app.typing_key(code, false, false, true);
+        assert_eq!(app.state.playlist.tool, t, "typing keyboard on: Alt+{l}");
+        assert!(t.hint(true).contains(&format!("Alt+{l}")));
+        assert!(!t.hint(false).contains("Alt+"));
     }
     // Shift+C selects by source; plain C selects Slice when typing is off.
     press(&mut app, KeyCode::KeyC, "C", true);
-    assert_eq!(app.state.playlist.tool, PlTool::Draw);
+    assert_eq!(app.state.playlist.tool, PlTool::Zoom, "Shift+C preserves the selected tool");
     app.toggle_typing();
     press(&mut app, KeyCode::KeyC, "c", false);
     assert_eq!(app.state.playlist.tool, PlTool::Slice);

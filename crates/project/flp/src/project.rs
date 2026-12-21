@@ -1576,6 +1576,7 @@ fn decode_clip(r: &[u8]) -> Clip {
         id: model::Id::NONE,
         position: u32_at(0),
         length: u32_at(8),
+        subticks: [0; 2],
         track: 499u16.saturating_sub(u16_at(12)),
         source,
         muted: r[19] & CLIP_MUTED != 0,

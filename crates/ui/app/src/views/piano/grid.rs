@@ -100,17 +100,6 @@ pub(super) fn ruler(
     ui.c.pop_clip();
 }
 
-/// Width of a black key in the piano roll keyboard.
-const BLACK_KEY_WIDTH: f32 = 45.0;
-
-/// A natural key extends halfway into each adjacent black-key row.
-fn white_key_span(g: &Geom, key: i32) -> (f32, f32) {
-    let y = g.y_of(key);
-    let top = y - if is_black(key + 1) { g.row / 2.0 } else { 0.0 };
-    let bottom = y + g.row + if is_black(key - 1) { g.row / 2.0 } else { 0.0 };
-    (top, bottom)
-}
-
 /// Mark root and sounding notes along the edge of the physical key.
 fn key_markers(ui: &mut Ui, face: Rect, black: bool, root: bool, sounding: bool) {
     let (root_color, sounding_color) = ui::piano_keys::marks(black);
@@ -150,7 +139,7 @@ fn key_label(ui: &mut Ui, r: Rect, cy: f32, font: Font, color: Color, name: &str
 
 /// Natural keys extend to the middle of adjacent black-key rows. Black keys overlay
 /// their shoulders, and the hit test follows the same boundaries.
-pub(super) fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8) {
+pub(super) fn keyboard(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, lit: &[i32], root: u8) {
     use ui::piano_keys as keys;
     let k = l.keys;
     ui.hit(k, Action::PianoKeys, "Keyboard");
@@ -160,13 +149,13 @@ pub(super) fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8)
     let hair = 1.0 / scale;
     let snap = |y: f32| (y * scale).round() / scale;
     let (lo, hi) = g.visible_keys();
-    let font = (g.row >= 10.0).then(|| Font::new((g.row - 3.0).floor().clamp(8.0, 14.0) as u16));
-    let name = |key| key_name(key);
+    let font = pitch_font(g.row);
+    let name = |key| crate::note_names::note_name(&s.session.settings, key);
     for key in (lo - 1).max(0)..=(hi + 1).min(TOP_KEY) {
         if is_black(key) {
             continue;
         }
-        let (top, bottom) = white_key_span(g, key);
+        let (top, bottom) = g.white_key_span(key);
         let (top, bottom) = (snap(top), snap(bottom));
         let face = Rect::new(k.x, top, k.w - 1.0, (bottom - top).max(0.0));
         let on = lit.contains(&key);
@@ -184,7 +173,7 @@ pub(super) fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8)
         }
         let top = snap(g.y_of(key));
         let bottom = snap(g.y_of(key) + g.row);
-        let face = Rect::new(k.x, top, BLACK_KEY_WIDTH, (bottom - top).max(0.0));
+        let face = Rect::new(k.x, top, piano::BLACK_KEY_WIDTH, (bottom - top).max(0.0));
         let on = lit.contains(&key);
         key_face(ui, face, keys::BLACK_LIGHT, keys::BLACK_SHADE, flat);
         ui.c.fill_rect(Rect::new(face.right() - hair, top, hair, face.h), keys::BLACK_EDGE);
@@ -200,48 +189,38 @@ pub(super) fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8)
 }
 
 /// Vertical step / beat / bar lines over `area`, in `line(fill)` colors per horizontal band.
-pub(super) fn columns(ui: &mut Ui, g: &Geom, area: Rect, bands: &[(f32, f32, Color)], bar: Color) {
-    let step = g.step as f32 * g.ppt;
-    let show_steps = step >= 5.0;
-    let beat_px = g.beat as f32 * g.ppt;
-    let first = (g.scroll_x / g.step as f32).floor() as i64;
-    let last = ((g.scroll_x + area.w / g.ppt) / g.step as f32).ceil() as i64;
-    for i in first.max(0)..=last {
-        let tick = (i * i64::from(g.step)) as u32;
+pub(super) fn columns(ui: &mut Ui, s: &State, g: &Geom, area: Rect, bands: &[(f32, f32, Color)], bar: Color) {
+    for (tick, kind) in crate::piano_snap::lines(s, g, area.x, area.right(), ui.c.scale()) {
         let x = g.x_of(tick as f32).floor();
         if x < area.x || x >= area.right() {
             continue;
         }
-        // The pattern's own bars and beats (spec: ui/pattern-time-signature.md §2: 3/8, a bar every 6 steps).
-        let (on_bar, on_beat) = g.line_at(tick);
-        if on_bar {
+        if kind == crate::piano_snap::GridLine::Bar {
             ui.c.fill_rect(Rect::new(x, area.y, 1.0, area.h), bar);
-        } else if on_beat && beat_px >= 4.0 {
+        } else {
+            let shade = if kind == crate::piano_snap::GridLine::Beat { 0x12 } else { 0x0a };
             for &(y, h, c) in bands {
-                ui.c.fill_rect(Rect::new(x, y, 1.0, h), sub(ui.t, c, 0x12));
-            }
-        } else if show_steps {
-            for &(y, h, c) in bands {
-                ui.c.fill_rect(Rect::new(x, y, 1.0, h), sub(ui.t, c, 0x0a));
+                ui.c.fill_rect(Rect::new(x, y, 1.0, h), sub(ui.t, c, shade));
             }
         }
     }
 }
 
-/// `spans`: the light rows from each tick on ([`piano::highlight_spans`]); `highlights`: Note grid highlights.
-pub(super) fn grid(
-    ui: &mut Ui,
-    l: &Layout,
-    g: &Geom,
-    range: Option<(f32, f32)>,
-    spans: &[(u32, u16)],
-    highlights: bool,
-) {
-    grid_rows(ui, l, g, l.grid, false, spans, highlights);
-    if let Some((x0, x1)) = range {
+#[derive(Clone, Copy)]
+pub(super) struct GridPaint<'a> {
+    pub range: Option<(f32, f32)>,
+    pub spans: &'a [(u32, u16)],
+    pub highlights: bool,
+    pub lit: &'a [i32],
+}
+
+/// Draw the note grid, its time selection and sounding keys.
+pub(super) fn grid(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, view: GridPaint<'_>) {
+    grid_rows(ui, s, l, g, (l.grid, false), view);
+    if let Some((x0, x1)) = view.range {
         let r = Rect::span(x0, x1, l.grid.y, l.grid.bottom()).intersect(&l.grid);
         if r.w > 0.0 {
-            grid_rows(ui, l, g, r, true, spans, highlights);
+            grid_rows(ui, s, l, g, (r, true), view);
         }
     }
 }
@@ -251,21 +230,23 @@ pub(super) fn grid(
 /// ui/piano-scale-highlighting.md §3).
 pub(super) fn grid_rows(
     ui: &mut Ui,
+    s: &State,
     l: &Layout,
     g: &Geom,
-    clip: Rect,
-    selecting: bool,
-    spans: &[(u32, u16)],
-    highlights: bool,
+    (clip, selecting): (Rect, bool),
+    view: GridPaint<'_>,
 ) {
     let t = ui.t;
     let gr = l.grid;
     let (white, black) = if selecting { (t.pr_row_sel, t.pr_row_black_sel) } else { (t.pr_row, t.pr_row_black) };
     let bar = if selecting { ui.t.s(0x0e080c) } else { bar_line(t) };
     let (lo, hi) = g.visible_keys();
-    for (i, &(from, light)) in spans.iter().enumerate() {
-        let x0 = if i == 0 { gr.x } else { g.x_of(from as f32).round().max(gr.x) };
-        let x1 = spans.get(i + 1).map_or(gr.right(), |&(to, _)| g.x_of(to as f32).round().min(gr.right()));
+    let scale = ui.c.scale();
+    let pixel = 1.0 / scale;
+    let snap = |v: f32| (v * scale).round() / scale;
+    for (i, &(from, light)) in view.spans.iter().enumerate() {
+        let x0 = if i == 0 { gr.x } else { snap(g.x_of(from as f32)).max(gr.x) };
+        let x1 = view.spans.get(i + 1).map_or(gr.right(), |&(to, _)| snap(g.x_of(to as f32)).min(gr.right()));
         let part = Rect::span(x0, x1.max(x0), gr.y, gr.bottom()).intersect(&clip);
         if part.w <= 0.0 {
             continue;
@@ -273,20 +254,22 @@ pub(super) fn grid_rows(
         ui.c.push_clip(part);
         let mut bands = Vec::with_capacity((hi - lo + 1).max(0) as usize);
         for key in lo..=hi {
-            let y = g.y_of(key);
+            let y = snap(g.y_of(key));
+            let bottom = snap(g.y_of(key) + g.row);
             let pc = key.rem_euclid(12);
-            let fill = if light & 1 << pc != 0 { white } else { black };
-            ui.c.fill_rect(Rect::new(gr.x, y, gr.w, g.row - 1.0), fill);
+            let base = if light & 1 << pc != 0 { white } else { black };
+            let fill = if view.lit.contains(&key) { base.mix(t.key_lit, 0.16) } else { base };
+            ui.c.fill_rect(Rect::new(gr.x, y, gr.w, bottom - y - pixel), fill);
             // The line under B (the octave) is a little darker, more so with Note grid highlights off (§3).
-            let d = match (pc, highlights) {
+            let d = match (pc, view.highlights) {
                 (11, true) => 0x0c,
                 (11, false) => 0x12,
                 _ => 0x0a,
             };
-            ui.c.fill_rect(Rect::new(gr.x, y + g.row - 1.0, gr.w, 1.0), sub(t, white, d));
-            bands.push((y, g.row - 1.0, fill));
+            ui.c.fill_rect(Rect::new(gr.x, bottom - pixel, gr.w, pixel), sub(t, fill, d));
+            bands.push((y, bottom - y - pixel, fill));
         }
-        columns(ui, g, gr, &bands, bar);
+        columns(ui, s, g, part, &bands, bar);
         ui.c.pop_clip();
     }
 }

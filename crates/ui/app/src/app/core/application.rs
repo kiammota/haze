@@ -174,6 +174,10 @@ pub struct App {
     pub(in crate::app) external_preview_data: Option<crate::file_drop::PreviewData>,
     /// Snapped Playlist destination painted as a non-committing audio-clip ghost.
     pub(in crate::app) external_drop_preview: Option<crate::file_drop::Preview>,
+    /// Last edge-scroll update during a Channel Rack drag.
+    pub(in crate::app) rack_drag_scroll_at: Option<std::time::Instant>,
+    /// Last edge-scroll update during a Playlist transfer.
+    pub(in crate::app) playlist_drag_scroll_at: Option<std::time::Instant>,
     /// Incremented whenever the active project is replaced; stale imports must never land in a different project.
     pub(in crate::app) drop_generation: u64,
     /// Finished audio drops wait here while a modal dialog has the project interaction locked.

@@ -117,7 +117,7 @@ impl App {
                 s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
                 if !matches!(row.item, Item::None | Item::File(_) | Item::History(_)) {
                     self.drag =
-                        Some(Drag::Browser { item: row.item, label: row.label, m0: self.mouse, started: false });
+                        Some(Drag::Transfer { item: row.item, label: row.label, m0: self.mouse, started: false });
                 }
             }
             _ => return false,

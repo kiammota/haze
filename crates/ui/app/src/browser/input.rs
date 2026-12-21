@@ -285,6 +285,12 @@ impl App {
         if !started && (x - m0.0).hypot(y - m0.1) < DRAG_START {
             return;
         }
+        if !started {
+            self.drag = Some(Drag::Transfer { item: item.clone(), label: label.clone(), m0, started: true });
+        }
+        if let Item::Sample(path) = &item {
+            self.transfer_sample_preview(path);
+        }
         let target = self.drop_target(&item);
         if target != self.state.drop_on {
             for (w, r) in [self.state.drop_on, target].into_iter().flatten() {
@@ -296,23 +302,23 @@ impl App {
             }
             self.state.drop_on = target;
         }
-        if !started {
-            self.drag = Some(Drag::Browser { item, label: label.clone(), m0, started: true });
-        }
         if let Some((_, ox, oy)) = self.state.browser_drag {
             self.damage_rect(view::ghost_rect(ox, oy));
         }
         self.state.browser_drag = Some((label, x, y));
         self.damage_rect(view::ghost_rect(x, y));
+        self.update_playlist_drag_scroll();
     }
 
-    /// Esc during a browser drag cancels it: nothing is dropped when the button comes up, and the tag falls away
-    /// (spec §3, ui/animations.md §4.1). False when no item is being dragged.
+    /// Escape cancels a list transfer, including one that has not crossed the drag threshold.
     pub fn browser_cancel(&mut self) -> bool {
-        if !matches!(self.drag, Some(Drag::Browser { started: true, .. })) {
+        if !matches!(self.drag, Some(Drag::Transfer { .. })) {
             return false;
         }
         self.drag = None;
+        self.pressed = None;
+        self.cancel_hovered_file();
+        self.stop_playlist_drag_scroll();
         let s = &mut self.state;
         let on = s.drag_on.filter(|&w| s.is_detached(w));
         if let Some((label, x, y)) = s.browser_drag.take() {

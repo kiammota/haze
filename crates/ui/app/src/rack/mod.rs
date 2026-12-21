@@ -122,6 +122,7 @@ pub use self::operations::ask_delete;
 pub use self::operations::ask_purge;
 pub use self::operations::delete_step;
 pub use self::operations::move_selected;
+pub use self::operations::move_to;
 pub use self::operations::wheel_move;
 pub use self::operations::sort;
 pub use self::operations::box_text;

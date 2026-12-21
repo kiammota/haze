@@ -299,7 +299,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     // Overlays.
     match s.playlist.overlay {
-        Some(Overlay::Marquee(m)) => {
+        Some(Overlay::Marquee(selection)) => {
+            let m = g.selection_rect(selection);
             ui.c.fill_rect(m, Color::rgb(0xff5050).with_alpha(30));
             ui.c.stroke_rrect(m, 0.0, 1.0, Color::rgb(0xff6060));
         }

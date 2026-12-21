@@ -155,6 +155,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             if focused { col.shade(0.25) } else { col }
         };
         let label = ch.name.clone().unwrap_or_else(|| format!("Channel {}", ch.index + 1));
+        let label =
+            if ch.kind.is_sampler() { crate::project_plugins::display_name(&label).into_owned() } else { label };
         let nf = Font::new(14);
         // A channel locked to a note source shows a padlock at the button's right end (§18 Receive notes from ▸).
         let locked = s.rack.note_lock.contains(&Some(i));
@@ -168,8 +170,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         let label = shorten(ui, nf, &label, tb.w - 8.0);
         ui.c.push_clip(nb.inset(1.0));
         // Show waveform preview (§18, Haze's design): the sample's waveform across the face, under the name.
-        if let Some(w) = rk::wave_preview(s, i).and_then(|p| s.session.samples.wave(&s.session.settings, p)) {
-            name_wave(ui, nb.inset(2.0), &w, col.mix(base, 0.6));
+        if let Some(w) = rk::wave_preview(s, i).and_then(|p| s.session.samples.display_wave(&s.session.settings, p)) {
+            name_wave(ui, nb.inset(2.0), &w, col.mix(base, 0.6), ch.sound.fx.flags & model::SampleFx::REVERSE != 0);
         }
         if let Some(ic) = icon {
             icons::draw(ui.c, ic, Rect::new(nb.x + if lemon { 6.0 } else { 4.0 }, nb.cy() - 6.0, 12.0, 12.0), col);

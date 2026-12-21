@@ -17,6 +17,7 @@ pub mod citrus;
 pub mod claw;
 pub mod clip_colors;
 pub mod clip_reverse;
+pub mod clip_precision;
 pub mod container;
 pub mod control;
 pub mod data_folder;

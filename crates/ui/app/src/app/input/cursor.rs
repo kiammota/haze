@@ -24,6 +24,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         | Drag::Bar(_)
         | Drag::SlotCopy { .. }
         | Drag::NoteMove { .. }
+        | Drag::RackChannel { started: true, .. }
         | Drag::EqGraph { .. }
         | Drag::Pl(PlDrag::Move { .. } | PlDrag::Slip { .. } | PlDrag::Point { .. }) => Cursor::Grabbing,
         Drag::WinResize { edges, .. } => edge_cursor(*edges),
@@ -62,7 +63,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         ) => Cursor::ResizeVertical,
         Drag::PianoSplit { .. } => Cursor::ResizeVertical,
         Drag::BrowserSplit { .. } => Cursor::ResizeHorizontal,
-        Drag::Browser { .. } => Cursor::Grabbing,
+        Drag::Transfer { .. } => Cursor::Grabbing,
         Drag::PianoRowZoom { .. } => Cursor::ResizeVertical,
         Drag::Scroll { axes, .. } if axes.len() == 1 => {
             if axes[0].1 {
@@ -73,7 +74,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         }
         Drag::Scroll { .. } => Cursor::Grabbing,
         Drag::NotePaint { .. } | Drag::Pl(PlDrag::Paint { .. }) => Cursor::Tool(EditCursor::Paint),
-        Drag::NoteErase | Drag::Pl(PlDrag::Erase) => Cursor::Tool(EditCursor::Delete),
+        Drag::NoteErase | Drag::Pl(PlDrag::Erase { .. }) => Cursor::Tool(EditCursor::Delete),
         Drag::NoteMute { .. } | Drag::Pl(PlDrag::Mute { .. }) => Cursor::Tool(EditCursor::Mute),
         Drag::Marquee { .. }
         | Drag::TimeSel { .. }

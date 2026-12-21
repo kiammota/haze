@@ -253,6 +253,7 @@ pub fn graph_bars(s: &State) -> Option<Rect> {
 
 mod controls;
 mod fill;
+pub(crate) mod insertion;
 mod frame;
 mod graph;
 mod title;

@@ -85,7 +85,7 @@ fn a_browser_drag_lights_where_it_would_drop() {
     settle(&mut app, &mut c, &mut whole, "the mixer", |_| {});
     let (name, arrow) =
         (hit_rect(&app, &Action::Mix(MHit::SlotName(2))), hit_rect(&app, &Action::Mix(MHit::SlotArrow(2))));
-    app.drag = Some(Drag::Browser { item: Item::Effect(0), label: "Effect".into(), m0: (0.0, 0.0), started: true });
+    app.drag = Some(Drag::Transfer { item: Item::Effect(0), label: "Effect".into(), m0: (0.0, 0.0), started: true });
     app.mouse_move(name.cx(), name.cy());
     assert_eq!(app.state.drop_on, Some((Win::Mixer, arrow.union(&name))), "the slot under the mouse");
     app.drag = None;

@@ -1833,6 +1833,9 @@ pub struct Clip {
     pub id: Id,
     pub position: u32,
     pub length: u32,
+    /// Fractions of a tick at the start and end of an audio clip. Each unit is 1/65536 tick.
+    /// Whole-tick clips, including imported FLP clips, have zero fractions.
+    pub subticks: [u16; 2],
     /// 0-based playlist track.
     pub track: u16,
     pub source: ClipSource,
@@ -1895,6 +1898,7 @@ impl Clip {
             id: Id::NONE,
             position,
             length,
+            subticks: [0; 2],
             track,
             source,
             muted: false,
@@ -1905,14 +1909,39 @@ impl Clip {
     }
 
     pub fn end(&self) -> u32 {
-        self.position + self.length
+        self.position.saturating_add(self.length)
+    }
+
+    /// Start and end on the project timeline, including the audio clip's fractional ticks.
+    pub fn precise_range(&self) -> (f64, f64) {
+        let fraction = |v| f64::from(v) / 65536.0;
+        (f64::from(self.position) + fraction(self.subticks[0]), f64::from(self.end()) + fraction(self.subticks[1]))
+    }
+
+    /// Set an audio clip's range on the 1/65536-tick timeline. Clips remain at least one tick long.
+    pub fn set_precise_range(&mut self, start: f64, end: f64) {
+        if !start.is_finite() || !end.is_finite() {
+            return;
+        }
+        let fixed = |v: f64| (v.max(0.0) * 65536.0).round().min(f64::from(u32::MAX) * 65536.0) as u64;
+        let start = fixed(start).min(u64::from(u32::MAX - 1) << 16);
+        let end = fixed(end).max(start + 65536).min(u64::from(u32::MAX) << 16);
+        self.position = (start >> 16) as u32;
+        self.length = ((end >> 16) - u64::from(self.position)) as u32;
+        self.subticks = [start as u16, end as u16];
     }
 
     /// The clip at timebase `to` instead of `from` ([`Project::set_ppq`]): position, length and, for a pattern clip,
     /// its window (pattern ticks; an audio clip's is in milliseconds, an automation clip's in beats).
     pub fn rescale(&mut self, from: u16, to: u16) {
-        self.position = rescale_tick(self.position, from, to);
-        self.length = rescale_length(self.length, from, to);
+        if self.subticks == [0; 2] {
+            self.position = rescale_tick(self.position, from, to);
+            self.length = rescale_length(self.length, from, to);
+        } else {
+            let (a, b) = self.precise_range();
+            let scale = f64::from(to.max(1)) / f64::from(from.max(1));
+            self.set_precise_range(a * scale, b * scale);
+        }
         if let (ClipSource::Pattern(_), Some((a, b))) = (self.source, self.window) {
             let k = f64::from(to.max(1)) / f64::from(from.max(1));
             self.window = Some(((a * k).round(), (b * k).round()));

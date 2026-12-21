@@ -169,8 +169,6 @@ pub struct State {
     pub browser_wave_rect: std::cell::Cell<Option<Rect>>,
     /// The WAV facts of the sample the waveform panel last showed (its path, read once).
     pub browser_facts: std::cell::RefCell<Option<(String, std::rc::Rc<crate::wav_facts::WavFacts>)>>,
-    /// Cached sample length in seconds for the browser drag placement preview on the playlist.
-    pub browser_drop_secs: std::cell::RefCell<Option<(String, f32)>>,
     /// Favorite files (spec: ui/browser.md §10) and the index of the browser's disk folders (§11).
     pub browser_favs: Vec<crate::browser::Fav>,
     pub browser_index: crate::browser_index::Index,

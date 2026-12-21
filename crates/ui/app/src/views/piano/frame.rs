@@ -152,8 +152,14 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     lit.extend(s.piano.typed.iter().filter(|&&(c, _)| Some(c) == ch).map(|&(_, k)| k));
     lit.extend(f.sounding.iter().filter(|&&(c, _)| Some(c) == ch).map(|&(_, k)| i32::from(k)));
     ui.live(Live::Sounding, l.keys);
-    keyboard(ui, &l, &g, &lit, piano::label_root(s));
-    grid(ui, &l, &g, range, &piano::highlight_spans(s), s.piano.highlights);
+    keyboard(ui, s, &l, &g, &lit, piano::label_root(s));
+    grid(
+        ui,
+        s,
+        &l,
+        &g,
+        GridPaint { range, spans: &piano::highlight_spans(s), highlights: s.piano.highlights, lit: &lit },
+    );
 
     // Notes: ghosts of the other channels first (when shown, Alt+V), then this channel's (§5).
     ui.hit(
@@ -168,17 +174,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             ui.c.stroke_rrect(nr.inset(1.5), if lemon { 3.0 } else { 2.0 }, 1.0, ghost);
         }
     }
-    let label_font = Font::new(11);
+    let note_layout = piano::NoteLayout::new(&g, notes, ch);
     // The group a click highlighted: a cyan outline, as FL (spec: ui/piano-note-groups.md §3).
     let group_hl = crate::note_groups::highlighted(s);
     for (i, n) in notes.iter().enumerate().filter(|(_, n)| Some(n.channel) == ch) {
-        let Some(nr) = g.note_rect(n) else { continue };
+        let Some(nr) = note_layout.rect(i) else { continue };
         let vis = nr.intersect(&l.grid);
         if vis.w <= 0.0 || vis.h <= 0.0 {
             continue;
         }
         let selected = sel.contains(&i);
-        let hint = format!("{}  -  velocity {}%", key_name(i32::from(n.key)), (u32::from(n.velocity) * 100 + 64) / 128);
+        let name = crate::note_names::note_name(&s.session.settings, i32::from(n.key));
+        let hint = format!("{name}  -  velocity {}%", (u32::from(n.velocity) * 100 + 64) / 128);
         ui.hit(vis, Action::PianoNote(i), hint);
         let (top, bottom, rim, text) = if selected {
             (t.note_sel_top, t.note_sel_bottom, t.note_sel_rim, t.note_sel_text)
@@ -188,7 +195,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         } else {
             (t.note_top, t.note_bottom, t.note_rim, t.note_text)
         };
-        let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), nr.h - 2.0);
+        let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), (nr.h - 2.0).max(1.0));
         if lemon {
             // Rounded-square notes: rim, then the body as a soft top-light gradient.
             let rad = 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0);
@@ -241,11 +248,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
                 room = x1 - w - 2.0 - nr.x;
             }
         }
-        if room > 12.0 && g.row >= 13.0 {
-            let label = key_name(i32::from(n.key));
-            let w = ui.c.text_width(label_font, &label);
-            let shown = if w <= room - 5.0 { label } else { format!("{}..", &label[..1]) };
-            ui.c.text_clip(label_font, nr.x + if lemon { 4.0 } else { 3.0 }, nr.y + 2.0, room - 4.0, text, &shown);
+        let font = pitch_font(nr.h).or_else(|| (nr.h >= 8.5).then(|| Font::new(8)));
+        if let Some(font) = font.filter(|_| room > 8.0) {
+            let label = crate::note_names::note_name(&s.session.settings, i32::from(n.key));
+            let pad = if lemon { 4.0 } else { 3.0 };
+            let width = room - pad * 2.0;
+            let mut font = font;
+            while font.size > 8 && ui.c.text_width(font, &label) > width {
+                font = Font::new(font.size - 1);
+            }
+            if ui.c.text_width(font, &label) <= width {
+                ui.c.push_clip(Rect::new(nr.x + pad, nr.y + 1.0, (room - pad * 2.0).max(0.0), nr.h - 2.0));
+                ui.c.text_mid(font, nr.x + pad, nr.cy(), text, &label);
+                ui.c.pop_clip();
+            }
         }
         if group_hl.contains(&i) {
             let rad = if lemon { 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0) } else { 2.0 };
@@ -266,7 +282,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     // Tool overlays (§9): marquee and zoom box (orange, rounded), slice and scrub lines.
     match s.piano.overlay {
-        Some(Overlay::Marquee(m) | Overlay::ZoomBox(m)) => {
+        Some(Overlay::Marquee(selection)) => {
+            let m = g.selection_rect(selection);
+            let orange = t.pill;
+            ui.c.fill_rrect(m, 4.0, orange.with_alpha(48));
+            ui.c.stroke_rrect(m.inset(0.5), 4.0, 1.5, orange);
+        }
+        Some(Overlay::ZoomBox(m)) => {
             let orange = t.pill;
             ui.c.fill_rrect(m, 4.0, orange.with_alpha(48));
             ui.c.stroke_rrect(m.inset(0.5), 4.0, 1.5, orange);

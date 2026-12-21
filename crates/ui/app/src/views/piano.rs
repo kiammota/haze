@@ -23,7 +23,12 @@ pub fn key_name(key: i32) -> String {
 }
 
 pub fn is_black(key: i32) -> bool {
-    matches!(key.rem_euclid(12), 1 | 3 | 6 | 8 | 10)
+    piano::is_black_key(key)
+}
+
+/// Select a font that fits the current key height.
+fn pitch_font(row: f32) -> Option<Font> {
+    (row >= 10.0).then(|| Font::new((row - 3.0).floor().clamp(8.0, 14.0) as u16))
 }
 
 /// `c` minus `d` on every channel (the grid's line colors are the row fill minus a constant, §3), the constant scaled by
@@ -62,7 +67,7 @@ pub fn layout(r: Rect, split: crate::piano_split::Split) -> Layout {
     use crate::piano_split::BAND;
     let (hbar, vcol) = if super::small_scrollbars() { (11.0, 12.0) } else { (22.0, 22.0) };
     let bottom = r.bottom();
-    let gx = r.x + 73.0;
+    let gx = r.x + piano::KEYBOARD_OFFSET;
     let gr = r.right() - vcol - 1.0;
     let gy = r.y + 64.0;
     let split = gy + split.grid_h(bottom - gy - BAND);
@@ -109,5 +114,5 @@ mod lanes;
 use controls::{arrow_button, corner_button, toolbar};
 pub use frame::paint;
 pub(crate) use frame::active_notes;
-use grid::{columns, grid, keyboard, overview, ruler};
+use grid::{columns, grid, keyboard, overview, ruler, GridPaint};
 use lanes::{lane_menu, velocity_panel};

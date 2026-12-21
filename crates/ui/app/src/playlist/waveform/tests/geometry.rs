@@ -98,7 +98,7 @@ fn reversed_sampler_maps_trimmed_windows_to_original_frames() {
 }
 
 #[test]
-fn columns_use_exact_bin_extrema_without_interpolating_at_any_zoom() {
+fn columns_use_exact_bin_extrema_at_every_zoom() {
     let wave = wave(&[(-0.1, 0.2), (-0.8, 0.3), (-0.05, 0.9), (0.0, 0.0)]);
     for width in [2.0, 7.5, 400.0] {
         for scale in [1.0, 1.5, 2.0] {
@@ -110,17 +110,74 @@ fn columns_use_exact_bin_extrema_without_interpolating_at_any_zoom() {
                 }
                 let peaks = columns::sample(&wave, map, 0.0, width, scale);
                 assert!(!peaks.is_empty());
-                for pair in peaks.as_chunks::<2>().0 {
-                    assert_eq!((pair[0].lo, pair[0].hi), (pair[1].lo, pair[1].hi));
-                    assert!(pair[0].x < pair[1].x);
-                    let midpoint = (pair[0].x + pair[1].x) * 0.5;
-                    let pixel = (midpoint * scale).floor();
+                assert!(peaks.windows(2).all(|p| p[0].x <= p[1].x));
+                for p in &peaks {
+                    let pixel = (p.x.min(width - 0.0001) * scale).floor();
                     let a = (pixel / scale).max(0.0);
                     let b = ((pixel + 1.0) / scale).min(width);
                     let expected = super::super::peaks::range(&wave, map.frame(a), map.frame(b)).unwrap();
-                    assert_eq!((pair[0].lo, pair[0].hi), expected, "{width} {scale} {reverse}");
+                    assert_eq!((p.lo, p.hi), expected, "{width} {scale} {reverse}");
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn close_zoom_uses_pcm_inside_a_peak_block() {
+    let mut left = vec![0.0; 128];
+    left[41] = 0.95;
+    let sample = std::sync::Arc::new(engine::Sample { rate: 48_000, right: left.clone(), left });
+    let wave = super::super::Wave::from_shared_sample(&sample);
+    let map = Source { x0: 0.0, x1: 64.0, frame0: 0.0, frames_per_x: 2.0 };
+    let peaks = columns::sample(&wave, map, 0.0, 64.0, 1.0);
+    assert!(peaks.iter().any(|p| p.hi == 0.95 && (20.0..21.0).contains(&p.x)));
+    assert!(peaks.iter().filter(|p| p.x < 19.0 || p.x > 22.0).all(|p| p.hi == 0.0));
+}
+
+#[test]
+fn streamed_windows_match_full_pcm_at_fractional_zoom_and_dpi() {
+    use std::sync::Arc;
+
+    let left: Vec<f32> = (0..512).map(|i| ((i * 37 % 101) as f32 / 50.0 - 1.0) * 0.8).collect();
+    let right: Vec<f32> = left.iter().map(|v| -*v * 0.7).collect();
+    let full = Arc::new(engine::Sample { rate: 48_000, left: left.clone(), right: right.clone() });
+    let window =
+        Arc::new(engine::Sample { rate: 48_000, left: left[64..384].to_vec(), right: right[64..384].to_vec() });
+    let complete = std::rc::Rc::new(super::super::Wave::from_shared_sample(&full));
+    let summary = std::rc::Rc::new(super::super::Wave::new(
+        complete.rate,
+        complete.frames,
+        complete.per,
+        complete.peaks.to_vec(),
+    ));
+    let body = ui::Rect::new(0.0, 0.0, 128.0, 40.0);
+    for scale in [1.0, 1.5, 2.0] {
+        for reverse in [false, true] {
+            let map = Source {
+                x0: 0.0,
+                x1: 128.0,
+                frame0: if reverse { 300.0 } else { 100.0 },
+                frames_per_x: if reverse { -0.5 } else { 0.5 },
+            };
+            let draw = |wave: &std::rc::Rc<super::super::Wave>, window| {
+                let mut canvas = ui::Canvas::new((128.0 * scale) as u32, (40.0 * scale) as u32, scale).unwrap();
+                super::super::render_window(
+                    &mut canvas,
+                    wave,
+                    body,
+                    body,
+                    map,
+                    window,
+                    |_| 1.0,
+                    ui::Color::rgb(0xf0f0f0),
+                    None,
+                );
+                canvas
+            };
+            let reference = draw(&complete, None);
+            let streamed = draw(&summary, Some((64, Arc::clone(&window))));
+            assert_eq!(reference.pixmap.data(), streamed.pixmap.data(), "scale {scale}, reverse {reverse}");
         }
     }
 }

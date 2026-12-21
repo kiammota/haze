@@ -58,8 +58,15 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
     match d {
         PlDrag::Move { x0, y0, orig, .. } => {
             let skip: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
-            let mut dt = orig.first().map_or(0, |(_, c)| snap_edge(s, &g, c.position, (x - x0) / g.ppt, alt, &skip));
-            let min_pos = orig.iter().map(|(_, c)| i64::from(c.position)).min().unwrap_or(0);
+            let delta = f64::from(x - x0) / f64::from(g.ppt);
+            let mut dt = orig.first().map_or(0.0, |(_, c)| {
+                if source_kind(&s.session, c.source) == PickKind::Audio {
+                    snap_edge_precise(s, &g, c.precise_range().0, delta, alt, &skip)
+                } else {
+                    snap_edge(s, &g, c.position, delta as f32, alt, &skip) as f64
+                }
+            });
+            let min_pos = orig.iter().map(|(_, c)| c.precise_range().0).reduce(f64::min).unwrap_or(0.0);
             dt = dt.max(-min_pos);
             let dk = i32::from(g.track_at(y)) - i32::from(g.track_at(y0));
             let lo = orig.iter().map(|(_, c)| i32::from(c.track)).min().unwrap_or(0);
@@ -71,15 +78,27 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                 if crate::track_links::fits(&s.session, c.source, t) {
                     c.track = t;
                 }
-                c.position = (i64::from(c.position) + dt) as u32;
+                let (a, b) = c.precise_range();
+                if source_kind(&s.session, c.source) == PickKind::Audio {
+                    c.set_precise_range(a + dt, b + dt);
+                } else {
+                    c.position = (a + dt).round().max(0.0) as u32;
+                }
                 s.playlist.move_preview.insert(i, c);
             }
         }
         PlDrag::ResizeR { x0, orig } => {
             let skip: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
             let dt = orig.first().map_or(0, |(_, c)| snap_edge(s, &g, c.end(), (x - x0) / g.ppt, alt, &skip));
+            let precise = orig.first().map_or(0.0, |(_, c)| {
+                snap_edge_precise(s, &g, c.precise_range().1, f64::from(x - x0) / f64::from(g.ppt), alt, &skip)
+            });
             let min = if alt { 1 } else { snap_unit(s, g.bar_w) } as i64;
             for &(i, o) in &orig {
+                if source_kind(&s.session, o.source) == PickKind::Audio && s.playlist.stretch_base.is_empty() {
+                    resize_right_precise(&mut s.session, i, &o, o.precise_range().1 + precise);
+                    continue;
+                }
                 let len = (i64::from(o.length) + dt).max(min) as u32;
                 if !stretch_clip(s, i, &o, o.position, len) {
                     resize_right(&mut s.session, i, &o, len);
@@ -89,7 +108,14 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
         PlDrag::ResizeL { x0, orig } => {
             let skip: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
             let dt = orig.first().map_or(0, |(_, c)| snap_edge(s, &g, c.position, (x - x0) / g.ppt, alt, &skip));
+            let precise = orig.first().map_or(0.0, |(_, c)| {
+                snap_edge_precise(s, &g, c.precise_range().0, f64::from(x - x0) / f64::from(g.ppt), alt, &skip)
+            });
             for &(i, o) in &orig {
+                if source_kind(&s.session, o.source) == PickKind::Audio && s.playlist.stretch_base.is_empty() {
+                    resize_left_precise(&mut s.session, i, &o, o.precise_range().0 + precise);
+                    continue;
+                }
                 let dt = dt.clamp(-i64::from(o.position), i64::from(o.length) - 1);
                 let (pos, len) = ((i64::from(o.position) + dt) as u32, (i64::from(o.length) - dt) as u32);
                 if !stretch_clip(s, i, &o, pos, len) {
@@ -101,7 +127,10 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             let dt = snap_delta(s, &g, (x - x0) / g.ppt, alt);
             slip(&mut s.session, i, &orig, dt);
         }
-        PlDrag::Erase => return erase_at(app, grid),
+        PlDrag::Erase { last } => {
+            app.drag = Some(Drag::Pl(PlDrag::Erase { last: (x, y) }));
+            return erase_to(app, grid, last);
+        }
         PlDrag::Mute { on } => return mute_at(app, grid, on),
         PlDrag::Paint { track, start, len } => {
             // Clips back to back along the track from the first, up to the mouse (either direction).
@@ -122,15 +151,11 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
                 }
             }
         }
-        PlDrag::Marquee { x0, y0, base, toggle } => {
-            let r = Rect::span(x0.min(x), x0.max(x), y0.min(y), y0.max(y));
-            s.playlist.overlay = Some(Overlay::Marquee(r));
+        PlDrag::Marquee { anchor, base, toggle, .. } => {
+            let selection = crate::timeline_selection::TimelineSelection::new(anchor, g.selection_point(x, y));
+            s.playlist.overlay = Some(Overlay::Marquee(selection));
             let mut sel = base.clone();
-            for (i, c) in clips(&s.session).iter().enumerate() {
-                let cr = g.clip_rect(c).intersect(&r);
-                if cr.w <= 0.0 || cr.h <= 0.0 {
-                    continue;
-                }
+            for i in clips_in_selection(s, selection) {
                 match sel.iter().position(|&j| j == i) {
                     Some(k) if toggle && base.contains(&i) => {
                         sel.remove(k);
@@ -296,7 +321,9 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
 pub(super) fn clips_jumped(s: &State, g: &PGeom, grid: Rect, alt: bool, from: Vec<(usize, Rect)>) -> Vec<Rect> {
     /// A magnet's step this small (px) is no step.
     const NO_STEP: f32 = 3.0;
-    let stepped = !alt && snap_unit(s, g.bar_w) as f32 * g.ppt >= NO_STEP;
+    let unit =
+        grid_interval(grid_snap(s), s.session.project.beat_ticks(), s.session.project.bar_ticks(), f64::from(g.ppt));
+    let stepped = !alt && unit * f64::from(g.ppt) >= f64::from(NO_STEP);
     let count = clips(&s.session).len();
     let mut dirty = Vec::new();
     for (i, r0) in from {

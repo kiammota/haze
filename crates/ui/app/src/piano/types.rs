@@ -42,8 +42,8 @@ impl Tool {
 /// What a tool drag draws over the grid.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Overlay {
-    /// Select tool: marquee (grid pixels).
-    Marquee(Rect),
+    /// Select tool: marquee in pattern coordinates.
+    Marquee(crate::timeline_selection::TimelineSelection),
     /// Zoom tool: the box to zoom to.
     ZoomBox(Rect),
     /// Slice tool: the cut time (ticks).

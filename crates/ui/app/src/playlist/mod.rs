@@ -47,8 +47,8 @@ use self::clip_edits::*;
 use self::clips::*;
 pub use self::clips::{
     TRACK_ICON_KEY, window_icon, display_clip, STRIP_H, scroll_extent, snap64, snap, source, source_for,
-    source_flash_key, grid_snap, snap_ticks, snap_unit, snap_place, snap_delta, place, brush, brush_len, set_brush,
-    pick_source,
+    source_flash_key, grid_snap, grid_unit, grid_interval, snap_ticks, snap_ticks_at, snap_unit, snap_place,
+    snap_place_precise, snap_delta, place, brush, brush_len, set_brush, pick_source,
 };
 pub use self::clip_edits::{
     delete, targets, group_clips, ungroup_clips, zoom_rows, set_row_h, set_pick_row, load_view, saved_view, store_view,
@@ -60,6 +60,10 @@ pub use self::clips::{icons};
 
 mod geometry;
 pub use self::geometry::{Rows, PGeom};
+mod selection;
+pub use self::selection::clips_in_selection;
+mod transfer;
+pub(crate) use self::transfer::{PlaylistDrop, PlaylistSpot, audio_spot, commit_transfer, parameter_drop_len};
 
 mod automation;
 pub use self::automation::{
@@ -117,4 +121,4 @@ pub(crate) mod waveform;
 pub const BAR_W: f32 = 60.0;
 /// Horizontal zoom bounds in logical pixels per bar.
 pub const MIN_BAR_W: f32 = 1.0;
-pub const MAX_BAR_W: f32 = 7680.0;
+pub const MAX_BAR_W: f32 = 61440.0;

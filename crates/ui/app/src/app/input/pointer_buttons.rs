@@ -315,6 +315,20 @@ impl App {
             self.raise_under_mouse();
         }
         if let Some(a) = action {
+            if let Action::PlPick(source) = &a {
+                self.picker_transfer(*source);
+                return;
+            }
+            if let Action::ChannelSelect(row) = a
+                && !self.shift
+                && !self.ctrl
+                && !self.alt
+            {
+                self.state.rack.select_only(row);
+                self.focus_channel(row);
+                self.drag = Some(Drag::RackChannel { from: row, start: self.mouse, started: false });
+                return;
+            }
             if self.acts_on_release(&a) {
                 self.armed = Some(a);
             } else {
@@ -695,7 +709,7 @@ impl App {
         if matches!(self.drag, Some(Drag::Velocity { .. })) {
             self.state.session.dirty = true;
         }
-        if let Some(Drag::Browser { item, started, .. }) = self.drag.clone() {
+        if let Some(Drag::Transfer { item, started, .. }) = self.drag.clone() {
             self.drag = None;
             if started
                 && let views::browser::Item::Sample(path) = &item
@@ -708,6 +722,25 @@ impl App {
                 return self.invalidate();
             }
             return self.browser_drop(item, started);
+        }
+        if let Some(Drag::RackChannel { from, started, .. }) =
+            self.drag.take_if(|d| matches!(d, Drag::RackChannel { .. }))
+        {
+            self.state.drop_on = None;
+            if started {
+                let (x, y) = self.mouse;
+                if self.top_hit(x, y).and_then(|h| h.win) == Some(Win::ChannelRack)
+                    && let Some(views::rack::insertion::Drop::Insert(pos)) =
+                        views::rack::insertion::at(&self.state, x, y, false)
+                    && let Some(e) = crate::rack::move_to(&mut self.state, from, pos)
+                {
+                    self.state.message = Some(e);
+                }
+            } else if self.top_hit(self.mouse.0, self.mouse.1).is_some_and(|h| h.action == Action::ChannelSelect(from))
+            {
+                self.toggle_channel_window(from);
+            }
+            return self.invalidate();
         }
         if let Some(Drag::SlotCopy { track, slot }) = self.drag.clone() {
             self.drag = None;

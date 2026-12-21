@@ -32,7 +32,7 @@ pub(super) fn paint_toolbar(ui: &mut Ui, s: &State, r: Rect) {
     for (idx, (tool, icon)) in PlTool::ALL.into_iter().zip(TOOL_ICONS).enumerate() {
         let b = Rect::new(tools_x + idx as f32 * 20.0, ty, 18.0, 18.0);
         let on = s.playlist.tool == tool;
-        let hov = ui.hit(b, Action::PlTool(tool), tool.hint());
+        let hov = ui.hit(b, Action::PlTool(tool), tool.hint(s.toggles.contains(&"typing")));
         let ink = tool_face(ui, b, on, hov);
         icons::draw(ui.c, icon, b, ink);
     }

@@ -156,11 +156,11 @@ pub enum Drag {
         start: u32,
         len: u32,
     },
-    /// Select tool marquee from (x0, y0); `base` = selection kept (Ctrl adds).
+    /// Select tool marquee anchored in the pattern; `base` is kept while dragging.
     Marquee {
-        x0: f32,
-        y0: f32,
+        anchor: crate::timeline_selection::TimelinePoint,
         base: Vec<usize>,
+        original: Vec<usize>,
     },
     /// Slice tool line, Zoom tool box, Playback scrub.
     Slice,
@@ -239,8 +239,8 @@ pub enum Drag {
     },
     /// A playlist drag (spec: ui/playlist.md).
     Pl(crate::playlist::PlDrag),
-    /// A browser item pressed (`started` once it moved far enough), spec: ui/browser.md §3.
-    Browser {
+    /// An item carried from a list to another editor (`started` after the drag threshold).
+    Transfer {
         item: views::browser::Item,
         label: String,
         m0: (f32, f32),
@@ -255,6 +255,12 @@ pub enum Drag {
     },
     RackSel {
         from: usize,
+    },
+    /// A channel name press becomes a reorder only after the pointer moves.
+    RackChannel {
+        from: usize,
+        start: (f32, f32),
+        started: bool,
     },
     RackDots {
         x0: f32,

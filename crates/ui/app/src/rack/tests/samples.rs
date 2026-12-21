@@ -325,6 +325,8 @@ fn name_button_shows_the_icon_and_the_waveform() {
     let frames: Vec<f32> = (0..9600).flat_map(|i| [(i as f32 * 0.05).sin() * 0.8; 2]).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
     let mut app = lock_app();
+    let path = wav.to_string_lossy().into_owned();
+    assert!(app.state.session.samples.wave(&app.state.session.settings, &path).is_some(), "prepare the waveform");
     app.state.session.project.project_mut_for_test().channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
     app.state.session.control.settle(app.state.session.project.project_mut_for_test());
     app.state.raise(Win::ChannelRack);

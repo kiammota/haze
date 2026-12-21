@@ -185,7 +185,9 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             }
             None => {
                 let base = s.playlist.sel.clone();
-                app.drag = Some(Drag::Pl(PlDrag::Marquee { x0: x, y0: y, base, toggle: false }));
+                let original = base.clone();
+                app.drag =
+                    Some(Drag::Pl(PlDrag::Marquee { anchor: g.selection_point(x, y), base, toggle: false, original }));
             }
         }
         app.invalidate();
@@ -220,7 +222,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             // Any other tool: the right button is the Delete tool while held (also starting on empty grid).
             _ => {
                 arr_begin(s, "Arranger delete clip");
-                app.drag = Some(Drag::Pl(PlDrag::Erase));
+                app.drag = Some(Drag::Pl(PlDrag::Erase { last: (x, y) }));
                 erase_at(app, grid);
                 return;
             }
@@ -230,7 +232,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
     match tool {
         PlTool::Delete => {
             arr_begin(s, "Arranger delete clip");
-            app.drag = Some(Drag::Pl(PlDrag::Erase));
+            app.drag = Some(Drag::Pl(PlDrag::Erase { last: (x, y) }));
             erase_at(app, grid);
         }
         PlTool::Mute => {
@@ -262,6 +264,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         // is the selection; with Shift, the clips it touches change from selected to not and back.
         PlTool::Select => {
             let toggle = app.shift;
+            let original = s.playlist.sel.clone();
             let base = if toggle { s.playlist.sel.clone() } else { Vec::new() };
             let under = hit.map(|i| with_groups(&s.session, vec![i])).unwrap_or_default();
             s.playlist.sel = base.clone();
@@ -274,7 +277,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                     None => s.playlist.sel.push(i),
                 }
             }
-            app.drag = Some(Drag::Pl(PlDrag::Marquee { x0: x, y0: y, base, toggle }));
+            app.drag = Some(Drag::Pl(PlDrag::Marquee { anchor: g.selection_point(x, y), base, toggle, original }));
         }
         PlTool::Draw | PlTool::Paint => match hit {
             // Right-Shift+drag on empty grid with Draw / Paint: a quick slice line, as the Slice tool (§3).
@@ -293,6 +296,12 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 s.playlist.sel.clear();
                 let start = snap_place(s, &g, tick, alt);
                 let i = place(s, track, start);
+                if source_kind(&s.session, source_for(s, track)) == PickKind::Audio {
+                    let precise = snap_place_precise(s, &g, g.tick_at64(x), alt);
+                    let c = &mut arr_mut(&mut s.session).clips[i];
+                    let (a, b) = c.precise_range();
+                    c.set_precise_range(precise, precise + b - a);
+                }
                 let c = clips(&s.session)[i];
                 if tool == PlTool::Paint {
                     app.drag = Some(Drag::Pl(PlDrag::Paint { track, start, len: c.length.max(1) }));
@@ -379,20 +388,51 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
 
 /// Round a tick to the nearest snap line (Slice tool).
 pub(super) fn snap_round(s: &State, g: &PGeom, tick: f32, alt: bool) -> u32 {
-    if alt {
-        return tick.max(0.0).round() as u32;
+    snap_place(s, g, tick, alt)
+}
+
+/// Whether the pointer segment crosses a clip. The endpoints are in screen coordinates.
+fn crosses(r: Rect, a: (f32, f32), b: (f32, f32)) -> bool {
+    let (mut enter, mut leave) = (0.0_f32, 1.0_f32);
+    for (start, delta, lo, hi) in [(a.0, b.0 - a.0, r.x, r.right()), (a.1, b.1 - a.1, r.y, r.bottom())] {
+        if delta.abs() < f32::EPSILON {
+            if start < lo || start > hi {
+                return false;
+            }
+        } else {
+            let (u, v) = ((lo - start) / delta, (hi - start) / delta);
+            enter = enter.max(u.min(v));
+            leave = leave.min(u.max(v));
+            if enter > leave {
+                return false;
+            }
+        }
     }
-    let u = snap_unit(s, g.bar_w) as f32;
-    ((tick / u).round() * u).max(0.0) as u32
+    true
+}
+
+/// Erase the top clip on press, or all clips crossed during a drag, even between mouse events.
+pub(super) fn erase_to(app: &mut App, grid: Rect, from: (f32, f32)) {
+    let to = app.mouse;
+    let g = PGeom::new(&app.state, grid);
+    let idx: Vec<usize> = if from == to {
+        clip_at(&app.state.session, &g, to.0, to.1).into_iter().collect()
+    } else {
+        clips(&app.state.session)
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| crosses(g.clip_rect(c), from, to))
+            .map(|(i, _)| i)
+            .collect()
+    };
+    if !idx.is_empty() {
+        delete(&mut app.state, idx);
+        app.invalidate();
+    }
 }
 
 pub(super) fn erase_at(app: &mut App, grid: Rect) {
-    let (x, y) = app.mouse;
-    let g = PGeom::new(&app.state, grid);
-    if let Some(i) = clip_at(&app.state.session, &g, x, y) {
-        delete(&mut app.state, vec![i]);
-        app.invalidate();
-    }
+    erase_to(app, grid, app.mouse);
 }
 
 pub(super) fn mute_at(app: &mut App, grid: Rect, on: bool) {

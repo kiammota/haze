@@ -604,9 +604,9 @@ fn piano_snap() {
         app.alt = false;
     }
 
-    // Line follows the zoom (Â§4): 1/2 beat at 30 px per beat, a step at 600, no snapping from 768 up.
+    // Line refines beyond a step at high zoom and reaches individual ticks.
     pick(&mut app, EditorSnap::Main);
-    for (ppb, t, want) in [(30.0, 70.0, 48), (30.0, 80.0, 96), (600.0, 40.0, 48), (800.0, 40.3, 40)] {
+    for (ppb, t, want) in [(30.0, 70.0, 48), (30.0, 80.0, 96), (600.0, 40.0, 39), (800.0, 40.3, 40)] {
         app.state.piano.px_per_beat = ppb;
         frame(&mut app, &mut c, None);
         assert_eq!(place(&mut app, &mut c, t), want, "{ppb} px per beat");
@@ -627,22 +627,22 @@ fn piano_snap() {
     }
     piano::pattern_mut(&mut app.state.session).markers.clear();
 
-    // Moving snaps the distance, so an off-grid note keeps its offset; a resize snaps the change of length,
-    // down to one unit (one tick without a unit); Alt moves freely (Â§5, Â§8).
+    // The grabbed edge lands on the visible grid. A group retains its spacing, and Alt moves freely.
     pick(&mut app, EditorSnap::Main);
     put(&mut app, &[(40, 48, 60)]);
     drag(&mut app, &mut c, 50.0, 80.0);
-    assert_eq!(mine(&app), vec![(64, 48, 60)]);
+    assert_eq!(mine(&app), vec![(72, 48, 60)]);
     app.alt = true;
     drag(&mut app, &mut c, 74.0, 104.0);
     app.alt = false;
-    assert_eq!(mine(&app), vec![(94, 48, 60)]);
+    assert_eq!(mine(&app), vec![(102, 48, 60)]);
     put(&mut app, &[(40, 48, 60)]);
     drag(&mut app, &mut c, 87.0, 104.0);
-    assert_eq!(mine(&app), vec![(40, 72, 60)], "the end dragged +17 ticks lands on 112");
-    drag(&mut app, &mut c, 111.0, 20.0);
-    assert_eq!(mine(&app), vec![(40, 24, 60)], "a resize keeps one unit");
+    assert_eq!(mine(&app), vec![(40, 56, 60)], "the end dragged +17 ticks lands on 96");
+    drag(&mut app, &mut c, 95.0, 20.0);
+    assert_eq!(mine(&app), vec![(40, 1, 60)], "a resize keeps at least one tick");
     pick(&mut app, EditorSnap::Grid(Snap::None));
+    put(&mut app, &[(40, 24, 60)]);
     drag(&mut app, &mut c, 63.0, 20.0);
     assert_eq!(mine(&app), vec![(40, 1, 60)], "one tick without a unit");
     // Events: the dragged start goes to another note's edge within 5 px.

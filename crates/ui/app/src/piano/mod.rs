@@ -15,7 +15,14 @@ use crate::app::State;
 mod tests;
 
 mod geometry;
+mod selection;
+pub use self::selection::notes_in_selection;
+mod note_layout;
+pub use self::note_layout::NoteLayout;
 pub use self::geometry::ROW;
+pub use self::geometry::KEYBOARD_OFFSET;
+pub use self::geometry::BLACK_KEY_WIDTH;
+pub use self::geometry::is_black_key;
 pub use self::geometry::TOP_KEY;
 pub use self::geometry::Geom;
 pub use self::geometry::Lane;

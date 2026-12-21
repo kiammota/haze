@@ -6,12 +6,12 @@
 //! folder index, and the menu bar's ways in.
 // spec: ui/browser.md, ui/browser-commands.md
 
-use model::{ChannelKind, ClipSource};
+use model::ChannelKind;
 use ui::Rect;
 
 use crate::app::{Action, App, Drag, Win};
 use crate::playlist::{Cmd, Mark, PItem, Popup};
-use crate::playlist::{self as pl, PickKind};
+use crate::playlist as pl;
 use crate::views::browser as view;
 
 pub use crate::line_edit::{
@@ -64,6 +64,7 @@ pub use self::interaction::reveal;
 pub use self::interaction::DROP_PREVIEW_MIN_W;
 pub use self::interaction::DROP_PREVIEW_MAX_W;
 pub use self::interaction::playlist_drop_rect_geom;
+pub use self::interaction::playlist_drop_rect_precise;
 pub use self::interaction::clear_search;
 pub use self::interaction::search_hit_char;
 
@@ -73,6 +74,8 @@ mod input;
 
 mod files;
 pub use self::files::{list_dir, Entry};
+
+pub(crate) mod playlist_drop;
 
 pub mod pick;
 pub mod index;

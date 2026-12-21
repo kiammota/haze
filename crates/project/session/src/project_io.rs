@@ -461,6 +461,9 @@ pub fn write_in_with_mode(
     if crate::project_files::is_flp(target) && crate::clip_reverse::used(&ses.project) {
         lost.push("audio clip pitch, pan and reverse");
     }
+    if crate::project_files::is_flp(target) && crate::clip_precision::used(&ses.project) {
+        lost.push("fractional audio clip positions");
+    }
     // Hosted CLAP / VST3 plugins are written as wrapped plugins with their current state (spec: flp/events/plugins.md).
     let mut proj = ses.project.clone();
     crate::edit::rack::as_saved(&mut proj);

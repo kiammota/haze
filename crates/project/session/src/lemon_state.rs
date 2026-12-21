@@ -50,13 +50,16 @@ const CLIP_CHANNEL: u8 = 1;
 /// The features a project can use that a Haze without them cannot play: one is named here when it is added,
 /// and [`used`] names it for a project that uses it. A build that opens a file naming one it does not know says so
 /// (`unknown_features`).
-pub const FEATURES: &[&str] = &[crate::clip_reverse::FEATURE];
+pub const FEATURES: &[&str] = &[crate::clip_reverse::FEATURE, crate::clip_precision::FEATURE];
 
 /// The features of [`FEATURES`] that `s` uses.
 fn used(s: &crate::session::Session) -> Vec<&'static str> {
     let mut v = Vec::new();
     if crate::clip_reverse::used(&s.project) {
         v.push(crate::clip_reverse::FEATURE);
+    }
+    if crate::clip_precision::used(&s.project) {
+        v.push(crate::clip_precision::FEATURE);
     }
     v
 }
@@ -142,6 +145,7 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
     v.push(track_locks(s));
     v.push(track_opacities(s));
     v.push(crate::clip_reverse::event(&s.project));
+    v.push(crate::clip_precision::event(&s.project));
     v.push(note_locks(looks));
     v.push(features(s));
     v.push(object_ids(s));
@@ -231,6 +235,9 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
     }
     if let Some(d) = read(lemon::CLIP_PROPS) {
         crate::clip_reverse::read(s.project.for_lemon_load(load), &d[1..]);
+    }
+    if let Some(d) = read(lemon::CLIP_SUBTICKS) {
+        crate::clip_precision::read(s.project.for_lemon_load(load), &d[1..]);
     }
     if let Some(d) = read(lemon::ICONS) {
         read_icons(s, &d[1..], load);

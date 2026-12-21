@@ -32,7 +32,7 @@ impl App {
     /// pattern or a channel of the project). The shell gives its moves and its release to the surface under the
     /// cursor on screen, the main window's or a detached window's (`State::drag_on`).
     pub fn cross_drag(&self) -> bool {
-        matches!(self.drag, Some(Drag::Browser { .. }))
+        matches!(self.drag, Some(Drag::Transfer { .. }))
     }
 
     /// Runs `f` on surface `on`: a detached window's (`on_surface`), or the main window's (`None`).
@@ -175,8 +175,9 @@ impl App {
         if (x - x0).abs() > 3.0 || (y - y0).abs() > 3.0 {
             crate::note_props::moved(&mut self.state);
         }
-        let unit = crate::piano_snap::unit(&self.state).unwrap_or(1);
-        let from = orig.first().map_or(0, |&(_, o)| if resize { o.position + o.length.max(unit) } else { o.position });
+        let length = |n: &Note| if n.length == 0 { g.step } else { n.length };
+        let from =
+            orig.first().map_or(0, |&(_, o)| if resize { o.position.saturating_add(length(&o)) } else { o.position });
         let skip: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
         let mut dt = crate::piano_snap::delta(&self.state, &g, from, (x - x0) / g.ppt, self.alt, &skip);
         let mut held = None;
@@ -192,11 +193,13 @@ impl App {
         let scale_at = |t: u32| spans.iter().take_while(|&&(at, _)| at <= t).last().map_or(0xFFF, |&(_, k)| k);
         let p = piano::pattern_mut(&mut s.session);
         if resize {
+            // All selected notes share the same delta, even when one reaches its minimum length.
+            let min_len = orig.iter().map(|(_, n)| i64::from(length(n))).min().unwrap_or(1);
+            let max_len = orig.iter().map(|(_, n)| i64::from(length(n))).max().unwrap_or(1);
+            dt = dt.clamp(1 - min_len, i64::from(u32::MAX) - max_len);
             for &(i, o) in orig {
                 if let Some(n) = p.notes.get_mut(i) {
-                    // The shortest note a resize leaves is one unit (spec: ui/piano-snap.md §8).
-                    let len = i64::from(o.length.max(unit)) + dt;
-                    n.length = len.max(i64::from(unit)) as u32;
+                    n.length = if dt == 0 { o.length } else { (i64::from(length(&o)) + dt) as u32 };
                 }
             }
             let first = orig.first().and_then(|&(i, _)| p.notes.get(i)).map(|n| n.length);
@@ -208,7 +211,8 @@ impl App {
             let dk = if self.shift { 0 } else { (g.key_at(y) - g.key_at(y0)).clamp(-131, 131) };
             // Keep every note at or after tick 0 and inside the key range.
             let min_pos = orig.iter().map(|(_, o)| i64::from(o.position)).min().unwrap_or(0);
-            dt = dt.max(-min_pos);
+            let max_pos = orig.iter().map(|(_, o)| i64::from(o.position)).max().unwrap_or(0);
+            dt = dt.clamp(-min_pos, i64::from(u32::MAX) - max_pos);
             let lo = orig.iter().map(|(_, o)| i32::from(o.key)).min().unwrap_or(0);
             let hi = orig.iter().map(|(_, o)| i32::from(o.key)).max().unwrap_or(0);
             let dk = dk.clamp(-lo, crate::piano::TOP_KEY - hi);
@@ -256,13 +260,7 @@ impl App {
         if !g.grid.contains(x, y) {
             return;
         }
-        let ch = piano::channel(&self.state);
-        let hit = piano::notes(&self.state.session)
-            .iter()
-            .enumerate()
-            .rev()
-            .find(|(_, n)| Some(n.channel) == ch && g.note_rect(n).is_some_and(|r| r.contains(x, y)))
-            .map(|(i, _)| i);
+        let hit = piano::note_at(&self.state, &g, x, y);
         if let Some(i) = hit {
             // A grouped note takes its group along (spec: ui/piano-note-groups.md §3).
             let idx = crate::note_groups::with_groups(piano::notes(&self.state.session), vec![i]);

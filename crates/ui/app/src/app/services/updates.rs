@@ -93,6 +93,19 @@ impl App {
         }
         if now.sounding != old.sounding {
             self.damage_live(Live::Sounding);
+            if self.state.shown(Win::PianoRoll)
+                && let Some(channel) = piano::channel(&self.state)
+            {
+                let keys: Vec<i32> = old
+                    .sounding
+                    .iter()
+                    .filter(|p| !now.sounding.contains(p))
+                    .chain(now.sounding.iter().filter(|p| !old.sounding.contains(p)))
+                    .filter(|&&(ch, _)| ch == channel)
+                    .map(|&(_, key)| i32::from(key))
+                    .collect();
+                self.damage_piano_keys(keys);
+            }
         }
     }
 
@@ -132,6 +145,13 @@ impl App {
         self.recovery_tick();
         // Things the interface added get their ids before anything looks them up (`control::ids`).
         let events = crate::ui_events::take_ui_events();
+        if events.contains(crate::ui_events::UiEvent::AsyncWork) && self.state.session.samples.take_display_updates() {
+            for win in [Win::Playlist, Win::ChannelRack, Win::Browser] {
+                if self.state.shown(win) {
+                    self.damage_win(win);
+                }
+            }
+        }
         let mut completed = self.drop_imports.drain();
         if self.modal_open() {
             self.deferred_drop_results.extend(completed);
@@ -186,6 +206,8 @@ impl App {
         // CPU panel (spec: ui/main-window.md Â§13) and the Plugin performance monitor: a reading at the panel's refresh
         // rate.
         let now = crate::anim::now();
+        self.rack_drag_scroll_tick(now);
+        self.playlist_drag_scroll_tick(now);
         self.recovery_capture_tick(now);
         self.song_pos_tick(now);
         self.hold_tick(now);

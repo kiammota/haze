@@ -240,11 +240,66 @@ fn horizontal_zoom_keeps_grid_subdivisions_readable() {
     let ppq = 960;
     assert_eq!(grid_ticks(ppq, BAR_W), ppq * 4);
     assert_eq!(grid_ticks(ppq, 600.0), ppq / 4);
-    let fine = grid_ticks(ppq, MAX_BAR_W);
-    assert!(fine < ppq / 4);
-    let spacing = MAX_BAR_W / 4.0 * fine as f32 / ppq as f32;
-    assert!((24.0..48.0).contains(&spacing));
+    let ppt = f64::from(MAX_BAR_W) / f64::from(ppq * 4);
+    let fine = grid_interval(Snap::Line, ppq, ppq * 4, ppt);
+    assert!(fine < 1.0 && fine * ppt <= 1.0 && fine * ppt > 0.5);
     const { assert!(MIN_BAR_W < 4.0 && MAX_BAR_W > 600.0) };
+}
+
+#[test]
+fn adaptive_snap_refines_audio_positions_without_changing_fixed_divisions() {
+    let app = app();
+    let mut s = app.state;
+    let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+    s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Line);
+    let mut previous = f64::INFINITY;
+    for width in [BAR_W, 600.0, 7680.0, MAX_BAR_W] {
+        s.playlist_bar_w = width;
+        let g = PGeom::new(&s, grid);
+        let unit = grid_interval(Snap::Line, g.ppq, g.ppq * 4, f64::from(g.ppt));
+        assert!(unit < previous);
+        previous = unit;
+        let placed = snap_place_precise(&s, &g, 20.12345, false);
+        assert!(((placed / unit).round() - placed / unit).abs() < 1e-8);
+        assert_eq!(snap_place_precise(&s, &g, 20.12345, true), 20.12345);
+    }
+    let g = PGeom::new(&s, grid);
+    let fixed = [
+        (Snap::SixthStep, 24.0),
+        (Snap::QuarterStep, 16.0),
+        (Snap::ThirdStep, 12.0),
+        (Snap::HalfStep, 8.0),
+        (Snap::SixthBeat, 6.0),
+        (Snap::QuarterBeat, 4.0),
+        (Snap::ThirdBeat, 3.0),
+        (Snap::HalfBeat, 2.0),
+    ];
+    for (sn, divisor) in fixed {
+        s.playlist.snap = crate::snap::EditorSnap::Grid(sn);
+        let unit = f64::from(g.ppq) / divisor;
+        assert_eq!(grid_interval(sn, g.ppq, g.ppq * 4, f64::from(g.ppt)), unit);
+        assert!((snap_place_precise(&s, &g, unit * 2.2, false) - unit * 2.0).abs() < 1e-8);
+    }
+}
+
+#[test]
+fn precise_snap_respects_cell_none_events_and_signature_boundaries() {
+    let app = app();
+    let mut s = app.state;
+    s.playlist_bar_w = MAX_BAR_W;
+    let g = PGeom::new(&s, Rect::new(0.0, 0.0, 1000.0, 500.0));
+    s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Cell);
+    let unit = grid_interval(Snap::Cell, g.ppq, g.ppq * 4, f64::from(g.ppt));
+    assert!((snap_place_precise(&s, &g, unit * 2.9, false) - unit * 2.0).abs() < 1e-8);
+    s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::None);
+    assert_eq!(snap_place_precise(&s, &g, 12.345, false), 12.345);
+    s.playlist.snap = crate::snap::EditorSnap::Events;
+    let mut c = Clip::new(20, 10, 0, ClipSource::Pattern(1));
+    c.set_precise_range(20.25, 30.5);
+    arr_mut(&mut s.session).clips = vec![c];
+    assert_eq!(snap_place_precise(&s, &g, 20.26, false), 20.25);
+    assert!((super::clips::snap_edge_precise(&s, &g, 20.25, 0.03, false, &[0]) - 0.03).abs() < 1e-8);
+    assert!((snap_place_precise(&s, &g, 40.123, false) - 40.123).abs() < 1e-8);
 }
 
 /// The playlist's bars are the project's (3/8: 144 ticks at PPQ 96), not always four beats; Snap > Bar and the
@@ -268,11 +323,7 @@ fn bars_follow_the_time_signature() {
     assert_eq!(snap_place(s, &g, 230.0, false), 288);
     assert_eq!(snap_down(s, &g, 300.0, false), 288);
     s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Step);
-    assert_eq!(
-        snap_place(s, &g, 300.0, false),
-        288 + 24,
-        "a step counted from the bar's start (12 ticks off is half a step)"
-    );
+    assert_eq!(snap_place(s, &g, 300.0, false), 288 + 12, "a step is one quarter of the eighth-note beat in 3/8");
     // 4/4 again, a 3/4 marker at bar 3 (tick 768): its bars are 288 ticks and count on from the 3rd.
     s.session.project.project_mut_for_test().bar = None;
     add_marker(&mut s.session, sig(768, 3, 4));

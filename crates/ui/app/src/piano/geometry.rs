@@ -4,6 +4,16 @@ use super::*;
 pub const ROW: f32 = 18.0;
 /// Highest key (B10); the lowest is 0 (C0) (§3).
 pub const TOP_KEY: i32 = 131;
+/// Distance from the keyboard's left edge to the note grid.
+pub const KEYBOARD_OFFSET: f32 = 73.0;
+/// Width of the black keys, measured from the keyboard's left edge.
+pub const BLACK_KEY_WIDTH: f32 = 45.0;
+/// Minimum width of a note on screen, in logical pixels.
+pub(super) const NOTE_MIN_WIDTH: f32 = 3.0;
+
+pub fn is_black_key(key: i32) -> bool {
+    matches!(key.rem_euclid(12), 1 | 3 | 6 | 8 | 10)
+}
 
 /// Mapping between grid pixels and ticks / keys for one frame.
 pub struct Geom {
@@ -53,6 +63,16 @@ impl Geom {
         (d % bar == 0, d % beat == 0)
     }
 
+    /// Start, end and beat length of the bar containing a tick, including shortened signature bars.
+    pub fn bar_at(&self, tick: u32) -> (u32, u32, u32) {
+        let i = self.bars.partition_point(|r| r.0 <= tick).saturating_sub(1);
+        let (start, bar, beat) = self.bars[i];
+        let bar = bar.max(1);
+        let at = start.saturating_add(tick.saturating_sub(start) / bar * bar);
+        let end = self.bars.get(i + 1).map_or(at.saturating_add(bar), |n| at.saturating_add(bar).min(n.0));
+        (at, end.max(at.saturating_add(1)), beat.max(1))
+    }
+
     /// The bar lines before `end` ticks, with their bar numbers from 1.
     pub fn bar_lines(&self, end: f32) -> Vec<(u32, u32)> {
         let mut out = Vec::new();
@@ -84,6 +104,27 @@ impl Geom {
         TOP_KEY - ((y - self.grid.y + self.scroll_y) / self.row).floor() as i32
     }
 
+    /// The key under the pointer on the keyboard. Beyond the black keys, each half of a
+    /// black-key row belongs to the neighboring white key.
+    pub fn keyboard_key_at(&self, x: f32, y: f32) -> i32 {
+        let key = self.key_at(y);
+        let black_end = self.grid.x - KEYBOARD_OFFSET + BLACK_KEY_WIDTH;
+        let key = if is_black_key(key) && x >= black_end {
+            if y < self.y_of(key) + self.row / 2.0 { key + 1 } else { key - 1 }
+        } else {
+            key
+        };
+        key.clamp(0, TOP_KEY)
+    }
+
+    /// Vertical extent of a white key, including its shoulders next to the black keys.
+    pub fn white_key_span(&self, key: i32) -> (f32, f32) {
+        let y = self.y_of(key);
+        let top = y - if is_black_key(key + 1) { self.row / 2.0 } else { 0.0 };
+        let bottom = y + self.row + if is_black_key(key - 1) { self.row / 2.0 } else { 0.0 };
+        (top, bottom)
+    }
+
     /// Where `y` is in its key row: 0 at the bottom edge, 1 at the top (Snap to scale, spec: ui/piano-scale-snap.md §2).
     pub fn key_frac(&self, y: f32) -> f32 {
         let r = (y - self.grid.y + self.scroll_y) / self.row;
@@ -105,7 +146,7 @@ impl Geom {
         }
         let len = if n.length == 0 { self.step } else { n.length };
         let x = self.x_of(n.position as f32);
-        let w = (len as f32 * self.ppt).max(3.0);
+        let w = (len as f32 * self.ppt).max(NOTE_MIN_WIDTH);
         Some(Rect::new(x, self.y_of(key), w, (self.row - 1.0).max(1.0)))
     }
 }
@@ -281,4 +322,36 @@ impl Lane {
 /// Top of a velocity lollipop: `velocity / 128` of the panel height (§7).
 pub fn velocity_y(panel: Rect, velocity: u8) -> f32 {
     panel.bottom() - f32::from(velocity) / 128.0 * panel.h
+}
+
+#[cfg(test)]
+mod keyboard_tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_hit_testing_matches_white_shoulders_at_each_zoom() {
+        let mut app = crate::app::App::new(None);
+        let grid = Rect::new(100.0, 40.0, 800.0, 500.0);
+        for row in [6.0, 10.0, 18.0, 30.0, 48.0] {
+            app.state.piano.row_h = row;
+            app.state.piano.scroll_y = 17.0;
+            let g = Geom::new(&app.state, grid);
+            let left = grid.x - KEYBOARD_OFFSET;
+            let right = left + BLACK_KEY_WIDTH + 1.0;
+            for key in 1..TOP_KEY {
+                let y = g.y_of(key);
+                if is_black_key(key) {
+                    assert_eq!(g.keyboard_key_at(left + 4.0, y + row * 0.25), key);
+                    assert_eq!(g.keyboard_key_at(right, y + row * 0.25), key + 1);
+                    assert_eq!(g.keyboard_key_at(right, y + row * 0.75), key - 1);
+                    let (lower_top, _) = g.white_key_span(key - 1);
+                    let (_, upper_bottom) = g.white_key_span(key + 1);
+                    assert_eq!(lower_top, upper_bottom);
+                    assert_eq!(lower_top, y + row / 2.0);
+                } else {
+                    assert_eq!(g.keyboard_key_at(right, y + row / 2.0), key);
+                }
+            }
+        }
+    }
 }

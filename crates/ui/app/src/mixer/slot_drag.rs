@@ -337,7 +337,7 @@ mod tests {
         paint(&mut a, &mut c);
         let r = rect(&a, &Action::Mix(MHit::Strip(4)));
         let (n, steps) = (a.state.session.project.channels.len(), a.state.session.history.at());
-        a.drag = Some(Drag::Browser {
+        a.drag = Some(Drag::Transfer {
             item: Item::Sample(path.clone()),
             label: "Grv Clap 03".into(),
             m0: (0.0, 0.0),

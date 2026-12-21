@@ -146,28 +146,21 @@ pub fn finish_edit(s: &mut State) {
     }
 }
 
-/// This channel's note under (x, y), topmost (last drawn) first.
+/// This channel's frontmost visible note under the pointer, in paint order.
 pub fn note_at(s: &State, g: &Geom, x: f32, y: f32) -> Option<usize> {
-    let ch = channel(s);
-    notes(&s.session)
-        .iter()
-        .enumerate()
-        .rev()
-        .find(|(_, n)| Some(n.channel) == ch && g.note_rect(n).is_some_and(|r| r.contains(x, y)))
-        .map(|(i, _)| i)
+    super::NoteLayout::new(g, notes(&s.session), channel(s)).at(x, y)
 }
 
 /// This channel's notes whose rect touches `r` (grid pixels).
 pub fn notes_in(s: &State, g: &Geom, r: Rect) -> Vec<usize> {
-    let ch = channel(s);
-    notes(&s.session)
-        .iter()
-        .enumerate()
-        .filter(|(_, n)| {
-            Some(n.channel) == ch
-                && g.note_rect(n).is_some_and(|nr| nr.intersect(&r).w > 0.0 && nr.intersect(&r).h > 0.0)
-        })
-        .map(|(i, _)| i)
+    let r = r.intersect(&g.grid);
+    if r.is_empty() {
+        return Vec::new();
+    }
+    let notes = notes(&s.session);
+    let layout = super::NoteLayout::new(g, notes, channel(s));
+    (0..notes.len())
+        .filter(|&i| layout.rect(i).is_some_and(|nr| nr.intersect(&r).w > 0.0 && nr.intersect(&r).h > 0.0))
         .collect()
 }
 

@@ -12,21 +12,23 @@ use crate::piano_tools::NCmd;
 use crate::playlist::{Cmd, Mark, PItem, Popup, Snap};
 use crate::snap::EditorSnap;
 
-/// From this zoom (px per beat) up, Line does not snap (§4: FL's maximum zoom; §8).
-const NO_LINE_PPB: f32 = 768.0;
-/// Line takes the smallest unit at least this wide (§4).
-const LINE_MIN_PX: f32 = 10.0;
 /// Events and Markers catch a target this close (§3).
 const CATCH_PX: f32 = 5.0;
 
-/// Line's unit at a zoom (§4): the smallest of step, 1/2 beat, beat and bar at least 10 px wide; one tick from
-/// 768 px per beat up.
+/// Adaptive snap follows the same zoom-dependent intervals as the Playlist, down to the MIDI tick.
 pub fn line_unit(ppq: u32, px_per_beat: f32) -> u32 {
-    if px_per_beat >= NO_LINE_PPB {
-        return 1;
+    let ppq = ppq.max(1);
+    adaptive(ppq, ppq.saturating_mul(4), f64::from(px_per_beat) / f64::from(ppq))
+}
+
+fn adaptive(beat: u32, bar: u32, ppt: f64) -> u32 {
+    let beat = beat.max(1);
+    let mut unit =
+        [beat / 4, beat / 2, beat].into_iter().find(|&u| u > 0 && f64::from(u) * ppt >= 10.0).unwrap_or(bar.max(1));
+    while unit > 1 && f64::from(unit) * ppt > 24.0 {
+        unit = (unit / 2).max(1);
     }
-    let px = |u: u32| u as f32 * px_per_beat / ppq as f32;
-    [ppq / 4, ppq / 2, ppq].into_iter().find(|&u| u > 0 && px(u) >= LINE_MIN_PX).unwrap_or(ppq * 4).max(1)
+    unit
 }
 
 /// A setting's unit in ticks at a zoom, Main read as `global` (§3); None for (none), Events and Markers.
@@ -44,7 +46,82 @@ fn ppq(s: &State) -> u32 {
 
 /// The current setting's unit at the piano roll's zoom.
 pub fn unit(s: &State) -> Option<u32> {
-    unit_of(s.piano.snap, s.global_snap.now, ppq(s), s.piano.px_per_beat)
+    let g = Geom::new(s, ui::Rect::default());
+    interval(s, &g, 0).map(|u| u.round().max(1.0) as u32)
+}
+
+/// The active interval in the current signature bar. Piano notes have whole-tick positions.
+pub fn interval(s: &State, g: &Geom, tick: u32) -> Option<f64> {
+    let snap = s.piano.snap.grid(s.global_snap.now)?;
+    if snap == Snap::None {
+        return None;
+    }
+    let (start, end, beat) = g.bar_at(tick);
+    if matches!(snap, Snap::Line | Snap::Cell) {
+        return Some(f64::from(adaptive(beat, end - start, f64::from(g.ppt))));
+    }
+    Some(crate::playlist::grid_interval(snap, beat, end - start, f64::from(g.ppt)).max(1.0))
+}
+
+fn grid_position(s: &State, g: &Geom, tick: f32, floor: bool) -> u32 {
+    let t = tick.max(0.0);
+    let (start, end, _) = g.bar_at(t as u32);
+    let Some(unit) = interval(s, g, start) else { return if floor { t.floor() as u32 } else { t.round() as u32 } };
+    let n = (f64::from(t) - f64::from(start)).max(0.0) / unit;
+    let cell = floor || s.piano.snap.grid(s.global_snap.now) == Some(Snap::Cell);
+    // Fixed subdivisions can fall between MIDI ticks. Match the rounded line shown on screen.
+    let n = if cell { ((f64::from(t.floor()) - f64::from(start) + 0.5).max(0.0) / unit).floor() } else { n.round() };
+    let at = (f64::from(start) + n * unit).round().min(f64::from(end));
+    if !cell && f64::from(end) - f64::from(t) < (at - f64::from(t)).abs() { end } else { at as u32 }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GridLine {
+    Bar,
+    Beat,
+    Division,
+}
+
+/// Visible grid lines, using the same bar-local intervals as note placement.
+/// Lines closer than four physical pixels are skipped by whole intervals.
+pub fn lines(s: &State, g: &Geom, left: f32, right: f32, scale: f32) -> Vec<(u32, GridLine)> {
+    let lo = g.tick_at(left).max(0.0) as u32;
+    let hi = g.tick_at(right).max(0.0).ceil() as u32;
+    let mut at = g.bar_at(lo).0;
+    let mut out = Vec::new();
+    let px = f64::from(g.ppt) * f64::from(scale.max(1.0));
+    while at <= hi {
+        let (_, end, beat) = g.bar_at(at);
+        if at >= lo {
+            out.push((at, GridLine::Bar));
+        }
+        let mut add = |unit: f64, kind| {
+            let stride = (4.0 / (unit * px)).ceil().max(1.0);
+            let step = unit * stride;
+            let first = ((f64::from(lo.saturating_sub(at)) / step).ceil() * step).max(step);
+            let mut rel = first;
+            while f64::from(at) + rel < f64::from(end) && f64::from(at) + rel <= f64::from(hi) + 0.5 {
+                let tick = (f64::from(at) + rel).round() as u32;
+                if tick > at && tick >= lo && (kind == GridLine::Beat || !(tick - at).is_multiple_of(beat)) {
+                    out.push((tick, kind));
+                }
+                let next = rel + step;
+                if next <= rel {
+                    break;
+                }
+                rel = next;
+            }
+        };
+        add(f64::from(beat), GridLine::Beat);
+        if let Some(unit) = interval(s, g, at) {
+            add(unit, GridLine::Division);
+        }
+        if end <= at {
+            break;
+        }
+        at = end;
+    }
+    out
 }
 
 /// What Events and Markers catch (§3): the starts and ends of the pattern's notes (the other channels' too while
@@ -84,38 +161,34 @@ fn catch(targets: &[u32], tick: f32, ppt: f32) -> Option<u32> {
 pub fn place(s: &State, g: &Geom, tick: f32, alt: bool) -> u32 {
     let t = tick.max(0.0);
     if alt {
-        return t as u32;
+        return t.round() as u32;
     }
     if let Some(c) = catch(&targets(s, &[]), t, g.ppt) {
         return c;
     }
-    match unit(s) {
-        Some(u) if s.piano.snap.grid(s.global_snap.now) == Some(Snap::Cell) => t as u32 / u * u,
-        Some(u) => (t / u as f32).round() as u32 * u,
-        None => t as u32,
-    }
+    grid_position(s, g, t, false)
 }
 
 /// A move's or resize's distance (§5, §8): rounded to the unit, whole ticks without one; for Events and Markers
 /// the dragged edge (at `from`) goes to a target within 5 px. Alt: no snapping. `skip`: the dragged notes.
 pub fn delta(s: &State, g: &Geom, from: u32, dt: f32, alt: bool, skip: &[usize]) -> i64 {
+    if dt == 0.0 {
+        return 0;
+    }
     if alt {
         return dt.round() as i64;
     }
     if let Some(c) = catch(&targets(s, skip), from as f32 + dt, g.ppt) {
         return i64::from(c) - i64::from(from);
     }
-    match unit(s) {
-        Some(u) => (dt / u as f32).round() as i64 * i64::from(u),
-        None => dt.round() as i64,
-    }
+    i64::from(grid_position(s, g, from as f32 + dt, false)) - i64::from(from)
 }
 
 /// The start of the unit `tick` is in (the tick itself without a unit): the event panel's channel lanes set a
 /// point in every unit the pointer crosses (§8).
 pub fn cell(s: &State, tick: f32) -> u32 {
-    let t = tick.max(0.0) as u32;
-    unit(s).map_or(t, |u| t - t % u)
+    let g = Geom::new(s, ui::Rect::default());
+    grid_position(s, &g, tick, true)
 }
 
 /// The Snap menu (§2). The caller opens it 11 px left of and below the button's centre (§1).
@@ -169,13 +242,14 @@ pub fn hint(s: &State) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use model::TimeMarker;
 
     #[test]
     fn line_follows_the_zoom() {
-        // §4 at PPQ 96: a step down to 10 px wide, then 1/2 beat, beat, bar; none at FL's maximum zoom.
-        assert_eq!(line_unit(96, 768.0), 1);
+        // Subdivisions refine beyond a step as zoom increases.
+        assert_eq!(line_unit(96, 768.0), 3);
         assert_eq!(line_unit(96, 1600.0), 1);
-        assert_eq!(line_unit(96, 747.8), 24);
+        assert_eq!(line_unit(96, 747.8), 3);
         assert_eq!(line_unit(96, 96.0), 24);
         assert_eq!(line_unit(96, 40.0), 24);
         assert_eq!(line_unit(96, 39.0), 48);
@@ -198,6 +272,121 @@ mod tests {
         assert_eq!(unit_of(EditorSnap::Main, Snap::Beat, 96, 96.0), Some(96));
         assert_eq!(unit_of(EditorSnap::Main, Snap::Cell, 96, 20.0), Some(48));
         assert_eq!(unit_of(EditorSnap::Main, Snap::None, 96, 96.0), None);
+    }
+
+    #[test]
+    fn placement_and_grid_follow_signature_zoom_and_fixed_settings() {
+        let mut app = crate::app::App::new(None);
+        let s = &mut app.state;
+        s.session.project.project_mut_for_test().ppq = 96;
+        let sig = |at, numerator, denominator| TimeMarker {
+            kind: TimeMarker::SIGNATURE,
+            numerator,
+            denominator,
+            ..TimeMarker::new(at, "")
+        };
+        piano::pattern_mut(&mut s.session).markers = vec![sig(0, 3, 8), sig(192, 5, 4)];
+        s.piano.snap = EditorSnap::Grid(Snap::HalfBeat);
+        s.piano.px_per_beat = 96.0;
+        let rect = ui::Rect::new(0.0, 0.0, 1000.0, 400.0);
+        let g = Geom::new(s, rect);
+        assert_eq!(g.bar_at(0), (0, 144, 48));
+        assert_eq!(g.bar_at(160), (144, 192, 48));
+        assert_eq!(g.bar_at(192), (192, 672, 96));
+        assert_eq!(interval(s, &g, 0), Some(24.0));
+        assert_eq!(interval(s, &g, 192), Some(48.0));
+        let grid = lines(s, &g, rect.x, rect.right(), 1.0);
+        assert!(grid.contains(&(0, GridLine::Bar)));
+        assert!(grid.contains(&(24, GridLine::Division)));
+        assert!(grid.contains(&(48, GridLine::Beat)));
+        assert!(grid.contains(&(144, GridLine::Bar)));
+        assert!(grid.contains(&(192, GridLine::Bar)));
+        for &(tick, _) in &grid {
+            assert_eq!(place(s, &g, tick as f32, false), tick, "visible snap line at {tick}");
+        }
+        assert_eq!(place(s, &g, 35.0, false), 24);
+        assert_eq!(place(s, &g, 35.0, true), 35);
+        assert_eq!(delta(s, &g, 7, 18.0, false, &[]), 17);
+        assert_eq!(delta(s, &g, 7, 18.0, true, &[]), 18);
+
+        for bpm in [60.0, 120.0, 220.0] {
+            s.session.project.project_mut_for_test().tempo = Some(bpm);
+            for zoom in [6.0, 24.0, 96.0, 384.0, 1600.0] {
+                s.piano.px_per_beat = zoom;
+                let g = Geom::new(s, rect);
+                s.piano.snap = EditorSnap::Grid(Snap::HalfBeat);
+                assert_eq!(interval(s, &g, 0), Some(24.0), "fixed at {bpm} BPM, {zoom} px");
+                s.piano.snap = EditorSnap::Grid(Snap::Line);
+                let adaptive = interval(s, &g, 0).unwrap();
+                assert!((1.0..=144.0).contains(&adaptive));
+                assert_eq!(place(s, &g, 35.0, true), 35);
+            }
+        }
+        s.piano.snap = EditorSnap::Grid(Snap::None);
+        let g = Geom::new(s, rect);
+        assert_eq!(place(s, &g, 35.0, false), 35);
+    }
+
+    #[test]
+    fn drag_selection_and_resize_leave_ghosts_untouched_and_undo() {
+        let mut app = crate::app::App::new(None);
+        app.state.z = vec![crate::app::Win::PianoRoll];
+        app.state.selected_channel = 0;
+        app.state.piano.snap = EditorSnap::Grid(Snap::Step);
+        let ch = piano::channel(&app.state).unwrap();
+        let other = app.state.session.project.channels.iter().find(|c| c.index != ch).unwrap().index;
+        let first = model::Note { length: 24, key: 60, ..model::Note::step(ch, 24) };
+        let second = model::Note { length: 12, key: 64, ..model::Note::step(ch, 72) };
+        let ghost = model::Note { length: 24, key: 67, ..model::Note::step(other, 96) };
+        piano::pattern_mut(&mut app.state.session).notes = vec![first, second, ghost];
+        app.state.piano.select(app.state.pattern(), ch, vec![0, 1]);
+        let mut canvas = ui::Canvas::new(1920, 1080, 1.0).expect("canvas");
+        app.paint(&mut canvas, None);
+        let g = app.piano_geom().expect("piano grid");
+        let x = g.x_of(24.0);
+        let y = g.y_of(60) + 4.0;
+        app.state.piano.held = Some(60);
+        piano::snapshot(&mut app.state.session);
+        app.mouse = (x + 18.0 * g.ppt, y);
+        app.drag_notes(x, y, &[(0, first), (1, second)], false);
+        let notes = piano::notes(&app.state.session);
+        assert_eq!((notes[0].position, notes[1].position, notes[2]), (48, 96, ghost));
+        assert_eq!(app.state.piano.selection(app.state.pattern(), Some(ch)), [0, 1]);
+        piano::finish_edit(&mut app.state);
+        assert!(crate::history_ui::undo(&mut app.state).is_some());
+        assert_eq!(piano::notes(&app.state.session), [first, second, ghost]);
+        assert!(crate::history_ui::redo(&mut app.state).is_some());
+        assert_eq!(piano::notes(&app.state.session)[0].position, 48);
+        assert!(crate::history_ui::undo(&mut app.state).is_some());
+
+        piano::snapshot(&mut app.state.session);
+        app.mouse = (x - 36.0 * g.ppt, y);
+        app.drag_notes(x, y, &[(0, first), (1, second)], true);
+        let notes = piano::notes(&app.state.session);
+        assert_eq!((notes[0].length, notes[1].length, notes[2]), (13, 1, ghost));
+        assert!(crate::history_ui::undo(&mut app.state).is_some());
+        assert_eq!(piano::notes(&app.state.session), [first, second, ghost]);
+    }
+
+    #[test]
+    fn zoom_changes_snap_without_moving_notes() {
+        let mut app = crate::app::App::new(None);
+        let s = &mut app.state;
+        let ch = piano::channel(s).unwrap();
+        let note = model::Note { length: 37, key: 60, ..model::Note::step(ch, 53) };
+        piano::pattern_mut(&mut s.session).notes = vec![note];
+        s.piano.snap = EditorSnap::Grid(Snap::Line);
+        s.piano.scroll_x = 20.0;
+        let rect = ui::Rect::new(100.0, 0.0, 800.0, 400.0);
+        let g = Geom::new(s, rect);
+        let pointer = 400.0;
+        let anchor = g.tick_at(pointer);
+        let old_interval = interval(s, &g, 0).unwrap();
+        piano::zoom_time(s, &g, pointer, 96.0, 10.0);
+        let zoomed = Geom::new(s, rect);
+        assert!((zoomed.tick_at(pointer) - anchor).abs() < 0.01);
+        assert!(interval(s, &zoomed, 0).unwrap() < old_interval);
+        assert_eq!(piano::notes(&s.session), [note]);
     }
 
     #[test]

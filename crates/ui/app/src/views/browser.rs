@@ -90,7 +90,7 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
     ui.c.fill_rect(outer, t.s(0x0b1419));
     ui.c.fill_rect(inner, if looped { t.s(0x261c21) } else { t.s(0x131c21) });
     let hov = ui.hit(inner, Action::BrowserWave, "Click to play the sample from its start");
-    let wave = s.session.samples.wave(&s.session.settings, sample);
+    let wave = s.session.samples.display_wave(&s.session.settings, sample);
     let frames = wave.as_ref().map_or(0, |w| w.frames);
     let x_of = |frame: f64| inner.x + (frame / frames.max(1) as f64 * f64::from(inner.w)) as f32;
     if let Some(w) = &wave {
@@ -660,6 +660,17 @@ pub fn paint_playlist_drop_preview(ui: &mut Ui, r: Rect, alpha: f32) {
 /// - on the Playlist, delegates to `paint_playlist_drop_preview` (same renderer as OS file drops);
 /// - on the Mixer or Channel Rack, keeps a faint accent wash with an outline.
 pub fn paint_drop_glows(ui: &mut Ui, s: &State, win: crate::app::Win) {
+    if win == crate::app::Win::ChannelRack {
+        // Rack insertion is immediate and never leaves a fading full-panel glow behind.
+        if let Some((_, r)) = s.drop_on.filter(|(w, _)| *w == win) {
+            if r.h <= 3.0 {
+                ui.c.fill_rect(r, ui.t.accent);
+            } else {
+                ui.c.stroke_rrect(r.inset(1.0), 2.0, 2.0, ui.t.accent);
+            }
+        }
+        return;
+    }
     let glows = s.motion.borrow_mut().drop_glows(s.drop_on, win);
     for (r, a) in glows {
         if win == crate::app::Win::Playlist {

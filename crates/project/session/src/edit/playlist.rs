@@ -180,6 +180,8 @@ pub fn ref_bar(s: &crate::session::Session) -> u32 {
 pub struct Bars {
     /// (first tick, bar length in ticks), ascending; the first starts at 0.
     segs: Vec<(u32, u32)>,
+    /// Beat lengths at the same signature boundaries as `segs`.
+    beats: Vec<u32>,
 }
 
 impl Bars {
@@ -191,14 +193,22 @@ impl Bars {
             .collect();
         marks.sort_by_key(|m| m.position);
         let mut segs = vec![(0, s.project.bar_ticks())];
+        let mut beats = vec![s.project.beat_ticks()];
         for m in marks {
             let len = (ppq * 4 * u32::from(m.numerator) / u32::from(m.denominator)).max(1);
+            let beat = (ppq * 4 / u32::from(m.denominator)).max(1);
             match segs.last_mut() {
-                Some(l) if l.0 == m.position => l.1 = len,
-                _ => segs.push((m.position, len)),
+                Some(l) if l.0 == m.position => {
+                    l.1 = len;
+                    *beats.last_mut().unwrap() = beat;
+                }
+                _ => {
+                    segs.push((m.position, len));
+                    beats.push(beat);
+                }
             }
         }
-        Bars { segs }
+        Bars { segs, beats }
     }
 
     fn seg(&self, t: u32) -> usize {
@@ -209,6 +219,11 @@ impl Bars {
     fn count(&self, i: usize) -> Option<u32> {
         let (st, len) = self.segs[i];
         self.segs.get(i + 1).map(|n| (n.0 - st).div_ceil(len))
+    }
+
+    /// The beat length in the signature region containing `t`.
+    pub fn beat_ticks(&self, t: u32) -> u32 {
+        self.beats[self.seg(t)]
     }
 
     /// The start of the bar `t` is in.
@@ -459,7 +474,10 @@ pub fn refit_pattern_clips(s: &mut crate::session::Session, n: u16, old: u32) {
 
 /// A clip's window in its source's unit (pattern ticks, audio ms, automation beats), filled in when unset.
 pub fn window(s: &crate::session::Session, c: &Clip) -> (f64, f64) {
-    c.window.unwrap_or_else(|| (0.0, to_src(s, c.source, f64::from(c.length))))
+    c.window.unwrap_or_else(|| {
+        let (start, end) = c.precise_range();
+        (0.0, to_src(s, c.source, end - start))
+    })
 }
 
 /// Ticks to the source's unit.
@@ -556,6 +574,7 @@ pub fn clone_clips(s: &mut crate::session::Session, orig: &[(usize, Clip)]) -> V
     for &(i, o) in orig {
         if let Some(c) = arr.clips.get_mut(i) {
             c.position = o.position;
+            c.subticks = o.subticks;
             c.track = o.track;
         }
     }
@@ -573,18 +592,18 @@ pub fn clone_clips(s: &mut crate::session::Session, orig: &[(usize, Clip)]) -> V
 /// Split clip `i` at `tick` (inside it); the right part keeps the content in place. Returns the new clip's index.
 pub fn split(s: &mut crate::session::Session, i: usize, tick: u32) -> Option<usize> {
     let c = *clips(s).get(i)?;
-    if tick <= c.position || tick >= c.end() {
+    let (start, end) = c.precise_range();
+    let at = f64::from(tick);
+    if at - start < 1.0 || end - at < 1.0 {
         return None;
     }
     let (w0, w1) = play_window(s, &c);
-    let left_len = tick - c.position;
     let (rate, rev) = clip_rate(s, &c);
-    let cut = rate * f64::from(left_len);
+    let cut = rate * (at - start);
     let mut left = c;
-    left.length = left_len;
+    left.set_precise_range(start, at);
     let mut right = c;
-    right.position = tick;
-    right.length = c.end() - tick;
+    right.set_precise_range(at, end);
     if rev {
         // A reversed clip plays its window from the end: the left part is the window's end, the right part what
         // comes before it (never below the sample's start, which a window would read as "the whole sample").
@@ -683,6 +702,37 @@ pub fn resize_right(s: &mut crate::session::Session, i: usize, orig: &Clip, len:
         if orig.window.is_some() || cuts {
             c.window = Some(w);
         }
+    }
+    s.dirty = true;
+}
+
+/// Resize an audio clip on the fractional tick timeline, keeping its source window in sync.
+pub fn resize_right_precise(s: &mut crate::session::Session, i: usize, orig: &Clip, end: f64) {
+    let (start, _) = orig.precise_range();
+    let end = end.max(start + 1.0);
+    let (w0, w1) = play_window(s, orig);
+    let (rate, rev) = clip_rate(s, orig);
+    let span = rate * (end - start);
+    let w = if rev { ((w1 - span).max(0.0), w1) } else { (w0, w0 + span) };
+    if let Some(c) = arr_mut(s).clips.get_mut(i) {
+        c.set_precise_range(start, end);
+        c.window = Some(w);
+    }
+    s.dirty = true;
+}
+
+/// Trim an audio clip's left edge without moving the source audio beneath it.
+pub fn resize_left_precise(s: &mut crate::session::Session, i: usize, orig: &Clip, start: f64) {
+    let (old_start, end) = orig.precise_range();
+    let (w0, w1) = play_window(s, orig);
+    let (rate, rev) = clip_rate(s, orig);
+    let room = if rev { sample_ms(s, orig).map_or(f64::INFINITY, |n| (n - w1).max(0.0)) } else { w0 };
+    let start = start.max(0.0).max(old_start - room / rate).min(end - 1.0);
+    let d = rate * (start - old_start);
+    let w = if rev { (w0, (w1 - d).max(w0)) } else { ((w0 + d).max(0.0), w1) };
+    if let Some(c) = arr_mut(s).clips.get_mut(i) {
+        c.set_precise_range(start, end);
+        c.window = Some(w);
     }
     s.dirty = true;
 }
@@ -907,8 +957,12 @@ pub fn plugin_cpu(s: &crate::session::Session, key: usize) -> Option<model::Plug
 
 /// The project's samples as decoded once (a waveform's peaks and length, its tones), shared with the samplers playing
 /// them: the session's, since what a clip's length is follows from them (`source_len`).
+mod display;
+
 #[derive(Debug, Default)]
 pub struct Samples {
+    /// Background work and bounded PCM retention for drawing.
+    display: RefCell<display::Jobs>,
     /// Waveform cache by sample path (`None` = could not be loaded).
     pub waves: RefCell<HashMap<String, Option<Rc<Wave>>>>,
     /// Tones of the same samples for colourful waveforms, analysed when first needed (`tones`).
@@ -1222,6 +1276,15 @@ pub fn fit_clips(arrangements: &mut [model::Arrangement], fits: &Fits) -> bool {
             let ClipSource::Channel(ch) = c.source else { continue };
             let Some(&Some((t, ms))) = fits.get(&ch) else { continue };
             let (w0, w1) = c.window.unwrap_or((0.0, ms));
+            if c.subticks != [0; 2] {
+                let (start, end) = c.precise_range();
+                let fitted_end = start + ((w1 - w0).max(0.0) * t / ms).max(1.0);
+                if (fitted_end - end).abs() >= 0.5 / 65536.0 {
+                    c.set_precise_range(start, fitted_end);
+                    changed = true;
+                }
+                continue;
+            }
             // Scaled from the whole length, so a point that falls on half a tick stays a tie and rounds up as in FL.
             let tick = |w: f64| (w * t / ms).round();
             let len = (tick(w1) - tick(w0)).max(1.0) as u32;
@@ -1370,10 +1433,10 @@ pub fn place_in(
     tick: u32,
     brush: Option<Brush>,
 ) -> usize {
-    let c = match brush {
+    let mut c = match brush {
         Some((b, whole)) if b.source == src => {
             let length = if whole { source_len(s, src) } else { b.length };
-            let mut c = Clip { length, muted: false, ..b };
+            let mut c = Clip { length, muted: false, subticks: if whole { [0; 2] } else { b.subticks }, ..b };
             c.id = model::Id::NONE;
             c.set_id(0);
             c.set_group(0);
@@ -1382,7 +1445,12 @@ pub fn place_in(
         }
         _ => fresh_clip(s, src, source_len(s, src)),
     };
-    arr_mut(s).clips.push(Clip { position: tick, track, ..c });
+    let (a, b) = c.precise_range();
+    c.position = tick;
+    c.track = track;
+    c.subticks = [0; 2];
+    c.set_precise_range(f64::from(tick), f64::from(tick) + b - a);
+    arr_mut(s).clips.push(c);
     s.dirty = true;
     clips(s).len() - 1
 }

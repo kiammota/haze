@@ -493,7 +493,8 @@ pub fn make_unique_sample(s: &mut State, i: usize) -> String {
     let mut p = s.session.project.clone();
     p.tempo = Some(s.tempo());
     let mut alone = c;
-    alone.position = 0;
+    let (start, end) = c.precise_range();
+    alone.set_precise_range(0.0, end - start);
     alone.track = 0;
     alone.muted = false;
     if !alone.fade_in_set() {
@@ -512,7 +513,7 @@ pub fn make_unique_sample(s: &mut State, i: usize) -> String {
     let mut lib = engine::SampleLibrary::new(crate::factory_folder::dir(&s.session.settings));
     let mut e = engine::Engine::new(&p, &mut lib, rate, engine::PlayMode::Song);
     let mut audio = e.render_all(512);
-    let want = (engine::laws::tick_to_frame(f64::from(c.length), p.ppq, p.tick_tempo(s.tempo()), rate) as usize) * 2;
+    let want = (engine::laws::tick_to_frame(end - start, p.ppq, p.tick_tempo(s.tempo()), rate) as usize) * 2;
     audio.resize(want.max(2), 0.0);
     let dir = render_dir(s);
     if let Err(e) = std::fs::create_dir_all(&dir) {

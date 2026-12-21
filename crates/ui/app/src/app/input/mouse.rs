@@ -37,7 +37,7 @@ impl App {
                         self.drag = Some(Drag::InlinePlugin { row, last: (x, y) });
                     }
                 }
-                Drag::Browser { item, label, m0, started } => self.browser_drag_move(label, m0, started, item),
+                Drag::Transfer { item, label, m0, started } => self.browser_drag_move(label, m0, started, item),
                 Drag::SlotCopy { .. } => self.invalidate(),
                 Drag::Pl(d) => {
                     if let Some(g) = self.pl_grid {
@@ -128,13 +128,16 @@ impl App {
                 Drag::NoteErase => self.erase_at(x, y),
                 Drag::NoteMute { on } => self.mute_at(x, y, on),
                 Drag::NotePaint { key, start, len } => self.paint_notes(key, start, len),
-                Drag::Marquee { x0, y0, base } => {
-                    let r = Rect::span(x0.min(x), x0.max(x), y0.min(y), y0.max(y));
-                    self.state.piano.overlay = Some(Overlay::Marquee(r));
+                Drag::Marquee { anchor, base, .. } => {
                     if let Some(g) = self.piano_geom() {
+                        let selection =
+                            crate::timeline_selection::TimelineSelection::new(anchor, g.selection_point(x, y));
                         let s = &mut self.state;
+                        s.piano.overlay = Some(Overlay::Marquee(selection));
                         let mut sel = base.clone();
-                        sel.extend(piano::notes_in(s, &g, r).into_iter().filter(|i| !base.contains(i)));
+                        sel.extend(
+                            piano::notes_in_selection(s, &g, selection).into_iter().filter(|i| !base.contains(i)),
+                        );
                         if let Some(ch) = piano::channel(s) {
                             s.piano.select(s.pattern(), ch, sel);
                         }
@@ -196,7 +199,7 @@ impl App {
                 Drag::Events(st) => self.events_drag(st, x, y),
                 Drag::PianoKeys { key } => {
                     if let Some(g) = self.piano_geom() {
-                        let k = g.key_at(y).clamp(0, crate::piano::TOP_KEY);
+                        let k = g.keyboard_key_at(x, y);
                         if k != key {
                             self.drag = Some(Drag::PianoKeys { key: k });
                             self.key_velocity = self.key_click_velocity(x);
@@ -315,6 +318,19 @@ impl App {
                         }
                     }
                     self.invalidate();
+                }
+                Drag::RackChannel { from, start, started } => {
+                    let started = started || (x - start.0).hypot(y - start.1) >= 4.0;
+                    self.drag = Some(Drag::RackChannel { from, start, started });
+                    let next = (started && self.top_hit(x, y).and_then(|h| h.win) == Some(Win::ChannelRack))
+                        .then(|| views::rack::insertion::at(&self.state, x, y, false))
+                        .flatten()
+                        .and_then(|t| views::rack::insertion::indicator(&self.state, t))
+                        .map(|r| (Win::ChannelRack, r));
+                    if self.state.drop_on != next {
+                        self.state.drop_on = next;
+                        self.damage_win(Win::ChannelRack);
+                    }
                 }
                 Drag::RackDots { x0, p0 } => {
                     let w = p0 as f32 / 100.0 * crate::rack::NAME_W + (x - x0);
@@ -530,10 +546,7 @@ impl App {
         }
         if let (Some(Action::PianoKeys), Some(g)) = (&hover, self.piano_geom()) {
             // The key under the cursor: "C5 / 60" (spec: ui/settings-choices.md "Note names and Black notes").
-            hint = Cow::Owned(crate::note_names::key_hint(
-                &self.state.session.settings,
-                g.key_at(y).clamp(0, crate::piano::TOP_KEY),
-            ));
+            hint = Cow::Owned(crate::note_names::key_hint(&self.state.session.settings, g.keyboard_key_at(x, y)));
         }
         if let (Some(Action::Mix(crate::mixer::MHit::EqGraph)), Some(g)) = (&hover, rect) {
             hint = Cow::Owned(crate::mixer::eq_graph_hint(&self.state, g, x));

@@ -109,19 +109,9 @@ pub const TAG_MAX_W: f32 = 220.0;
 /// A cancelled drag's tag falls 48 px and fades out over 400 ms (FL's: about 47 px and 400 ms).
 const FALL: Duration = Duration::from_millis(400);
 const FALL_DROP: f32 = 48.0;
-/// A deleted clip's ripple, FL's at Entertain me (spec: ui/animations.md §2.2, §4.10): the fill starts at 35 % of the
-/// ripple's colour and is gone in 210 ms; the outline starts at 65 %, fades with this time constant and grows 4 px; by
-/// 700 ms nothing shows.
-const RIPPLE_TIME: f64 = 0.700;
-const RIPPLE_FILL: f32 = 0.35;
-const RIPPLE_FILL_TIME: f64 = 0.210;
-const RIPPLE_LINE: f32 = 0.65;
-const RIPPLE_LINE_TAU: f64 = 0.190;
-const RIPPLE_GROW: f32 = 4.0;
-const RIPPLE_GROW_TAU: f64 = 0.145;
-/// How far outside its clip a ripple ever draws (px): how far it grows, and half its line and a pixel's rounding.
-pub const RIPPLE_REACH: f32 = RIPPLE_GROW + 2.0;
-/// Ripples at once, past which further deleted clips simply go (only a bound, for thousands deleted together).
+/// Deleted clips retain their drawing for a short fade. The project no longer contains them.
+const RIPPLE_TIME: f64 = 0.180;
+/// Limit temporary drawing records when many clips are removed at once.
 const RIPPLE_MAX: usize = 256;
 /// A clip the magnet moved is drawn on its way there with this time constant: the step is felt rather than seen
 /// (§4.10). Haze's own: FL's clip jumps. The one number to change if it should be more or less.
@@ -175,14 +165,12 @@ struct Ripple {
     at: Instant,
 }
 
-/// One frame of a ripple: how far it has grown (px), and how strong its fill and outline are (0 to 1).
+/// A deleted clip's visual representation for this frame.
 pub struct RippleDraw {
     pub clip: Clip,
     pub selected: bool,
     pub arrangement: Option<u16>,
-    pub grow: f32,
-    pub fill: f32,
-    pub line: f32,
+    pub alpha: f32,
 }
 
 /// A clip on its way to where the magnet put it: how far from there its edges and its top were at `at` (px).
@@ -964,6 +952,15 @@ impl Motion {
             return Vec::new();
         }
         let now = anim::now();
+        // A moving Playlist placement keeps its current opacity. Starting a new fade for each snapped
+        // position leaves a trail and can hide the actual destination during a fast drag.
+        if win == Win::Playlist
+            && let Some(r) = here
+            && !self.glows.iter().any(|g| g.win == win && g.r == r)
+            && let Some(g) = self.glows.iter_mut().find(|g| g.win == win && g.on)
+        {
+            g.r = r;
+        }
         if let Some(r) = here
             && !self.glows.iter().any(|g| g.win == win && g.r == r)
         {
@@ -1027,34 +1024,31 @@ impl Motion {
 
     // ------------------------------------------------------------------------------------------------ clips
 
-    /// `clip` was deleted from `arrangement`: it ripples away, from Polished up (spec: ui/animations.md §4.10).
-    /// `selected`: it showed as selected, which colours the ripple.
+    /// Keep only the visual clip while it fades. Playback uses the edited project immediately.
     pub fn ripple(&mut self, clip: Clip, selected: bool, arrangement: Option<u16>) {
         if glides() && self.ripples.len() < RIPPLE_MAX {
             self.ripples.push(Ripple { clip, selected, arrangement, at: anim::now() });
         }
     }
 
-    /// Clips came back or changed (an undo or a redo): what was rippling away has no place over them.
+    /// Cancel pending visuals when history changes.
     pub fn ripples_over(&mut self) {
         self.ripples.clear();
     }
 
-    /// The ripples to draw this frame.
     pub fn ripples(&mut self) -> Vec<RippleDraw> {
         let now = anim::now();
         self.ripples.retain(|r| since(now, r.at) < RIPPLE_TIME);
         self.ripples
             .iter()
             .map(|r| {
-                let t = since(now, r.at);
+                let t = (since(now, r.at) / RIPPLE_TIME).clamp(0.0, 1.0) as f32;
+                let smooth = t * t * (3.0 - 2.0 * t);
                 RippleDraw {
                     clip: r.clip,
                     selected: r.selected,
                     arrangement: r.arrangement,
-                    grow: RIPPLE_GROW * (1.0 - (-t / RIPPLE_GROW_TAU).exp()) as f32,
-                    fill: RIPPLE_FILL * (1.0 - t / RIPPLE_FILL_TIME).max(0.0) as f32,
-                    line: RIPPLE_LINE * (-t / RIPPLE_LINE_TAU).exp() as f32,
+                    alpha: 0.85 * (1.0 - smooth),
                 }
             })
             .collect()

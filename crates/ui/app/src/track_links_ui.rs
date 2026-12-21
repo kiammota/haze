@@ -246,6 +246,7 @@ mod tests {
             id: Id::NONE,
             position,
             length: 96,
+            subticks: [0; 2],
             track,
             source,
             muted: false,

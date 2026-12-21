@@ -24,9 +24,20 @@ const AUDIO_EXTENSIONS: &[&str] =
 /// import that is still being decoded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Target {
-    Playlist { track_id: Option<u32>, fallback_track: u16, ppq: u16, tick: u32 },
-    Rack { channel: Option<u32> },
-    Plugin { channel: u32 },
+    Playlist {
+        track_id: Option<u32>,
+        fallback_track: u16,
+        ppq: u16,
+        tick: u32,
+    },
+    /// Replace a sampler, or insert before a stable channel ID. No ID means append.
+    Rack {
+        channel: Option<u32>,
+        before: Option<u32>,
+    },
+    Plugin {
+        channel: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
