@@ -19,7 +19,7 @@ presets!("Moos", "Citrus", "Salamander", "Cobalt", "Spearmint");
 /// Identify former bundled themes in saved preferences without retaining their palettes.
 /// User-created themes with different colours remain untouched.
 pub fn is_retired(text: &str) -> bool {
-    if crate::FlTheme::parse(text).colors == Some(crate::Design::Lemon) {
+    if crate::FlTheme::parse(text).colors.as_deref().is_some_and(|c| c.eq_ignore_ascii_case("lemon")) {
         return true;
     }
     let mut lines: Vec<_> = text
@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn retired_and_custom_themes_are_distinguished() {
-        assert!(is_retired(&crate::design::skin_text(crate::Design::Lemon)));
+        assert!(is_retired(&format!("{}HazeColors=Lemon\n", crate::fl::DARK_TEXT)));
         let old = r#"Hue=0
 Saturation=0
 Lightness=-153
@@ -103,7 +103,7 @@ BackColor=-16382458
 "#;
         assert!(is_retired(old));
         assert!(is_retired(&crate::fl::set_key(old, "OverrideClips", "1")));
-        assert!(!is_retired(&crate::design::skin_text(crate::Design::Citrus)));
+        assert!(!is_retired(crate::fl::DARK_TEXT));
         for (_, text) in PRESETS {
             assert!(!is_retired(text));
         }

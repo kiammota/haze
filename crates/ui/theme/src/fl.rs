@@ -104,9 +104,8 @@ pub struct FlTheme {
     pub back_mode: i32,
     pub back_color: Option<Color>,
     pub back_picture: String,
-    /// Haze's own key (`COLORS_KEY`, ignored by FL): the theme is a skin's own colours, the Lemon or Citrus
-    /// theme (spec: ui/theme-presets.md §B).
-    pub colors: Option<crate::Design>,
+    /// Haze's own key (`COLORS_KEY`, ignored by FL), kept so retired `HazeColors=Lemon` files are recognized.
+    pub colors: Option<String>,
 }
 
 /// The key that makes a theme file a skin's own colours: `HazeColors=Lemon` or `=Citrus`. FL ignores it and
@@ -172,7 +171,7 @@ impl FlTheme {
             back_mode: num("backmode").unwrap_or(2.0) as i32,
             back_color: col("backcolor"),
             back_picture: kv.get("backpicfilename").cloned().unwrap_or_default(),
-            colors: kv.get(&COLORS_KEY.to_ascii_lowercase()).and_then(|v| crate::Design::parse(v)),
+            colors: kv.get(&COLORS_KEY.to_ascii_lowercase()).cloned(),
         }
     }
 
@@ -358,18 +357,10 @@ pub struct Xform {
     pub highlight: Option<(Color, Color)>,
     pub text: Option<(Color, Color)>,
     pub mute: Option<(Color, Color)>,
-    /// A design's re-colouring (`design::palette`), applied instead of the surface / key pairs above.
-    pub design: Option<crate::design::DesignMap>,
-    /// A theme laid over the design's colours (after `design`).
-    pub retint: Option<crate::design::Retint>,
 }
 
 impl Xform {
     pub fn surface(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.surface(c);
-            return self.retint.as_ref().map_or(c, |r| r.surface(c));
-        }
         match self.surf {
             Some(s) => s.apply(DARK.invert(c)),
             None => c,
@@ -382,31 +373,15 @@ impl Xform {
         }
     }
     pub fn accent(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.accent_of(c);
-            return self.retint.as_ref().map_or(c, |r| r.accent(c));
-        }
         Self::key(self.accent, c)
     }
     pub fn highlight(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.highlight_of(c);
-            return self.retint.as_ref().map_or(c, |r| r.highlight(c));
-        }
         Self::key(self.highlight, c)
     }
     pub fn text(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.text_of(c);
-            return self.retint.as_ref().map_or(c, |r| r.text(c));
-        }
         Self::key(self.text, c)
     }
     pub fn mute(&self, c: Color) -> Color {
-        if let Some(d) = &self.design {
-            let c = d.mute_of(c);
-            return self.retint.as_ref().map_or(c, |r| r.mute(c));
-        }
         Self::key(self.mute, c)
     }
 }
@@ -436,8 +411,6 @@ pub fn palette(th: &FlTheme) -> Palette {
         _ => None,
     };
     out.xf = Xform {
-        design: None,
-        retint: None,
         surf: (surface != DARK).then_some(surface),
         accent: pair(dark.selected, th.selected),
         highlight: pair(dark.highlight, th.highlight),
@@ -654,8 +627,7 @@ WaveClr3=65280
     }
 
     /// A theme's Lightmode key is ignored (the Light mode option was removed, owner 2026-10-18): Lightmode=0, 1 or no
-    /// key draw alike, in Citrus and in Lemon. Lemon keeps its own colours under the stock Dark theme whatever its
-    /// options, and follows the key colours of any other theme (spec: ui/theme-presets.md §B).
+    /// key draw alike.
     #[test]
     fn the_light_mode_key_is_ignored() {
         let dark = Palette::default();
@@ -663,13 +635,7 @@ WaveClr3=65280
         for v in ["0", "1"] {
             assert_eq!(palette(&FlTheme::parse(&set_key(DARK_TEXT, "Lightmode", v))), dark, "Lightmode={v}");
         }
-        let lemon = |t: &str| crate::design::palette(crate::Design::Lemon, Some(&FlTheme::parse(t)));
-        let brand = crate::design::palette(crate::Design::Lemon, None);
-        assert_eq!(lemon(&set_key(DARK_TEXT, "Lightmode", "0")), brand);
-        assert_eq!(lemon(&set_key(DARK_TEXT, "OverrideClips", "1")), brand);
         let night = "Hue=-18\nSaturation=6\nLightness=-57\nContrast=40\nSelected=-4546441\n";
-        assert_eq!(lemon(&set_key(night, "Lightmode", "0")), lemon(night));
-        assert_ne!(lemon(night), brand);
         assert_eq!(FlTheme::parse(&set_key(night, "Lightmode", "0")), FlTheme::parse(night));
     }
 
@@ -737,8 +703,6 @@ WaveClr3=65280
         assert_eq!(pic("BackMode=1\nBackColor=255\nBackPicFilename=wall.png\n"), None);
         assert_eq!(pic("BackMode=2\nBackPicFilename=\n"), None);
         assert_eq!(Palette::default().wallpaper, None);
-        let lemon = crate::design::palette(crate::Design::Lemon, Some(&FlTheme::parse("BackPicFilename=wall.png\n")));
-        assert_eq!(lemon.wallpaper.as_deref(), Some("wall.png"), "either skin");
     }
 
     #[test]
