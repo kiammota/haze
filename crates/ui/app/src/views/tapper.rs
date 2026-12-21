@@ -5,8 +5,6 @@
 //! The Tempo tapper window: the pad (taps and the tempo), the nudge pair, Sync, Mute, now, Apply tempo and the beat bar.
 // spec: ui/tempo-tapper.md §1, §3-5, §8 (Classic: the measured colours; Lemon: ui/lemon-design.md)
 
-use theme::design::lemon as brand;
-use ui::kit::lemon as lk;
 use ui::{Color, Font, Rect};
 
 use super::FrameInfo;
@@ -63,6 +61,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let win = rect(s);
     let (x0, y0) = (win.x, win.y);
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(x0 + x, y0 + y, w, h);
+    let set = crate::tapper::get();
     let tap = &s.tapper;
     let (bg, line) = (t.s(0x202324), t.s(0x16191a));
     ui.c.fill_rect(win, line);

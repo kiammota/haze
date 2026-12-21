@@ -217,7 +217,7 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     ui.c.fill_rect(Rect::new(rr.hue.x - 1.0, hy - 1.0, rr.hue.w + 2.0, 2.0), Color::rgb(0xffffff));
     // New colour over the old one (a click goes back to it), the hex value, Revert.
     let new = from_hsv(p.hsv);
-    let before = p.before.clone().unwrap_or_else(|| theme::design::default_text(t.style.design));
+    let before = p.before.clone().unwrap_or_else(theme::design::default_text);
     let old = adj::parts(&before, p.swatch).get(p.part).map_or(new, |q| q.colour);
     ui.c.fill_rect(rr.new, new);
     ui.hit(rr.old, Action::Settings(SAct::PickRevert), "The colour before: click to go back to it");

@@ -11,7 +11,6 @@
 // spec: ui/settings.md, ui/plugin-manager.md
 
 pub use crate::settings_window::denominator_text;
-use ui::kit::lemon as lk;
 use ui::kit::{self, Dir};
 use ui::{Color, Font, Rect};
 

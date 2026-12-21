@@ -8,7 +8,6 @@
 use std::collections::HashSet;
 
 use model::{AutoMode, Clip, ClipSource, TimeMarker};
-use ui::kit::lemon as lk;
 use ui::{Color, Font, Rect};
 
 use super::{resize_zones, rgb, window_body, FrameInfo};

@@ -13,7 +13,6 @@
 // spec: ui/theme-presets.md §C
 
 use crate::app::{App, Drag, State};
-use theme::Design;
 use theme::fl;
 use theme::{Color, FlTheme};
 use ui::Rect;

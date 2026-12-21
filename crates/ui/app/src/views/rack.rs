@@ -5,7 +5,6 @@
 //! Channel rack window: a floating, resizable child window.
 // spec: ui/channel-rack.md
 
-use ui::kit::lemon as lk;
 use ui::{Color, Font, Rect};
 
 use super::{rgb, FrameInfo};

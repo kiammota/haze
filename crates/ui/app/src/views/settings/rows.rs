@@ -274,7 +274,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         // The applied theme's values and colours, edited live (spec: ui/theme-presets.md §C, `crate::theme_adjust`).
         Row::ThemeKnobs => {
             use crate::theme_adjust::{self as adj, KNOBS, SWATCHES};
-            let text = adj::applied_text(s, t.style.design);
+            let text = adj::applied_text(s);
             let th = theme::FlTheme::parse(&text);
             for (i, k) in KNOBS.iter().enumerate() {
                 let cx = x0 + 28.0 + i as f32 * 61.0;

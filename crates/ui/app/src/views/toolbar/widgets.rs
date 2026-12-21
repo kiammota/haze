@@ -112,9 +112,8 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     let face = Rect::new(rec.cx() - 14.0, rec.cy() - 14.0, 28.0, 28.0);
     let paint = |ui: &mut Ui, hov: bool| {
         ui.c.fill_circle(rec.cx(), rec.cy(), 14.0, t.toolbar_line.shade(-0.25));
-            let bg = if hov { t.button_hi } else { t.button.shade(-0.12) };
-            ui.c.fill_circle(rec.cx(), rec.cy(), 12.6, bg);
-        }
+        let bg = if hov { t.button_hi } else { t.button.shade(-0.12) };
+        ui.c.fill_circle(rec.cx(), rec.cy(), 12.6, bg);
         if armed {
             let fill = if hov { dot.shade(0.12) } else { dot };
             ui.c.fill_circle(rec.cx(), rec.cy(), 12.0, fill);

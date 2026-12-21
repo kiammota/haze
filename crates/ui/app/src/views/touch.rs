@@ -5,8 +5,7 @@
 //! The Touch controller window: the title with the Keys / Pads switch, the octave bar, and the pads or the keyboard.
 // spec: ui/touch-controller.md §2 (Lemon: ui/lemon-design.md)
 
-use theme::design::lemon as brand;
-use ui::kit::{self, lemon as lk};
+use ui::kit;
 use ui::{Color, Font, Rect};
 
 use super::FrameInfo;
@@ -112,8 +111,9 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
                 // Violet at the bottom to cyan at the top, as FL's pads (Lemon: the brand colour when held).
                 let base = Color::rgb(0x55508f).mix(Color::rgb(0x3b8a99), f32::from(row) / (n - 1.0));
                 let face = if on { lit } else { base };
-                lk::outlined(ui.c, r, lk::r_btn(t), line, face);
-                let ink = if on { lk::ink_on_lit(t) } else { t.tx(0xdfe6ea) };
+                ui.c.fill_rect(r, line);
+                ui.c.fill_rect(r.inset(1.0), face);
+                let ink = if on { t.tx(0x181a1b) } else { t.tx(0xdfe6ea) };
                 let text = name(k);
                 let tw = ui.c.text_width(Font::new(14), &text);
                 label(ui, Font::new(14), r.right() - tw - 8.0, r.bottom() - 12.0, false, ink, &text);

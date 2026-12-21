@@ -48,7 +48,7 @@ use engine::PlayMode;
 use model::{ChannelKind, Note, Project};
 #[cfg(test)]
 use model::Pattern;
-use theme::{Design, Palette, Theme};
+use theme::{Palette, Theme};
 use ui::{Canvas, Font, Rect};
 use crate::keys::KeyCode;
 

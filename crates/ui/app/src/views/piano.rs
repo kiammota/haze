@@ -7,7 +7,6 @@
 // spec: ui/piano-roll.md
 
 use model::Note;
-use ui::kit::lemon as lk;
 use ui::{Color, Font, Rect};
 
 use super::{resize_zones, window_body, FrameInfo};

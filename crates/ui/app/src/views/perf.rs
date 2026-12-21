@@ -115,16 +115,9 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let header = Rect::new(lx, win.y + LIST_Y, win.w - 12.0, ROW_H);
     let list = list_rect(s);
     let well = Rect::new(lx, header.y, header.w, list.bottom() - header.y).outset(1.0);
-    if lemon {
-        let k = lk::r_small(t);
-        lk::outlined(ui.c, well, k, t.rack_inset_border, t.rack_inset);
-        ui.c.fill_rrect(header, (k - 1.0).max(0.0), t.window_body.shade(0.06));
-        ui.c.fill_rect(Rect::new(header.x, header.cy(), header.w, ROW_H / 2.0), t.window_body.shade(0.06));
-    } else {
-        ui.c.fill_rect(well, t.rack_inset_border);
-        ui.c.fill_rect(Rect::new(lx, list.y, list.w, list.h), t.rack_inset);
-        ui.c.fill_rect(header, t.window_body.shade(0.06));
-    }
+    ui.c.fill_rect(well, t.rack_inset_border);
+    ui.c.fill_rect(Rect::new(lx, list.y, list.w, list.h), t.rack_inset);
+    ui.c.fill_rect(header, t.window_body.shade(0.06));
     let hf = Font::new(13);
     let hy = (header.cy() - ui.c.line_height(hf) / 2.0).round();
     for (c, cx, cw) in COLS {
