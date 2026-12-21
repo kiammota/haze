@@ -233,6 +233,8 @@ impl App {
             external_drop_preview: None,
             rack_drag_scroll_at: None,
             playlist_drag_scroll_at: None,
+            drag_pointer_vel: (0.0, 0.0),
+            drag_pointer_at: None,
             drop_generation: 0,
             deferred_drop_results: Vec::new(),
             monitor_dirty: false,

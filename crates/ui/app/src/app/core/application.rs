@@ -176,8 +176,12 @@ pub struct App {
     pub(in crate::app) external_drop_preview: Option<crate::file_drop::Preview>,
     /// Last edge-scroll update during a Channel Rack drag.
     pub(in crate::app) rack_drag_scroll_at: Option<std::time::Instant>,
-    /// Last edge-scroll update during a Playlist transfer.
+    /// Last edge-scroll update during a Playlist drag or transfer.
     pub(in crate::app) playlist_drag_scroll_at: Option<std::time::Instant>,
+    /// Smoothed pointer velocity `(vx, vy)` in logical px/s during an active Playlist drag.
+    pub(in crate::app) drag_pointer_vel: (f32, f32),
+    /// Previous pointer sample `(x, y, time)` used to compute real pointer velocity.
+    pub(in crate::app) drag_pointer_at: Option<(f32, f32, std::time::Instant)>,
     /// Incremented whenever the active project is replaced; stale imports must never land in a different project.
     pub(in crate::app) drop_generation: u64,
     /// Finished audio drops wait here while a modal dialog has the project interaction locked.

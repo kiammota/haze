@@ -51,6 +51,7 @@ impl App {
                         }
                         crate::playlist::drag_move(self, d, g);
                     }
+                    self.record_playlist_drag_motion();
                     self.update_playlist_drag_scroll();
                 }
                 Drag::BarZoom { t, m0, p0, ratio, z0, center, view } => {

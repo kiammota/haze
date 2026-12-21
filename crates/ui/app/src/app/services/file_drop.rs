@@ -1,7 +1,24 @@
 use crate::app::*;
 
 impl App {
-    /// Scroll velocity `(dx, dy)` in px/s while a playlist drag or file transfer rests near/past a grid edge.
+    /// Updates real pointer velocity `(vx, vy)` in logical px/s from consecutive drag motion events.
+    pub(crate) fn record_playlist_drag_motion(&mut self) {
+        let now = crate::anim::now();
+        let (x, y) = self.mouse;
+        if let Some((px, py, prev)) = self.drag_pointer_at.replace((x, y, now)) {
+            let dt = now.saturating_duration_since(prev).as_secs_f32();
+            if dt > 1e-4 && dt < 0.25 {
+                let (ivx, ivy) = ((x - px) / dt, (y - py) / dt);
+                let alpha = 1.0 - (-dt / 0.025).exp();
+                self.drag_pointer_vel.0 += (ivx - self.drag_pointer_vel.0) * alpha;
+                self.drag_pointer_vel.1 += (ivy - self.drag_pointer_vel.1) * alpha;
+            } else if dt >= 0.25 {
+                self.drag_pointer_vel = (0.0, 0.0);
+            }
+        }
+    }
+
+    /// Scroll velocity `(dx, dy)` in logical px/s combining edge proximity and real pointer drag velocity.
     fn playlist_drag_velocity(&self) -> (f32, f32) {
         let (ax_x, ax_y, allow_outside) = if let Some(Drag::Pl(ref d)) = self.drag {
             let (x, y) = d.auto_scroll_axes();
@@ -21,20 +38,32 @@ impl App {
         else {
             return (0.0, 0.0);
         };
-        let edge_speed = |p: f32, start: f32, end: f32| {
-            let edge = 28.0_f32.min((end - start) / 3.0);
+        let axis_speed = |p: f32, start: f32, end: f32, base_speed: f32, vel: f32| {
+            let edge = 36.0_f32.min((end - start) / 3.0);
             if edge <= 0.0 {
-                0.0
-            } else if p < start + edge {
-                -480.0 * ((start + edge - p) / edge).min(2.0)
-            } else if p > end - edge {
-                480.0 * ((p - (end - edge)) / edge).min(2.0)
-            } else {
-                0.0
+                return 0.0;
             }
+            let (dir, intensity) = if p < start + edge {
+                (-1.0, ((start + edge - p) / edge).clamp(0.0, 2.5))
+            } else if p > end - edge {
+                (1.0, ((p - (end - edge)) / edge).clamp(0.0, 2.5))
+            } else {
+                return 0.0;
+            };
+            let activation = intensity.min(1.0);
+            let boost = if vel * dir > 0.0 { vel.abs() * 1.5 * activation } else { 0.0 };
+            dir * (base_speed * intensity + boost)
         };
-        let mut dx = if ax_x { edge_speed(self.mouse.0, grid.x, grid.right()) } else { 0.0 };
-        let mut dy = if ax_y { edge_speed(self.mouse.1, grid.y, grid.bottom()) } else { 0.0 };
+        let mut dx = if ax_x {
+            axis_speed(self.mouse.0, grid.x, grid.right(), 640.0, self.drag_pointer_vel.0)
+        } else {
+            0.0
+        };
+        let mut dy = if ax_y {
+            axis_speed(self.mouse.1, grid.y, grid.bottom(), 480.0, self.drag_pointer_vel.1)
+        } else {
+            0.0
+        };
         for (v, axis) in [(&mut dx, Scroll::PlaylistX), (&mut dy, Scroll::PlaylistY)] {
             let position = self.scroll_get(axis);
             let max = self.bar(axis).map_or(0.0, |bar| bar.max);
@@ -49,6 +78,7 @@ impl App {
     pub(crate) fn update_playlist_drag_scroll(&mut self) {
         if self.playlist_drag_velocity() == (0.0, 0.0) {
             self.playlist_drag_scroll_at = None;
+            self.drag_pointer_vel = (0.0, 0.0);
         } else {
             self.playlist_drag_scroll_at.get_or_insert_with(crate::anim::now);
         }
@@ -56,6 +86,8 @@ impl App {
 
     pub(crate) fn stop_playlist_drag_scroll(&mut self) {
         self.playlist_drag_scroll_at = None;
+        self.drag_pointer_vel = (0.0, 0.0);
+        self.drag_pointer_at = None;
     }
 
     /// Prepare a Browser sample's duration and waveform on the existing preview worker.
@@ -85,6 +117,9 @@ impl App {
                 return;
             }
             if elapsed > 0.0 {
+                let decay = (-elapsed / 0.12).exp();
+                app.drag_pointer_vel.0 *= decay;
+                app.drag_pointer_vel.1 *= decay;
                 let before = app.state.playlist_scroll;
                 app.scroll_set(Scroll::PlaylistX, before.0 + dx * elapsed);
                 app.scroll_set(Scroll::PlaylistY, before.1 + dy * elapsed);
