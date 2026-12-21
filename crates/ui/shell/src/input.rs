@@ -16,6 +16,19 @@ pub fn set_cursor_position(window: &Window, position: PhysicalPosition<f64>) -> 
     window.set_cursor_position(position)
 }
 
+/// Whether `window`'s backend supports programmatic cursor repositioning (`Windows`, `MacOS`, `X11`).
+pub fn can_reposition_cursor(window: &Window) -> bool {
+    crate::display::PlatformCapabilities::for_window(window).cursor_reposition
+}
+
+/// Repositions the cursor within `window` when supported by the backend, returning `true` if moved.
+pub fn reposition_cursor(window: &Window, position: PhysicalPosition<f64>) -> bool {
+    if !can_reposition_cursor(window) {
+        return false;
+    }
+    window.set_cursor_position(position).is_ok()
+}
+
 pub fn set_cursor_visible(window: &Window, visible: bool) {
     window.set_cursor_visible(visible);
 }
