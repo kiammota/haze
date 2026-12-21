@@ -106,15 +106,5 @@ mod tests {
             (ui::kit::scroll_thumb(&fl, normal, false), ui::kit::scroll_arrow(&fl, normal, false)),
             (fl.overview, None)
         );
-
-        let lemon = theme::design::palette(Design::Lemon, None);
-        assert_eq!(rack_name(&lemon, true, false), lemon.name_text);
-        assert_eq!((rack_name(&lemon, true, true), rack_number(&lemon, true, true)), (lemon.text, lemon.text));
-        assert_eq!(lemon.text, theme::design::lemon::TEXT, "the look's brightest text colour");
-        let dot = record_dot(&lemon, true);
-        assert!(dot.r > 0xd0 && dot.g > 0xd0 && dot.b > 0xd0, "white: {dot:?}");
-        assert_eq!(record_dot(&lemon, false), lemon.record);
-        let thumb = ui::kit::scroll_thumb(&lemon, normal, true);
-        assert!(thumb.r > 0xb0 && thumb.r == thumb.b, "the look's own light grey: {thumb:?}");
     }
 }

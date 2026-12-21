@@ -99,17 +99,7 @@ pub(super) fn file_box(ui: &mut Ui, s: &State, m: &Modal, f: &FileDlg) {
 /// A row's background: selected or hovered.
 fn row_bg(ui: &mut Ui, row: Rect, sel: bool, hov: bool) {
     let t = ui.t;
-    if lemon(ui) {
-        if sel {
-            ui.c.fill_rrect(
-                Rect::new(row.x + 3.0, row.y + 1.0, row.w - 6.0, row.h - 2.0),
-                4.0,
-                t.brand_sel(brand::COLORED_DARK),
-            );
-        } else if hov {
-            ui.c.fill_rrect(Rect::new(row.x + 3.0, row.y + 1.0, row.w - 6.0, row.h - 2.0), 4.0, t.s(0x262a2c));
-        }
-    } else if sel {
+    if sel {
         ui.c.fill_rect(row, t.s(0x2f4a63));
     } else if hov {
         ui.c.fill_rect(row, t.s(0x24292b));
@@ -119,9 +109,7 @@ fn row_bg(ui: &mut Ui, row: Rect, sel: bool, hov: bool) {
 /// Row text colour.
 fn row_ink(ui: &Ui, sel: bool, hov: bool) -> Color {
     let t = ui.t;
-    if sel && lemon(ui) {
-        t.brand_sel(brand::HIGHLIGHT)
-    } else if sel || hov {
+    if sel || hov {
         t.glyph
     } else {
         t.text
@@ -159,9 +147,7 @@ fn places(ui: &mut Ui, f: &FileDlg, r: Rect) {
             PlaceKind::Drive => &tabler::BOX,
         };
         let ink = row_ink(ui, sel, hov);
-        let ic = if sel && lemon(ui) {
-            t.brand_sel(brand::MAIN)
-        } else if sel || hov {
+        let ic = if sel || hov {
             t.glyph
         } else {
             t.text_dim
@@ -189,7 +175,6 @@ fn file_icon(name: &str) -> Icon {
 
 fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
     let t = ui.t;
-    let lemon = lemon(ui);
     well(ui, r, None);
     hit(ui, r, DHit::List, "");
     let font = Font::new(13);
@@ -204,12 +189,7 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
     let x_mod = body.right() - 128.0;
     let x_size = x_mod - 76.0;
     // Header: the sort column shows its direction.
-    if lemon {
-        ui.c.fill_rrect(head, lk::r_btn(t) - 1.0, t.s(0x222527));
-        ui.c.fill_rect(Rect::new(head.x, head.bottom() - 4.0, head.w, 4.0), t.s(0x222527));
-    } else {
-        ui.c.fill_rect(head, t.s(0x23272a));
-    }
+    ui.c.fill_rect(head, t.s(0x23272a));
     ui.c.fill_rect(Rect::new(head.x, head.bottom() - 1.0, head.w, 1.0), t.s(WELL_LINE));
     for (by, label, x0, x1, right) in [
         (SortBy::Name, "Name", head.x, x_size, false),
@@ -231,7 +211,7 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
                 hr.cy(),
                 3.0,
                 if f.reversed { kit::Dir::Up } else { kit::Dir::Down },
-                if lemon { t.brand_lit(brand::MAIN) } else { t.text_dim },
+                t.text_dim,
             );
         }
         if by != SortBy::Name {
@@ -250,7 +230,7 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
         row_bg(ui, row, sel, hov);
         let ink = row_ink(ui, sel, hov);
         let (ic, icol) = if e.dir {
-            (Icon::Folder, if lemon { t.brand_lit(brand::MAIN) } else { t.browser_folder })
+            (Icon::Folder, t.browser_folder)
         } else {
             (file_icon(&e.name), if sel || hov { t.glyph } else { t.text_dim })
         };
@@ -304,12 +284,8 @@ fn filter_list(ui: &mut Ui, f: &FileDlg, c: Rect, dlg: Rect) {
     let h = f.filters.len() as f32 * 22.0 + 6.0;
     let below = Rect::new(c.x, c.bottom() + 2.0, c.w, h);
     let p = if below.bottom() > dlg.bottom() - 4.0 { Rect::new(c.x, c.y - 2.0 - h, c.w, h) } else { below };
-    if lemon(ui) {
-        lk::popup(ui.c, t, p);
-    } else {
-        ui.c.fill_rect(p, t.menu_pop_border);
-        ui.c.fill_rect(p.inset(1.0), t.menu_pop);
-    }
+    ui.c.fill_rect(p, t.menu_pop_border);
+    ui.c.fill_rect(p.inset(1.0), t.menu_pop);
     hit(ui, p, DHit::Body, "");
     let font = Font::new(13);
     let lh = ui.c.line_height(font);
@@ -317,13 +293,9 @@ fn filter_list(ui: &mut Ui, f: &FileDlg, c: Rect, dlg: Rect) {
         let row = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * 22.0, p.w - 2.0, 22.0);
         let hov = hit(ui, row, DHit::FilterItem(i), "");
         if hov {
-            if lemon(ui) {
-                lk::row_highlight(ui.c, t, row);
-            } else {
-                ui.c.fill_rect(row, t.menu_pop_hi);
-            }
+            ui.c.fill_rect(row, t.menu_pop_hi);
         }
-        let col = if i == f.filter { if lemon(ui) { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
+        let col = if i == f.filter { t.glyph } else { t.text };
         ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, &flt.label());
     }
 }

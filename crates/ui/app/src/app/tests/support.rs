@@ -116,11 +116,10 @@ fn pick(app: &mut App, c: &mut Canvas, label: &str) {
 }
 
 
-fn window_move_resize_in(design: Design) {
+fn window_move_resize_in() {
     let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
-    app.theme = design_theme(design, false);
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
     app.state.z = vec![Win::Playlist, Win::Mixer];
     frame(&mut app, &mut a, None);

@@ -18,9 +18,9 @@ use theme::fl;
 use theme::{Color, FlTheme};
 use ui::Rect;
 
-/// The applied theme's text: with no theme, skin `d`'s own colours as a theme.
-pub fn applied_text(s: &State, d: Design) -> String {
-    s.fl_text.clone().unwrap_or_else(|| theme::design::default_text(d))
+/// The applied theme's text: with no theme, Citrus's own colours as a theme.
+pub fn applied_text(s: &State) -> String {
+    s.fl_text.clone().unwrap_or_else(theme::design::default_text)
 }
 
 /// One adjustment knob: its key, caption, file range, wheel step and the name its hint gives it.
@@ -232,29 +232,21 @@ pub fn picker_rects(p: &Picker, n_parts: usize, win: Rect) -> PickerRects {
 }
 
 impl App {
-    /// The applied theme's text (`applied_text`) to edit. The Lemon theme's key goes: edited, it is a theme like any
-    /// other (on Lemon still Lemon's colours, `theme::design::default_text`); the Citrus theme keeps its key, so on
-    /// Lemon it stays laid over Lemon even where it is stock Dark.
+    /// The applied theme's text (`applied_text`) to edit.
     pub fn theme_text(&self) -> String {
-        let text = applied_text(&self.state, self.design());
-        if FlTheme::parse(&text).colors == Some(Design::Lemon) { fl::remove_key(&text, fl::COLORS_KEY) } else { text }
+        applied_text(&self.state)
     }
 
-    /// Applies an edited theme `text` to the skin in use, live: the window, the skin tiles' previews (the theme tiles
-    /// keep showing the themes as shipped) and the chosen tile, which stays the theme it was chosen from.
+    /// Applies an edited theme `text` live: the window and the chosen tile, which stays the theme it was chosen from.
     pub fn theme_edit(&mut self, text: String) {
         if self.state.fl_text.as_deref() == Some(text.as_str()) {
             return;
         }
         let th = FlTheme::parse(&text);
-        let palette = theme::design::palette(self.design(), Some(&th));
+        let palette = theme::design::palette(Some(&th));
         self.theme = theme::Theme::new(&self.theme.name.clone(), palette, self.theme.adjust);
         theme::set_current(&self.theme.colors);
         self.state.fl_text = Some(text);
-        if self.state.settings.open {
-            self.state.settings.skin_previews =
-                theme::design::Design::ALL.iter().map(|d| theme::design::palette(*d, Some(&th))).collect();
-        }
         self.check_readable();
         self.invalidate();
     }
@@ -300,7 +292,7 @@ impl App {
     /// A middle click: knob `i` goes back to the value of the theme as it was chosen.
     pub fn theme_knob_reset(&mut self, i: usize) {
         self.theme_mark(crate::theme_library::Step::Other);
-        let base = self.state.theme_base.clone().unwrap_or_else(|| theme::design::default_text(self.design()));
+        let base = self.state.theme_base.clone().unwrap_or_else(theme::design::default_text);
         self.knob_set(i, knob_value(&FlTheme::parse(&base), i));
         self.theme_store();
     }
@@ -366,7 +358,7 @@ impl App {
         match p.before.clone() {
             Some(text) => self.theme_edit(text),
             None => {
-                self.theme = crate::app::design_theme(self.design(), false);
+                self.theme = crate::app::citrus_theme("Citrus", None);
                 theme::set_current(&self.theme.colors);
                 self.state.fl_text = None;
                 self.sync_preset();

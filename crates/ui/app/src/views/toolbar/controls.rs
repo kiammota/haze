@@ -38,7 +38,6 @@ pub(super) fn pitch(ui: &mut Ui, c: &Ctx) {
 /// Song position slider (spec: ui/song-position-slider.md): the handle follows the playhead while playing.
 pub(super) fn song_pos(ui: &mut Ui, c: &Ctx) {
     let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
-    let lemon = super::super::lemon(ui);
     let sp = a.r(crate::song_pos_ui::PANEL);
     let range = crate::song_pos_ui::range(s);
     let pos = crate::song_pos_ui::shown(s, f.playing, f.song, f.tick, f.song_pos_drag);
@@ -54,25 +53,11 @@ pub(super) fn song_pos(ui: &mut Ui, c: &Ctx) {
     }
     let hx = range.map(|len| a.x(crate::song_pos_ui::handle_x(pos, len).round()));
     let y = |v: f32| a.y(v);
-    if lemon {
-        let x0 = a.x(390.0);
-        ui.c.fill_rrect(Rect::new(x0, y(60.0), 180.0, 4.0), 2.0, t.sunken_dark);
-        match hx {
-            Some(hx) => {
-                use theme::design::lemon as brand;
-                ui.c.fill_rrect(Rect::new(x0, y(60.0), hx - x0, 4.0), 2.0, t.brand_lit(brand::MAIN));
-                ui.c.fill_rrect(Rect::new(hx - 6.0, y(55.0), 12.0, 14.0), 3.0, t.button);
-                ui.c.fill_rect(Rect::new(hx - 1.0, y(58.0), 2.0, 8.0), t.brand_lit(brand::MAIN));
-            }
-            None => ui.c.fill_rect(a.r(Rect::new(394.0, 58.0, 2.0, 8.0)), t.button),
-        }
-    } else {
-        // Classic: the measured colours (§1).
-        let x0 = a.x(394.0);
-        ui.c.fill_rect(Rect::new(x0, y(60.0), 172.0, 4.0), ui.t.s(0x343739));
-        match hx {
-            Some(hx) => {
-                let green = ui.t.a(0xa8e44a);
+    let x0 = a.x(394.0);
+    ui.c.fill_rect(Rect::new(x0, y(60.0), 172.0, 4.0), ui.t.s(0x343739));
+    match hx {
+        Some(hx) => {
+            let green = ui.t.a(0xa8e44a);
                 ui.c.fill_rect(Rect::new(x0, y(60.0), hx - x0, 4.0), green);
                 ui.c.fill_circle(hx + 0.5, y(62.0), 6.5, ui.t.s(0x1c1f21));
                 ui.c.fill_circle(hx + 0.5, y(62.0), 5.5, ui.t.s(0x26292b));
@@ -81,7 +66,6 @@ pub(super) fn song_pos(ui: &mut Ui, c: &Ctx) {
                 ui.c.fill_rect(Rect::new(hx, y(65.0), 1.0, 3.0), ui.t.s(0x686b6d));
             }
             None => ui.c.fill_rect(a.r(Rect::new(395.0, 56.0, 1.0, 12.0)), ui.t.s(0x282b2d)),
-        }
     }
 }
 
@@ -119,23 +103,14 @@ pub(super) fn modes(ui: &mut Ui, c: &Ctx) -> bool {
 /// Snap panel (spec: ui/global-snap.md §1): the magnet turns snapping on / off, the combo holds the global snap.
 pub(super) fn snap(ui: &mut Ui, c: &Ctx) {
     let (t, a, s) = (ui.t, c.a, c.s);
-    let lemon = super::super::lemon(ui);
     let global = s.global_snap.now;
     let on = global != crate::playlist::Snap::None;
     ui.hit(a.span(746.0, 767.0, 50.0, 72.0), Action::GlobalSnapToggle, crate::snap::MAGNET_HINT);
-    let magnet = if lemon {
-        if on { t.glyph_dim } else { t.glyph_dim.mix(t.toolbar, 0.55) }
-    } else {
-        t.tx(if on { 0x8b959c } else { 0x52585c })
-    };
+    let magnet = t.tx(if on { 0x8b959c } else { 0x52585c });
     icons::draw(ui.c, Icon::Magnet, a.span(748.0, 766.0, 52.0, 70.0), magnet);
     let snap = a.span(768.0, 830.0, 50.0, 72.0);
     let hov = ui.hit(snap, Action::GlobalSnap, crate::snap::HINT);
-    if lemon {
-        ui::kit::lemon::well(ui.c, t, snap, if hov { t.sunken.mix(t.button_hi, 0.5) } else { t.sunken });
-    } else {
-        ui.c.fill_rrect(snap, 2.0, t.sunken_dark);
-    }
+    ui.c.fill_rrect(snap, 2.0, t.sunken_dark);
     // The longest labels ("1/6 step") are narrowed to fit before the arrow.
     let label = global.label();
     let room = snap.w - 5.0 - 14.0;
@@ -149,18 +124,13 @@ pub(super) fn snap(ui: &mut Ui, c: &Ctx) {
 /// Pattern selector (to the "+", x 962).
 pub(super) fn pattern(ui: &mut Ui, c: &Ctx) {
     let (t, a, s) = (ui.t, c.a, c.s);
-    let lemon = super::super::lemon(ui);
     let prev = a.span(838.0, 851.0, 47.0, 76.0);
     ui.hit(prev, Action::PatternPrev, "Pattern options"); // spec: ui/pattern-menu.md §1
-    ui.c.fill_rrect(prev, if lemon { 4.0 } else { 2.0 }, t.button);
+    ui.c.fill_rrect(prev, 2.0, t.button);
     icons::draw(ui.c, Icon::ArrowRight, prev.inset(2.0), t.glyph);
     let pb = a.span(855.0, 948.0, 47.0, 76.0);
     let hov = ui.hit(pb, Action::PatternNext, crate::patterns::name_of(&s.session, s.pattern().max(1)));
-    if lemon {
-        ui::kit::lemon::well(ui.c, t, pb, if hov { t.sunken.mix(t.button_hi, 0.5) } else { t.sunken });
-    } else {
-        ui.c.fill_rrect(pb, 2.0, t.tempo_box.shade(if hov { 0.16 } else { 0.08 }));
-    }
+    ui.c.fill_rrect(pb, 2.0, t.tempo_box.shade(if hov { 0.16 } else { 0.08 }));
     let name = s
         .session
         .project

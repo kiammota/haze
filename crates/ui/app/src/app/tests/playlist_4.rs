@@ -666,8 +666,8 @@ fn playlist_shots() {
     let peaks = (0..400).map(|i| (i as f32 / 9.0).sin().abs() * (1.0 - i as f32 / 400.0)).map(|a| (-a, a)).collect();
     let wave = pl::Wave::new(44100, 400 * 64, 64, peaks);
     app.state.session.samples.waves.borrow_mut().insert("shot.wav".into(), Some(std::rc::Rc::new(wave)));
-    for design in [Design::Citrus, Design::Lemon] {
-        app.set_design(design, false);
+    {
+        let name = "citrus";
         for (kind, list) in [
             (pl::PickKind::Pattern, "patterns"),
             (pl::PickKind::Audio, "audio"),
@@ -677,7 +677,7 @@ fn playlist_shots() {
             app.state.playlist.pick_rows[kind as usize] = 90.0;
             frame(&mut app, &mut c, None);
             c.pixmap
-                .save_png(dir.join(format!("pl_pick_{list}_{}.png", format!("{design:?}").to_lowercase())))
+                .save_png(dir.join(format!("pl_pick_{list}_{name}.png")))
                 .unwrap();
         }
     }

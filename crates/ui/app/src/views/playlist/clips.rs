@@ -180,7 +180,6 @@ pub(super) fn clip_paint(
     // Outline (rounded at the top only); a clip a few pixels wide keeps its colours to its edges.
     let outline = dim(t.s(0x03090d));
     let narrow = r.w < 8.0;
-    let lemon = crate::views::lemon(ui);
     // An automation clip's body lets the clips under it show through; its title strip stays solid.
     let see = |col: Color| {
         if kind == PickKind::Automation {
@@ -190,13 +189,9 @@ pub(super) fn clip_paint(
         }
     };
     // Rect fills with the top corners knocked out (cheaper than rounded paths for hundreds of clips).
-    if lemon {
-        ui.c.fill_rrect(r, lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0), see(outline));
-    } else {
-        ui.c.fill_rect(r, see(outline));
-    }
+    ui.c.fill_rect(r, see(outline));
     let row = if track_on { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
-    if !narrow && !lemon {
+    if !narrow {
         ui.c.fill_rect(Rect::new(r.x, r.y, 1.0, 1.0), row);
         ui.c.fill_rect(Rect::new(r.right() - 1.0, r.y, 1.0, 1.0), row);
     }
@@ -204,18 +199,12 @@ pub(super) fn clip_paint(
     let inner = Rect::new(r.x + side, r.y + 1.0, (r.w - 2.0 * side).max(1.0), r.h - 2.0);
     let title_h = TITLE_H - 2.0;
     // Edge colour behind the strip (its top corners in the outline's colour), then the highlight row and the gradient.
-    // Lemon (spec: ui/lemon-design.md §7): a rounded tile with a flat title strip.
-    let ir = (lk::r_btn(t) - 1.0).min(inner.w / 2.0).min(inner.h / 2.0);
-    if lemon {
-        ui.c.fill_rrect(inner, ir, dim(top));
-    } else {
-        ui.c.fill_rect(Rect::new(inner.x, inner.y, inner.w, title_h + 1.0), dim(edge));
-    }
-    if !narrow && inner.w > 4.0 && !lemon {
+    ui.c.fill_rect(Rect::new(inner.x, inner.y, inner.w, title_h + 1.0), dim(edge));
+    if !narrow && inner.w > 4.0 {
         ui.c.fill_rect(Rect::new(inner.x, inner.y, 1.0, 1.0), outline);
         ui.c.fill_rect(Rect::new(inner.right() - 1.0, inner.y, 1.0, 1.0), outline);
     }
-    if inner.w > 3.0 && !lemon {
+    if inner.w > 3.0 {
         ui.c.fill_rect(Rect::new(inner.x + 1.0, inner.y + 1.0, inner.w - 2.0, 1.0), dim(high));
         ui.c.fill_rect_gradient(
             Rect::new(inner.x + 1.0, inner.y + 2.0, inner.w - 2.0, title_h - 3.0),
@@ -232,9 +221,6 @@ pub(super) fn clip_paint(
     if kind == PickKind::Automation {
         // One see-through fill: the outline under it is see-through too, and two would darken the clip behind.
         ui.c.fill_rect(body_r, see(body_color(body)));
-    } else if lemon {
-        ui.c.fill_rrect(body_r, ir, body_color(body));
-        ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, ir.min(body_r.h)), body_color(body));
     } else {
         ui.c.fill_rect(body_r, body_color(body));
         ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, 1.0), body_color(body.shade(-0.08)));
@@ -308,7 +294,7 @@ pub(super) fn clip_paint(
     }
     ui.c.pop_clip();
     if i != usize::MAX {
-        flash(ui, s, g, c.source, r, if lemon { lk::r_btn(t).min(r.w / 2.0).min(r.h / 2.0) } else { 0.0 });
+        flash(ui, s, g, c.source, r, 0.0);
     }
 }
 

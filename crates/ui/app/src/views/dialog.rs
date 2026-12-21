@@ -7,11 +7,9 @@
 //! design's rounded parts.
 // spec: ui/dialogs.md §3, §4; ui/settings-choices.md "Input: Manage shortcuts (2026-10-16)"
 
-use theme::design::lemon as brand;
-use ui::kit::{self, lemon as lk};
+use ui::kit;
 use ui::{tabler, Color, Font, Rect};
 
-use super::lemon;
 use crate::app::{Action, State, Ui};
 use crate::dialog::{Body, DHit, Field, Kind, Modal, Msg};
 use crate::filedlg::{self as fd, FileDlg, Focus, Mode, PlaceKind, SortBy, HEAD_H, ROW_H};
@@ -77,24 +75,14 @@ pub(super) fn place(s: &State, m: &Modal, w: f32, h: f32) -> Rect {
 /// Border, caption (title, ×) and the frame colour under everything else.
 pub(super) fn frame(ui: &mut Ui, r: Rect, title: &str) {
     let t = ui.t;
-    let lemon = lemon(ui);
     hit(ui, r, DHit::Body, "");
-    if lemon {
-        ui.c.fill_rrect(r.outset(4.0), lk::r_panel(t) + 4.0, Color::rgb(0).with_alpha(60));
-        lk::outlined(ui.c, r, lk::r_panel(t), t.s(BORDER), t.s(FRAME));
-        ui.c.fill_rect(
-            Rect::new(r.x + lk::r_panel(t), r.y + CAP_H, r.w - 2.0 * lk::r_panel(t), 1.0),
-            lk::hairline(t.s(FRAME)),
-        );
-    } else {
-        ui.c.fill_rect(r, t.s(BORDER));
-        ui.c.fill_rect(r.inset(1.0), t.s(FRAME));
-    }
+    ui.c.fill_rect(r, t.s(BORDER));
+    ui.c.fill_rect(r.inset(1.0), t.s(FRAME));
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
     ui.c.text_clip(
         f,
-        r.x + if lemon { 11.0 } else { 7.0 },
+        r.x + 7.0,
         (r.y + 1.0 + (CAP_H - lh) / 2.0).round(),
         r.w - 40.0,
         t.text,
@@ -106,23 +94,18 @@ pub(super) fn frame(ui: &mut Ui, r: Rect, title: &str) {
     ui.c.icon(&tabler::X, x.inset(5.0), if hov { t.tx(0xffffff) } else { t.text_dim });
 }
 
-/// A body panel: square with darker lines along its top and bottom (Classic), an outlined rounded panel (Lemon).
+/// A body panel: square with darker lines along its top and bottom.
 pub(super) fn panel(ui: &mut Ui, r: Rect) {
     let t = ui.t;
-    if lemon(ui) {
-        lk::outlined(ui.c, r, lk::r_panel(t) - 2.0, t.s(PANEL_LINE), t.s(PANEL));
-    } else {
-        ui.c.fill_rect(r, t.s(PANEL));
-        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 1.0), t.s(PANEL_LINE));
-        ui.c.fill_rect(Rect::new(r.x, r.bottom() - 1.0, r.w, 1.0), t.s(PANEL_LINE));
-    }
+    ui.c.fill_rect(r, t.s(PANEL));
+    ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 1.0), t.s(PANEL_LINE));
+    ui.c.fill_rect(Rect::new(r.x, r.bottom() - 1.0, r.w, 1.0), t.s(PANEL_LINE));
 }
 
 // ---------------------------------------------------------------- message box
 
 fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
     let t = ui.t;
-    let lemon = lemon(ui);
     let font = Font::new(14);
     let lines = wrap(ui, font, &msg.text, MAX_W - TEXT_X - TEXT_R);
     let text_w = lines.iter().map(|l| line_width(ui, font, l)).fold(0.0, f32::max);
@@ -143,11 +126,7 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
     for (k, line) in lines.iter().enumerate() {
         let (mut x, y) = (r.x + TEXT_X, body.y + 13.0 + k as f32 * LINE);
         for (run, hi) in line {
-            let col = match (*hi, lemon) {
-                (true, true) => t.brand_lit(brand::MAIN),
-                (true, false) => t.h(0xff9e00),
-                _ => t.text,
-            };
+            let col = if *hi { t.h(0xff9e00) } else { t.text };
             x += ui.c.text(font, x, y, col, run);
         }
     }
@@ -220,17 +199,7 @@ fn line_width(ui: &mut Ui, font: Font, line: &[(String, bool)]) -> f32 {
 /// it light grey on the panel; Lemon on a rounded tile (spec §1b, §3).
 fn icon(ui: &mut Ui, kind: Kind, cx: f32, cy: f32) {
     let t = ui.t;
-    let (glyph, back, k) = if lemon(ui) {
-        let tile_c = if kind == Kind::Error {
-            t.record.mix(Color::rgb(0x161616), 0.78)
-        } else {
-            t.brand_lit(brand::COLORED_DARK)
-        };
-        ui.c.fill_rrect(Rect::new(cx - 28.0, cy - 28.0, 56.0, 56.0), lk::r_btn(t) + 4.0, tile_c);
-        (if kind == Kind::Error { t.record } else { t.brand_lit(brand::MAIN) }, tile_c, 0.72)
-    } else {
-        (t.tx(0x98a2a8), t.s(PANEL), 1.0)
-    };
+    let (glyph, back, k) = (t.tx(0x98a2a8), t.s(PANEL), 1.0);
     let c = &mut *ui.c;
     match kind {
         Kind::Question => {
@@ -264,16 +233,7 @@ fn icon(ui: &mut Ui, kind: Kind, cx: f32, cy: f32) {
 /// letter gets the dotted underline.
 pub(super) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, down: bool, accel: bool) {
     let t = ui.t;
-    let ink = if lemon(ui) {
-        let rad = lk::r_btn(t);
-        if main {
-            lk::lit_in(ui.c, ui.t, b, rad, hov);
-            lk::ink_on_lit(ui.t)
-        } else {
-            lk::outlined(ui.c, b, rad, t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::new(hov, down, false)));
-            if hov { t.glyph } else { t.text }
-        }
-    } else {
+    let ink = {
         ui.c.fill_rrect(b, 10.0, t.s(0x181b1c));
         let inner = b.inset(1.0);
         if main {
@@ -457,12 +417,8 @@ fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, d
     let h = choices.len() as f32 * SC_ITEM_H + 6.0;
     let below = Rect::new(b.x, b.bottom() + 2.0, b.w, h);
     let p = if below.bottom() > dlg.bottom() - 4.0 { Rect::new(b.x, b.y - 2.0 - h, b.w, h) } else { below };
-    if lemon(ui) {
-        lk::popup(ui.c, t, p);
-    } else {
-        ui.c.fill_rect(p, t.menu_pop_border);
-        ui.c.fill_rect(p.inset(1.0), t.menu_pop);
-    }
+    ui.c.fill_rect(p, t.menu_pop_border);
+    ui.c.fill_rect(p.inset(1.0), t.menu_pop);
     hit(ui, p, DHit::Body, "");
     let font = Font::new(13);
     let lh = ui.c.line_height(font);
@@ -470,13 +426,9 @@ fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, d
         let rr = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * SC_ITEM_H, p.w - 2.0, SC_ITEM_H);
         let hov = hit(ui, rr, DHit::ShortcutChoice(i), "");
         if hov {
-            if lemon(ui) {
-                lk::row_highlight(ui.c, t, rr);
-            } else {
-                ui.c.fill_rect(rr, t.menu_pop_hi);
-            }
+            ui.c.fill_rect(rr, t.menu_pop_hi);
         }
-        let col = if i == f.vals[row] { if lemon(ui) { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
+        let col = if i == f.vals[row] { t.glyph } else { t.text };
         ui.c.text_clip(font, rr.x + 10.0, (rr.cy() - lh / 2.0).round(), rr.w - 16.0, col, ch);
     }
 }
@@ -485,21 +437,16 @@ fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, d
 pub(super) fn section(ui: &mut Ui, p: Rect, title: &str) {
     let t = ui.t;
     let f = Font::new(13).bold();
-    if lemon(ui) {
-        lk::outlined(ui.c, p, lk::r_panel(t) - 2.0, t.s(PANEL_LINE), t.s(PANEL));
-        ui.c.text(f, p.x + 10.0, p.y + 6.0, t.accent, title);
-    } else {
-        ui.c.fill_rect(p, t.s(PANEL_LINE));
-        ui.c.fill_rect(p.inset(1.0), t.s(0x25292b));
-        let tw = ui.c.text_width(f, title);
-        let hdr = Rect::new(p.x + 1.0, p.y + 1.0, tw + 14.0, 22.0);
-        ui.c.fill_rect(hdr, t.s(0x1f2324));
-        for k in 0..6 {
-            let k = k as f32;
-            ui.c.fill_rect(Rect::new(hdr.right() + k, hdr.y, 1.0, hdr.h - k * 4.0), t.s(0x1f2324));
-        }
-        ui.c.text(f, p.x + 6.0, p.y + 4.0, t.text, title);
+    ui.c.fill_rect(p, t.s(PANEL_LINE));
+    ui.c.fill_rect(p.inset(1.0), t.s(0x25292b));
+    let tw = ui.c.text_width(f, title);
+    let hdr = Rect::new(p.x + 1.0, p.y + 1.0, tw + 14.0, 22.0);
+    ui.c.fill_rect(hdr, t.s(0x1f2324));
+    for k in 0..6 {
+        let k = k as f32;
+        ui.c.fill_rect(Rect::new(hdr.right() + k, hdr.y, 1.0, hdr.h - k * 4.0), t.s(0x1f2324));
     }
+    ui.c.text(f, p.x + 6.0, p.y + 4.0, t.text, title);
 }
 
 /// A square tool button with an icon; `on` = it can be used now.
@@ -508,22 +455,17 @@ pub(super) fn tool(ui: &mut Ui, r: Rect, icon: Icon, h: DHit, hint: &'static str
     let act = Action::Dlg(h);
     let down = on && ui.down(r, &act);
     let hov = on && ui.hit(r, act, hint);
-    if lemon(ui) {
-        let st = kit::State { hover: hov, pressed: down, on: false, disabled: !on };
-        lk::outlined(ui.c, r, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), st));
-    } else {
-        ui.c.fill_rect(r, t.s(WELL_LINE));
-        ui.c.fill_rect(
-            r.inset(1.0),
-            t.s(if down {
-                0x1a1d1e
-            } else if hov {
-                0x2c3133
-            } else {
-                0x23272a
-            }),
-        );
-    }
+    ui.c.fill_rect(r, t.s(WELL_LINE));
+    ui.c.fill_rect(
+        r.inset(1.0),
+        t.s(if down {
+            0x1a1d1e
+        } else if hov {
+            0x2c3133
+        } else {
+            0x23272a
+        }),
+    );
     let col = if !on {
         t.text_faint.with_alpha(110)
     } else if hov {
@@ -537,24 +479,19 @@ pub(super) fn tool(ui: &mut Ui, r: Rect, icon: Icon, h: DHit, hint: &'static str
 /// A dark field or list body.
 fn well(ui: &mut Ui, r: Rect, line: Option<Color>) {
     let t = ui.t;
-    if lemon(ui) {
-        lk::outlined(ui.c, r, lk::r_btn(t).min(r.h / 2.0), line.unwrap_or(t.s(WELL_LINE)), t.s(WELL));
-    } else {
-        let (c, w) = match line {
-            Some(c) => (c, 2.0),
-            None => (t.s(WELL_LINE), 1.0),
-        };
-        ui.c.fill_rect(r, c);
-        ui.c.fill_rect(r.inset(w), t.s(WELL));
-    }
+    let (c, w) = match line {
+        Some(c) => (c, 2.0),
+        None => (t.s(WELL_LINE), 1.0),
+    };
+    ui.c.fill_rect(r, c);
+    ui.c.fill_rect(r.inset(w), t.s(WELL));
 }
 
 /// A one-line text field: the text (scrolled so the caret shows), the selection or the caret while focused.
 pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hint: &'static str) {
     let t = ui.t;
-    let lemon = lemon(ui);
     hit(ui, r, h, hint);
-    well(ui, r, focused.then_some(if lemon { t.brand_sel(brand::MAIN) } else { FOCUS_BLUE }));
+    well(ui, r, focused.then_some(FOCUS_BLUE));
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
     let inner = Rect::new(r.x + 7.0, r.y + 2.0, r.w - 14.0, r.h - 4.0);
@@ -562,8 +499,8 @@ pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hi
     let style = crate::line_edit::Style {
         font: f,
         text: t.text,
-        sel_bg: if lemon { t.brand_sel(brand::COLORED_DARK) } else { SEL_BLUE },
-        sel_text: Some(if lemon { t.brand_sel(brand::HIGHLIGHT) } else { Color::rgb(0xffffff) }),
+        sel_bg: SEL_BLUE,
+        sel_text: Some(Color::rgb(0xffffff)),
         caret: t.glyph,
         caret_w: 1.0,
         sel_pad_x: 1.0,

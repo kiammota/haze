@@ -376,7 +376,7 @@ fn theme_options_toggle_the_applied_theme() {
         .collect()
     };
     let mut app = App::new(None);
-    assert_eq!((app.design(), app.state.fl_text.as_deref()), (Design::Citrus, None));
+    assert_eq!(app.state.fl_text.as_deref(), None);
     assert_eq!(checks(&app), [(NOTE_COLORS_CHECK, false)], "only the clip note colours check");
     // Clip note colours: stored and saved; new clips' channels follow it (`App::clip_colors`); the palette stays.
     app.settings_act(SAct::Check(NOTE_COLORS_CHECK));
@@ -411,60 +411,38 @@ fn theme_options_toggle_the_applied_theme() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Settings > Theme's Skins and Themes (spec: ui/theme-presets.md "Settings"): a theme colours either skin and
-/// stays when the skin changes; Default gives the skin its own colours; the chosen tiles follow; every tile has a
-/// preview. A temp user folder, never the real one.
+/// Settings > Theme's Themes (spec: ui/theme-presets.md "Settings"): Default gives Citrus's own colours; the
+/// chosen tile follows; every tile has a preview. A temp user folder, never the real one.
 #[test]
-fn skins_and_themes_are_chosen_apart() {
+fn themes_are_chosen_apart() {
     use crate::views::settings::{SAct, THEME};
     use theme::{presets::PRESETS, FlTheme, Palette};
-    let dir = std::env::temp_dir().join(format!("lemon-skins-themes-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("haze-themes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
     let mut app = App::new(None);
     app.open_settings(THEME);
     let st = &app.state.settings;
-    assert_eq!((st.skin_previews.len(), st.theme_previews.len()), (2, PRESETS.len()));
+    assert_eq!(st.theme_previews.len(), PRESETS.len());
     assert_eq!(
         st.themes.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
         ["Moos", "Citrus", "Salamander", "Cobalt", "Spearmint"]
     );
-    assert_eq!((st.skin, st.preset), (1, 1), "Citrus is the default theme");
-    let (name, text) = PRESETS[2];
+    assert_eq!(st.preset, 1, "Citrus is the default theme");
+    let (_, text) = PRESETS[2];
     app.settings_act(SAct::Preset(2));
     assert_eq!(app.theme.colors, theme::fl::palette(&FlTheme::parse(text)));
     assert_eq!(std::fs::read_to_string(dir.join("current.flstheme")).unwrap(), text);
-    app.settings_act(SAct::Skin(0));
-    assert_eq!(app.design(), Design::Lemon);
-    assert_eq!(app.theme.colors, theme::design::palette(Design::Lemon, Some(&FlTheme::parse(text))));
-    assert_eq!((app.state.settings.skin, app.state.settings.preset), (0, 2), "{name}");
-    assert_eq!(app.state.settings.theme_previews[2], app.theme.colors);
-    app.settings_act(SAct::Preset(1));
-    assert!(app.theme.colors.style.lemon());
-    assert_eq!(app.state.settings.preset, 1);
-    app.settings_act(SAct::Skin(1));
-    assert_eq!((&app.theme.colors, app.state.settings.preset), (&Palette::default(), 1));
     app.settings_act(SAct::Preset(0));
     assert_eq!(app.state.settings.preset, 0);
-    app.settings_act(SAct::Skin(0));
-    assert_eq!(app.state.settings.preset, 0);
     app.settings_act(SAct::Button("Reset"));
-    assert!(app.theme.colors.style.lemon());
-    assert_eq!(app.theme.colors, theme::design::palette(Design::Lemon, Some(&FlTheme::parse(PRESETS[1].1))));
-    assert!(app.state.fl_text.is_none() && !dir.join("current.flstheme").exists());
-    assert_eq!(app.state.settings.preset, 1);
-    app.settings_act(SAct::Skin(1));
     assert_eq!((&app.theme.colors, app.state.settings.preset), (&Palette::default(), 1));
-    // Ctrl+Shift+D no longer switches the skin (owner, 2026-10-17).
-    app.shift = true;
-    app.key(&crate::keys::Key::Character("d".into()), true, false);
-    app.shift = false;
-    assert_eq!(app.design(), Design::Citrus);
-    // The page draws both lists of tiles with their hits.
+    assert!(app.state.fl_text.is_none() && !dir.join("current.flstheme").exists());
+    // The page draws the theme tiles with their hits.
     {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         frame(&mut app, &mut c, None);
-        for a in [SAct::Skin(0), SAct::Skin(1), SAct::Preset(0), SAct::Preset(PRESETS.len() - 1)] {
+        for a in [SAct::Preset(0), SAct::Preset(PRESETS.len() - 1)] {
             hit_rect(&app, &Action::Settings(a));
         }
     }
@@ -479,7 +457,7 @@ fn retired_theme_preferences_fall_back_without_modifying_the_original() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
-    let old = theme::design::skin_text(Design::Lemon);
+    let old = format!("{}HazeColors=Lemon\n", theme::fl::DARK_TEXT);
     let current = dir.join("current.flstheme");
     std::fs::write(&current, &old).unwrap();
     assert!(super::super::core::theme::saved_fl_text().is_none());
@@ -645,7 +623,7 @@ fn theme_adjustments_edit_the_applied_theme() {
     app.mouse_move(knob.cx(), knob.cy() - 30.0);
     let v = knob_value(&app.state.fl_theme(), 2);
     assert_eq!(v, KNOBS[2].at(KNOBS[2].pos(v0) + 0.1));
-    assert_eq!(app.theme.colors, theme::design::palette(app.design(), Some(&app.state.fl_theme())), "live");
+    assert_eq!(app.theme.colors, theme::design::palette(Some(&app.state.fl_theme())), "live");
     assert_eq!(app.state.settings.preset, 2, "the tile it came from stays framed");
     app.mouse_up();
     assert_eq!(

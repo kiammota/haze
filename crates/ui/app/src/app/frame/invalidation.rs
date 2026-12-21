@@ -188,11 +188,7 @@ impl App {
                 (!ws.maxed && !ws.mini && r.h >= 2.0 * TITLE_H).then_some(r)
             }
         }?;
-        // Rounded frames (Lemon, spec: ui/lemon-design.md Â§3): the corners show what is under the window. Leaving out
-        // a radius-wide band at the left and right leaves out all four corners.
-        let st = self.theme.colors.style;
-        let k = st.radius_panel;
-        Some(if st.lemon() { Rect::new(r.x + k, r.y, (r.w - 2.0 * k).max(0.0), r.h) } else { r })
+        Some(r)
     }
 
     /// Before a paint: turn the pending playlist scroll into canvas moves (`shifts`) and the damage they leave: the

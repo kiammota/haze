@@ -11,27 +11,14 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let t = ui.t;
     ui.hit(r, Action::Settings(SAct::Body), "");
     // Shadow, frame, title bar.
-    let lemon = crate::views::lemon(ui);
-    if lemon {
-        // Lemon (spec: ui/lemon-design.md §10): rounded window, pill tabs, rounded groups and square checks.
-        ui.c.fill_rrect(r.outset(4.0), lk::r_panel(t) + 4.0, Color::rgb(0).with_alpha(50));
-        if t.style.borderless {
-            lk::panel(ui.c, r, lk::r_panel(t), t.s(0x2b2d30));
-        } else {
-            lk::outlined(ui.c, r, lk::r_panel(t), t.s(0x1c1e21), t.s(0x2b2d30));
-        }
-        ui.c.fill_rrect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, TABS_B - 1.0), lk::r_panel(t) - 1.0, t.s(0x25272a));
-        ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + TABS_B - lk::r_panel(t), r.w - 2.0, lk::r_panel(t)), t.s(0x25272a));
+    ui.c.fill_rrect(r.outset(4.0), 6.0, Color::rgb(0).with_alpha(50));
+    if t.style.borderless {
+        ui.c.fill_rect(r, t.s(0x2b2d30));
+        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, TABS_B), t.s(0x25272a));
     } else {
-        ui.c.fill_rrect(r.outset(4.0), 6.0, Color::rgb(0).with_alpha(50));
-        if t.style.borderless {
-            ui.c.fill_rect(r, t.s(0x2b2d30));
-            ui.c.fill_rect(Rect::new(r.x, r.y, r.w, TABS_B), t.s(0x25272a));
-        } else {
-            ui.c.fill_rect(r, t.s(0x4a5056));
-            ui.c.fill_rect(r.inset(1.0), t.s(0x2b2d30));
-            ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, TABS_B - 1.0), t.s(0x25272a));
-        }
+        ui.c.fill_rect(r, t.s(0x4a5056));
+        ui.c.fill_rect(r.inset(1.0), t.s(0x2b2d30));
+        ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, TABS_B - 1.0), t.s(0x25272a));
     }
     // The title bar drags the window; the close button and the tabs take their clicks above it.
     ui.hit(Rect::new(r.x, r.y, r.w, CAPTION_H), Action::Settings(SAct::Caption), "Drag to move the window");
@@ -49,24 +36,13 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let hov = ui.hit(tr, Action::Settings(SAct::Tab(i)), TABS[i].1);
         let on = i == st.tab;
         let body = if on { t.s(0x1d1e1f) } else { t.s(0x222425) };
-        if lemon {
-            let pill = Rect::new(tr.x, tr.y + 2.0, tr.w, tr.h - 6.0);
-            if on {
-                lk::lit_in(ui.c, ui.t, pill, lk::r_btn(t), hov);
-            } else {
-                ui.c.fill_rrect(pill, lk::r_btn(t), if hov { t.button_hi } else { body });
-            }
-        } else {
-            ui.c.fill_rect(tr, body);
-            for k in 0..7 {
-                // slanted right edge
-                let k = k as f32;
-                ui.c.fill_rect(Rect::new(tr.right() + k, tr.y + 2.0 + k * 4.0, 1.0, tr.h - 2.0 - k * 4.0), body);
-            }
+        ui.c.fill_rect(tr, body);
+        for k in 0..7 {
+            // slanted right edge
+            let k = k as f32;
+            ui.c.fill_rect(Rect::new(tr.right() + k, tr.y + 2.0 + k * 4.0, 1.0, tr.h - 2.0 - k * 4.0), body);
         }
-        let col = if on && lemon {
-            lk::ink_on_lit(ui.t)
-        } else if on {
+        let col = if on {
             match grp {
                 0 => t.a(0x2da2ff),
                 1 => t.h(0xfdc13d),
@@ -78,7 +54,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             t.text
         };
         let lh = ui.c.line_height(font);
-        let ty = if lemon { tr.cy() - 2.0 } else { tr.cy() };
+        let ty = tr.cy();
         ui.c.text(font, tr.x + 10.0, (ty - lh / 2.0).round(), col, label);
     }
     if !t.style.borderless {
@@ -118,8 +94,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
 fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: Rect) {
     let t = ui.t;
     let (panel, field, ok, cancel) = crate::theme_library::name_rects(e, win);
-    let lemon = crate::views::lemon(ui);
-    let rad = if lemon { lk::r_panel(t) } else { 0.0 };
+    let rad = 0.0;
     ui.hit(panel, Action::Settings(SAct::NameBody), "");
     ui.c.fill_rrect(panel.outset(3.0), rad + 3.0, Color::rgb(0).with_alpha(70));
     ui.c.fill_rrect(panel, rad, t.s(0x1c1e21));
@@ -134,7 +109,7 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
         let style = crate::line_edit::Style {
             font: f,
             text: t.text,
-            sel_bg: if lemon { t.brand_sel(theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) },
+            sel_bg: t.a(0x2d5a8c),
             sel_text: None,
             caret: t.text,
             caret_w: 1.0,
@@ -157,11 +132,7 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
         [(ok, SAct::NameOk, e.target.ok(), "Enter"), (cancel, SAct::NameCancel, "Cancel", "Esc")]
     {
         let hov = ui.hit(b, Action::Settings(act), hint);
-        if lemon {
-            lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
-        } else {
-            kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
-        }
+        kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
         ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, label);
     }
 }
@@ -190,11 +161,10 @@ pub(super) fn pie(c: &mut ui::Canvas, cx: f32, cy: f32, r: f32, colours: &[Color
 fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     use crate::theme_adjust::{self as adj, from_hsv, SWATCHES};
     let t = ui.t;
-    let text = adj::applied_text(s, t.style.design);
+    let text = adj::applied_text(s);
     let parts = adj::parts(&text, p.swatch);
     let rr = adj::picker_rects(p, parts.len(), win);
-    let lemon = crate::views::lemon(ui);
-    let rad = if lemon { lk::r_panel(t) } else { 0.0 };
+    let rad = 0.0;
     ui.hit(rr.panel, Action::Settings(SAct::PickBody), "");
     ui.c.fill_rrect(rr.panel.outset(3.0), rad + 3.0, Color::rgb(0).with_alpha(70));
     ui.c.fill_rrect(rr.panel, rad, t.s(0x1c1e21));
@@ -209,7 +179,7 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     for (k, (b, part)) in rr.chips.iter().zip(&parts).enumerate() {
         let hov = ui.hit(*b, Action::Settings(SAct::PickPart(k as u8)), "Pick this colour");
         let frame = if k == p.part {
-            if lemon { t.brand_sel(theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) }
+            t.a(0x2d7cd0)
         } else if hov {
             t.s(0x8a8c8e)
         } else {
@@ -257,11 +227,7 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     ui.c.text_center(Font::new(13), Rect::new(rr.new.x, rr.old.bottom() + 4.0, rr.new.w, 20.0), t.text, &hex);
     let b = rr.revert;
     let hov = ui.hit(b, Action::Settings(SAct::PickRevert), "Back to the colours from before the picker opened");
-    if lemon {
-        lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
-    } else {
-        kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
-    }
+    kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
     ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, "Revert");
 }
 
@@ -296,23 +262,18 @@ fn tab_rects(ui: &mut Ui, r: Rect) -> Vec<Rect> {
 
 fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Rect) {
     let t = ui.t;
-    let lemon = crate::views::lemon(ui);
     if !t.style.borderless {
         let edge = t.s(0x474d53);
-        if lemon {
-            lk::outlined(ui.c, r, lk::r_panel(t) - 2.0, edge, t.s(0x25272a));
-        } else {
-            ui.c.fill_rect(r, edge);
-            ui.c.fill_rect(r.inset(1.0), t.s(0x25272a));
-        }
+        ui.c.fill_rect(r, edge);
+        ui.c.fill_rect(r.inset(1.0), t.s(0x25272a));
     }
     let mut y = r.y + 8.0;
     if !gr.title.is_empty() {
         let f = Font::new(13).bold();
         let tw = ui.c.text_width(f, gr.title);
-        ui.c.text(f, r.x + if lemon { 8.0 } else { 6.0 }, r.y + 4.0, t.accent, gr.title);
+        ui.c.text(f, r.x + 6.0, r.y + 4.0, t.accent, gr.title);
         if !gr.note.is_empty() {
-            ui.c.text(Font::new(13), r.x + if lemon { 8.0 } else { 4.0 } + tw, r.y + 4.0, t.text_dim, gr.note);
+            ui.c.text(Font::new(13), r.x + 4.0 + tw, r.y + 4.0, t.text_dim, gr.note);
         }
         if gr.fold {
             let bar = Rect::new(r.x, r.y, r.w, 26.0);

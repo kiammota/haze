@@ -122,7 +122,7 @@ pub(super) fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, h
         // The indent beside the members: a dark strip (FL dithers it).
         ui.c.fill_rect(Rect::new(x, y, INDENT, bh), t.s(0x2b3439));
     }
-    let (top, bottom) = if crate::views::lemon(ui) { (base, base) } else { (base.shade(0.035), base.shade(-0.03)) };
+    let (top, bottom) = (base.shade(0.035), base.shade(-0.03));
     let (top, bottom) = (apply_track_opacity(top, opacity), apply_track_opacity(bottom, opacity));
     ui.c.fill_rect_gradient(hr, top, bottom, 0.0);
     paint_activity(ui.c, activity_rect(hr), if on { audio_level.sqrt() } else { 0.0 }, base, t.led(0xe9d4a3));
@@ -230,14 +230,6 @@ pub(super) fn paint_activity(c: &mut ui::Canvas, r: Rect, level: f32, base: Colo
 /// The face behind a title-bar tool icon; returns the icon colour. Lemon: the active tool is a lit rounded square.
 fn tool_face(ui: &mut Ui, b: Rect, on: bool, hov: bool) -> Color {
     let t = ui.t;
-    if crate::views::lemon(ui) {
-        if on {
-            lk::lit_in(ui.c, ui.t, b.outset(1.0), lk::r_btn(t), hov);
-        } else if hov {
-            ui.c.fill_rrect(b.outset(1.0), lk::r_btn(t), t.button_hi);
-        }
-        return if on { lk::ink_on_lit(ui.t) } else { t.glyph };
-    }
     if on {
         ui.c.fill_rrect(b.outset(1.0), 3.0, t.glyph.with_alpha(40));
     }

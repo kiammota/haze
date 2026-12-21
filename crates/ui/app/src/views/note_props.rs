@@ -70,12 +70,8 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(x0 + x, y0 + y, w, h);
     let many = s.note_props.many();
     let (bg, line) = (t.s(0x2f3335), t.s(0x16191a));
-    if super::lemon(ui) {
-        ui::kit::lemon::outlined(ui.c, win, ui::kit::lemon::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
+    ui.c.fill_rect(win, line);
+    ui.c.fill_rect(win.inset(1.0), bg);
     ui.hit(win, Action::Swallow, "");
     ui.hit(at(1.0, 1.0, win.w - 30.0, 26.0), Action::WinDrag(Win::NoteProps), "");
     let Some(n) = crate::note_props::shown(s) else { return };

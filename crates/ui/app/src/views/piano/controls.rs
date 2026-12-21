@@ -88,16 +88,7 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
         let hint: std::borrow::Cow<'static, str> =
             if action == Action::PianoSnapMenu { crate::piano_snap::hint(s).into() } else { hint.into() };
         let hov = ui.hit(b, action, hint);
-        let c = if super::super::lemon(ui) {
-            // Lemon: the active tool is a lit rounded square with a dark glyph.
-            let bg = b.outset(1.0);
-            if on {
-                lk::lit_in(ui.c, ui.t, bg, lk::r_btn(t), hov);
-            } else if hov {
-                ui.c.fill_rrect(bg, lk::r_btn(t), t.button_hi);
-            }
-            if on { lk::ink_on_lit(ui.t) } else { t.glyph }
-        } else if on {
+        let c = if on {
             t.pill
         } else if hov {
             ui.t.tx(0xffffff)

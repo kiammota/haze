@@ -54,8 +54,6 @@ fn faint_text_is_warned_and_fixed() {
     let _ = std::fs::remove_dir_all(&dir);
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
     let mut app = App::new(None);
-    // On Citrus, which draws a theme's text colour as given.
-    app.set_design(Design::Citrus, false);
     app.open_settings(THEME);
     app.settings_act(SAct::Preset(3));
     assert!(app.state.settings.unreadable.is_none());
@@ -300,10 +298,8 @@ fn dialog_shots() {
     {
         std::fs::write(dir.join(n), vec![0u8; len]).unwrap();
     }
-    for design in [Design::Citrus, Design::Lemon] {
-        let name = format!("{design:?}").to_lowercase();
+    for name in ["citrus"] {
         let mut app = App::new(None);
-        app.set_design(design, false);
         app.state.session.path = Some(dir.join("Demo.flp"));
         for (kind, title, text, buttons, tag) in [
             (

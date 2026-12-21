@@ -6,7 +6,6 @@
 //! direction, Reset and Accept, laid out as FL's (312 × 219).
 // spec: ui/piano-strum.md §1
 
-use ui::kit::lemon as lk;
 use ui::{Color, Font, Rect};
 
 use super::{FrameInfo, Look};
@@ -34,15 +33,6 @@ pub(super) fn led(ui: &mut Ui, cx: f32, cy: f32, on: bool, hover: bool, off: boo
 pub(super) fn led_r(ui: &mut Ui, cx: f32, cy: f32, r: f32, on: bool, hover: bool, off: bool) {
     let t = ui.t;
     let k = r / 7.0;
-    if super::lemon(ui) {
-        if off {
-            let h = 6.5 * k;
-            ui.c.stroke_rrect(Rect::new(cx - h, cy - h, 2.0 * h, 2.0 * h), 3.0 * k, 1.0, t.s(0x34383a));
-        } else {
-            lk::led(ui.c, t, cx, cy, r, ui::kit::State::new(hover, false, on));
-        }
-        return;
-    }
     ui.c.fill_circle(cx, cy, r, t.s(0x16191a));
     if on && !off {
         ui.c.fill_circle(cx, cy, 6.0 * k, t.h(0xe8461c));
@@ -71,15 +61,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let win = rect(s);
     let (x0, y0) = (win.x, win.y);
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(x0 + x, y0 + y, w, h);
-    let lemon = super::lemon(ui);
     let set = &s.strum.set;
     let (bg, line, panel) = (t.s(0x2f3335), t.s(0x16191a), t.s(0x272b2d));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
+    ui.c.fill_rect(win, line);
+    ui.c.fill_rect(win.inset(1.0), bg);
     ui.hit(win, Action::Swallow, "");
     ui.hit(at(1.0, 1.0, SIZE.0 - 30.0, 26.0), Action::WinDrag(Win::Strum), "");
     label(ui, Font::new(17), x0 + 7.0, y0 + 15.0, -1, t.text, "Piano roll - strumizer");
@@ -91,12 +76,8 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let lf = Font::new(15);
     // A section: its panel and the LED that turns it on.
     let section = |ui: &mut Ui, r: Rect, on: bool, act: Act, name: &str, hint: &'static str| {
-        if lemon {
-            ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
-        } else {
-            ui.c.fill_rect(r, line);
-            ui.c.fill_rect(r.inset(1.0), panel);
-        }
+        ui.c.fill_rect(r, line);
+        ui.c.fill_rect(r.inset(1.0), panel);
         let hov = ui.hit(Rect::new(r.x + 2.0, r.y + 1.0, 60.0, 16.0), Action::Strum(act), hint);
         led(ui, r.x + 10.0, r.y + 8.0, on, hov, false);
         label(ui, lf, r.x + 20.0, r.y + 8.0, -1, if hov { t.tx(0xffffff) } else { t.text }, name);

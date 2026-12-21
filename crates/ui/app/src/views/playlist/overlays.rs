@@ -130,8 +130,6 @@ pub fn menu_panel(ui: &mut Ui, r: Rect, m: &ui::kit::menu::Metrics) {
     if crate::anim::level() == crate::anim::Level::Off {
         ui.c.fill_rect(r, t.menu_pop);
         ui.c.stroke_rrect(Rect::new(r.x + 0.5, r.y + 0.5, r.w - 1.0, r.h - 1.0), 0.0, 1.0, t.menu_pop_dim);
-    } else if crate::views::lemon(ui) {
-        ui::kit::popup(ui.c, t, r);
     } else {
         ui.c.fill_rect(r, t.menu_pop);
         ui.c.stroke_rrect(
@@ -144,13 +142,8 @@ pub fn menu_panel(ui: &mut Ui, r: Rect, m: &ui::kit::menu::Metrics) {
 }
 
 /// A menu row's highlight bar.
-pub fn menu_highlight(ui: &mut Ui, rr: Rect, lemon: bool) {
-    // At Animations Off, menus are plain and square (`menu_panel`).
-    if lemon && crate::anim::level() != crate::anim::Level::Off {
-        ui::kit::row_highlight(ui.c, ui.t, rr);
-    } else {
-        ui.c.fill_rect(rr, ui.t.menu_pop_hi);
-    }
+pub fn menu_highlight(ui: &mut Ui, rr: Rect, _lemon: bool) {
+    ui.c.fill_rect(rr, ui.t.menu_pop_hi);
 }
 
 /// Draw a popup list at (x, y) kept on screen; returns its rect and each item's row rect. Columns wider than the
@@ -198,7 +191,6 @@ fn popup_list(
     let r = Rect::new(x, y, w, h);
     let menu = if sub { crate::app::MENU_SUB } else { crate::app::MENU_POPUP };
     let mut rows = Vec::with_capacity(items.len());
-    let lemon = crate::views::lemon(ui);
     let mut draw = fx.s.motion.borrow_mut().menu_begin(ui.c, fx.slot, fx.key, r, fx.anchor, fx.k);
     fx.s.motion.borrow_mut().menu_behind(ui.c, &mut draw, fx.slot, open.is_some(), r, fx.k);
     fx.s.motion.borrow_mut().captions_live(fx.slot, r, fx.k);
@@ -217,7 +209,7 @@ fn popup_list(
     });
     let bar = fx.s.motion.borrow_mut().glide(fx.slot, fx.key, hot.map(row_rect), fx.up(r));
     if let Some(b) = bar {
-        menu_highlight(ui, b, lemon);
+        menu_highlight(ui, b, false);
     }
     for (i, it) in items.iter().enumerate() {
         let (col, _) = layout[i];
@@ -246,15 +238,7 @@ fn popup_list(
             continue;
         }
         if it.head {
-            if lemon {
-                ui.c.fill_rrect(
-                    Rect::new(rr.x + 3.0, rr.y + 1.0, rr.w - 6.0, rr.h - 2.0),
-                    4.0f32.min(rr.h / 2.0 - 1.0).max(0.0),
-                    t.menu_pop_head,
-                );
-            } else {
-                ui.c.fill_rect(rr, t.menu_pop_head);
-            }
+            ui.c.fill_rect(rr, t.menu_pop_head);
             ui.c.text(
                 Font::new(12),
                 rr.x + 4.0,
@@ -272,7 +256,7 @@ fn popup_list(
             ui.menu_row(menu);
             // The row whose submenu is open stays lit (the bar is on the row under the mouse).
             if open == Some(i) && hot != Some(i) {
-                menu_highlight(ui, rr, lemon);
+                menu_highlight(ui, rr, false);
             }
         } else if matches!(it.cmd, pl::Cmd::NotYet(_)) {
             ui.hit(rr, action, crate::app::off_text(&it.label));

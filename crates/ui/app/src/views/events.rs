@@ -6,8 +6,7 @@
 //! events in the current pattern. With Edit automation in a window, a second editor is drawn behind the first.
 // spec: ui/event-editor.md §2, §3, §3a (Lemon: ui/lemon-design.md)
 
-use theme::design::lemon as brand;
-use ui::kit::{self, lemon as lk};
+use ui::kit;
 use ui::{Color, Font, Rect};
 
 use super::FrameInfo;
@@ -100,9 +99,7 @@ fn button(ui: &mut Ui, live: bool, r: Rect, a: Action, hint: &'static str, face:
     let down = live && ui.down(r, &a);
     let t = ui.t;
     kit::button(ui.c, t, r, kit::State::new(hov, down, on));
-    let ink = if on && super::lemon(ui) {
-        lk::ink_on_lit(t)
-    } else if hov {
+    let ink = if hov {
         t.tx(0xffffff)
     } else {
         t.text
@@ -131,14 +128,9 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     let win = rect_of(e);
     let (x0, y0) = (win.x, win.y);
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(x0 + x, y0 + y, w, h);
-    let lemon = super::lemon(ui);
     let (bg, line) = (t.s(0x202324), t.s(0x16191a));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
+    ui.c.fill_rect(win, line);
+    ui.c.fill_rect(win.inset(1.0), bg);
     let close = at(SIZE.0 - 20.0, 10.0, 10.0, 10.0);
     let hov = if front {
         ui.hit(win, Action::Swallow, "");
@@ -178,7 +170,7 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     let ppq = ppq(s);
     let bar = ppq * 4.0;
     let len = f64::from(s.session.project.pattern_length(s.pattern()));
-    let accent = if lemon { t.brand_lit(brand::MAIN) } else { Color::rgb(0x8fb35c) };
+    let accent = Color::rgb(0x8fb35c);
 
     // The ruler: bar numbers.
     if front {

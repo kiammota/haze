@@ -109,15 +109,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             0.0
         };
         let face = ui.t.s(0x2a2d2f).mix(ui.t.s(0x2f3335), lit);
-        if crate::views::lemon(ui) {
-            let sr = Rect::new(row.x + 2.0, row.y, row.w - 4.0, row.h);
-            let rad = lk::r_btn(t).min(row.h / 2.0);
-            if t.style.borderless {
-                lk::panel(ui.c, sr, rad, face);
-            } else {
-                lk::outlined(ui.c, sr, rad, ui.t.s(0x1f2224), face);
-            }
-        } else if t.style.borderless {
+        if t.style.borderless {
             ui.c.fill_rect(row.inset(0.5), face);
         } else {
             ui.c.fill_rect(row, ui.t.s(0x1f2224));
@@ -140,11 +132,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         // Lemon centres the name's capitals on the row, level with the chevron, knob and LED: the baseline sits half a
         // cap height (the face's is about 0.72 of its size) under the middle, measured on the face drawn (the italic
         // one has its own ascent). Classic keeps FL's place.
-        let ty = if crate::views::lemon(ui) {
-            (row.cy() + 0.36 * f32::from(fs) - ui.c.ascent(f)).round()
-        } else {
-            row.y + 4.0 * kp
-        };
+        let ty = row.y + 4.0 * kp;
         // Change icon... (Haze's design): the icon before the name.
         let icon = crate::playlist::window_icon(&s.session.project, crate::plugins::fx_key(n, k));
         if let Some(ic) = icon {
@@ -181,13 +169,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     // Its hint follows the cursor (App::mouse_move).
     let hint = if eq.contains(ui.mouse.0, ui.mouse.1) { mx::eq_graph_hint(s, eq, ui.mouse.0) } else { String::new() };
     ui.hit(eq, Action::Mix(MHit::EqGraph), hint);
-    if crate::views::lemon(ui) {
-        if t.style.borderless {
-            lk::panel(ui.c, eq, lk::r_btn(t), ui.t.s(0x272a2c));
-        } else {
-            lk::outlined(ui.c, eq, lk::r_btn(t), ui.t.s(0x1f2224), ui.t.s(0x272a2c));
-        }
-    } else if t.style.borderless {
+    if t.style.borderless {
         ui.c.fill_rect(eq, ui.t.s(0x272a2c));
     } else {
         ui.c.fill_rect(eq, ui.t.s(0x1f2224));
@@ -243,14 +225,8 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         // The handle travels ±(half-height − 8) for ±18 dB.
         let hy = eq.cy() - (s.knob_in(id, Rect::new(fx - 9.0, eq.y, 18.0, eq.h)) * 2.0 - 1.0) * (eq.h / 2.0 - 8.0);
         let h = Rect::new(fx - 6.0, hy - 6.0, 12.0, 13.0);
-        let face = if hov { 0x585c5f } else { 0x4a4e51 };
-        if crate::views::lemon(ui) {
-            ui.c.fill_rrect(h.outset(1.0), lk::r_small(t), ui.t.s(0x121416));
-            ui.c.fill_rrect(h, lk::r_small(t) - 1.0, ui.t.s(face));
-        } else {
-            ui.c.fill_rrect(h.outset(1.0), 2.0, ui.t.s(0x121416));
-            ui.c.fill_rect_gradient(h, ui.t.s(if hov { 0x6c7073 } else { 0x5e6265 }), ui.t.s(0x2a2d30), 2.0);
-        }
+        ui.c.fill_rrect(h.outset(1.0), 2.0, ui.t.s(0x121416));
+        ui.c.fill_rect_gradient(h, ui.t.s(if hov { 0x6c7073 } else { 0x5e6265 }), ui.t.s(0x2a2d30), 2.0);
         ui.c.fill_rect(Rect::new(fx - 5.0, hy, 10.0, 1.0), ui.t.s(0x111315));
     }
     let ly = eq.bottom() + 8.0;

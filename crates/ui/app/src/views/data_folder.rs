@@ -6,7 +6,6 @@
 //! folder; Copy used samples to the project folder. What they do: `crate::data_folder`.
 // spec: ui/data-folder.md §1
 
-use ui::kit::lemon as lk;
 use ui::kit;
 use ui::{Font, Rect};
 
@@ -102,9 +101,5 @@ pub fn paint_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, x0: f32, y: f32, h:
 /// A push button's face in `b` (the settings page's buttons).
 pub(super) fn button_face(ui: &mut Ui, b: Rect, hov: bool) {
     let t = ui.t;
-    if super::lemon(ui) {
-        lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
-    } else {
-        kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
-    }
+    kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
 }

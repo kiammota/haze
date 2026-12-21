@@ -178,9 +178,9 @@ const FIX_TARGET: f32 = 4.5;
 /// The theme text `text` with its text colour (TextColor) changed so the text reads on skin `d` with it: the colour's
 /// hue kept and its lightness moved away from the surfaces, else white or black; `None` when nothing reaches
 /// `READABLE`.
-pub fn fix_text(text: &str, d: theme::Design) -> Option<String> {
+pub fn fix_text(text: &str) -> Option<String> {
     let th = FlTheme::parse(text);
-    let p = theme::design::palette(d, Some(&th));
+    let p = theme::design::palette(Some(&th));
     let now = th.text_color.unwrap_or(p.text);
     let (h, s, _) = now.hsl();
     let dark_bg = text_pairs(&p).iter().map(|(_, b)| b.hsl().2).sum::<f32>() / 5.0 < 0.5;
@@ -193,7 +193,7 @@ pub fn fix_text(text: &str, d: theme::Design) -> Option<String> {
     candidates.extend([Color::rgb(0xffffff), Color::rgb(0x000000)]);
     let try_one = |c: Color| {
         let t = fl::set_key(text, "TextColor", &fl::colour_value("TextColor", c).to_string());
-        let r = readability(&theme::design::palette(d, Some(&FlTheme::parse(&t))));
+        let r = readability(&theme::design::palette(Some(&FlTheme::parse(&t))));
         (t, r)
     };
     let tried: Vec<(String, f32)> = candidates.into_iter().map(try_one).collect();
@@ -250,7 +250,7 @@ impl App {
         let st = &self.state.settings;
         let tile = st.themes.get(st.preset).map(|(n, _)| n.clone());
         match (&self.state.fl_text, &self.state.theme_base) {
-            (None, _) => format!("{} (the skin's own colours)", self.design().name()),
+            (None, _) => "Citrus".to_string(),
             (Some(t), Some(b)) if t == b => tile.unwrap_or_else(|| "the loaded theme".into()),
             _ => match tile {
                 Some(n) => format!("{n} (adjusted)"),
@@ -259,9 +259,9 @@ impl App {
         }
     }
 
-    /// Applies a theme state: the window, the skin and theme tiles, and `current.flstheme` (removed for none).
+    /// Applies a theme state: the window, the theme tiles, and `current.flstheme` (removed for none).
     pub fn theme_restore(&mut self, s: Snap) {
-        self.theme = crate::app::skin_theme(self.design(), &self.theme.name.clone(), s.text.as_deref());
+        self.theme = crate::app::citrus_theme(&self.theme.name.clone(), s.text.as_deref());
         theme::set_current(&self.theme.colors);
         if let Some(d) = crate::user_dir::theme_dir() {
             match &s.text {
@@ -310,7 +310,7 @@ impl App {
     /// Fix text: the applied theme's text colour moved until its text reads (`fix_text`).
     pub fn theme_fix_text(&mut self) {
         let text = self.theme_text();
-        match fix_text(&text, self.design()) {
+        match fix_text(&text) {
             Some(t) => {
                 self.theme_mark(Step::Other);
                 self.theme_edit(t);
@@ -462,7 +462,7 @@ impl App {
                         }
                     }
                     _ => {
-                        let text = crate::theme_adjust::applied_text(&self.state, self.design());
+                        let text = crate::theme_adjust::applied_text(&self.state);
                         let replaced =
                             themes[user_from.min(themes.len())..].iter().any(|(n, _)| n.eq_ignore_ascii_case(&name));
                         self.state.settings.name_edit = None;
@@ -569,25 +569,22 @@ mod tests {
     /// The fix makes a theme with text the colour of its surfaces readable, keeping the rest of the file.
     #[test]
     fn fix_text_makes_text_readable() {
-        let d = theme::Design::Citrus;
         let dark = fl::DARK_TEXT;
-        assert!(readability(&theme::design::palette(d, Some(&FlTheme::parse(dark)))) >= READABLE);
+        assert!(readability(&theme::design::palette(Some(&FlTheme::parse(dark)))) >= READABLE);
         let bad = fl::set_key(dark, "TextColor", &fl::colour_value("TextColor", Color::rgb(0x2a2e30)).to_string());
-        let p = theme::design::palette(d, Some(&FlTheme::parse(&bad)));
+        let p = theme::design::palette(Some(&FlTheme::parse(&bad)));
         assert!(readability(&p) < READABLE, "{}", readability(&p));
-        let fixed = fix_text(&bad, d).expect("a fix");
-        assert!(readability(&theme::design::palette(d, Some(&FlTheme::parse(&fixed)))) >= READABLE);
+        let fixed = fix_text(&bad).expect("a fix");
+        assert!(readability(&theme::design::palette(Some(&FlTheme::parse(&fixed)))) >= READABLE);
         assert_eq!(fl::remove_key(&fixed, "TextColor"), fl::remove_key(&bad, "TextColor"));
     }
 
-    /// Every built-in theme reads on both skins (no warning on a shipped theme).
+    /// Every built-in theme reads on Citrus (no warning on a shipped theme).
     #[test]
     fn built_in_themes_read() {
-        for d in theme::Design::ALL {
-            for (name, text) in theme::presets::PRESETS {
-                let r = readability(&theme::design::palette(d, Some(&FlTheme::parse(text))));
-                assert!(r >= READABLE, "{name} on {}: {r}", d.name());
-            }
+        for (name, text) in theme::presets::PRESETS {
+            let r = readability(&theme::design::palette(Some(&FlTheme::parse(text))));
+            assert!(r >= READABLE, "{name}: {r}");
         }
     }
 }

@@ -5,13 +5,9 @@
 use super::*;
 
 /// A group separator at band x `x` of row `row`.
-pub(super) fn separator(ui: &mut Ui, x: f32, row: usize, lemon: bool) {
+pub(super) fn separator(ui: &mut Ui, x: f32, row: usize, _lemon: bool) {
     let t = ui.t;
     let top = ROW_H * row as f32;
-    if lemon {
-        ui.c.fill_rrect(Rect::new(x, top + 9.0, 2.0, 23.0), 1.0, t.toolbar_line);
-        return;
-    }
     let (y, h) = if row == 0 { (2.0, 37.0) } else { (top + 3.0, 35.0) };
     ui.c.fill_rect(Rect::new(x, y, 1.0, h), t.toolbar_line);
     ui.c.fill_rect(Rect::new(x + 1.0, y, 1.0, h), t.toolbar_edge.with_alpha(110));

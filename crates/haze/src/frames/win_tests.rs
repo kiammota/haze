@@ -281,7 +281,7 @@ fn osc3_window_redraws() {
     }
     let hits = lemon_3x_osc::view::paint(
         &mut c,
-        &theme::design::palette(theme::Design::Lemon, None),
+        &theme::design::palette(None),
         &Mid,
         &Default::default(),
         "",

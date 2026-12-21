@@ -7,7 +7,6 @@ use super::*;
 /// Title bar contents (§2, §7). Left items follow the name column; the right group follows the right edge.
 pub(super) fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
     let t = ui.t;
-    let lemon = super::super::lemon(ui);
     let (x, y, r) = (win.x, win.y, win.right());
     let ohov = ui.hit(Rect::new(x + 8.0, y + 6.0, 16.0, 17.0), Action::RackOptions, "Channel options");
     ui.c.fill_polygon(
@@ -21,15 +20,11 @@ pub(super) fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInf
     // Display filter combo (§7, §21).
     let combo = Rect::span(x + c.name_x - 1.0, x + c.name_x + c.name_w, y + 4.0, y + 27.0);
     let chov = ui.hit(combo, Action::RackFilter, "Channel display filter (PgUp/PgDn)");
-    if lemon {
-        lk::well(ui.c, t, combo, if chov { t.sunken.mix(t.button_hi, 0.5) } else { t.sunken });
-    } else {
-        ui.c.fill_rect(combo, ui.t.s(0x192227));
-        let cf = combo.inset(1.0);
-        ui.c.fill_rect(Rect::new(cf.x, cf.y, cf.w, 1.0), ui.t.s(0x303132));
-        ui.c.fill_rect(Rect::new(cf.x, cf.y + 1.0, cf.w, cf.h / 2.0), ui.t.s(0x202122));
-        ui.c.fill_rect(Rect::span(cf.x, cf.right(), cf.y + 1.0 + cf.h / 2.0, cf.bottom()), ui.t.s(0x1b1c1d));
-    }
+    ui.c.fill_rect(combo, ui.t.s(0x192227));
+    let cf = combo.inset(1.0);
+    ui.c.fill_rect(Rect::new(cf.x, cf.y, cf.w, 1.0), ui.t.s(0x303132));
+    ui.c.fill_rect(Rect::new(cf.x, cf.y + 1.0, cf.w, cf.h / 2.0), ui.t.s(0x202122));
+    ui.c.fill_rect(Rect::span(cf.x, cf.right(), cf.y + 1.0 + cf.h / 2.0, cf.bottom()), ui.t.s(0x1b1c1d));
     let label = match rk::filter(&s.session.project) {
         rk::Filter::All => "All".to_string(),
         rk::Filter::Group(g) => rk::groups(&s.session.project).get(g).map_or("All".to_string(), |g| g.name.clone()),
@@ -82,12 +77,8 @@ pub(super) fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInf
     // Pattern length box (§7): "···" = Auto, else the length in steps.
     let bx = Rect::span(r - 132.0, r - 100.0, y + 4.0, y + 26.0);
     let bhov = ui.hit(bx, Action::RackLen, "Pattern length");
-    if lemon {
-        lk::small_box(ui.c, t, bx, ui.t.s(0x35393b), bhov);
-    } else {
-        ui.c.fill_rrect(bx, 3.5, ui.t.s(0x191d1f));
-        ui.c.fill_rect_gradient(bx.inset(1.0), ui.t.s(0x35393b), ui.t.s(0x2f3335), 3.0);
-    }
+    ui.c.fill_rrect(bx, 3.5, ui.t.s(0x191d1f));
+    ui.c.fill_rect_gradient(bx.inset(1.0), ui.t.s(0x35393b), ui.t.s(0x2f3335), 3.0);
     let lc = if bhov { ui.t.tx(0xffffff) } else { ui.t.tx(0xa7adb0) };
     match rk::explicit_len(&s.session) {
         None => {
@@ -102,47 +93,26 @@ pub(super) fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInf
     let lr = Rect::new(r - 90.5, y + 5.0, 19.0, 19.0);
     let lhov = ui.hit(lr, Action::RackLoop, "Loop mode");
     let green = ui.t.a(0x8fd14a);
-    if lemon {
-        // Lemon: toggles are lit rounded squares with dark glyphs.
-        if rk::loop_mode(&s.session) {
-            lk::lit_in(ui.c, ui.t, lr, lk::r_btn(t), lhov);
-        } else if lhov {
-            ui.c.fill_rrect(lr, lk::r_btn(t), t.button_hi);
-        }
-        ui.c.icon(
-            &ui::tabler::REPEAT,
-            lr.inset(2.5),
-            if rk::loop_mode(&s.session) { lk::ink_on_lit(ui.t) } else { t.glyph },
-        );
-    } else {
-        if rk::loop_mode(&s.session) || lhov {
-            ui.c.stroke_rrect(lr, 3.0, 1.0, if rk::loop_mode(&s.session) { green } else { t.glyph.shade(-0.3) });
-        }
-        ui.c.icon(
-            &ui::tabler::REPEAT,
-            lr.inset(2.5),
-            if rk::loop_mode(&s.session) {
-                green
-            } else if lhov {
-                ui.t.tx(0xffffff)
-            } else {
-                t.glyph
-            },
-        );
+    if rk::loop_mode(&s.session) || lhov {
+        ui.c.stroke_rrect(lr, 3.0, 1.0, if rk::loop_mode(&s.session) { green } else { t.glyph.shade(-0.3) });
     }
+    ui.c.icon(
+        &ui::tabler::REPEAT,
+        lr.inset(2.5),
+        if rk::loop_mode(&s.session) {
+            green
+        } else if lhov {
+            ui.t.tx(0xffffff)
+        } else {
+            t.glyph
+        },
+    );
     // Graph editor (§7, §14): blue outline when on.
     let gx = r - 58.0;
     let gr = Rect::new(gx - 9.5, y + 5.0, 19.0, 19.0);
     let ghov = ui.hit(gr, Action::RackGraph, "Step parameters (Ctrl+K)");
     let blue = ui.t.a(0x40a8e0);
-    let gc = if lemon {
-        if s.rack.graph_open {
-            lk::lit_in(ui.c, ui.t, gr, lk::r_btn(t), ghov);
-        } else if ghov {
-            ui.c.fill_rrect(gr, lk::r_btn(t), t.button_hi);
-        }
-        if s.rack.graph_open { lk::ink_on_lit(ui.t) } else { t.glyph }
-    } else {
+    let gc = {
         if s.rack.graph_open || ghov {
             ui.c.stroke_rrect(gr, 3.0, 1.0, if s.rack.graph_open { blue } else { t.glyph.shade(-0.3) });
         }
@@ -167,17 +137,7 @@ pub(super) fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInf
     // hover look, in the Classic look the measured 2 px orange outline (spec: ui/settings-choices.md "Display: PPI
     // ruler, Force refreshes, Thick lines, High visibility").
     let hv = crate::high_visibility::on();
-    if lemon {
-        if roll_view {
-            lk::lit_in(ui.c, ui.t, br, lk::r_btn(t), hov);
-        } else if hov || hv {
-            ui.c.fill_rrect(br, lk::r_btn(t), t.button_hi);
-        }
-        let oc = if roll_view { lk::ink_on_lit(ui.t) } else { t.accent };
-        for i in 0..3 {
-            ui.c.fill_rrect(Rect::new(sxc - 7.5 + 5.5 * i as f32, y + 9.0, 4.0, 11.0), 1.0, oc);
-        }
-    } else {
+    {
         if roll_view {
             ui.c.fill_rrect(br, 3.0, ui.t.h(0xc1923a));
             ui.c.fill_rrect(br.inset(1.0), 2.5, ui.t.h(0x574b30));

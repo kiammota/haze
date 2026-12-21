@@ -30,19 +30,11 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
     // its header band does.
     let tint = track.and_then(|m| m.color).map(crate::views::rgb);
     let body = tint.map_or(body, |c| body.mix(c, mx::view_opts::body_tint()));
-    let lemon = crate::views::lemon(ui);
-    if lemon {
-        // Lemon (spec: ui/lemon-design.md §8): each strip is a rounded card on the dark gap colour.
-        let card = Rect::new(left, ly.y(HEAD_Y1) + 1.0, w, bottom - ly.y(HEAD_Y1) - 1.0);
-        ui.c.fill_rect(card, ui.t.s(0x131517));
-        ui.c.fill_rrect(Rect::new(card.x + 1.5, card.y + 1.0, card.w - 3.0, card.h - 4.0), lk::r_panel(t), body);
-    } else {
-        ui.c.fill_rect(Rect::new(left, ly.y(HEAD_Y1) + 1.0, w, bottom - ly.y(HEAD_Y1) - 1.0), body);
-        ui.c.fill_rect(
-            Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0),
-            ui.t.s(0x1c1f21),
-        );
-    }
+    ui.c.fill_rect(Rect::new(left, ly.y(HEAD_Y1) + 1.0, w, bottom - ly.y(HEAD_Y1) - 1.0), body);
+    ui.c.fill_rect(
+        Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0),
+        ui.t.s(0x1c1f21),
+    );
     // View ▸ Lines between tracks: a light dividing line.
     if mx::view_opts::lines() {
         ui.c.fill_rect(
@@ -68,9 +60,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
         if let Some(c) = tint {
             ui.c.fill_rect(Rect::new(hr.x, hr.y, hr.w, 2.0), c);
         }
-        if selected && lemon {
-            lk::lit_in(ui.c, ui.t, Rect::new(hr.x + 3.0, hr.y + 2.0, hr.w - 6.0, hr.h - 4.0), lk::r_btn(t), false);
-        } else if selected {
+        if selected {
             // Hatched header for the selected strip.
             ui.c.push_clip(hr);
             for k in 0..14 {
@@ -80,9 +70,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
             ui.c.pop_clip();
         }
         let number = Rect::new(left, ly.y(HEAD_Y0), w, 21.0);
-        let c = if selected && lemon {
-            lk::ink_on_lit(ui.t)
-        } else if selected {
+        let c = if selected {
             ui.t.tx(0x9aa1a5)
         } else {
             let lit = ui.hover_fade(crate::motion::key(("strip", n)), hov, number, crate::motion::SLOT_HOVER);
@@ -116,13 +104,8 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
     let names_under = names_under(s.mixer.layout);
     let meter_y1 = if names_under { METER_Y1 - NAME_ROW } else { METER_Y1 };
     let meter = Rect::new(mx - 7.5, ly.y(METER_Y0), 16.0, ly.y(meter_y1) - ly.y(METER_Y0));
-    if lemon {
-        ui.c.fill_rrect(meter, lk::r_small(t), ui.t.s(0x191d1e));
-        ui.c.fill_rrect(Rect::new(meter.x + 2.0, meter.y + 2.0, 12.0, meter.h - 4.0), 2.5, ui.t.s(0x232729));
-    } else {
-        ui.c.fill_rrect(meter, 2.0, ui.t.s(0x191d1e));
-        ui.c.fill_rect(Rect::new(meter.x + 2.0, meter.y + 2.0, 11.0, meter.h - 4.0), ui.t.s(0x232729));
-    }
+    ui.c.fill_rrect(meter, 2.0, ui.t.s(0x191d1e));
+    ui.c.fill_rect(Rect::new(meter.x + 2.0, meter.y + 2.0, 11.0, meter.h - 4.0), ui.t.s(0x232729));
     for y in [181.0, 230.0, 278.0, 327.0, 375.0, 423.0] {
         ui.c.fill_rect(Rect::new(meter.x + 3.0, ly.y(y), 9.0, 1.0), ui.t.s(0x111315));
     }
@@ -148,7 +131,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
     if selected {
         ui.c.stroke_rrect(
             Rect::new(meter.x - 1.0, meter.y - 2.0, meter.w + 2.0, meter.h + 4.0),
-            if lemon { lk::r_btn(t) } else { 1.0 },
+            1.0,
             2.0,
             t.accent,
         );
@@ -157,7 +140,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
         // strip a command will act on shows, not only the current one (issue #490).
         ui.c.stroke_rrect(
             Rect::new(meter.x - 0.5, meter.y - 1.5, meter.w + 1.0, meter.h + 3.0),
-            if lemon { lk::r_btn(t) } else { 1.0 },
+            1.0,
             1.0,
             t.accent.with_alpha(150),
         );
@@ -280,11 +263,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
 
     // Fader: track, gain marks, handle (green on the selected strip, with the track lit below it).
     let track_y1 = bottom - 99.0;
-    if lemon {
-        ui.c.fill_rrect(Rect::new(mx - 2.0, ly.y(TRACK_Y0), 4.0, track_y1 - ly.y(TRACK_Y0)), 2.0, ui.t.s(0x141618));
-    } else {
-        ui.c.fill_rect(Rect::new(mx - 1.5, ly.y(TRACK_Y0), 3.0, track_y1 - ly.y(TRACK_Y0)), ui.t.s(0x141618));
-    }
+    ui.c.fill_rect(Rect::new(mx - 1.5, ly.y(TRACK_Y0), 3.0, track_y1 - ly.y(TRACK_Y0)), ui.t.s(0x141618));
     fader_marks(ui, mx, track_y1, ly, n == 0);
     let v = track.and_then(|m| m.volume).unwrap_or(0.8) as f32;
     // max/min, not clamp: a very short window gives track_y1 < ly.y(TRACK_Y0) (clamp would panic).
@@ -293,11 +272,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
     let drawn = s.motion.borrow_mut().value(crate::motion::key(("fader", n)), v, travel);
     let hy = (ly.y(HANDLE_0DB + (0.8 - drawn) * 440.0)).min(track_y1 - 5.0).max(ly.y(TRACK_Y0) + 5.0);
     if selected {
-        if lemon {
-            ui.c.fill_rrect(Rect::new(mx - 1.5, hy, 3.0, track_y1 - hy), 1.5, t.accent);
-        } else {
-            ui.c.fill_rect(Rect::new(mx - 1.0, hy, 2.0, track_y1 - hy), ui.t.a(0x8ec63a));
-        }
+        ui.c.fill_rect(Rect::new(mx - 1.0, hy, 2.0, track_y1 - hy), ui.t.a(0x8ec63a));
     }
     let hov = ui.hit(
         Rect::new(mx - 11.0, ly.y(TRACK_Y0) - 5.0, 22.0, track_y1 - ly.y(TRACK_Y0) + 10.0),

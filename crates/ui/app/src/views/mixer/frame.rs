@@ -57,13 +57,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         "Level scale".to_string()
     };
     ui.hit(col, Action::Mix(MHit::Scale), hint);
-    let lemon = crate::views::lemon(ui);
-    if lemon {
-        lk::outlined(ui.c, col, lk::r_btn(ui.t), ui.t.s(0x191d1e), ui.t.s(0x222527));
-    } else {
-        ui.c.fill_rrect(col, 3.0, ui.t.s(0x191d1e));
-        ui.c.fill_rrect(col.inset(1.0), 2.5, ui.t.s(0x222527));
-    }
+    ui.c.fill_rrect(col, 3.0, ui.t.s(0x191d1e));
+    ui.c.fill_rrect(col.inset(1.0), 2.5, ui.t.s(0x222527));
     // Marks closer than a label height are skipped when the window is squished: "0" always shows, "+3" only with room
     // above it, the rest downward from "0". The alternate scale has no "+3".
     let scale = scale_marks(alt, floor);
@@ -130,9 +125,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let pb = Rect::new(px - 9.0, ly.y(HANDLE_0DB) - 9.0, 18.0, 18.0);
     if px < area.right() + 10.0 {
         let hov = ui.hit(pb, Action::Mix(MHit::Add), "Add more tracks");
-        if hov && lemon {
-            ui.c.fill_rrect(pb, lk::r_btn(ui.t), ui.t.button_hi);
-        } else if hov {
+        if hov {
             ui.c.stroke_rrect(pb, 3.0, 1.0, ui.t.h(0xf09a28));
         }
         let ink = ui.hover_ink(hov, pb, ui.t.tx(0x9aa1a5), ui.t.tx(0xffffff));
@@ -243,7 +236,7 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
         ui.hover_ink(hov, b, dim(ui.t.tx(0xc4ccd0)).mix(ui.t.tx(0xc4ccd0), 0.5), ui.t.tx(0xffffff))
     };
     icons::draw(ui.c, Icon::Plug, b.inset(1.0), ink);
-    let (ix, px) = if crate::views::lemon(ui) { (10.0, 16.0) } else { (0.0, 0.0) };
+    let (ix, px) = (0.0, 0.0);
     let extra = Rect::new(r.x + 76.0, y - 9.0, 16.0, 18.0);
     let hov = ui.hit(extra, Action::Mix(MHit::Extra), "View extra volume / stereo properties");
     ui.off(Rect::new(r.x + 92.0 + ix, y - 9.0, 15.0, 18.0), "Track inspector");

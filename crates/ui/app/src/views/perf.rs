@@ -5,7 +5,6 @@
 //! The Plugin performance monitor window: options row, sortable list of the hosted plugins' processing times.
 // spec: ui/plugin-performance.md (Haze layout)
 
-use ui::kit::lemon as lk;
 use ui::{kit, Font, Rect};
 
 use super::FrameInfo;
@@ -53,15 +52,9 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let t = ui.t;
     let win = rect(s);
     let p = &s.perf;
-    let lemon = super::lemon(ui);
-    if lemon {
-        // Lemon (spec: ui/lemon-design.md §3): a rounded window.
-        lk::outlined(ui.c, win, lk::r_panel(t), t.window_border, t.window_body);
-    } else {
-        ui.c.fill_rect(win, t.window_border);
-        ui.c.fill_rect(win.inset(1.0), t.window_body);
-        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
-    }
+    ui.c.fill_rect(win, t.window_border);
+    ui.c.fill_rect(win.inset(1.0), t.window_body);
+    ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
     ui.hit(win, Action::Swallow, "");
     let bar = Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, TITLE_H - 2.0);
     ui.hit(bar, Action::WinDrag(Win::Perf), "Drag to move");
@@ -102,11 +95,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         "Find: show only the plugins whose name, patch or place has this text (Esc clears)",
     );
     let well = if p.finding || hov { t.window_body.shade(-0.25) } else { t.window_body.shade(-0.18) };
-    if lemon {
-        lk::well(ui.c, t, fbox, well);
-    } else {
-        kit::sunken(ui.c, t, fbox, well);
-    }
+    kit::sunken(ui.c, t, fbox, well);
     let style = crate::line_edit::Style {
         font: f,
         text: t.text,

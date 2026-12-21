@@ -95,7 +95,6 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect) {
         let hov = ui.hit_in(list, row, Action::PlPick(src), "Select clip source (right-click for its menu)");
         let filled = pick_used(s, src);
         let k = if hov { 0.05 } else { 0.0 };
-        let lemon = crate::views::lemon(ui);
         // The source's colour, as its clips' titles take it (§2): an audio or automation clip's channel colour, a
         // pattern's own colour when it has one; an unused source a darker shade of it.
         let tint = match src {
@@ -110,16 +109,11 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect) {
             None => (ui.t.s(0x2a2d2e), ui.t.s(0x2a2d2e)),
         };
         let face = face.shade(k);
-        if filled && lemon {
-            lk::outlined(ui.c, row, lk::r_btn(ui.t), edge, face);
-            preview(ui, s, src, body, tall, face);
-        } else if filled {
+        if filled {
             // Used source: a button with a faint preview of its contents (pl_asher.png).
             ui.c.fill_rect(row, edge);
             ui.c.fill_rect(row.inset(1.0), face);
             preview(ui, s, src, body, tall, face);
-        } else if lemon {
-            ui.c.fill_rrect(row, lk::r_btn(ui.t), face);
         } else if tint.is_some() {
             ui.c.fill_rect(row, edge);
             ui.c.fill_rect(row.inset(1.0), face);
@@ -128,7 +122,7 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect) {
             ui.c.fill_rect_gradient(row, ui.t.s(0x2a2d2e).shade(k), ui.t.s(0x232627).shade(k), 0.0);
         }
         if src == cur && !filled {
-            ui.c.stroke_rrect(row.inset(0.5), if lemon { lk::r_btn(ui.t) } else { 0.0 }, 1.0, ui.t.a(0xa8e44a));
+            ui.c.stroke_rrect(row.inset(0.5), 0.0, 1.0, ui.t.a(0xa8e44a));
         }
         let ic = Color::rgb(if filled { TITLE_TEXT } else { 0xa6aaab });
         icons::draw(
@@ -142,7 +136,7 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect) {
         ui.c.text_clip(nf, row.x + 20.0, ty, row.w - 23.0, ic, &pl::source_name(&s.session, src));
         if src == cur {
             let ax = list.x - 1.0;
-            let mark = if lemon { ui.t.accent } else { Color::rgb(0xe64363) };
+            let mark = Color::rgb(0xe64363);
             ui.c.fill_polygon(&[(ax, row.cy() - 5.0), (ax + 6.0, row.cy()), (ax, row.cy() + 5.0)], mark);
         }
         y += pitch;
@@ -151,12 +145,7 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect) {
     let track = Rect::span(list.right(), bx.right() - 1.0, list.y, list.bottom());
     ui.c.fill_rect(Rect::new(track.x, track.y, 1.0, track.h), ui.t.s(0x131718));
     let tr = Rect::span(track.x + 1.0, track.right(), track.y, track.bottom());
-    if crate::views::lemon(ui) {
-        // The Lemon design's scroll bar, as the other views' (spec: ui/lemon-design.md).
-        crate::views::scrollbar(ui, tr, true, scroll, list.h, total, crate::app::Scroll::PlPick);
-    } else {
-        classic_pick_bar(ui, tr, scroll, list.h, total);
-    }
+    classic_pick_bar(ui, tr, scroll, list.h, total);
     // Footer "+": new pattern (find first empty).
     let foot = Rect::new(p.x, bottom, bx.w, FOOT_H);
     let hov = ui.hit(foot, Action::PlPickAdd, "New pattern (find first empty)");

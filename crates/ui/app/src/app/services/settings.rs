@@ -22,7 +22,7 @@ impl App {
                         Some(d) => crate::wallpaper::absolute_names(&text, &d),
                         None => text,
                     };
-                    let t = skin_theme(self.design(), &name, Some(&text));
+                    let t = citrus_theme(&name, Some(&text));
                     (t, Some(text))
                 },
             )
@@ -32,17 +32,11 @@ impl App {
         match loaded {
             Ok((t, text)) => {
                 self.theme_mark(crate::theme_library::Step::Other);
-                let to_citrus = !fl && self.design() != Design::Citrus;
                 self.theme = t;
-                // Theme â–¸ Options read and rewrite the applied .flstheme (spec: ui/settings-choices.md "Light mode and
-                // clip note colours").
                 self.state.theme_base = text.clone();
                 self.state.fl_text = text;
                 theme::set_current(&self.theme.colors);
                 crate::wallpaper::forget();
-                if remember && to_citrus {
-                    save_design(Design::Citrus);
-                }
                 // Kept as the text taken in: its picture names made absolute.
                 if remember
                     && fl
@@ -55,36 +49,14 @@ impl App {
                     }
                 }
                 self.sync_preset();
-                self.state.message =
-                    Some(if to_citrus { format!("Theme: {name} (Citrus skin)") } else { format!("Theme: {name}") });
+                self.state.message = Some(format!("Theme: {name}"));
             }
             Err(e) => self.state.message = Some(format!("Could not load theme {name}: {e}")),
         }
         self.invalidate();
     }
 
-    /// The design in use (spec: ui/lemon-design.md).
-    pub fn design(&self) -> Design {
-        self.theme.colors.style.design
-    }
-
-    /// Switch to skin `d`, keeping the applied theme (a `.flstheme` colours either skin; with none, Citrus may load the
-    /// saved `theme.txt`). `remember` = keep the choice for the next start (`design.txt` in the user folder).
-    pub fn set_design(&mut self, d: Design, remember: bool) {
-        self.theme = match &self.state.fl_text {
-            Some(text) => skin_theme(d, &self.theme.name.clone(), Some(text)),
-            None => design_theme(d, remember),
-        };
-        theme::set_current(&self.theme.colors);
-        if remember {
-            save_design(d);
-        }
-        self.sync_preset();
-        self.state.message = Some(format!("Skin: {}", d.name()));
-        self.invalidate();
-    }
-
-    /// Theme â–¸ Options: flips "Audio and automation clips use note colors" (`OverrideClips`) in the applied theme, the
+    /// Theme ▸ Options: flips "Audio and automation clips use note colors" (`OverrideClips`) in the applied theme, the
     /// stock Dark theme's text when no `.flstheme` is applied, and keeps it as `current.flstheme` for the next start
     /// (spec: ui/settings-choices.md "Light mode and clip note colours").
     pub fn toggle_theme_option(&mut self, label: &str) {
@@ -92,7 +64,7 @@ impl App {
         let on = !self.state.fl_theme().override_clips;
         let text = self.state.fl_text.as_deref().unwrap_or(theme::fl::DARK_TEXT);
         let text = theme::fl::set_key(text, "OverrideClips", if on { "1" } else { "0" });
-        let palette = theme::design::palette(self.design(), Some(&theme::FlTheme::parse(&text)));
+        let palette = theme::design::palette(Some(&theme::FlTheme::parse(&text)));
         self.theme = theme::Theme::new(&self.theme.name.clone(), palette, self.theme.adjust);
         theme::set_current(&self.theme.colors);
         if let Some(d) = theme_dir() {
@@ -113,18 +85,12 @@ impl App {
         let applied = self.state.fl_text.as_deref().map(theme::FlTheme::parse);
         // The tile the theme was chosen from stays framed while Adjustments change it (`State::theme_base`).
         let chosen = self.state.theme_base.as_deref().map(theme::FlTheme::parse);
-        let design = self.design();
         let st = &mut self.state.settings;
         let themes: Vec<_> = st.themes.iter().map(|(_, t)| theme::FlTheme::parse(t)).collect();
-        // Citrus is the default theme on either skin.
         let own = st.themes.iter().position(|(name, _)| name == "Citrus").unwrap_or(0);
         st.preset = match (&chosen, &applied) {
             (None, None)
-                if self.theme.colors
-                    == theme::design::palette(
-                        design,
-                        Some(&theme::FlTheme::parse(&theme::design::skin_text(Design::Citrus))),
-                    ) =>
+                if self.theme.colors == theme::design::palette(Some(&theme::FlTheme::dark())) =>
             {
                 own
             }
@@ -134,10 +100,8 @@ impl App {
                 themes.iter().position(|t| t.same_colours(th)).or(th.is_stock().then_some(own)).unwrap_or(usize::MAX)
             }
         };
-        st.skin = Design::ALL.iter().position(|d| *d == design).unwrap_or(0);
         if st.open {
-            st.skin_previews = Design::ALL.iter().map(|d| theme::design::palette(*d, applied.as_ref())).collect();
-            st.theme_previews = themes.iter().map(|th| theme::design::palette(design, Some(th))).collect();
+            st.theme_previews = themes.iter().map(|th| theme::design::palette(Some(th))).collect();
         }
         self.check_readable();
     }
@@ -752,16 +716,9 @@ impl App {
                     st.folded.insert(k);
                 }
             }
-            // Skins retain the chosen theme. Reset returns to Citrus colours.
-            SAct::Skin(i) => {
-                if let Some(d) = Design::ALL.get(i).copied() {
-                    self.set_design(d, true);
-                    self.state.message = Some(format!("Skin: {}", d.name()));
-                }
-            }
             SAct::Button("Reset") => {
                 self.theme_mark(crate::theme_library::Step::Other);
-                self.theme = design_theme(self.design(), false);
+                self.theme = citrus_theme("Citrus", None);
                 theme::set_current(&self.theme.colors);
                 if let Some(d) = theme_dir() {
                     let _ = std::fs::remove_file(d.join("current.flstheme"));
@@ -769,12 +726,12 @@ impl App {
                 self.state.fl_text = None;
                 self.state.theme_base = None;
                 self.sync_preset();
-                self.state.message = Some(format!("Theme: {} (the skin's own colours)", self.design().name()));
+                self.state.message = Some("Theme: Citrus".into());
             }
             SAct::Preset(i) => {
                 if let Some((name, text)) = st.themes.get(i).cloned() {
                     self.theme_mark(crate::theme_library::Step::Other);
-                    self.theme = skin_theme(self.design(), &name, Some(&text));
+                    self.theme = citrus_theme(&name, Some(&text));
                     theme::set_current(&self.theme.colors);
                     self.state.fl_text = Some(text.clone());
                     self.state.theme_base = Some(text.clone());

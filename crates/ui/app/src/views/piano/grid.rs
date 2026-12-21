@@ -144,7 +144,7 @@ pub(super) fn keyboard(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, lit: &[i32]
     let k = l.keys;
     ui.hit(k, Action::PianoKeys, "Keyboard");
     ui.c.push_clip(k);
-    let flat = super::super::lemon(ui);
+    let flat = false;
     let scale = ui.c.scale();
     let hair = 1.0 / scale;
     let snap = |y: f32| (y * scale).round() / scale;

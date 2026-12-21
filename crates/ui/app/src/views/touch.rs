@@ -41,9 +41,7 @@ fn button(ui: &mut Ui, r: Rect, a: Action, hint: &'static str, face: Result<&str
     let down = ui.down(r, &a);
     let t = ui.t;
     kit::button(ui.c, t, r, kit::State::new(hov, down, on));
-    let ink = if on && super::lemon(ui) {
-        lk::ink_on_lit(t)
-    } else if hov {
+    let ink = if hov {
         t.tx(0xffffff)
     } else {
         t.text
@@ -59,15 +57,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let win = rect(s);
     let (x0, y0) = (win.x, win.y);
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(x0 + x, y0 + y, w, h);
-    let lemon = super::lemon(ui);
     let tc = &s.touch;
     let (bg, line) = (t.s(0x202324), t.s(0x16191a));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
+    ui.c.fill_rect(win, line);
+    ui.c.fill_rect(win.inset(1.0), bg);
     ui.hit(win, Action::Swallow, "");
     ui.hit(at(1.0, 1.0, SIZE.0 - 2.0, 29.0), Action::WinDrag(Win::Touch), "");
     label(ui, Font::new(17), x0 + 9.0, y0 + 15.0, false, t.text, "Touch controller");
@@ -100,7 +93,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     label(ui, Font::new(15), x0 + SIZE.0 / 2.0, y0 + 46.0, true, t.text_dim, &range);
 
     let held = tc.held.map(|h| h.0);
-    let lit = if lemon { t.brand_lit(brand::MAIN) } else { t.s(0xbdbdbd) };
+    let lit = t.s(0xbdbdbd);
     let area = at(AREA.x, AREA.y, AREA.w, AREA.h);
     if tc.pads {
         let n = f32::from(PADS);

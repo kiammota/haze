@@ -7,7 +7,6 @@
 
 use std::f32::consts::PI;
 
-use ui::kit::lemon as lk;
 use ui::{Color, Font, Glyph, Rect};
 
 use super::{led, resize_zones, window_body, window_buttons, FrameInfo};

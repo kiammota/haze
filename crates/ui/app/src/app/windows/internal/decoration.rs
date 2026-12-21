@@ -60,12 +60,7 @@ pub fn window_frame_ex(
     let t = ui.t;
     ui.c.fill_rect(r, t.window_title);
     let bar = Rect::new(r.x, r.y, r.w, 23.0);
-    if kit::lemon::on(t) {
-        // Lemon (spec: ui/lemon-design.md §3): a flat bar, a hairline under it.
-        if !flat {
-            ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), t.splitter_dark);
-        }
-    } else if !flat {
+    if !flat {
         ui.c.fill_rect_gradient(bar, t.window_title.shade(0.04), t.window_title.shade(-0.03), 0.0);
         ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), t.splitter_dark);
     }
@@ -101,14 +96,10 @@ pub fn float_frame(ui: &mut Ui, s: &State, win: Win, r: Rect) -> Option<Rect> {
     }
     let t = ui.t;
     let inner = Rect::new(r.x + 7.0, r.y + 5.0, r.w - 14.0, r.h - 12.0);
-    if kit::lemon::on(t) {
-        kit::float_frame(ui.c, t, r);
-    } else {
-        ui.c.fill_rect(r, ui.t.s(0x191d1f));
-        ui.c.fill_rect(r.inset(1.0), t.window_title);
-        ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 1.0), ui.t.s(0x303436));
-        ui.c.fill_rect(Rect::new(inner.x - 1.0, inner.y + 22.0, inner.w + 2.0, inner.h - 21.0), ui.t.s(0x131718));
-    }
+    ui.c.fill_rect(r, ui.t.s(0x191d1f));
+    ui.c.fill_rect(r.inset(1.0), t.window_title);
+    ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 1.0), ui.t.s(0x303436));
+    ui.c.fill_rect(Rect::new(inner.x - 1.0, inner.y + 22.0, inner.w + 2.0, inner.h - 21.0), ui.t.s(0x131718));
     ui.hit(Rect::new(r.x, r.y, r.w, 28.0), Action::WinDrag(win), "Drag to move");
     Some(inner)
 }

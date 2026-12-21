@@ -126,11 +126,7 @@ pub(super) fn limit(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     let hov = ui.hit(bar, Action::PianoDlg(Act::Scroll), "Scroll the keyboard");
     let handle = kb_handle(s);
     let ink = if hov { t.s(0x3c4043) } else { t.s(0x1f2123) };
-    if super::super::lemon(ui) {
-        ui.c.fill_rrect(handle.outset(1.0), 2.0, ink);
-    } else {
-        ui.c.fill_rect(handle, ink);
-    }
+    ui.c.fill_rect(handle, ink);
 }
 
 /// One of Limit's sections, its header bar at window-relative `y`: the name on a darker tab, the arrow that collapses it
@@ -140,13 +136,8 @@ fn section(ui: &mut Ui, s: &State, x0: f32, y0: f32, y: f32, i: u8, name: &str) 
     let shut = s.piano_dlg.collapsed[usize::from(i)];
     let head = Rect::new(x0 + 7.0, y0 + y, 418.0, 20.0);
     let full = Rect::new(head.x, head.y, head.w, head.h + if shut { 0.0 } else { PANELS[usize::from(i)] });
-    if super::super::lemon(ui) {
-        ui.c.fill_rrect(full, lk::r_small(t), t.s(0x272b2d));
-        ui.c.fill_rrect(head, lk::r_small(t), t.s(0x232628));
-    } else {
-        ui.c.fill_rect(full, t.s(0x25272a));
-        ui.c.fill_rect(head, t.s(0x232427));
-    }
+    ui.c.fill_rect(full, t.s(0x25272a));
+    ui.c.fill_rect(head, t.s(0x232427));
     let text = if shut { format!("{name}…") } else { name.to_string() };
     let f = Font::new(14).bold();
     let right = head.x + ui.c.text_width(f, &text) + 16.0;

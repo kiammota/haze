@@ -61,22 +61,22 @@ pub fn theme_from_file(path: &std::path::Path) -> Result<Theme, String> {
     let text = String::from_utf8_lossy(&bytes);
     let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("flstheme")) {
-        Ok(skin_theme(Design::Citrus, &name, Some(&text)))
+        Ok(citrus_theme(&name, Some(&text)))
     } else {
         Theme::parse(&name, &text)
     }
 }
 
-/// The theme: the saved design's (spec: ui/lemon-design.md); for Classic `theme.txt` in the user folder
-/// (`paths::user_dir`), else the last imported `current.flstheme`, else the default.
+/// The theme: `theme.txt` in the user folder (`paths::user_dir`), else the last imported `current.flstheme`, else the
+/// default Citrus theme.
 pub(in crate::app) fn load_theme() -> Theme {
-    let t = design_theme(saved_design(), true);
+    let t = load_theme_inner();
     theme::set_current(&t.colors);
     t
 }
 
 /// The legacy settings folder moves to the current user folder once at startup so browser folders, presets,
-/// the design and the theme carry over.
+/// and the theme carry over.
 pub fn move_old_settings() {
     if cfg!(test) {
         return;
@@ -87,45 +87,14 @@ pub fn move_old_settings() {
     }
 }
 
-/// The design named in `design.txt` in the user folder; Lemon when there is none. Tests always use Classic.
-pub fn saved_design() -> Design {
-    if cfg!(test) {
-        return Design::Citrus;
-    }
-    paths::user_file("design.txt")
-        .and_then(|f| std::fs::read_to_string(f).ok())
-        .and_then(|t| Design::parse(&t))
-        .unwrap_or(Design::Citrus)
-}
-
-pub(in crate::app) fn save_design(d: Design) {
-    if cfg!(test) {
-        return;
-    }
-    if let Some(dir) = paths::user_dir() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("design.txt"), d.name());
-    }
-}
-
-/// The theme of skin `d` (`saved` = coloured by the saved theme files, else the skin's own colours): Lemon takes the
-/// saved `current.flstheme`; Citrus `theme.txt` (Haze's token file, Citrus only), else `current.flstheme`.
-pub fn design_theme(d: Design, saved: bool) -> Theme {
-    if d == Design::Citrus && saved {
-        return load_theme_inner();
-    }
-    let text = saved.then(saved_fl_text).flatten().unwrap_or_else(|| theme::design::skin_text(Design::Citrus));
-    skin_theme(d, "Citrus", Some(&text))
-}
-
-/// Skin `d` coloured by the `.flstheme` text `fl` (`None`: the skin's own colours; spec: ui/theme-presets.md "Skins").
-pub fn skin_theme(d: Design, name: &str, fl: Option<&str>) -> Theme {
+/// Citrus coloured by the `.flstheme` text `fl` (`None`: Citrus's own default colours).
+pub fn citrus_theme(name: &str, fl: Option<&str>) -> Theme {
     let th = fl.map(theme::FlTheme::parse);
-    Theme::new(name, theme::design::palette(d, th.as_ref()), theme::Adjust::default())
+    Theme::new(name, theme::design::palette(th.as_ref()), theme::Adjust::default())
 }
 
-/// The text of the `current.flstheme` the Classic design loads at start (`load_theme_inner`; `None` when `theme.txt`
-/// comes first, or there is none). Tests have none.
+/// The text of the `current.flstheme` loaded at start (`load_theme_inner`; `None` when `theme.txt` comes first, or
+/// there is none). Tests have none.
 pub(in crate::app) fn saved_fl_text() -> Option<String> {
     let dir = theme_dir()?;
     if dir.join("theme.txt").exists() {

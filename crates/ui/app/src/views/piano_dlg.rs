@@ -11,7 +11,7 @@
 // ui/piano-lfo.md §1, ui/piano-quantize.md §1, ui/piano-chop.md §1, ui/piano-randomize.md §1
 
 use crate::piano_dlg::DlgKnob;
-use ui::kit::{self, Dir, lemon as lk};
+use ui::kit::{self, Dir};
 use ui::{Font, Glyph, Rect};
 
 use super::strum::{label, led, led_r};
@@ -66,16 +66,11 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let win = rect(s);
     let (x0, y0) = (win.x, win.y);
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(x0 + x, y0 + y, w, h);
-    let lemon = super::lemon(ui);
     let d = &s.piano_dlg;
     let (w, h) = size(d, d.tool);
     let (bg, line, panel) = (t.s(0x2f3335), t.s(0x16191a), t.s(0x272b2d));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
+    ui.c.fill_rect(win, line);
+    ui.c.fill_rect(win.inset(1.0), bg);
     ui.hit(win, Action::Swallow, "");
     ui.hit(at(1.0, 1.0, w - 30.0, 26.0), Action::WinDrag(Win::PianoDlg), "");
     // FL's narrow dialogs: the title condensed to end before ×.
@@ -89,12 +84,8 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     // Limit, LFO, Quantize, Chop and Randomize draw their own panels.
     let body = at(7.0, 28.0, w - 14.0, h - 71.0);
     if !matches!(d.tool, Tool::Limit | Tool::Lfo | Tool::Quantize | Tool::Chop | Tool::Randomize) {
-        if lemon {
-            ui.c.stroke_rrect(body, lk::r_small(t), 1.0, line);
-        } else {
-            ui.c.fill_rect(body, line);
-            ui.c.fill_rect(body.inset(1.0), panel);
-        }
+        ui.c.fill_rect(body, line);
+        ui.c.fill_rect(body.inset(1.0), panel);
     }
     match d.tool {
         Tool::Flam => flam(ui, s, x0, y0),
@@ -228,8 +219,7 @@ fn flip(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
 fn levels(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     let t = ui.t;
     let lf = Font::new(15);
-    let lemon = super::lemon(ui);
-    let orange = if lemon { t.accent } else { t.h(0xf0a030) };
+    let orange = t.h(0xf0a030);
     // (centre x, track top and bottom, its value, its name)
     for (cx, top, bottom, k, name) in [
         (38.0, 57.0, 157.0, Knob::Center, "Center"),
@@ -250,11 +240,7 @@ fn levels(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
             ui.c.fill_rect(Rect::new(cx + 6.0, y.round(), len, 1.0), t.s(0x202325));
             y += 9.0;
         }
-        if lemon {
-            ui.c.fill_rrect(Rect::new(cx - 2.0, top, 4.0, bottom - top), 2.0, t.s(0x141618));
-        } else {
-            ui.c.fill_rect(Rect::new(cx - 1.5, top, 3.0, bottom - top), t.s(0x141618));
-        }
+        ui.c.fill_rect(Rect::new(cx - 1.5, top, 3.0, bottom - top), t.s(0x141618));
         let id = KnobId::PianoDlg(k);
         let v = s.knob_in(id, Rect::new(cx - 21.0, top - 12.0, 42.0, bottom - top + 24.0));
         let hy = if k == Knob::Center { zero - v * travel } else { zero - (v - 0.5) * travel };
@@ -289,7 +275,7 @@ fn claw(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
         kit::combo(ui.c, t, r, text, lf, kit::State::hover(hov));
     }
     label(ui, lf, x0 + 75.0, y0 + 124.0, 1, t.text, "Time dist");
-    let mark = if super::lemon(ui) { t.accent } else { t.h(0xc8872e) };
+    let mark = t.h(0xc8872e);
     ui.c.fill_rect(Rect::new(x0 + 95.0, y0 + 103.0, 2.0, 4.0), mark);
     knob(ui, s, (x0, y0), 96.0, 124.0, Knob::ClawTime, true);
     // FL's switch names are narrower than our 15 px: a size down keeps them inside the panel.
@@ -325,20 +311,14 @@ fn claw(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
 /// Speed's log switch under it), and the Shape panel with the shape box and the Phase knob.
 fn lfo(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     let t = ui.t;
-    let lemon = super::lemon(ui);
     let (lf, nf) = (Font::new(15), Font::new(13));
     let set = &s.piano_dlg.lfo;
     let off = !set.end_on;
     let (line, panel) = (t.s(0x16191a), t.s(0x272b2d));
     for (x, y, w, h) in [(8.0, 29.0, 93.0, 167.0), (110.0, 29.0, 93.0, 167.0), (8.0, 205.0, 195.0, 74.0)] {
         let r = Rect::new(x0 + x, y0 + y, w, h);
-        if lemon {
-            ui.c.fill_rrect(r, lk::r_small(t), panel);
-            ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
-        } else {
-            ui.c.fill_rect(r, line);
-            ui.c.fill_rect(r.inset(1.0), panel);
-        }
+        ui.c.fill_rect(r, line);
+        ui.c.fill_rect(r.inset(1.0), panel);
     }
     label(ui, lf, x0 + 15.0, y0 + 40.0, -1, t.text, "Start");
     switch(
@@ -405,18 +385,13 @@ fn lfo(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
 /// with the Start time, Sensitivity and Duration knobs, the duration mode box and the six Levels knobs.
 fn quant(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     let t = ui.t;
-    let lemon = super::lemon(ui);
     let lf = Font::new(15);
     let (line, panel) = (t.s(0x16191a), t.s(0x272b2d));
     let d = &s.piano_dlg;
     for (x, y, w, h) in [(7.0, 28.0, 267.0, 28.0), (7.0, 63.0, 266.0, 204.0)] {
         let r = Rect::new(x0 + x, y0 + y, w, h);
-        if lemon {
-            ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
-        } else {
-            ui.c.fill_rect(r, line);
-            ui.c.fill_rect(r.inset(1.0), panel);
-        }
+        ui.c.fill_rect(r, line);
+        ui.c.fill_rect(r.inset(1.0), panel);
     }
     score_box(ui, x0, y0, "Template", 70.0, &d.quant_tpl.0.name, ["Load a quantize template", "Pick a template"]);
 
@@ -503,17 +478,12 @@ fn level_knobs(ui: &mut Ui, s: &State, x0: f32, y0: f32, cy: f32, knob: fn(u8) -
 /// Levels knobs and the Absolute pattern and Group notes switches.
 fn chop(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     let t = ui.t;
-    let lemon = super::lemon(ui);
     let lf = Font::new(15);
     let (line, panel) = (t.s(0x16191a), t.s(0x272b2d));
     for (x, y, w, h) in [(7.0, 28.0, 267.0, 28.0), (7.0, 63.0, 267.0, 191.0)] {
         let r = Rect::new(x0 + x, y0 + y, w, h);
-        if lemon {
-            ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
-        } else {
-            ui.c.fill_rect(r, line);
-            ui.c.fill_rect(r.inset(1.0), panel);
-        }
+        ui.c.fill_rect(r, line);
+        ui.c.fill_rect(r.inset(1.0), panel);
     }
     score_box(ui, x0, y0, "Pattern", 59.0, &s.piano_dlg.chop_pat.0.name, ["Load a chopping pattern", "Pick a pattern"]);
 
@@ -666,13 +636,8 @@ fn rand_section(ui: &mut Ui, s: &State, x0: f32, y0: f32, y: f32, h: f32, act: A
     let t = ui.t;
     let full = Rect::new(x0 + 7.0, y0 + y, 267.0, h);
     let head = Rect::new(full.x, full.y, full.w, 20.0);
-    if super::lemon(ui) {
-        ui.c.fill_rrect(full, lk::r_small(t), t.s(0x272b2d));
-        ui.c.fill_rrect(head, lk::r_small(t), t.s(0x232628));
-    } else {
-        ui.c.fill_rect(full, t.s(0x25272a));
-        ui.c.fill_rect(head, t.s(0x232427));
-    }
+    ui.c.fill_rect(full, t.s(0x25272a));
+    ui.c.fill_rect(head, t.s(0x232427));
     let f = Font::new(14).bold();
     let w = ui.c.text_width(f, name) + 30.0;
     let hov = ui.hit(Rect::new(head.x, head.y, w, head.h), Action::PianoDlg(act), hint);
@@ -689,12 +654,8 @@ fn spin(ui: &mut Ui, s: &State, cx: f32, cy: f32, k: Knob, value: u8, dim: bool)
     let r = Rect::new(cx - 11.0, cy - 10.0, 22.0, 20.0);
     let hov = !dim && ui.hit(r, Action::Knob(id), s.knob_text(id));
     let (line, face) = (t.s(0x161819), if hov { t.s(0x2a2e31) } else { t.s(0x1e2022) });
-    if super::lemon(ui) {
-        lk::outlined(ui.c, r, lk::r_small(t), line, face);
-    } else {
-        ui.c.fill_rect(r, line);
-        ui.c.fill_rect(r.inset(1.0), face);
-    }
+    ui.c.fill_rect(r, line);
+    ui.c.fill_rect(r.inset(1.0), face);
     let ink = if dim {
         t.text_faint
     } else if hov {

@@ -7,12 +7,10 @@
 //! buttons. A combo's list is drawn in the form, over everything, like Manage shortcuts' lists.
 // spec: ui/data-folder.md §7
 
-use theme::design::lemon as brand;
-use ui::kit::{self, lemon as lk};
+use ui::kit;
 use ui::{Font, Rect};
 
 use super::dialog::{button, field, frame, hit, panel, place, section, tool, BTN_H, BTN_W};
-use super::lemon;
 use super::project_forms::{check, label};
 use crate::app::{Action, State, Ui};
 use crate::dialog::{DHit, Modal};
@@ -195,26 +193,17 @@ fn list(ui: &mut Ui, s: &State, f: &SaveForm, k: u8, b: Rect) {
     } else {
         below
     };
-    let lemon = lemon(ui);
-    if lemon {
-        lk::popup(ui.c, t, p);
-    } else {
-        ui.c.fill_rect(p, t.menu_pop_border);
-        ui.c.fill_rect(p.inset(1.0), t.menu_pop);
-    }
+    ui.c.fill_rect(p, t.menu_pop_border);
+    ui.c.fill_rect(p.inset(1.0), t.menu_pop);
     hit(ui, p, DHit::Body, "");
     let font = Font::new(13);
     let lh = ui.c.line_height(font);
     for (i, text) in items.iter().enumerate() {
         let row = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * ITEM_H, p.w - 2.0, ITEM_H);
         if hit(ui, row, DHit::Form(FHit::Item(i as u8)), "") {
-            if lemon {
-                lk::row_highlight(ui.c, t, row);
-            } else {
-                ui.c.fill_rect(row, t.menu_pop_hi);
-            }
+            ui.c.fill_rect(row, t.menu_pop_hi);
         }
-        let col = if i == now { if lemon { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
+        let col = if i == now { t.glyph } else { t.text };
         ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, text);
     }
 }

@@ -1292,26 +1292,6 @@ mod tests {
             paint(&mut c, &st);
             c.pixmap.save_png(dir.join(name)).unwrap();
         }
-        // The Misc page again in the Lemon design.
-        theme::set_current(&theme::design::palette(theme::Design::Lemon, None));
-        let boxes = |range: i32, track: u16| {
-            let mut st = state(true, "Bus 1");
-            (st.info.range, st.info.track) = (range, track);
-            st
-        };
-        for (name, st) in [
-            ("frame_misc_lemon.png", misc(true)),
-            ("frame_misc_plugin_lemon.png", misc(false)),
-            ("frame_strip_lemon.png", boxes(48, 1)),
-            ("frame_strip_lemon2.png", boxes(2, 0)),
-            ("frame_strip_lemon3.png", boxes(12, 107)),
-        ] {
-            let (w, h) = st.size();
-            let mut c = Canvas::new(w as u32, h as u32, 1.0).unwrap();
-            paint(&mut c, &st);
-            c.pixmap.save_png(dir.join(name)).unwrap();
-        }
-        theme::set_current(&theme::Palette::default());
     }
 
     /// Strip controls that do nothing yet are greyed out: RANGE / TRACK, and ON / PAN / VOL / PITCH of an effect.

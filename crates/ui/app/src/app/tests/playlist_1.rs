@@ -139,9 +139,7 @@ fn playlist_scroll_moves_pixels() {
         .collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &audio).unwrap();
     for scale in [1.0, 1.5] {
-        for design in Design::ALL {
-            scroll_moves_at(&wav, scale, design);
-        }
+        scroll_moves_at(&wav, scale);
     }
     let _ = std::fs::remove_file(&wav);
 }

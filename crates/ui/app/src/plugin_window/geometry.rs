@@ -12,20 +12,15 @@ pub fn track_name(t: u16) -> String {
 }
 
 /// The RANGE box's live part and the TRACK box (window coordinates). Classic: FL's measured places, the PITCH knob
-/// covering the RANGE box's left end. Lemon: RANGE gets its own place right of the knob, both boxes centred over their
-/// captions.
 pub fn range_rect(dx: f32) -> Rect {
-    if lemon_look() { Rect::new(474.0 + dx, 35.0, 34.0, 23.0) } else { Rect::new(470.0 + dx, 35.0, 28.0, 23.0) }
+    Rect::new(470.0 + dx, 35.0, 28.0, 23.0)
 }
 pub fn track_rect(dx: f32) -> Rect {
-    if lemon_look() { Rect::new(516.0 + dx, 35.0, 42.0, 23.0) } else { Rect::new(517.0 + dx, 35.0, 41.0, 23.0) }
+    Rect::new(517.0 + dx, 35.0, 41.0, 23.0)
 }
-/// The whole RANGE box as drawn (classic: it runs on under the PITCH knob).
+/// The whole RANGE box as drawn (runs on under the PITCH knob).
 pub fn range_box(dx: f32) -> Rect {
-    if lemon_look() { range_rect(dx) } else { Rect::new(455.0 + dx, 35.0, 43.0, 23.0) }
-}
-pub fn lemon_look() -> bool {
-    ui::kit::lemon::on(&theme::current())
+    Rect::new(455.0 + dx, 35.0, 43.0, 23.0)
 }
 
 /// Strip controls that do nothing, with their rects: in an effect's window (there is no channel) ON, PAN, VOL, PITCH,

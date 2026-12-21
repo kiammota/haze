@@ -6,8 +6,6 @@
 //! footer (the count, Scan, Manage and the browser's Plugin library).
 // spec: ui/plugin-menu.md §6 (Lemon: ui/lemon-design.md §3, §9)
 
-use theme::design::lemon as brand;
-use ui::kit::lemon as lk;
 use ui::{kit, Font, Rect};
 
 use super::{FrameInfo, Look};
@@ -61,18 +59,12 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let t = ui.t;
     let win = rect(s);
     let p = &s.palette;
-    let lemon = super::lemon(ui);
     let keys = pal::has_keys(s);
     // It appears as a menu does (spec: ui/animations.md §4.3), growing from where it opened: its top left.
     let draw = s.motion.borrow_mut().menu_begin(ui.c, Slot::Palette, 0, win, (win.x, win.y), 1.0);
-    // The frame: a rounded tool window, a flat title bar with a hairline under it (Lemon, spec: ui/lemon-design.md §3).
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), t.window_border, t.window_body);
-        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + TITLE_H - 1.0, win.w - 2.0, 1.0), lk::hairline(t.window_body));
-    } else {
-        ui.c.fill_rect(win, t.window_border);
-        ui.c.fill_rect(win.inset(1.0), t.window_body);
-        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
+    ui.c.fill_rect(win, t.window_border);
+    ui.c.fill_rect(win.inset(1.0), t.window_body);
+    ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
     }
     ui.hit(win, Action::Swallow, "");
     ui.hit(
@@ -84,14 +76,11 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         ui.c,
         Icon::Plug,
         Rect::new(win.x + 11.0, win.y + 9.0, 15.0, 15.0),
-        if lemon { t.accent } else { t.glyph },
+        t.glyph,
     );
     super::strum::label(ui, Font::new(17), win.x + 33.0, win.y + TITLE_H / 2.0, -1, t.text, pal::title(p));
     let close = Rect::new(win.right() - 25.0, win.y + 8.0, 16.0, 16.0);
     let hov = ui.hit(close, Action::CloseWin(Win::PluginPalette), "Close (Esc)");
-    if hov && lemon {
-        lk::window_button_hover(ui.c, t, close.outset(2.0), true);
-    }
     icons::draw(ui.c, Icon::Close, close.inset(2.5), if hov { t.tx(0xffffff) } else { t.glyph });
 
     search(ui, s, keys);
@@ -111,7 +100,7 @@ fn search(ui: &mut Ui, s: &State, keys: bool) {
     ui.hit(field, Action::Palette(PalAct::Search), "Search by name, vendor, category or format (Esc clears)");
     kit::sunken(ui.c, t, field, t.window_body.shade(-0.3));
     if keys {
-        ui.c.stroke_rrect(field, if super::lemon(ui) { lk::r_btn(t).min(field.h / 2.0) } else { 0.0 }, 1.0, t.accent);
+        ui.c.stroke_rrect(field, 0.0, 1.0, t.accent);
     }
     icons::draw(
         ui.c,
@@ -190,15 +179,10 @@ fn pills(ui: &mut Ui, s: &State) {
 /// The list (§6.2-6.4): headings, plugin rows with the highlighted one, notes; the scroll bar when it does not fit.
 fn list(ui: &mut Ui, s: &State) {
     let t = ui.t;
-    let lemon = super::lemon(ui);
     let p = &s.palette;
     let w = well(s);
-    if lemon {
-        lk::outlined(ui.c, w, lk::r_small(t) + 2.0, t.rack_inset_border, t.rack_inset);
-    } else {
-        ui.c.fill_rect(w, t.rack_inset_border);
-        ui.c.fill_rect(w.inset(1.0), t.rack_inset);
-    }
+    ui.c.fill_rect(w, t.rack_inset_border);
+    ui.c.fill_rect(w.inset(1.0), t.rack_inset);
     ui.hit(w, Action::Palette(PalAct::List), "");
     let rows = pal::rows(s);
     let (tops, total) = pal::tops(&rows);
@@ -259,7 +243,6 @@ fn list(ui: &mut Ui, s: &State) {
 /// has none).
 fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rect)>) {
     let t = ui.t;
-    let lemon = super::lemon(ui);
     let h = row.height();
     let name_f = Font::new(15);
     let small = Font::new(12);
@@ -268,7 +251,7 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
     match row {
         Row::Head { label, major: true } => {
             let f = Font::new(14).bold();
-            let col = if lemon { t.accent } else { t.text };
+            let col = t.text;
             super::strum::label(ui, f, r.x + 10.0, r.y + h / 2.0 + 2.0, -1, col, label);
         }
         Row::Head { label, .. } => {
@@ -282,13 +265,12 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
         Row::Note(text) => super::strum::label(ui, Font::new(14), r.x + 12.0, r.cy(), -1, t.text_faint, text),
         &Row::Plugin { effect, at } => {
             let Some(e) = pal::entry(s, effect, at) else { return };
-            let label = crate::project_plugins::display_name(&e.label);
-            let hint = format!("Add {label} (Shift+click: keep the palette open)");
+            let hint = format!("Add {} (Shift+click: keep the palette open)", e.label);
             let hov = hit.is_some_and(|(i, place)| ui.hit(place, Action::Palette(PalAct::Row(i)), hint));
             let sel = hit.is_some_and(|(i, _)| i == s.palette.sel);
             let bar = Rect::new(r.x + 3.0, r.y + 1.0, r.w - 6.0, r.h - 2.0);
             if sel {
-                let bg = if lemon { t.brand_sel(brand::COLORED_DARK) } else { t.menu_drop_hi };
+                let bg = t.menu_drop_hi;
                 ui.c.fill_rrect(bar, 4.0, if hov { bg.mix(t.button_hi, 0.25) } else { bg });
                 ui.c.fill_rrect(Rect::new(bar.x, bar.y + 4.0, 3.0, bar.h - 8.0), 1.5, t.accent);
             } else if hov {
@@ -297,9 +279,7 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
             if e.favorite {
                 icons::draw(ui.c, Icon::Star, Rect::new(r.x + 11.0, r.cy() - 5.5, 11.0, 11.0), t.accent);
             }
-            let ink = if sel && lemon {
-                t.brand_sel(brand::HIGHLIGHT)
-            } else if sel || hov {
+            let ink = if sel || hov {
                 t.glyph
             } else {
                 t.text
@@ -309,7 +289,7 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
             let dx = r.right() - 10.0 - dw;
             ui.c.text_clip(small, dx, (r.cy() - slh / 2.0).round(), dw, t.text_dim, &detail);
             let nx = r.x + 27.0;
-            ui.c.text_clip(name_f, nx, (r.cy() - lh / 2.0).round(), dx - 10.0 - nx, ink, &label);
+            ui.c.text_clip(name_f, nx, (r.cy() - lh / 2.0).round(), dx - 10.0 - nx, ink, &e.label);
         }
     }
 }

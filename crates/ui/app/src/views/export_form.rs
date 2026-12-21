@@ -7,12 +7,10 @@
 //! as does.
 // spec: audio/export.md §3
 
-use theme::design::lemon as brand;
-use ui::kit::{self, lemon as lk};
+use ui::kit;
 use ui::{Font, Rect};
 
 use super::dialog::{button, field, frame, hit, place, section, tool, BTN_H, BTN_W};
-use super::lemon;
 use super::project_forms::{check, label};
 use crate::app::{Action, State, Ui};
 use crate::dialog::{DHit, Modal};
@@ -89,7 +87,7 @@ fn source(ui: &mut Ui, f: &ExportForm, g: Rect) {
         let y = g.y + 28.0 + row as f32 * 28.0;
         label(ui, g.x + 12.0, (y + 11.0 - lh / 2.0).round(), text, true);
         let strip = Rect::new(g.x + 72.0, y, g.right() - 12.0 - (g.x + 72.0), 22.0);
-        ui.c.fill_rrect(strip, if lemon(ui) { lk::r_btn(t).min(11.0) } else { 11.0 }, t.sunken);
+        ui.c.fill_rrect(strip, 11.0, t.sunken);
         let sw = strip.w / segs.len() as f32;
         let chosen = f.seg(row as u8);
         for (i, seg) in segs.iter().enumerate() {
@@ -139,7 +137,7 @@ fn formats(ui: &mut Ui, f: &ExportForm, g: Rect, boxes: &mut Vec<(u8, Rect)>) {
         let hov = hit(ui, tile, DHit::Form(FHit::Tile(i as u8)), ef::TILE_HINTS[i]);
         if !on {
             // An outline while off, so the tile still reads as a button.
-            let rad = if lemon(ui) { lk::r_btn(t).min(12.0) } else { 12.0 };
+            let rad = 12.0;
             ui.c.stroke_rrect(tile.inset(0.5), rad, 1.0, if hov { t.glyph_dim } else { t.text_faint });
         }
         kit::pill(ui.c, t, tile, name, font, kit::State::new(hov, false, on));
@@ -221,26 +219,17 @@ pub(super) fn list<S: AsRef<str>>(ui: &mut Ui, s: &State, items: &[S], now: usiz
     } else {
         below
     };
-    let lemon = lemon(ui);
-    if lemon {
-        lk::popup(ui.c, t, p);
-    } else {
-        ui.c.fill_rect(p, t.menu_pop_border);
-        ui.c.fill_rect(p.inset(1.0), t.menu_pop);
-    }
+    ui.c.fill_rect(p, t.menu_pop_border);
+    ui.c.fill_rect(p.inset(1.0), t.menu_pop);
     hit(ui, p, DHit::Body, "");
     let font = Font::new(13);
     let lh = ui.c.line_height(font);
     for (i, text) in items.iter().enumerate() {
         let row = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * ITEM_H, p.w - 2.0, ITEM_H);
         if hit(ui, row, DHit::Form(FHit::Item(i as u8)), "") {
-            if lemon {
-                lk::row_highlight(ui.c, t, row);
-            } else {
-                ui.c.fill_rect(row, t.menu_pop_hi);
-            }
+            ui.c.fill_rect(row, t.menu_pop_hi);
         }
-        let col = if i == now { if lemon { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
+        let col = if i == now { t.glyph } else { t.text };
         ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, text.as_ref());
     }
 }

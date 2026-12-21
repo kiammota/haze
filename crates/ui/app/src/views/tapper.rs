@@ -39,15 +39,6 @@ pub fn pad_rect(s: &State) -> Rect {
 /// A round LED (Classic: dark grey, red-orange when on; Lemon: the rounded-square switch, an outline when greyed out).
 fn led(ui: &mut Ui, cx: f32, cy: f32, on: bool, hover: bool, off: bool) {
     let t = ui.t;
-    if super::lemon(ui) {
-        if off {
-            let h = 7.0;
-            ui.c.stroke_rrect(Rect::new(cx - h, cy - h, 2.0 * h, 2.0 * h), 3.0, 1.0, t.s(0x34383a));
-        } else {
-            lk::led(ui.c, t, cx, cy, 7.5, ui::kit::State::new(hover, false, on));
-        }
-        return;
-    }
     ui.c.fill_circle(cx, cy, 7.5, t.s(0x16191a));
     if on {
         ui.c.fill_circle(cx, cy, 6.5, t.h(0xe8461c));
@@ -72,17 +63,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let win = rect(s);
     let (x0, y0) = (win.x, win.y);
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(x0 + x, y0 + y, w, h);
-    let lemon = super::lemon(ui);
-    let set = crate::tapper::get();
     let tap = &s.tapper;
-    // §1: background #202324, 1 px border #16191a. Lemon (spec: ui/lemon-design.md §3): a rounded window.
     let (bg, line) = (t.s(0x202324), t.s(0x16191a));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
+    ui.c.fill_rect(win, line);
+    ui.c.fill_rect(win.inset(1.0), bg);
     ui.hit(win, Action::Swallow, "");
     // Title: the bar moves the window; neither has a hint (§1).
     ui.hit(at(1.0, 1.0, SIZE.0 - 2.0, 29.0), Action::WinDrag(Win::Tapper), "");
@@ -95,17 +79,8 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let pad = at(PAD.x, PAD.y, PAD.w, PAD.h);
     ui.hit(pad, Action::Tapper(TapAct::Pad), "Tap me, or press any key on your MIDI keyboard");
     let k = tap.flash.clamp(0.0, 1.0);
-    let (lit, ink) = if lemon {
-        (t.brand_lit(brand::MAIN), lk::ink_on_lit(ui.t))
-    } else {
-        (t.s(0xbdbdbd), t.s(0xbdbdbd).shade(-0.35))
-    };
-    if lemon {
-        // Flat rounded square, lemon while lit.
-        let face = t.s(0x282b2c).mix(lit, k);
-        lk::outlined(ui.c, pad, lk::r_panel(t), line, face);
-    } else {
-        // Octagon in a 1 px border, its fill shading from #232627 at the edge to #2c2f30 in the middle: a radial fill,
+    let (lit, ink) = (t.s(0xbdbdbd), t.s(0xbdbdbd).shade(-0.35));
+    // Octagon in a 1 px border, its fill shading from #232627 at the edge to #2c2f30 in the middle: a radial fill,
         // the border, then the corners cut (a 1 px diagonal of border over the window's background).
         let inner = pad.inset(1.0);
         ui.c.fill_radial(inner, t.s(0x2c2f30), t.s(0x232627));
@@ -118,17 +93,16 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
             let tri = |n: f32| [(cx, cy), (cx + sx * n, cy), (cx, cy + sy * n)];
             ui.c.fill_polygon(&tri(CUT), line);
             ui.c.fill_polygon(&tri(CUT - std::f32::consts::SQRT_2), bg);
-        }
     }
     let cx = pad.cx();
     match tap.count.tempo() {
         // §1: before a tempo is known, "TAP" low in the pad; then the tempo in large digits in the middle.
         None => {
-            let col = if lemon { t.text_dim } else { t.tx(0xb6bbbe) };
+            let col = t.tx(0xb6bbbe);
             label(ui, Font::new(24), cx, y0 + 137.0, true, col.mix(ink, k * 0.8), "TAP");
         }
         Some(bpm) => {
-            let col = if lemon { t.pill } else { t.tx(0xe2e6e8) };
+            let col = t.tx(0xe2e6e8);
             let text = format!("{bpm:.0}");
             let f = ui.c.fit_font(Font::light(51, 0), &text, pad.w - 14.0);
             label(ui, f, cx, y0 + 90.0, true, col.mix(ink, k * 0.8), &text);
@@ -136,7 +110,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     }
 
     // − nudge / nudge + (§1, §6): held while playing, playback runs slower / faster; the held one is lit.
-    let dim = if lemon { t.text_faint } else { t.tx(0x9a9fa2) };
+    let dim = t.tx(0x9a9fa2);
     let (left, right) = (at(20.0, 167.0, 57.0, 38.0), at(78.0, 167.0, 58.0, 38.0));
     let held = crate::tapper::nudging();
     let hov_l = ui.hit(left, Action::Tapper(TapAct::Nudge(-1)), "Nudge tempo to align time (Left / pitch bend)");
@@ -150,24 +124,17 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
             t.tx(0xb4b9bc)
         }
     };
-    if lemon {
-        for (r, on) in [(left, held < 0), (right, held > 0)] {
-            ui.c.fill_rrect(r, lk::r_btn(t), if on { t.s(0x2c3032) } else { t.s(0x232628) });
-            ui.c.stroke_rrect(r, lk::r_btn(t), 1.0, t.s(0x3c4042));
-        }
-    } else {
-        let (top, bot) = (left.y, left.bottom());
-        let face = |on: bool| if on { t.s(0x2a2e30) } else { t.s(0x1e2122) };
-        ui.c.fill_polygon(
-            &[(left.x, top), (left.right(), top), (left.right(), bot), (left.x + 7.0, bot)],
-            face(held < 0),
-        );
-        ui.c.fill_polygon(
-            &[(right.x, top), (right.right(), top), (right.right() - 7.0, bot), (right.x, bot)],
-            face(held > 0),
-        );
-        ui.c.fill_rect(Rect::new(left.right(), top, 1.0, bot - top), line);
-    }
+    let (top, bot) = (left.y, left.bottom());
+    let face = |on: bool| if on { t.s(0x2a2e30) } else { t.s(0x1e2122) };
+    ui.c.fill_polygon(
+        &[(left.x, top), (left.right(), top), (left.right(), bot), (left.x + 7.0, bot)],
+        face(held < 0),
+    );
+    ui.c.fill_polygon(
+        &[(right.x, top), (right.right(), top), (right.right() - 7.0, bot), (right.x, bot)],
+        face(held > 0),
+    );
+    ui.c.fill_rect(Rect::new(left.right(), top, 1.0, bot - top), line);
     let nf = Font::new(15);
     label(ui, nf, left.cx() + 2.0, left.cy(), true, text(hov_l, held < 0), "- nudge");
     label(ui, nf, right.cx() - 2.0, right.cy(), true, text(hov_r, held > 0), "nudge +");
@@ -183,20 +150,14 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     label(ui, lf, x0 + 79.0, cy, false, dim, "Mute");
     let now = at(109.0, 219.0, 42.0, 25.0);
     ui.off(now, "Mute now, for a few bars (during playback)");
-    if lemon {
-        ui.c.stroke_rrect(now, lk::r_btn(t), 1.0, t.s(0x34383a));
-    } else {
-        ui.c.fill_polygon(
-            &[(now.x, now.y), (now.right(), now.y), (now.right(), now.bottom()), (now.x + 6.0, now.bottom())],
-            t.s(0x1e2122),
-        );
-    }
+    ui.c.fill_polygon(
+        &[(now.x, now.y), (now.right(), now.y), (now.right(), now.bottom()), (now.x + 6.0, now.bottom())],
+        t.s(0x1e2122),
+    );
     label(ui, lf, now.cx() + 2.0, now.cy(), true, dim, "now");
-    if !lemon {
-        // Classic greys out by veiling the faces with the background.
-        for r in [Rect::new(left.x, left.y, right.right() - left.x, left.h), at(5.0, 222.0, 102.0, 18.0), now] {
-            ui.veil(r, bg);
-        }
+    // Classic greys out by veiling the faces with the background.
+    for r in [Rect::new(left.x, left.y, right.right() - left.x, left.h), at(5.0, 222.0, 102.0, 18.0), now] {
+        ui.veil(r, bg);
     }
 
     // Apply tempo (§5).
@@ -211,18 +172,14 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
 
     // The beat bar (§3): the taps of the count, accented on the first of each four.
     let track = at(BAR_X0, BAR_Y, BAR_X1 - BAR_X0, BAR_H);
-    let radius = if lemon { lk::r_small(t) } else { BAR_H / 2.0 };
+    let radius = BAR_H / 2.0;
     ui.c.fill_rrect(track, radius, t.s(0x1e1f21));
-    if !lemon {
-        // Classic: only the right end is round.
-        ui.c.fill_rect(Rect::new(track.x, track.y, radius, track.h), t.s(0x1e1f21));
-    }
+    // Only the right end is round.
+    ui.c.fill_rect(Rect::new(track.x, track.y, radius, track.h), t.s(0x1e1f21));
     if let Some((end, accent)) = tap.count.bar() {
         let col = if accent { t.h(0xe27a2c) } else { t.tx(0xabb1b5) };
         let fill = Rect::new(track.x, track.y, end - BAR_X0, track.h);
-        if lemon {
-            ui.c.fill_rrect(fill, radius.min(fill.w / 2.0), col);
-        } else if end >= BAR_X1 {
+        if end >= BAR_X1 {
             ui.c.fill_rrect(fill, radius, col);
             ui.c.fill_rect(Rect::new(fill.x, fill.y, radius, fill.h), col);
         } else {

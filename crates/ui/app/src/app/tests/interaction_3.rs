@@ -15,9 +15,8 @@ fn unsaved_changes_are_asked_in_the_window() {
     let dir = std::env::temp_dir().join(format!("os_dialog_unsaved_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    for design in [Design::Citrus, Design::Lemon] {
+    for design in ["citrus"] {
         let mut app = App::new(None);
-        app.set_design(design, false);
         app.state.set_tempo(99.0);
         assert!(app.unsaved());
         app.menu_item(0, FILE_NEW);
@@ -101,9 +100,8 @@ fn file_dialog_browses_and_answers() {
         std::fs::write(dir.join(format!("Song {i:02}.flp")), b"x").unwrap();
     }
     std::fs::write(dir.join("Zebra.txt"), b"x").unwrap();
-    for design in [Design::Citrus, Design::Lemon] {
+    {
         let mut app = App::new(None);
-        app.set_design(design, false);
         app.state.session.path = Some(dir.join("Song 00.flp"));
         app.menu_item(0, FILE_OPEN);
         frame(&mut app, &mut c, None);

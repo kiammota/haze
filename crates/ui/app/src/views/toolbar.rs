@@ -124,7 +124,6 @@ struct Ctx<'a> {
 /// that would end past `room` are left out, from the first one that does not fit.
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     let t = ui.t;
-    let lemon = super::lemon(ui);
     let l = &s.bar.layout;
     let editing = s.bar.editing;
     let fit = fit(s, width);
@@ -132,26 +131,18 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     // Separator lines: off from the Toolbars menu (spec: ui/toolbar-menu.md §2).
     let seps = s.toolbar.separators;
     // Bands.
-    if lemon {
-        // Lemon (spec: ui/lemon-design.md §4): flat bands, short rounded separators.
-        ui.c.fill_rect(Rect::new(0.0, 0.0, width, h), t.toolbar);
-        for r in (1..rows).filter(|_| seps) {
-            ui.c.fill_rect(Rect::new(0.0, ROW_H * r as f32, width, 1.0), t.toolbar_line);
-        }
-    } else {
-        for r in 0..rows {
-            let (top, bottom) = l.row_span(r);
-            let (a, b) = if r == 0 { (0.025, -0.015) } else { (0.02, -0.02) };
-            ui.c.fill_rect_gradient(
-                Rect::new(0.0, top, width, bottom - top),
-                t.toolbar.shade(a),
-                t.toolbar.shade(b),
-                0.0,
-            );
-            if r > 0 {
-                let line = if seps { t.toolbar_line } else { t.toolbar.shade(-0.015) };
-                ui.c.fill_rect(Rect::new(0.0, ROW_H * r as f32, width, 1.0), line);
-            }
+    for r in 0..rows {
+        let (top, bottom) = l.row_span(r);
+        let (a, b) = if r == 0 { (0.025, -0.015) } else { (0.02, -0.02) };
+        ui.c.fill_rect_gradient(
+            Rect::new(0.0, top, width, bottom - top),
+            t.toolbar.shade(a),
+            t.toolbar.shade(b),
+            0.0,
+        );
+        if r > 0 {
+            let line = if seps { t.toolbar_line } else { t.toolbar.shade(-0.015) };
+            ui.c.fill_rect(Rect::new(0.0, ROW_H * r as f32, width, 1.0), line);
         }
     }
     ui.c.fill_rect(Rect::new(0.0, h, width, 2.0), t.toolbar_line);
@@ -189,7 +180,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
             // Group separators (2 px gaps measured in row 1 and row 2), each at the left edge of the panel it comes
             // with, shown with that panel; none at a row's start.
             if seps && p.panel.separator() && p.idx > 0 && !is_pinned_caption {
-                separator(ui, p.x, p.row, lemon);
+                separator(ui, p.x, p.row, false);
             }
             let mark = ui.mark();
             let all = panel(ui, &Ctx { s, f, a, fit: row_fit, preview: false }, p.panel);

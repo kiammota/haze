@@ -22,7 +22,6 @@ pub fn paint(c: &mut Canvas, p: &Palette, r: Rect) {
 }
 
 fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
-    let lemon = p.style.lemon();
     // The skin's corners at preview size.
     let rad = p.style.radius * 0.5;
     let rad_small = p.style.radius_small * 0.4;
@@ -98,7 +97,7 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
             Some(col) => (*col, [22.0, 18.0, 25.0, 20.0, 24.0, 19.0][i]),
             None => (p.browser_folder, [16.0, 21.0, 14.0][i - cats.len()]),
         };
-        c.fill_rrect(Rect::new(br.x + 3.0, y, 3.0, 3.0), if lemon { 1.0 } else { 0.0 }, dot);
+        c.fill_rect(Rect::new(br.x + 3.0, y, 3.0, 3.0), dot);
         bar(c, br.x + 9.0, y + 1.0, w, if i < cats.len() { dot } else { p.browser_folder });
     }
 

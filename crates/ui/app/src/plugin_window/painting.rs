@@ -101,20 +101,10 @@ pub fn paint(c: &mut Canvas, st: &State) {
 pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     icon_at(c, &tb::CARET_RIGHT, 14.4, 15.5, 15.4, c_arrow());
     let g = GEAR_RECT;
-    let lemon = ui::kit::lemon::on(&theme::current());
-    if st.strip && lemon {
-        // Lemon (spec: ui/lemon-design.md §11): the gear is a lit rounded square while the strip shows.
-        ui::kit::lemon::lit(c, g, 6.0, false);
-    } else if st.strip {
+    if st.strip {
         c.stroke_rrect(Rect::new(g.x + 1.0, g.y + 1.0, g.w - 2.0, g.h - 2.0), 3.5, 2.0, c_gear_on());
     }
-    let gear = if st.strip && lemon {
-        ui::kit::lemon::ink_on_lemon()
-    } else if st.strip {
-        c_gear_on()
-    } else {
-        c_icon()
-    };
+    let gear = if st.strip { c_gear_on() } else { c_icon() };
     icon_at(c, &tb::SETTINGS_FILLED, g.cx(), g.cy(), 18.4, gear);
     let p = presets_rect(st);
     let f = title_font();
@@ -126,9 +116,8 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
         nx += 21.0;
     }
     let room = (p.x - 8.0 - nx).max(0.0);
-    let name = crate::project_plugins::display_name(&st.info.name);
-    let nw = title_width(c, &name).min(room);
-    title_text(c, nx, ty, room, c_text(), &name);
+    let nw = title_width(c, &st.info.name).min(room);
+    title_text(c, nx, ty, room, c_text(), &st.info.name);
     let target = format!("({})", st.info.target);
     let tx = nx + nw + title_width(c, " ");
     let troom = (p.x - 8.0 - tx).max(0.0);
@@ -156,7 +145,7 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
         c.text_clip(hf, hx, hy, (end - rw - 10.0 - hx).max(0.0), c_caption(), left);
     }
     // Presets box: the loaded preset's name, or "Presets" (spec: plugins/presets.md).
-    c.fill_rrect(p, if lemon { 6.0 } else { 3.0 }, c_presets());
+    c.fill_rrect(p, 3.0, c_presets());
     c.text_clip(f, p.x + 9.0, ty, p.w - 9.0 - 31.0, c_text(), st.preset.as_deref().unwrap_or("Presets"));
     icon_at(c, &tb::CARET_LEFT, p.right() - 22.2, 15.5, 18.9, c_icon());
     icon_at(c, &tb::CARET_RIGHT, p.right() - 7.8, 15.5, 18.9, c_icon());
@@ -178,9 +167,7 @@ pub fn strip(c: &mut Canvas, st: &State, w: f32) {
     for i in 0..=n {
         let cell = tab_rect(i);
         let active = if i == n { st.misc } else { !st.misc && st.page == i };
-        if active && ui::kit::lemon::on(&theme::current()) {
-            c.fill_rrect(cell.inset(2.0), 6.0, c_body());
-        } else if active {
+        if active {
             c.fill_rect(cell, c_body());
         }
         let col = if active { theme::current().a(0x49f1b1) } else { c_icon() };
@@ -203,11 +190,10 @@ pub fn strip(c: &mut Canvas, st: &State, w: f32) {
         knob(c, x + dx, 43.0 + dy, st.knob_value(k), k != Knob::Vol, dot);
         caption(c, if k == Knob::Pitch { x + dx - 3.0 } else { x + dx }, cap);
     }
-    let lemon = lemon_look();
-    caption(c, if lemon { range_rect(dx).cx() } else { 484.0 + dx }, "RANGE");
-    let track = if st.info.track == 0 { "M".to_string() } else { st.info.track.to_string() };
+    caption(c, 484.0 + dx, "RANGE");
+    let track = if st.info.track == 0 { "---".to_string() } else { st.info.track.to_string() };
     value_box(c, at(track_rect(dx)), &track);
-    caption(c, if lemon { track_rect(dx).cx() } else { 537.0 + dx }, "TRACK");
+    caption(c, 537.0 + dx, "TRACK");
     // Greyed out (`strip_off`): from ON on in an effect's window.
     if !st.channel() {
         c.fill_rect(
@@ -225,11 +211,6 @@ pub fn caption(c: &mut Canvas, cx: f32, s: &str) {
 
 pub fn knob(c: &mut Canvas, cx: f32, cy: f32, v: f32, bipolar: bool, dot: Color) {
     let r = 11.0;
-    let p = theme::current();
-    if ui::kit::lemon::on(&p) {
-        let look = ui::kit::KnobLook::Mixer { halo: r + 4.0, arc: true };
-        return ui::kit::knob(c, &p, cx, cy, r, v, bipolar, look, ui::kit::State::NORMAL);
-    }
     c.fill_circle(cx, cy, r + 4.0, theme::current().s(0x191c1f));
     c.fill_circle(cx, cy, r + 3.0, theme::current().s(0x23262a));
     c.fill_circle(cx, cy, r + 1.5, theme::current().s(0x191c1f));
@@ -256,21 +237,12 @@ pub fn knob(c: &mut Canvas, cx: f32, cy: f32, v: f32, bipolar: bool, dot: Color)
 }
 
 pub fn value_box(c: &mut Canvas, r: Rect, s: &str) {
-    let p = theme::current();
-    let lemon = ui::kit::lemon::on(&p);
-    if lemon {
-        use theme::design::lemon as brand;
-        let well = p.brand_lit(brand::COLORED_DARK);
-        ui::kit::lemon::outlined(c, r, 4.0, well.shade(-0.25), well);
-    } else {
-        c.fill_rrect(r, 4.0, Color::rgb(0x631d25));
-        c.fill_rect_gradient(r.inset(1.0), Color::rgb(0x8d434b), Color::rgb(0x833941), 3.0);
-    }
-    // Classic: FL's large digits, right-aligned; Lemon: smaller digits centred in the box.
-    let f = if lemon { Font::light(18, 0) } else { Font::light(22, 0) };
+    c.fill_rrect(r, 4.0, Color::rgb(0x631d25));
+    c.fill_rect_gradient(r.inset(1.0), Color::rgb(0x8d434b), Color::rgb(0x833941), 3.0);
+    let f = Font::light(22, 0);
     let w = c.text_width(f, s);
     let lh = c.line_height(f);
-    let ink = if lemon { p.brand_lit(theme::design::lemon::HIGHLIGHT) } else { Color::rgb(0xe8dfe2) };
-    let x = if lemon { (r.cx() - w / 2.0).round() } else { r.right() - 11.0 - w };
+    let ink = Color::rgb(0xe8dfe2);
+    let x = r.right() - 11.0 - w;
     c.text(f, x, (r.cy() - lh / 2.0).round(), ink, s);
 }

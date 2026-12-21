@@ -8,7 +8,6 @@
 //! slot's are: a bar at the row's left, the icon before the name.
 // spec: plugins/patcher/README.md §4 slice 1, §4.3, §4.4
 
-use ui::kit::lemon as lk;
 use ui::{Font, Rect};
 
 use super::{FrameInfo, Look};
@@ -48,14 +47,9 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let t = ui.t;
     let win = rect(s);
     let (x0, y0) = (win.x, win.y);
-    let lemon = super::lemon(ui);
     let (bg, line) = (t.s(0x2f3335), t.s(0x16191a));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
+    ui.c.fill_rect(win, line);
+    ui.c.fill_rect(win.inset(1.0), bg);
     ui.hit(win, Action::Swallow, "");
     let (track, slot) = s.container.at;
     let title = crate::container::title(&s.session, track, slot).unwrap_or_else(|| "Container".into());

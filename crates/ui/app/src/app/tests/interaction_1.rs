@@ -214,9 +214,7 @@ fn buttons_act_on_release() {
 /// Wheel scrolls and zooms, scroll-bar drags and clip drags repaint only their window, and match a full repaint.
 #[test]
 fn scroll_repaint_matches_full() {
-    for design in Design::ALL {
-        scroll_repaint_in(design);
-    }
+    scroll_repaint_in();
 }
 
 /// Popup menus appear over time and their highlight bar glides (spec: ui/animations.md Â§4.2). On its first frame

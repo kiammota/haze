@@ -8,7 +8,6 @@
 //! `super::settings`; what the rows do is `App::midi_page_act`.
 // spec: ui/midi-settings.md §1
 
-use ui::kit::lemon as lk;
 use ui::kit;
 use ui::{Color, Font, Rect};
 
@@ -300,13 +299,8 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
 #[allow(clippy::too_many_arguments)]
 fn list(ui: &mut Ui, b: Rect, title: &'static str, rows: &[(String, String, bool)], sel: usize, n: usize, power: bool) {
     let t = ui.t;
-    let lemon = super::lemon(ui);
-    if lemon {
-        lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), t.s(0x222527));
-    } else {
-        ui.c.fill_rect(b, t.s(0x161819));
-        ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
-    }
+    ui.c.fill_rect(b, t.s(0x161819));
+    ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
     let f = Font::new(13);
     ui.c.text(f, b.x + 6.0, b.y + 2.0, t.text_dim, title);
     let top = b.y + 2.0 + LIST_HEAD;
@@ -318,8 +312,7 @@ fn list(ui: &mut Ui, b: Rect, title: &'static str, rows: &[(String, String, bool
         let act_row = if power { MAct::Input(i) } else { MAct::Output(i) };
         let hov = ui.hit(rr, act(act_row), title);
         if i == sel {
-            let c = if lemon { t.brand_sel(theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) };
-            ui.c.fill_rect(rr, c);
+            ui.c.fill_rect(rr, t.a(0x2d5a8c));
         } else if hov {
             ui.c.fill_rect(rr, t.s(0x2c2f31));
         } else if i % 2 == 1 {
@@ -381,11 +374,7 @@ fn port_box(ui: &mut Ui, g: Rect, y: f32, v: &str, a: MAct, hint: &'static str, 
 
 fn button_face(ui: &mut Ui, b: Rect, hov: bool) {
     let t = ui.t;
-    if super::lemon(ui) {
-        lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
-    } else {
-        kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
-    }
+    kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
 }
 
 /// The curve window's rects in the settings window `win`: the panel (240 x 320, spec §3), the graph, Reset, Accept and
@@ -424,9 +413,8 @@ pub fn drag_handle(graph: Rect, c: Curve, which: u8, y: f32) -> Curve {
 
 pub fn paint_curve(ui: &mut Ui, e: &CurveEdit, win: Rect) {
     let t = ui.t;
-    let lemon = super::lemon(ui);
     let (panel, graph, reset, accept, close) = curve_rects(win);
-    let rad = if lemon { lk::r_panel(t) } else { 0.0 };
+    let rad = 0.0;
     ui.hit(panel, act(MAct::CurveBody), "");
     ui.c.fill_rrect(panel.outset(3.0), rad + 3.0, Color::rgb(0).with_alpha(70));
     ui.c.fill_rrect(panel, rad, t.s(0x1c1e21));

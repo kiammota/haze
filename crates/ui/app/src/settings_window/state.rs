@@ -88,12 +88,9 @@ pub struct SettingsUi {
     pub status: [String; 2],
     /// Theme presets (name, `.flstheme` text): built-ins (spec ui/theme-presets.md), then the user's theme folder.
     pub themes: Vec<(String, String)>,
-    /// The chosen Themes tile (`SAct::Preset`; `usize::MAX`: none) and Skins tile (`SAct::Skin`).
+    /// The chosen Themes tile (`SAct::Preset`; `usize::MAX`: none).
     pub preset: usize,
-    pub skin: usize,
-    /// The tiles' previews (`App::sync_preset`): each skin under the applied theme, and the skin in use under each of
-    /// `themes`.
-    pub skin_previews: Vec<theme::Palette>,
+    /// The theme tiles' previews (`App::sync_preset`).
     pub theme_previews: Vec<theme::Palette>,
     /// Theme ▸ Adjustments' colour picker, while open.
     pub picker: Option<crate::theme_adjust::Picker>,

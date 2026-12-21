@@ -121,14 +121,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 } else if !on {
                     ui.off(b, label);
                 }
-                if crate::views::lemon(ui) {
-                    let face = lk::face(t.s(0x2a2d2f), kit::State::hover(hov));
-                    if t.style.borderless {
-                        lk::panel(ui.c, b, lk::r_btn(t), face);
-                    } else {
-                        lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x4d545a), face);
-                    }
-                } else if t.style.borderless {
+                if t.style.borderless {
                     ui.c.fill_rrect(b, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
                 } else {
                     kit::bordered(ui.c, b, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
@@ -164,12 +157,8 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         }
         Row::List(cols, rows, n) => {
             let b = Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0);
-            if crate::views::lemon(ui) {
-                lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), t.s(0x222527));
-            } else {
-                ui.c.fill_rect(b, t.s(0x161819));
-                ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
-            }
+            ui.c.fill_rect(b, t.s(0x161819));
+            ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
             let mut ry = b.y + 2.0;
             if cols.iter().any(|c| !c.0.is_empty()) {
                 for (c, cx) in cols {
@@ -198,34 +187,31 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         }
         Row::Tiles(kind, names, sel) => {
             let previews = match kind {
-                TileList::Skins => &s.settings.skin_previews,
                 TileList::Themes => &s.settings.theme_previews,
             };
             for (i, name) in names.iter().enumerate() {
                 let (col, rowi) = ((i % TILES_PER_ROW) as f32, (i / TILES_PER_ROW) as f32);
                 let b = Rect::new(x0 + col * TILE_PITCH_X, y + 4.0 + rowi * TILE_PITCH_Y, TILE_W, TILE_H);
-                let (act, hint) = match kind {
-                    TileList::Skins => (SAct::Skin(i), "Use this skin: its shapes and own colours"),
-                    TileList::Themes if i >= s.settings.user_from => (
+                let (act, hint) = if i >= s.settings.user_from {
+                    (
                         SAct::Preset(i),
                         "Use your theme (right-click to rename, duplicate, delete or show it in its folder)",
-                    ),
-                    TileList::Themes => (SAct::Preset(i), "Use this theme's colours (right-click to duplicate)"),
+                    )
+                } else {
+                    (SAct::Preset(i), "Use this theme's colours (right-click to duplicate)")
                 };
                 let hov = ui.hit(b, Action::Settings(act), hint);
-                let lemon = crate::views::lemon(ui);
-                let rad = if lemon { lk::r_btn(t) } else { 0.0 };
                 let inner = if t.style.borderless {
                     b
                 } else {
                     let frame = if i == *sel {
-                        if lemon { t.brand_sel(theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) }
+                        t.a(0x2d7cd0)
                     } else if hov {
-                        if lemon { t.brand_grey(theme::design::lemon::DARK_HIGHLIGHT) } else { t.s(0x6e757c) }
+                        t.s(0x6e757c)
                     } else {
                         t.s(0x454b51)
                     };
-                    ui.c.fill_rrect(b, rad + 2.0, frame);
+                    ui.c.fill_rect(b, frame);
                     b.inset(1.5)
                 };
                 let pr = Rect::new(inner.x, inner.y, inner.w, TILE_PREVIEW_H);
@@ -245,11 +231,9 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 } else {
                     t.s(0x1d1e1f)
                 };
-                ui.c.fill_rrect(nr, rad, name_bg);
-                ui.c.fill_rect(Rect::new(nr.x, nr.y, nr.w, rad), name_bg);
+                ui.c.fill_rect(nr, name_bg);
                 if t.style.borderless && i == *sel {
-                    let line = if lemon { t.brand_sel(theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) };
-                    ui.c.fill_rect(Rect::new(nr.x, nr.bottom() - 2.0, nr.w, 2.0), line);
+                    ui.c.fill_rect(Rect::new(nr.x, nr.bottom() - 2.0, nr.w, 2.0), t.a(0x2d7cd0));
                 }
                 let f = ui.c.fit_font(Font::new(13).bold(), name, nr.w - 6.0);
                 ui.c.text_center(f, nr, if t.style.borderless && i == *sel { t.tx(0xffffff) } else { t.text }, name);
@@ -263,14 +247,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 Action::Settings(SAct::Button(FIX_TEXT)),
                 "Change the text colour so it reads on every surface",
             );
-            if crate::views::lemon(ui) {
-                let face = lk::face(t.s(0x2a2d2f), kit::State::hover(hov));
-                if t.style.borderless {
-                    lk::panel(ui.c, b, lk::r_btn(t), face);
-                } else {
-                    lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x4d545a), face);
-                }
-            } else if t.style.borderless {
+            if t.style.borderless {
                 ui.c.fill_rrect(b, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
             } else {
                 kit::bordered(ui.c, b, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
@@ -341,7 +318,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     ui.hit(cr, Action::Settings(SAct::Swatch(i as u8, 0)), hint)
                 };
                 let ring = if open == Some(i) {
-                    if crate::views::lemon(ui) { t.brand_sel(theme::design::lemon::MAIN) } else { t.a(0x2d7cd0) }
+                    t.a(0x2d7cd0)
                 } else if hov {
                     t.s(0x8a8c8e)
                 } else {

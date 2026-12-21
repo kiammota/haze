@@ -34,9 +34,7 @@ pub enum SAct {
     Group(&'static str),
     /// A working button by its label (`LIVE`).
     Button(&'static str),
-    /// Skins tile: `theme::Design::ALL[i]`.
-    Skin(usize),
-    /// Themes tile `SettingsUi::themes[i]`: the Lemon and Citrus themes (the skins' own colours), then the rest.
+    /// Themes tile `SettingsUi::themes[i]`.
     Preset(usize),
     /// Theme ▸ Adjustments knob `i` (`crate::theme_adjust::KNOBS`): a drag or the wheel turns it, a middle click restores
     /// the chosen theme's value.
@@ -94,8 +92,6 @@ pub enum Plug {
     Table,
     /// Table row i (its hint: the path, why a file failed).
     Row(usize),
-    /// Recheck the file represented by this row.
-    Rescan(usize),
     Star(usize),
     Show(usize),
     /// The Find box: typing filters the table.
@@ -422,12 +418,10 @@ pub enum Row {
     AsioLogo,
 }
 
-/// The two tile lists of Settings > Theme (spec: ui/theme-presets.md "Settings").
+/// The tile list of Settings > Theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TileList {
-    /// The skins (`theme::Design::ALL`), each previewed under the applied theme.
-    Skins,
-    /// The themes (the Lemon and Citrus themes first), each previewed in the skin in use.
+    /// The themes.
     Themes,
 }
 

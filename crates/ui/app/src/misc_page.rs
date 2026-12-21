@@ -12,9 +12,7 @@
 // spec: ui/plugin-window.md (Misc tab), plugins/lemon-sampler.md §9 (Misc page layout)
 
 pub use crate::misc::{default_of, range_of, MiscVals, CHORD_ENTRIES, M};
-use theme::design::lemon as brand;
 use theme::{Color, Palette};
-use ui::kit::lemon::{self as lk, plug};
 use ui::kit::{inst, State as KS};
 use ui::tabler as tb;
 use ui::{Canvas, Font, Glyph, Rect};
@@ -480,37 +478,18 @@ fn state_of(ui: &MiscUi, v: &MiscVals, h: Hit) -> KS {
     KS::hover(ui.hover == Some(h) && !off).with_disabled(off)
 }
 
-/// A highlight colour of the page: FL's orange accent and the root key's blues. The Lemon design draws them in its
-/// yellow (through the theme), as Lemon Sampler's pages do.
+/// A highlight colour of the page: FL's orange accent and the root key's blues.
 fn hi(t: &Palette, hex: u32) -> Color {
-    if !t.style.lemon() {
-        return t.a(hex);
-    }
-    match hex {
-        0xffa830 | 0x77a9e6 => t.brand_lit(brand::MAIN),
-        0x235fc3 => t.brand_lit(brand::DEEP),
-        0x5785d2 => t.brand_lit(brand::DEEP.mix(brand::MAIN, 0.5)),
-        0x225cc3 => t.brand_lit(brand::COLORED_DARK),
-        _ => t.a(hex),
-    }
+    t.a(hex)
 }
 
-/// Veils over what is greyed out: whole panels with nothing working, as Lemon Sampler greys out its panels in the
-/// Lemon design. The single controls (`works`) draw their disabled look; Classic veils them too (FL px rects).
+/// Veils over what is greyed out.
 fn veil_off(c: &mut Canvas, t: &Palette, v: &MiscVals) {
     let veil = t.s(0x222525).with_alpha(crate::app::OFF_VEIL);
-    let lemon = t.style.lemon();
     // Tracking, arpeggiator, echo delay.
     for i in [3, 5, 6] {
         let (x0, x1, y0, y1, _, _) = PANELS[i];
-        if lemon {
-            lk::plug_veil(c, rect(x0, x1, y0, y1));
-        } else {
-            c.fill_rect(rect(x0, x1, y0, y1), veil);
-        }
-    }
-    if lemon {
-        return;
+        c.fill_rect(rect(x0, x1, y0, y1), veil);
     }
     // Time: gate, shift and full porta (swing works).
     c.fill_rect(rect(329.0, 396.0, 104.0, 150.0), veil);
@@ -525,10 +504,8 @@ fn veil_off(c: &mut Canvas, t: &Palette, v: &MiscVals) {
 /// Paints the page with its top-left at (ax, ay) of the frame (frame px).
 pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &MiscUi) {
     ORG.with(|o| o.set((ax, ay)));
-    let lemon = t.style.lemon();
     c.push_clip(Rect::new(ax, ay, PAGE_W, PAGE_H));
-    // The Lemon design: Lemon Sampler's editor background around the panels.
-    c.fill_rect(Rect::new(ax, ay, PAGE_W, PAGE_H), if lemon { plug::BG } else { t.s(0x202324) });
+    c.fill_rect(Rect::new(ax, ay, PAGE_W, PAGE_H), t.s(0x202324));
     for &(x0, x1, y0, y1, tw, title) in &PANELS {
         let r = rect(x0, x1, y0, y1);
         inst::panel(c, t, r);
@@ -550,7 +527,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
         inst::dial(c, t, x, y, r, ring, v.get(mm), bipolar, ring_col, st);
         // The Classic kit dial colours its dot from the accent; FL's Misc dots have their own colours. The Lemon dial
         // has a pointer line and no dot.
-        if !t.style.lemon() && !st.disabled {
+        if !st.disabled {
             let a = inst::dial_angle(v.get(mm), bipolar);
             let d = r - 3.5;
             let by = if st.hover { y - 1.0 } else { y };
@@ -605,13 +582,8 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     // Root note row: the title is the panel's in the Lemon design (Lemon Sampler's root note panel).
     let root = v.get(M::Root).round() as i32;
     let title = format!("Root note: {}", note_name(root));
-    if lemon {
-        let (x0, x1, y0, y1, _, _) = PANELS[7];
-        inst::panel_tab(c, t, rect(x0, x1, y0, y1), 0.0, &title);
-    } else {
-        let lh = c.line_height(inst::LABEL);
-        c.text(inst::LABEL, 15.0 + dx(), (326.0 + dy() - lh / 2.0).round(), t.tx(0xd2d8dc), &title);
-    }
+    let lh = c.line_height(inst::LABEL);
+    c.text(inst::LABEL, 15.0 + dx(), (326.0 + dy() - lh / 2.0).round(), t.tx(0xd2d8dc), &title);
     inst::label(c, t, 279.0 + dx(), 350.0 + dy(), "Fine tune", false);
     let (fx0, fx1, fcy) = FINE_SLIDER;
     inst::hslider(
@@ -625,42 +597,29 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     );
     let (hx, hy) = p(TOUCH.0, TOUCH.1);
     let st = state_of(ui, v, Hit::Touch);
-    // The Lemon design boxes the hand like Lemon Sampler's multi-touch button.
-    let hand = if lemon {
-        lk::plug_button(c, rect(522.0, 555.0, 337.0, 362.0).inset(1.0), 6.0, st)
-    } else if st.disabled {
+    let hand = if st.disabled {
         t.text_faint
     } else {
         t.tx(0xd2d8dc)
     };
     c.icon(&tb::HAND_FINGER, Rect::new(hx - 9.0, hy - 9.0, 18.0, 18.0), hand);
-    if lemon {
-        keyboard_lemon(c, t, root as u8, ui);
-    } else {
-        keyboard(c, t, root as u8, ui);
-    }
+    keyboard(c, t, root as u8, ui);
     veil_off(c, t, v);
     c.pop_clip();
 }
 
 /// Header contents that are not plain titles: tracking Vol / Key words, arpeggiator direction marks, echo ▸.
 fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
-    let lemon = t.style.lemon();
-    // Titles: bold in the Lemon design, like the panels' own (`inst::panel_tab`).
-    let (tf, title_col) = if lemon { (inst::LABEL.bold(), brand::TEXT) } else { (inst::LABEL, t.tx(0xd2d8dc)) };
+    let (tf, title_col) = (inst::LABEL, t.tx(0xd2d8dc));
     let lh = c.line_height(inst::LABEL);
     let ty = (88.5 + dy() - lh / 2.0).round();
-    // Tracking: "Vol" and "Key" are tabs; the active one is orange on a dark cell (Lemon: Lemon Sampler's tabs).
+    // Tracking: "Vol" and "Key" are tabs; the active one is orange on a dark cell.
     for (i, &(x0, x1)) in TRACK_TABS.iter().enumerate() {
         let on = ui.track_key == (i == 1);
         let st = state_of(ui, v, Hit::TrackTab(i == 1));
         let s = if i == 0 { "Vol" } else { "Key" };
         let w = c.text_width(inst::LABEL, s);
         let x = ((x0 + x1) / 2.0 + dx() - w / 2.0).round();
-        if lemon {
-            lk::text_tab(c, rect(x0, x1, 77.0, 99.0), x, s, inst::LABEL, hi(t, 0xffa830), on, st);
-            continue;
-        }
         if on {
             c.fill_rect(rect(x0, x1, 80.0, 97.0), t.s(0x1b1d1e));
         }
@@ -682,9 +641,7 @@ fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
         let x = cx + dx();
         let cell = Rect::new(x - 9.5, 187.0 + dy(), 19.0, 19.0);
         let st = state_of(ui, v, Hit::ArpDir(i as u8));
-        let col = if lemon {
-            lk::choice_button(c, cell, i == dir, hi(t, 0xffa830), st)
-        } else {
+        let col = {
             if i == dir {
                 c.fill_rect(cell, t.s(0x1b1d1e));
             }
@@ -722,47 +679,13 @@ fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
     let mut g = Glyph::new();
     let (ax, ay) = (330.0 + dx(), 196.5 + dy());
     g.polygon(&[(ax - 2.0, ay - 4.0), (ax + 2.5, ay), (ax - 2.0, ay + 4.0)]);
-    c.glyph(if lemon { plug::DIM } else { t.tx(0xb4bfc7) }, &g);
+    c.glyph(t.tx(0xb4bfc7), &g);
     c.text(tf, 338.0 + dx(), ty2, title_col, "Echo delay / fat mode");
 }
 
 /// FL's number box: a rounded grey block, brightest across its middle, with the value right-aligned (or `---`) and
-/// small up / down arrows at its right edge; a disabled box has a faint value. The Lemon design draws it as a field
-/// (Lemon Sampler's list boxes).
+/// small up / down arrows at its right edge; a disabled box has a faint value.
 fn spin_box(c: &mut Canvas, t: &Palette, r: Rect, text: Option<&str>, st: KS) {
-    if t.style.lemon() {
-        lk::field(c, r, st);
-        let (ax, cy) = (r.right() - 7.0, r.cy());
-        let mut g = Glyph::new();
-        g.polygon(&[(ax - 2.5, cy - 2.0), (ax + 2.5, cy - 2.0), (ax, cy - 5.0)]);
-        g.polygon(&[(ax - 2.5, cy + 2.0), (ax + 2.5, cy + 2.0), (ax, cy + 5.0)]);
-        c.glyph(
-            if st.disabled {
-                plug::OFF
-            } else if st.hover {
-                brand::MAIN
-            } else {
-                plug::DIM
-            },
-            &g,
-        );
-        let ink = if st.disabled {
-            plug::FAINT
-        } else if st.hover {
-            Color::rgb(0xffffff)
-        } else {
-            brand::TEXT
-        };
-        match text {
-            None => c.fill_rect(Rect::new((r.x + r.w / 2.0 - 7.0).round(), cy.round(), 8.0, 1.0), ink),
-            Some(s) => {
-                let w = c.text_width(inst::LABEL, s);
-                let lh = c.line_height(inst::LABEL);
-                c.text(inst::LABEL, (r.right() - 13.0 - w).round(), (cy - lh / 2.0).round(), ink, s);
-            }
-        }
-        return;
-    }
     c.fill_rrect(Rect::new(r.x + 1.0, r.y + 1.5, r.w - 1.0, r.h), 3.0, t.s(0x353a3d).with_alpha(160));
     let lift = if st.hover { 0x0a } else { 0 };
     let (edge, mid) = (t.s(0x4e5356 + lift * 0x010101), t.s(0x5f6467 + lift * 0x010101));
@@ -787,12 +710,8 @@ fn spin_box(c: &mut Canvas, t: &Palette, r: Rect, text: Option<&str>, st: KS) {
     }
 }
 
-/// FL's dark push button (Cut self, Reset); the Lemon design's is Lemon Sampler's (`inst::text_button`).
+/// FL's dark push button (Cut self, Reset).
 fn dark_button(c: &mut Canvas, t: &Palette, r: Rect, s: &str, st: KS) {
-    if t.style.lemon() {
-        inst::text_button(c, r, s, st);
-        return;
-    }
     c.fill_rrect(r, 2.0, t.s(0x161718));
     let (a, b) = if st.hover { (t.s(0x2a2b2d), t.s(0x1f2022)) } else { (t.s(0x202123), t.s(0x18191b)) };
     c.fill_rect_gradient(r.inset(1.0), a, b, 1.5);
@@ -885,79 +804,6 @@ fn keyboard(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
         2.0,
         if lit { t.s(0x3c3e40) } else { t.s(0x313334) },
     );
-    c.pop_clip();
-}
-
-/// The root-note keyboard in the Lemon design, drawn by Lemon Sampler's rules (spec: plugins/lemon-sampler.md §3.1): a
-/// light ruler, C keys flat and the other white keys a gradient, the root key and its ruler column in the brand
-/// yellow with its octave label dark, a held key orange; the scroll bar a grey strip with a thin thumb.
-fn keyboard_lemon(c: &mut Canvas, t: &Palette, root: u8, ui: &MiscUi) {
-    let root = i32::from(root);
-    let held = |k: i32| ui.held.is_some_and(|h| i32::from(h) == k);
-    let (lt, kt, bb, kb) = (KB_RULER + dy(), KB_KEYS + dy(), KB_BLACK + 1.0 + dy(), KB_BOTTOM + 1.0 + dy());
-    let area = rect(KB_X0, KB_X1, KB_RULER, KB_BAR);
-    let ruler = t.tx(0xbabec5);
-    c.push_clip(area);
-    c.fill_rect(Rect::new(area.x, lt - 1.0, area.w, 1.0), t.s(0x1c1e21));
-    c.fill_rect(Rect::new(area.x, lt, area.w, kb - lt), ruler);
-    let f = Font::new(12);
-    let ly = (lt + (kt - lt) / 2.0 - c.line_height(f) / 2.0).round();
-    const WHITE_N: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
-    for oct in 0..11 {
-        let ox = ui.kb_scroll + oct as f32 * OCTAVE + dx();
-        if ox > area.right() || ox + OCTAVE < area.x {
-            continue;
-        }
-        for (i, &n) in WHITE_N.iter().enumerate() {
-            let k = oct * 12 + n;
-            if k > 131 {
-                break;
-            }
-            let x = (ox + i as f32 * WHITE).round();
-            let r = Rect::new(x, kt, (ox + (i + 1) as f32 * WHITE).round() - x, kb - kt);
-            let (a, b) = if k == root {
-                (hi(t, 0x77a9e6), hi(t, 0x77a9e6))
-            } else if held(k) {
-                (t.h(0xeca449), t.h(0xfeb65b))
-            } else if n == 0 {
-                (ruler, ruler)
-            } else {
-                (ruler, t.tx(0xced3da))
-            };
-            c.fill_rect_gradient(r, a, b, 0.0);
-            if k == root {
-                // The root's column runs through the ruler.
-                c.fill_rect(Rect::new(r.x, lt, r.w, kt - lt), hi(t, 0x77a9e6));
-            }
-        }
-        for &(n, off) in &BLACK_OFF {
-            let k = oct * 12 + n;
-            if k > 131 {
-                break;
-            }
-            let x = (ox + off).round();
-            c.fill_rect(Rect::new(x, kt, BLACK_W, bb - kt), if k == root { hi(t, 0x235fc3) } else { t.s(0x2f3031) });
-            let (top, bot) = if k == root {
-                (hi(t, 0x5785d2), hi(t, 0x77a9e6))
-            } else if held(k) {
-                (t.h(0xc9832f), t.h(0xeca449))
-            } else {
-                (t.s(0x3a3b3c), t.s(0x555657))
-            };
-            c.fill_rect_gradient(Rect::new(x + 1.0, kt + 1.0, BLACK_W - 3.0, 24.0), top, bot, 0.0);
-            c.fill_rect(Rect::new(x + 1.0, kt + 1.0, 1.0, bb - kt - 4.0), t.s(0x404142));
-            c.fill_rect(Rect::new(x + 1.0, kt + 36.0, BLACK_W - 3.0, 1.0), t.s(0x575859));
-            c.fill_rect(Rect::new(x, bb, BLACK_W + 1.0, 1.0), t.tx(0xa2a5ab));
-        }
-        let col = if oct * 12 == root { hi(t, 0x225cc3) } else { t.s(0x6a6e74) };
-        c.text(f, ox.round() + 2.0, ly, col, &format!("C{oct}"));
-    }
-    // Scroll bar.
-    let bar = Rect::new(area.x, kb, area.w, KB_BAR + 1.0 + dy() - kb);
-    c.fill_rect(bar, t.s(0x3f4042));
-    let (tx, tw) = thumb(ui);
-    let lit = ui.bar_drag.is_some() || ui.hover == Some(Hit::ScrollBar);
-    c.fill_rrect(Rect::new(tx + dx(), bar.cy() - 1.5, tw, 3.0), 1.5, if lit { t.s(0x161718) } else { t.s(0x252628) });
     c.pop_clip();
 }
 
@@ -1130,7 +976,5 @@ mod tests {
         paint(&mut c, &t, 7.0, 0.0, &v, &ui);
         v.sampler = false;
         paint(&mut c, &t, 7.0, 0.0, &v, &ui);
-        let lemon = theme::design::palette(theme::Design::Lemon, None);
-        paint(&mut c, &lemon, 7.0, 0.0, &v, &ui);
     }
 }

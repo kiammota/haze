@@ -27,9 +27,6 @@ pub(super) fn shorten(ui: &mut Ui, f: Font, text: &str, w: f32) -> String {
 /// `odd`: in an odd colour group (red; a group is a beat of the project's signature, §23).
 pub(super) fn step_button(ui: &mut Ui, r: Rect, odd: bool, on: bool, past_len: bool, hov: bool, playing: bool) {
     let t = ui.t;
-    if super::super::lemon(ui) {
-        return lk::step(ui.c, t, r, on, odd, past_len, hov, playing);
-    }
     let (border, face) = match (past_len, odd) {
         (false, false) => (t.rack_control_border.shade(-0.1), t.step_a),
         (false, true) => (t.rack_control_border.shade(-0.1), t.step_b),
@@ -111,13 +108,9 @@ pub(super) fn add_button(ui: &mut Ui, x: f32, w: f32, bottom: f32) {
     let hov = ui.hit(area, Action::RackAdd, "Add a channel");
     let (cx, cy) = ((x + w / 2.0 + 1.5).round() + 0.5, bottom - 15.5);
     let c = if hov { ui.t.h(0xffc63b) } else { ui.t.tx(0xd4dade) };
-    let lemon = super::super::lemon(ui);
-    if lemon && hov {
-        ui.c.fill_rrect(area.inset(1.0), lk::r_btn(t), t.button_hi);
-    }
     ui.c.fill_rect(Rect::new(cx - 4.5, cy - 1.0, 9.0, 2.0), c);
     ui.c.fill_rect(Rect::new(cx - 1.0, cy - 4.5, 2.0, 9.0), c);
-    if hov && !lemon {
+    if hov {
         let (l, r) = (x + 3.0, x + w - 1.0);
         let pts = [
             (l, bottom - 24.0),

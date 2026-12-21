@@ -9,17 +9,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let win = rect(s);
     let (x, y, w, h) = (win.x, win.y, win.w, win.h);
     let c = cols(s);
-    let lemon = super::super::lemon(ui);
     let hv = crate::high_visibility::on();
-    // Frame (§1). Lemon (spec: ui/lemon-design.md §5): one rounded outlined panel.
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), t.window_border, t.window_body);
-    } else {
-        ui.c.fill_rect(win, t.window_border);
-        let body = win.inset(1.0);
-        ui.c.fill_rect(body, t.window_body);
-        ui.c.fill_rect(Rect::new(body.x, body.y, body.w, 1.0), t.window_title_hi);
-    }
+    ui.c.fill_rect(win, t.window_border);
+    let body = win.inset(1.0);
+    ui.c.fill_rect(body, t.window_body);
+    ui.c.fill_rect(Rect::new(body.x, body.y, body.w, 1.0), t.window_title_hi);
     ui.hit(win, Action::RackArea, "Instrument rack");
     let bar = Rect::span(x + 1.0, x + w - 1.0, y + 1.0, y + 29.0);
     ui.hit(bar, Action::WinDrag(Win::ChannelRack), "Instrument rack - drag to move");
@@ -27,12 +21,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
 
     // Rows panel (§1, §3).
     let inner = panel(win);
-    if lemon {
-        lk::outlined(ui.c, inner.outset(1.0), lk::r_btn(t), t.rack_inset_border, t.rack_inset);
-    } else {
-        ui.c.fill_rect(inner.outset(1.0), t.rack_inset_border);
-        ui.c.fill_rect(inner, t.rack_inset);
-    }
+    ui.c.fill_rect(inner.outset(1.0), t.rack_inset_border);
+    ui.c.fill_rect(inner, t.rack_inset);
     let view_h = inner.h;
     let total_h = content_h(s);
     let vbar = total_h > view_h + 0.5;
@@ -111,15 +101,10 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
                 (true, Some(col)) => rgb(col).mix(t.rack_row_box, 0.5),
                 _ => t.rack_row_box,
             };
-            if lemon {
-                lk::small_box(ui.c, t, mb, face, mhov);
-            } else {
-                ui.c.fill_rrect(mb, 3.0, t.rack_control_border);
-                ui.c.fill_rect_gradient(mb.inset(1.0), face.shade(-0.04), face, 2.5);
-            }
-            // Brighter under High visibility (the Lemon look's brightest text colour, also on hover).
-            let num_c =
-                if mhov && !(hv && lemon) { t.glyph } else { crate::high_visibility::rack_number(t, lemon, hv) };
+            ui.c.fill_rrect(mb, 3.0, t.rack_control_border);
+            ui.c.fill_rect_gradient(mb.inset(1.0), face.shade(-0.04), face, 2.5);
+            // Brighter under High visibility.
+            let num_c = if mhov { t.glyph } else { crate::high_visibility::rack_number(t, false, hv) };
             let label = if ch.mixer_track == 0 { "M".to_string() } else { ch.mixer_track.to_string() };
             let nf = super::super::light(19.0);
             let lh = ui.c.line_height(nf);
@@ -132,17 +117,12 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             Action::ChannelSelect(i),
             "Click: plugin window, Shift+click: rename, right-click: channel menu",
         );
-        let base = ch.color.map_or(t.name_button, |col| {
-            if lemon { lk::name_button_face(t, rgb(col)) } else { rgb(col).mix(t.name_button, NAME_MIX) }
-        });
+        let base = ch.color.map_or(t.name_button, |col| rgb(col).mix(t.name_button, NAME_MIX));
         let face = if focused { base.shade(0.18).mix(t.name_button_sel, 0.5) } else { base };
         let face = if nhov { face.shade(0.06) } else { face };
         // The name text is brighter under High visibility (`crate::high_visibility::rack_name`).
-        let name_c = crate::high_visibility::rack_name(t, lemon, hv);
-        let col = if lemon {
-            let col = lk::name_button(ui.c, t, nb, ch.color.map(rgb), focused, nhov);
-            if focused { col } else { theme::fl::readable(name_c, face, 0.45) }
-        } else {
+        let name_c = crate::high_visibility::rack_name(t, false, hv);
+        let col = {
             ui.c.fill_rrect(nb, 3.0, t.rack_control_border.shade(0.08));
             ui.c.fill_rect(Rect::new(nb.x + 1.0, nb.y + 1.0, nb.w - 2.0, 1.0), face.shade(0.12));
             ui.c.fill_rect_gradient(
@@ -174,16 +154,16 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             name_wave(ui, nb.inset(2.0), &w, col.mix(base, 0.6), ch.sound.fx.flags & model::SampleFx::REVERSE != 0);
         }
         if let Some(ic) = icon {
-            icons::draw(ui.c, ic, Rect::new(nb.x + if lemon { 6.0 } else { 4.0 }, nb.cy() - 6.0, 12.0, 12.0), col);
+            icons::draw(ui.c, ic, Rect::new(nb.x + 4.0, nb.cy() - 6.0, 12.0, 12.0), col);
         }
         if inst {
-            let br = Rect::new(nb.x + icon_lead + if lemon { 6.0 } else { 4.0 }, nb.cy() - 5.5, 11.0, 11.0);
+            let br = Rect::new(nb.x + icon_lead + 4.0, nb.cy() - 5.5, 11.0, 11.0);
             ui.c.fill_circle(br.cx(), br.cy(), 5.5, col);
             ui.c.text_center(Font::new(10), br, base.shade(-0.25), "I");
         }
         if s.rack.align_left {
             let lh = ui.c.line_height(nf);
-            ui.c.text(nf, nb.x + lead + if lemon { 9.0 } else { 5.0 }, (nb.cy() - lh / 2.0).round(), col, &label);
+            ui.c.text(nf, nb.x + lead + 5.0, (nb.cy() - lh / 2.0).round(), col, &label);
         } else {
             ui.c.text_center(nf, tb, col, &label);
         }
@@ -197,19 +177,10 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         ui.hit(sel_hit, Action::RackSelect(i), "Select (Up/Down)");
         ui.live(Live::Sounding, slot);
         let sounding = f.playing && !f.paused && f.sounding.iter().any(|&(n, _)| n == ch.index) && ch.enabled;
-        if lemon {
-            let fill = if sounding { t.accent } else { ui.t.s(0x2b2d2f) };
-            lk::outlined(ui.c, slot, 3.0, ui.t.s(0x1f2224), fill);
-            if selected {
-                let fr = Rect::span(x + c.slot_x - 1.5, x + c.slot_x + 7.5, ry - 0.5, ry + 26.5);
-                ui.c.stroke_rrect(fr, 4.0, 1.5, t.accent);
-            }
-        } else {
-            ui.c.fill_rect(slot, ui.t.s(0x1f2224));
-            let slot_fill = if sounding { ui.t.tx(0xd8dcde) } else { ui.t.s(0x2b2d2f) };
-            ui.c.fill_rect(slot.inset(1.0), slot_fill);
-        }
-        if selected && !lemon {
+        ui.c.fill_rect(slot, ui.t.s(0x1f2224));
+        let slot_fill = if sounding { ui.t.tx(0xd8dcde) } else { ui.t.s(0x2b2d2f) };
+        ui.c.fill_rect(slot.inset(1.0), slot_fill);
+        if selected {
             let fr = Rect::span(x + c.slot_x - 1.0, x + c.slot_x + 7.0, ry, ry + 26.0);
             ui.c.fill_rect(Rect::new(fr.x, fr.y, fr.w, 2.0), t.accent);
             ui.c.fill_rect(Rect::new(fr.x, fr.bottom() - 2.0, fr.w, 2.0), t.accent);
@@ -271,12 +242,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             let lb = Rect::new(steps_right + 10.0, ry + 2.0, 24.0, 22.0);
             let has = notes.iter().any(|n| n.channel == ch.index);
             let lhov = ui.hit(lb, Action::RackLoopBox(i), "Set loop point");
-            if lemon {
-                lk::small_box(ui.c, t, lb, t.rack_row_box, lhov);
-            } else {
-                ui.c.fill_rrect(lb, 3.0, t.rack_control_border);
-                ui.c.fill_rect_gradient(lb.inset(1.0), t.rack_row_box.shade(-0.04), t.rack_row_box, 2.5);
-            }
+            ui.c.fill_rrect(lb, 3.0, t.rack_control_border);
+            ui.c.fill_rect_gradient(lb.inset(1.0), t.rack_row_box.shade(-0.04), t.rack_row_box, 2.5);
             let tc = if !has {
                 t.text_dim.shade(-0.3)
             } else if lhov {
@@ -302,18 +269,14 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         let k = k % len.max(1);
         let px = step_x0 + STEP_W * k as f32 - sx;
         if px >= step_x0 - 1.0 && px + 13.0 <= steps_right + 2.0 {
-            if lemon {
-                ui.c.fill_rrect(Rect::new(px, y + h - 30.0, 13.0, 7.0), 2.5, t.accent);
-            } else {
-                ui.c.fill_rect(Rect::new(px, y + h - 30.0, 13.0, 7.0), ui.t.s(0x5a6064));
-            }
+            ui.c.fill_rect(Rect::new(px, y + h - 30.0, 13.0, 7.0), ui.t.s(0x5a6064));
         }
     }
     let track = Rect::span(x + c.slot_x + 8.0, x + w - 2.0, y + h - 13.0, y + h - 6.0);
     let view = steps_shown as f32 * STEP_W;
     super::super::scrollbar(ui, track, false, sx, view, total_steps as f32 * STEP_W, Scroll::RackX);
-    // Redraw the bar in the rack's own look: flat track, thin dark thumb, end chevrons (Classic only).
-    if !lemon {
+    // Redraw the bar in the rack's own look: flat track, thin dark thumb, end chevrons.
+    {
         ui.c.fill_rect(track, t.scrollbar);
         ui.c.fill_rect(Rect::new(track.x, track.y, 1.0, track.h), ui.t.s(0x181c1e));
         ui.c.fill_rect(Rect::new(track.right() - 1.0, track.y, 1.0, track.h), ui.t.s(0x181c1e));

@@ -11,12 +11,10 @@ fn frame_damage(app: &mut App, c: &mut Canvas, damage: Option<Option<Vec<Rect>>>
     }
 }
 
-fn scroll_repaint_in(design: Design) {
+fn scroll_repaint_in() {
     let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
     let mut app = App::new(None);
-    // Rounded (Lemon) windows: their corners are not part of what scrolling keeps (spec: ui/lemon-design.md Â§3).
-    app.theme = design_theme(design, false);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.project.project_mut_for_test().patterns[0].notes =
         (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
@@ -191,13 +189,12 @@ fn scroll_repaint_in(design: Design) {
     let _ = std::fs::remove_file(&wav);
 }
 
-fn scroll_moves_at(wav: &std::path::Path, scale: f32, design: Design) {
+fn scroll_moves_at(wav: &std::path::Path, scale: f32) {
     use crate::playlist as pl;
     let (w, h) = ((1920.0 * scale).round() as u32, (1080.0 * scale).round() as u32);
     let mut a = Canvas::new(w, h, scale).expect("create test canvas");
     let mut b = Canvas::new(w, h, scale).unwrap();
     let mut app = App::new(None);
-    app.theme = design_theme(design, false);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.session.project.project_mut_for_test().patterns[0].notes =
         (0..32).map(|i| Note { length: 30, key: 60 + (i % 7) as u16, ..Note::step(0, i * 24) }).collect();

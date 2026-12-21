@@ -49,20 +49,9 @@ pub fn thick_lines_live(scale: f32) -> bool {
 /// The check mark itself at (x, cy).
 pub(in crate::views) fn led(ui: &mut Ui, x: f32, cy: f32, on: bool, hov: bool) {
     let t = ui.t;
-    // Round LED (spec §3): orange when on. Lemon: a rounded square check, lit with a tick when on.
-    let lemon = crate::views::lemon(ui);
-    if !lemon {
-        ui.c.fill_circle(x, cy, 6.5, t.s(0x141516));
-    }
-    if lemon {
-        let b = Rect::new(x - 6.5, cy - 6.5, 13.0, 13.0);
-        if on {
-            lk::lit_in(ui.c, ui.t, b, lk::r_small(t), hov);
-            ui.c.polyline(&[(x - 3.5, cy), (x - 1.0, cy + 2.5), (x + 3.5, cy - 2.5)], 1.6, lk::ink_on_lit(ui.t));
-        } else {
-            lk::outlined(ui.c, b, lk::r_small(t), t.s(0x141516), if hov { t.s(0x4a4c4e) } else { t.s(0x36393a) });
-        }
-    } else if on {
+    // Round LED (spec §3): orange when on.
+    ui.c.fill_circle(x, cy, 6.5, t.s(0x141516));
+    if on {
         ui.c.fill_circle(x, cy, 5.5, t.h(0x952b15));
         ui.c.fill_circle(x, cy, 4.2, t.h(0xf09672));
         ui.c.fill_circle(x - 1.0, cy - 1.2, 1.6, t.h(0xffd2bc));
@@ -105,7 +94,7 @@ pub(super) fn info_box(ui: &mut Ui, s: &State, field: InfoField, b: Rect) {
         Some(e) => (e.text.as_str(), Some(e.caret), e.all && !e.text.is_empty()),
         None => (shown, None, false),
     };
-    let sel = if crate::views::lemon(ui) { t.brand_sel(theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) };
+    let sel = t.a(0x2d5a8c);
     let inner = Rect::new(b.x + 6.0, b.y + 3.0, b.w - 12.0, b.h - 6.0);
     ui.c.push_clip(inner);
     if !field.multiline() {
@@ -188,12 +177,8 @@ pub fn wrap(ui: &mut Ui, f: Font, text: &str, w: f32) -> Vec<(usize, usize)> {
 /// A list frame (lists, the folder list, the plugin table).
 fn list_frame(ui: &mut Ui, b: Rect) {
     let t = ui.t;
-    if crate::views::lemon(ui) {
-        lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), t.s(0x222527));
-    } else {
-        ui.c.fill_rect(b, t.s(0x161819));
-        ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
-    }
+    ui.c.fill_rect(b, t.s(0x161819));
+    ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
 }
 
 /// Browser extra search folders: a row's height, where its Folder and Browser name columns start (from the list's
@@ -264,7 +249,7 @@ fn cell_text(ui: &mut Ui, r: Rect, text: &str, typing: Option<&crate::dialog::Fi
         return;
     };
     ui.c.fill_rect(r, t.s(0x141516));
-    let sel = if crate::views::lemon(ui) { t.brand_sel(theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) };
+    let sel = t.a(0x2d5a8c);
     ui.c.push_clip(inner);
     let caret_x = ui.c.text_width(f, e.before_caret());
     let x = inner.x - (caret_x - (inner.w - 2.0)).max(0.0);
@@ -326,7 +311,6 @@ pub(super) fn prefer(ui: &mut Ui, cur: Prefer, x0: f32, y: f32, ty: f32) {
     let t = ui.t;
     let f = LABEL;
     let lw = ui.c.text(f, x0, ty, t.text, "Preferred format");
-    let lemon = crate::views::lemon(ui);
     let mut x = x0 + lw + 12.0;
     for p in [Prefer::Vst3, Prefer::Clap, Prefer::Vst2] {
         let b = Rect::new(x, y + 3.0, 54.0, 21.0);
@@ -336,15 +320,7 @@ pub(super) fn prefer(ui: &mut Ui, cur: Prefer, x0: f32, y: f32, ty: f32) {
             Action::Settings(SAct::Plug(Plug::Prefer(p))),
             "Listed when a plugin is found in several formats",
         );
-        let ink = if lemon {
-            if on {
-                lk::lit_in(ui.c, ui.t, b, lk::r_btn(t), hov);
-                lk::ink_on_lit(ui.t)
-            } else {
-                lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
-                if hov { t.glyph } else { t.text }
-            }
-        } else if on {
+        let ink = if on {
             kit::bordered(ui.c, b, 2.0, t.s(0x161819), t.h(0xf09672));
             t.s(0x1c1e21)
         } else {
@@ -426,7 +402,7 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
                 ui.c.icon(
                     &STAR_ON,
                     ir,
-                    if crate::views::lemon(ui) { t.brand_lit(theme::design::lemon::MAIN) } else { t.h(0xfdc13d) },
+                    t.h(0xfdc13d),
                 );
             } else {
                 ui.c.icon(&ui::tabler::STAR, ir, if hov { t.glyph } else { t.s(0x58595a) });
@@ -449,31 +425,18 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
             && !row.status.is_empty()
             && row.status != "ok"
             && row.status != db::Status::Unsupported.text();
-        let display_name = crate::project_plugins::display_name(&row.name);
-        let vendor = crate::project_plugins::display_name(&row.vendor);
         let cells: [(&str, Color); 6] = [
-            (&display_name, col),
+            (&row.name, col),
             (row.format, col),
             (row.kind, col),
-            (&vendor, col),
+            (&row.vendor, col),
             (&row.status, if failed { t.h(0xe8502a) } else { col }),
             (&row.file, col),
         ];
-        let rescan = !row.path.is_empty() && d.progress.is_none() && d.cache.files.iter().any(|f| f.path == row.path);
         for (k, (text, c)) in cells.iter().enumerate() {
             let (cx, cw) = COLS[k + 2];
-            let reserve = if k == 5 && rescan { 18.0 } else { 0.0 };
-            let w = (cw - 8.0 - reserve).min(rr.right() - (x0 + cx) - 6.0 - reserve);
+            let w = (cw - 8.0).min(rr.right() - (x0 + cx) - 6.0);
             ui.c.text_clip(f, x0 + cx + 4.0, ty, w, *c, text);
-        }
-        if rescan {
-            let b = Rect::new(x0 + COLS[7].0 + COLS[7].1 - 19.0, rr.y, 17.0, rr.h);
-            let hover = ui.hit(b, Action::Settings(SAct::Plug(Plug::Rescan(vi))), "Rescan this plugin file");
-            ui.c.icon(
-                &ui::tabler::ROTATE_CLOCKWISE_2,
-                Rect::new(b.cx() - 6.0, b.cy() - 6.0, 12.0, 12.0),
-                if hover { t.glyph } else { t.text_dim },
-            );
         }
     }
     if scroll {
@@ -558,24 +521,15 @@ pub(super) fn ppi_ruler(ui: &mut Ui, s: &State, x: f32, cy: f32) {
         let tx = x + 100.0 * i as f32 * px;
         ui.c.fill_rect(Rect::new(tx - px, track.bottom() + 2.0, px, 4.0), t.text_dim);
     }
-    let col = match (active, crate::views::lemon(ui)) {
-        (false, _) => t.tx(0xb9bfc3),
-        (true, false) => t.h(0xffbc40),
-        (true, true) => t.accent,
-    };
+    let col = if active { t.h(0xffbc40) } else { t.tx(0xb9bfc3) };
     ui.c.fill_rrect(Rect::new(x, track.y, f32::from(n + 1) * px, track.h), 3.0, col);
 }
 
 /// A slider's track `tr` filled up to `v` (0..=1) and its handle there, centred on `cy`.
 pub(super) fn slider_track(ui: &mut Ui, tr: Rect, cy: f32, v: f32) {
     let t = ui.t;
-    if crate::views::lemon(ui) {
-        ui.c.fill_rrect(tr, 2.0, t.s(0x161819));
-        ui.c.fill_rrect(Rect::new(tr.x, tr.y, tr.w * v, tr.h), 2.0, t.accent);
-    } else {
-        ui.c.fill_rect(tr, t.s(0x161819));
-        ui.c.fill_rect(Rect::new(tr.x, tr.y, tr.w * v, tr.h), t.h(0xc8312e));
-    }
+    ui.c.fill_rect(tr, t.s(0x161819));
+    ui.c.fill_rect(Rect::new(tr.x, tr.y, tr.w * v, tr.h), t.h(0xc8312e));
     let hx = tr.x + tr.w * v;
     ui.c.fill_circle(hx, cy, 8.0, t.s(0x111213));
     ui.c.fill_circle(hx, cy, 7.0, t.s(0x4a4d50));
@@ -584,14 +538,6 @@ pub(super) fn slider_track(ui: &mut Ui, tr: Rect, cy: f32, v: f32) {
 
 pub(in crate::views) fn value_red(ui: &mut Ui, b: Rect, v: &str) {
     let t = ui.t;
-    if crate::views::lemon(ui) {
-        // Lemon: number fields are the coloured dark with lemon digits.
-        use theme::design::lemon as brand;
-        let well = t.brand_lit(brand::COLORED_DARK);
-        lk::outlined(ui.c, b, lk::r_small(t), well.shade(-0.25), well);
-        ui.c.text_center(Font::new(15), b, t.brand_lit(brand::HIGHLIGHT), v);
-        return;
-    }
     kit::bordered(ui.c, b, 3.0, t.h(0x5a2229), t.h(0x863c44));
     ui.c.text_center(Font::new(15), b, t.tx(0xf2e4e6), v);
 }

@@ -26,35 +26,15 @@ fn tick(ui: &mut Ui, r: Rect, c: Color) {
     ui.c.line(x - 1.0, y + 4.0, x + 5.0, y - 4.0, 1.5, c);
 }
 
-/// A popup panel: square with a 1 px border, or the rounded Lemon panel (spec: ui/lemon-design.md §9).
 fn panel(ui: &mut Ui, r: Rect, fill: Color) {
-    if super::lemon(ui) {
-        ui::kit::lemon::outlined(ui.c, r, 6.0, ui.t.menu_pop_border, fill);
-    } else {
-        ui.c.fill_rect(r, fill);
-        ui.c.stroke_rrect(r, 0.0, 1.0, ui.t.menu_pop_border);
-    }
+    ui.c.fill_rect(r, fill);
+    ui.c.stroke_rrect(r, 0.0, 1.0, ui.t.menu_pop_border);
 }
 
-/// The name box's colour tab (opens the swatches). Classic: a left-pointing tab down the box's right edge, with a dark
-/// rim and a lit top edge (spec: ui/pattern-menu.md §4). Lemon: a rounded colour tile beside the name field, as the
-/// piano roll's title tile (spec: ui/lemon-design.md).
+/// The name box's colour tab (opens the swatches): a left-pointing tab down the box's right edge, with a dark
+/// rim and a lit top edge (spec: ui/pattern-menu.md §4).
 fn colour_tab(ui: &mut Ui, r: Rect, col: Color, hint: &'static str) {
     let t = ui.t;
-    if super::lemon(ui) {
-        let tile = Rect::new(r.right() - 26.0, r.y + 4.0, 22.0, 22.0);
-        let hov = ui.hit(tile, Action::Pat(Hit::Color), hint);
-        let rad = ui::kit::lemon::r_small(t).max(4.0);
-        let line = if hov { t.glyph } else { col.shade(-0.4) };
-        ui::kit::lemon::outlined(ui.c, tile, rad, line, if hov { col.shade(0.12) } else { col });
-        // A small chevron: the tile opens the colours.
-        let (cx, cy) = (tile.x + tile.w / 2.0, tile.y + tile.h / 2.0);
-        let luma = (0.299 * f32::from(col.r) + 0.587 * f32::from(col.g) + 0.114 * f32::from(col.b)) / 255.0;
-        let ink = if luma > 0.55 { Color::rgb(0x473900) } else { Color::rgb(0xffffff).with_alpha(200) };
-        ui.c.line(cx - 3.0, cy - 1.5, cx, cy + 1.5, 1.5, ink);
-        ui.c.line(cx, cy + 1.5, cx + 3.0, cy - 1.5, 1.5, ink);
-        return;
-    }
     let tab = Rect::new(r.right() - 22.0, r.y + 4.0, 18.0, r.h - 8.0);
     let hov = ui.hit(tab, Action::Pat(Hit::Color), hint);
     // The tab's outline: a body with a point at the middle of its left side.
@@ -77,8 +57,7 @@ fn colour_tab(ui: &mut Ui, r: Rect, col: Color, hint: &'static str) {
 pub fn paint(ui: &mut Ui, s: &State) {
     let t = ui.t;
     let font = Font::new(14);
-    let lemon = super::lemon(ui);
-    let rb = if lemon { 5.0 } else { 2.0 };
+    let rb = 2.0;
     if let Some(b) = s.pat_ui.name_box.as_ref() {
         let r = Rect::new(b.at.0, b.at.1, BOX_W, BOX_H);
         panel(ui, r, Color::rgb(BG));
@@ -92,18 +71,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
             r.y + 4.0,
             r.w - if !tabbed {
                 8.0
-            } else if lemon {
-                34.0
             } else {
                 30.0
             },
             22.0,
         );
-        if lemon {
-            ui.c.fill_rrect(field, 4.0, t.tempo_box);
-        } else {
-            ui.c.fill_rect(field, t.tempo_box);
-        }
+        ui.c.fill_rect(field, t.tempo_box);
         let len = crate::line_edit::char_len(&b.text);
         let (cursor, anchor) = if b.fresh { (len, (len > 0).then_some(0)) } else { (b.cursor, b.anchor) };
         let style = crate::line_edit::Style {
@@ -173,11 +146,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
                 for (ri, w) in col.iter().enumerate() {
                     let rr = Rect::new(cx, p.y + 1.0 + ri as f32 * SUG_ROW, SUG_W - 1.0, SUG_ROW);
                     if ui.hit(rr, Action::Pat(Hit::Suggest(ci, ri)), "Use this name") {
-                        if lemon {
-                            ui::kit::row_highlight(ui.c, t, rr);
-                        } else {
-                            ui.c.fill_rect(rr, t.menu_pop_hi);
-                        }
+                        ui.c.fill_rect(rr, t.menu_pop_hi);
                     }
                     ui.c.text_clip(Font::new(13), rr.x + 6.0, rr.y + 1.0, rr.w - 8.0, t.menu_pop_text, w);
                 }

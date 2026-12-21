@@ -40,26 +40,18 @@ pub(super) fn hint_panel(ui: &mut Ui, c: &Ctx) {
 /// Transport group: PAT / SONG, play, stop, record and the tempo (to the tempo box's right edge, x 570).
 pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
-    let lemon = super::super::lemon(ui);
     let capsule = a.span(383.0, 483.0, 4.0, 36.0);
-    if lemon {
-        // Lemon: one rounded-square tray, each section a rounded square inside it.
-        ui::kit::lemon::outlined(ui.c, capsule, 7.0, t.toolbar_line.shade(-0.15), t.sunken);
-    } else {
-        ui.c.fill_rrect(capsule, 15.0, t.toolbar_line.shade(-0.2));
-        ui.c.fill_rect_gradient(capsule.inset(1.0), t.sunken.shade(0.03), t.sunken.shade(-0.05), 14.0);
-        ui.c.fill_rect(a.r(Rect::new(418.0, 6.0, 1.0, 29.0)), t.toolbar_line);
-        ui.c.fill_rect(a.r(Rect::new(449.0, 6.0, 1.0, 29.0)), t.toolbar_line);
-    }
+    ui.c.fill_rrect(capsule, 15.0, t.toolbar_line.shade(-0.2));
+    ui.c.fill_rect_gradient(capsule.inset(1.0), t.sunken.shade(0.03), t.sunken.shade(-0.05), 14.0);
+    ui.c.fill_rect(a.r(Rect::new(418.0, 6.0, 1.0, 29.0)), t.toolbar_line);
+    ui.c.fill_rect(a.r(Rect::new(449.0, 6.0, 1.0, 29.0)), t.toolbar_line);
     // PAT / SONG fill the whole top / bottom half of the capsule's left section.
     let pat = a.span(384.0, 418.0, 5.0, 20.0);
     let song = a.span(384.0, 418.0, 20.0, 35.0);
     ui.hit(pat, Action::PatSong(false), "Pattern: play the current pattern");
     ui.hit(song, Action::PatSong(true), "Song: play the arrangement");
     for (r, label, active) in [(pat, "PAT", !s.song_mode()), (song, "SONG", s.song_mode())] {
-        if active && lemon {
-            ui::kit::lemon::lit_in(ui.c, ui.t, Rect::new(r.x + 2.0, r.y + 1.0, r.w - 3.0, r.h - 1.5), 4.0, false);
-        } else if active {
+        if active {
             ui.c.push_clip(r);
             ui.c.fill_rrect(capsule.inset(1.0), 14.0, t.pill);
             ui.c.pop_clip();
@@ -81,22 +73,15 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         let on = on || ui.down(r, &action);
         // Lit sections fill their whole slot of the capsule (clipped to its round end); hovered ones too, by fading.
         let glow = super::super::button_glow(ui, r, hov && !on);
-        let seg = Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0);
-        if on && lemon {
-            ui::kit::lemon::lit_in(ui.c, ui.t, seg, 5.0, hov);
-        } else if on {
+        if on {
             ui.c.push_clip(r);
             ui.c.fill_rect_gradient(capsule.inset(1.0), t.on_top, t.on_bottom, 14.0);
             ui.c.pop_clip();
         } else if glow > 0.0 {
             let l = ui.c.begin_layer(r, false);
-            if lemon {
-                ui.c.fill_rrect(seg, 5.0, t.button_hi);
-            } else {
-                ui.c.push_clip(r);
-                ui.c.fill_rrect(capsule.inset(1.0), 14.0, t.button_hi.with_alpha(110));
-                ui.c.pop_clip();
-            }
+            ui.c.push_clip(r);
+            ui.c.fill_rrect(capsule.inset(1.0), 14.0, t.button_hi.with_alpha(110));
+            ui.c.pop_clip();
             ui.c.end_layer(l, glow);
         }
         let g = Rect::new(r.x + 8.0, r.y + 8.0, r.w - 16.0, r.h - 16.0);
@@ -126,10 +111,7 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     let dot = crate::high_visibility::record_dot(t, crate::high_visibility::on());
     let face = Rect::new(rec.cx() - 14.0, rec.cy() - 14.0, 28.0, 28.0);
     let paint = |ui: &mut Ui, hov: bool| {
-        if lemon {
-            ui::kit::button(ui.c, t, face, ui::kit::State::new(hov, down, false));
-        } else {
-            ui.c.fill_circle(rec.cx(), rec.cy(), 14.0, t.toolbar_line.shade(-0.25));
+        ui.c.fill_circle(rec.cx(), rec.cy(), 14.0, t.toolbar_line.shade(-0.25));
             let bg = if hov { t.button_hi } else { t.button.shade(-0.12) };
             ui.c.fill_circle(rec.cx(), rec.cy(), 12.6, bg);
         }
@@ -139,7 +121,7 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
             ui.c.stroke_circle(rec.cx(), rec.cy(), 11.4, 1.6, dot.shade(0.45));
             ui.c.fill_circle(rec.cx(), rec.cy(), 4.6, dot.shade(-0.6));
         } else {
-            let bg = if lemon { t.toolbar } else { t.button.shade(-0.12) };
+            let bg = t.button.shade(-0.12);
             ui.c.fill_circle(rec.cx(), rec.cy(), 5.6, if hov { dot } else { dot.mix(bg, 0.35) });
         }
     };
@@ -154,14 +136,9 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     // Tempo.
     let tb = a.span(517.0, 570.0, 6.0, 34.0);
     ui.hit(tb, Action::Tempo, "Tempo (drag up/down: the whole number, or the decimal place the drag starts on)");
-    if lemon {
-        ui::kit::lemon::well(ui.c, t, tb, t.time_panel);
-    } else {
-        ui.c.fill_rrect(tb, 5.0, ui.t.s(0x5b5f61));
-        ui.c.fill_rrect(tb.inset(1.0), 4.0, ui.t.s(0x5f6466));
-    }
-    // Lemon displays show their digits in the brand colour.
-    let digits = if lemon { t.pill } else { t.glyph };
+    ui.c.fill_rrect(tb, 5.0, ui.t.s(0x5b5f61));
+    ui.c.fill_rrect(tb.inset(1.0), 4.0, ui.t.s(0x5f6466));
+    let digits = t.glyph;
     // While playing, the tempo playback is at: tempo automation moves it (spec: audio/timing.md "Tempo that changes").
     let whole = format!("{}", f.tempo.trunc() as i64);
     let frac = format!(".{:03}", ((f.tempo.fract()) * 1000.0).round() as i64 % 1000);
@@ -225,14 +202,9 @@ pub(super) fn recording(ui: &mut Ui, c: &Ctx) -> bool {
 /// Song position (B:S:T, or M:S:CS: a click toggles, right-click opens the mode menu).
 pub(super) fn time(ui: &mut Ui, c: &Ctx) {
     let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
-    let lemon = super::super::lemon(ui);
     let tp = a.span(745.0, 873.0, 4.0, 36.0);
-    if lemon {
-        ui::kit::lemon::well(ui.c, t, tp, t.time_panel);
-    } else {
-        ui.c.fill_rect(tp, ui.t.s(0x212829));
-        ui.c.fill_rect(tp.inset(1.0), t.time_panel);
-    }
+    ui.c.fill_rect(tp, ui.t.s(0x212829));
+    ui.c.fill_rect(tp.inset(1.0), t.time_panel);
     // spec: ui/time-display.md §2-3 (the bar's signature is the project's).
     ui.hit(tp, Action::Clock, s.clock.hint());
     ui.live(Live::Clock, tp);
@@ -262,7 +234,7 @@ pub(super) fn time(ui: &mut Ui, c: &Ctx) {
     let step_x = tick_x - 8.0 - sw;
     let bar_x = (step_x - 8.0 - bw).max(tp.x + 2.0);
     ui.c.push_clip(tp.inset(1.0));
-    let g = if lemon { t.pill } else { t.glyph };
+    let g = t.glyph;
     if let Some(c) = s.session.rec.count.filter(|c| c.left() > 0) {
         // A recording count-in (spec: ui/recording.md §3): the beats left.
         ui.c.text_center(
@@ -287,7 +259,7 @@ pub(super) fn time(ui: &mut Ui, c: &Ctx) {
         Font::condensed(7, 3).bold(),
         a.x(871.0),
         a.y(5.0),
-        if lemon { t.text_dim } else { t.glyph.shade(-0.1) },
+        t.glyph.shade(-0.1),
         label,
     );
 }
@@ -300,15 +272,9 @@ pub(super) fn monitor(ui: &mut Ui, c: &Ctx) {
     let m = &s.monitor;
     // Left panel: border, then 84 x 31 px of picture, bottom edge at y 36. Pictures are drawn as cells, which tile at
     // any scale (spec ui/ui-scaling.md §4).
-    let lemon = super::super::lemon(ui);
-    let (fill, ink) = if lemon { (ui.t.time_panel, ui.t.pill.mix(ui.t.time_panel, 0.15)) } else { (fill, ink) };
     let scope = a.r(Rect::new(880.0, 4.0, 86.0, 33.0));
-    if lemon {
-        ui::kit::lemon::well(ui.c, ui.t, scope, fill);
-    } else {
-        ui.c.fill_rect(scope, edge);
-        ui.c.fill_rect(a.r(Rect::new(881.0, 5.0, 84.0, 31.0)), fill);
-    }
+    ui.c.fill_rect(scope, edge);
+    ui.c.fill_rect(a.r(Rect::new(881.0, 5.0, 84.0, 31.0)), fill);
     let (x0, bottom) = (a.x(881.0), a.y(36.0));
     match m.mode {
         Mode::Spectrum => {
@@ -342,16 +308,9 @@ pub(super) fn monitor(ui: &mut Ui, c: &Ctx) {
 
     // Right panel: two peak bars (meter range .. 0 dB), light grey fading to cream at the tip, plus the held peak.
     let peaks = a.r(Rect::new(968.0, 4.0, 77.0, 23.0));
-    if lemon {
-        ui::kit::lemon::well(ui.c, ui.t, peaks, fill);
-    } else {
-        ui.c.fill_rect(peaks, edge);
-        ui.c.fill_rect(a.r(Rect::new(969.0, 5.0, 75.0, 21.0)), fill);
-    }
-    // Classic: both ends follow the theme's highlight key. Lemon: the displays' digit colour (like the scope's ink),
-    // dimmed toward the panel at the left and full at the tip. The held peak takes the tip colour.
-    let (lo, hi) =
-        if lemon { (ui.t.pill.mix(ui.t.time_panel, 0.45), ui.t.pill) } else { (ui.t.h(0xc8ced1), ui.t.h(0xcdc7a8)) };
+    ui.c.fill_rect(peaks, edge);
+    ui.c.fill_rect(a.r(Rect::new(969.0, 5.0, 75.0, 21.0)), fill);
+    let (lo, hi) = (ui.t.h(0xc8ced1), ui.t.h(0xcdc7a8));
     let x0 = a.x(969.0);
     for i in 0..2 {
         let y = a.y(5.0 + 11.0 * i as f32);
@@ -489,29 +448,22 @@ pub(super) fn utilities(ui: &mut Ui, c: &Ctx) -> bool {
 pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
     let (t, a, s) = (ui.t, c.a, c.s);
     let mb = a.span(4.0, 296.0, 45.0, 77.0);
-    let lemon = super::super::lemon(ui);
-    if lemon {
-        ui::kit::lemon::panel(ui.c, mb, 6.0, t.menu_panel);
-    } else {
-        ui.c.fill_rect_gradient(mb, t.menu_panel.shade(-0.04), t.menu_panel.shade(0.02), 2.5);
-        ui.c.stroke_rrect(mb, 2.5, 1.0, t.toolbar_line.shade(-0.1));
-    }
+    ui.c.fill_rect_gradient(mb, t.menu_panel.shade(-0.04), t.menu_panel.shade(0.02), 2.5);
+    ui.c.stroke_rrect(mb, 2.5, 1.0, t.toolbar_line.shade(-0.1));
     let layout = menus::bar_layout(ui.c);
     for (i, (m, (x0, x1, width))) in menus::MENUS.iter().zip(layout).enumerate() {
         let title = m.title;
         let r = a.r(Rect::new(x0 - 3.0, 47.0, x1 - x0 + 6.0, 29.0));
         let hov = ui.hit(r, Action::Menu(i), title);
         let open = s.menu_open == Some(i) && !c.preview;
-        if lemon && open {
-            ui::kit::lemon::lit_in(ui.c, ui.t, r.inset(1.0), 4.0, false);
-        } else if hov || open {
-            ui.c.fill_rrect(if lemon { r.inset(1.0) } else { r }, if lemon { 4.0 } else { 2.0 }, t.menu_drop_hi);
+        if hov || open {
+            ui.c.fill_rrect(r, 2.0, t.menu_drop_hi);
         }
         ui.c.text(
             Font::condensed(menus::BAR_FONT.size, width as u16),
             a.x(x0),
             a.y(51.0),
-            if lemon && open { t.pill_text } else { t.menu_text },
+            t.menu_text,
             title,
         );
     }

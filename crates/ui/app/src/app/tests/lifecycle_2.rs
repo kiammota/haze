@@ -550,12 +550,10 @@ fn tempo_tapper_typing_and_touch_keys_tap() {
 #[test]
 fn tempo_tapper_flash_repaints_the_pad() {
     use std::time::{Duration, Instant};
-    crate::anim::set_clock_at(Instant::now());
-    for design in Design::ALL {
+    {
         let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
         let mut app = App::new(None);
-        app.theme = design_theme(design, false);
         app.act(Action::ToggleWin(Win::Tapper));
         app.state.tapper.test_time = Some(1.0);
         app.act(Action::Tapper(crate::tapper::TapAct::Pad));
@@ -565,7 +563,7 @@ fn tempo_tapper_flash_repaints_the_pad() {
         let _ = app.take_damage();
         let pad = views::tapper::pad_rect(&app.state);
         for (ms, what) in [(100, "fading"), (300, "gone")] {
-            app.state.tapper.flash_at = Some(crate::anim::now() - Duration::from_millis(ms));
+            app.state.tapper.flash_at = Some(Instant::now() - Duration::from_millis(ms));
             app.tick();
             let d = app.take_damage();
             let Some(Some(rects)) = &d else { panic!("{what}: repaints regions, not the frame") };
@@ -576,7 +574,6 @@ fn tempo_tapper_flash_repaints_the_pad() {
         }
         assert!(!app.animating() && app.state.tapper.flash == 0.0);
     }
-    crate::anim::set_clock(false);
 }
 
 /// An empty project with a Lemon Trio played from the typing keyboard while the UI ticks, then in a playing

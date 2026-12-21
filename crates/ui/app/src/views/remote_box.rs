@@ -6,7 +6,6 @@
 //! the mapping formula and its graph, smoothing, Remove conflicts, Reset and Accept. What it does: `crate::remote`.
 // spec: ui/remote-control.md §2, §3
 
-use ui::kit::lemon as lk;
 use ui::kit;
 use ui::{Color, Font, Rect};
 
@@ -31,10 +30,9 @@ fn hit(ui: &mut Ui, r: Rect, a: RAct, hint: &'static str) -> bool {
 
 pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     let t = ui.t;
-    let lemon = super::lemon(ui);
     let extra = if internal_shown(s, b) { INTERNAL_H } else { 0.0 };
     let r = Rect::new(b.at.0, b.at.1, SIZE.0, SIZE.1 + extra);
-    let rad = if lemon { lk::r_panel(t) } else { 0.0 };
+    let rad = 0.0;
     hit(ui, r, RAct::Body, "");
     ui.c.fill_rrect(r.outset(4.0), rad + 4.0, Color::rgb(0).with_alpha(60));
     ui.c.fill_rrect(r, rad, t.s(0x1c1e21));
@@ -153,11 +151,7 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
         [(reset, RAct::Reset, "Reset", "Reset all settings"), (accept, RAct::Accept, "Accept", "Make the link")]
     {
         let hov = hit(ui, bt, a, hint);
-        if lemon {
-            lk::outlined(ui.c, bt, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
-        } else {
-            kit::bordered(ui.c, bt, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
-        }
+        kit::bordered(ui.c, bt, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
         ui.c.text_center(f, bt, if hov { t.glyph } else { t.text }, label);
     }
 }

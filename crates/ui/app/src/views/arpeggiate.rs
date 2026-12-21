@@ -7,7 +7,7 @@
 //! laid out as FL's (303 × 331).
 // spec: ui/piano-arpeggiate.md §1
 
-use ui::kit::{self, lemon as lk};
+use ui::kit;
 use ui::{Color, Font, Rect};
 
 use super::{FrameInfo, Look};
@@ -46,15 +46,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let win = rect(s);
     let (x0, y0) = (win.x, win.y);
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(x0 + x, y0 + y, w, h);
-    let lemon = super::lemon(ui);
     let set = &s.arp.set;
     let (bg, line, panel) = (t.s(0x2f3335), t.s(0x16191a), t.s(0x272b2d));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
+    ui.c.fill_rect(win, line);
+    ui.c.fill_rect(win.inset(1.0), bg);
     ui.hit(win, Action::Swallow, "");
     ui.hit(at(1.0, 1.0, SIZE.0 - 30.0, 26.0), Action::WinDrag(Win::Arp), "");
     label(ui, Font::new(17), x0 + 7.0, y0 + 14.0, -1, t.text, "Piano roll - arpeggiator");
@@ -65,12 +60,8 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let lf = Font::new(15);
     let small = Font::new(9);
     let boxed = |ui: &mut Ui, r: Rect| {
-        if lemon {
-            ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
-        } else {
-            ui.c.fill_rect(r, line);
-            ui.c.fill_rect(r.inset(1.0), panel);
-        }
+        ui.c.fill_rect(r, line);
+        ui.c.fill_rect(r.inset(1.0), panel);
     };
 
     // Pattern: its name, the folder button, the ▸ menu.
@@ -143,11 +134,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     // Group notes.
     let gr = at(11.0, 263.0, 110.0, 18.0);
     let hov = ui.hit(gr, Action::Arp(Act::Group), "Group arpeggiated notes");
-    if lemon {
-        lk::led(ui.c, t, x0 + 19.0, y0 + 272.0, 7.0, kit::State::new(hov, false, set.group));
-    } else {
-        super::led(ui, x0 + 19.0, y0 + 272.0, set.group);
-    }
+    super::led(ui, x0 + 19.0, y0 + 272.0, set.group);
     label(ui, Font::new(13), x0 + 29.0, y0 + 272.0, -1, if hov { t.tx(0xffffff) } else { t.text }, "Group notes");
 
     // Reset, Accept.

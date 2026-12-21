@@ -89,8 +89,6 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
     let behind = s.menu_sub.is_some() && s.playlist.popup.is_some();
     s.motion.borrow_mut().menu_behind(ui.c, &mut draw, Slot::Dropdown, behind, r, k);
     s.motion.borrow_mut().captions_live(Slot::Dropdown, r, k);
-    // Lemon (spec: ui/lemon-design.md §9): a rounded panel, rounded row highlights.
-    let lemon = super::super::lemon(ui);
     super::super::playlist::menu_panel(ui, r, &mt);
     ui.hit(r, Action::Swallow, "");
     let font = Font::new(14);
@@ -116,8 +114,6 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
                     let on = hov || (*n == s.pattern() && away);
                     if hov && lit.glide {
                         lit.hot = Some(rr);
-                    } else if on && lemon {
-                        ui::kit::row_highlight(ui.c, t, rr);
                     } else if on {
                         ui.c.fill_rect(rr, ui.t.s(0x03080c));
                     }
@@ -221,22 +217,13 @@ impl Lit {
 /// A heading row: its band and small text.
 fn head_row(ui: &mut Ui, rr: Rect, label: &str) {
     let t = ui.t;
-    if super::super::lemon(ui) {
-        ui.c.fill_rrect(
-            Rect::new(rr.x + 3.0, rr.y + 1.0, rr.w - 6.0, rr.h - 2.0),
-            4.0f32.min(rr.h / 2.0 - 1.0).max(0.0),
-            t.menu_pop_head,
-        );
-    } else {
-        ui.c.fill_rect(rr, t.menu_pop_head);
-    }
+    ui.c.fill_rect(rr, t.menu_pop_head);
     ui.c.text(Font::new(12), rr.x + 4.0, rr.y + 1.0 + (rr.h - ui::kit::menu::HEAD) / 2.0, t.menu_pop_head_text, label);
 }
 
 /// A row under the mouse, or the ▸ row whose submenu is open.
 fn light(ui: &mut Ui, rr: Rect) {
-    let lemon = super::super::lemon(ui);
-    super::super::playlist::menu_highlight(ui, rr, lemon);
+    super::super::playlist::menu_highlight(ui, rr, false);
 }
 
 /// A row's text: its label, its key (italic, at the right) and its ▸ (`sub`); dim when it cannot be chosen (`ok`).

@@ -81,19 +81,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // Note-colour tab (§6).
     let tab = l.tab;
-    let lemon = super::super::lemon(ui);
     ui.c.fill_rect(tab, t.window_title);
     let green = t.note_top.mix(t.note_bottom, 0.6);
-    if lemon {
-        // Lemon (spec: ui/lemon-design.md §6): a rounded colour tile instead of the slanted tab.
-        ui.c.fill_rrect(Rect::new(tab.x + 3.0, tab.y + 3.0, tab.w - 6.0, tab.h - 6.0), lk::r_btn(t), green);
-    } else {
-        ui.c.fill_polygon(
-            &[(tab.x, tab.bottom()), (tab.x + 31.0, tab.y), (tab.right(), tab.y), (tab.right(), tab.bottom())],
-            green,
-        );
-        ui.c.line(tab.x + 0.5, tab.bottom() - 0.5, tab.x + 31.0, tab.y + 0.5, 1.0, t.note_top.shade(0.15));
-    }
+    ui.c.fill_polygon(
+        &[(tab.x, tab.bottom()), (tab.x + 31.0, tab.y), (tab.right(), tab.y), (tab.right(), tab.bottom())],
+        green,
+    );
+    ui.c.line(tab.x + 0.5, tab.bottom() - 0.5, tab.x + 31.0, tab.y + 0.5, 1.0, t.note_top.shade(0.15));
     let ink = green.shade(-0.3);
     // The note type toggles (spec: ui/piano-note-properties.md §5): portamento (the step curve, O) and slide (the
     // triangle, S), lit while new notes get them.
@@ -171,7 +165,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let ghost = t.text_faint.with_alpha(110);
     for n in notes.iter().filter(|n| s.piano.ghosts && Some(n.channel) != ch) {
         if let Some(nr) = g.note_rect(n).filter(|nr| nr.intersect(&l.grid).w > 0.0) {
-            ui.c.stroke_rrect(nr.inset(1.5), if lemon { 3.0 } else { 2.0 }, 1.0, ghost);
+            ui.c.stroke_rrect(nr.inset(1.5), 2.0, 1.0, ghost);
         }
     }
     let note_layout = piano::NoteLayout::new(&g, notes, ch);
@@ -196,16 +190,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             (t.note_top, t.note_bottom, t.note_rim, t.note_text)
         };
         let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), (nr.h - 2.0).max(1.0));
-        if lemon {
-            // Rounded-square notes: rim, then the body as a soft top-light gradient.
-            let rad = 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0);
-            ui.c.fill_rrect(nr, rad, rim);
-            ui.c.fill_rect_gradient(body, top, bottom, (rad - 1.0).max(0.0));
-        } else {
-            ui.c.fill_rrect(nr, 2.0, rim);
-            ui.c.fill_rect_gradient(body, top, bottom, 1.0);
-        }
-        if nr.w > 6.0 && !lemon {
+        ui.c.fill_rrect(nr, 2.0, rim);
+        ui.c.fill_rect_gradient(body, top, bottom, 1.0);
+        if nr.w > 6.0 {
             let hi = top.mix(bottom, 0.45);
             ui.c.fill_rect(Rect::new(body.x, body.y + 1.0, 1.0, body.h - 2.0), hi);
             ui.c.fill_rect(Rect::new(body.right() - 1.0, body.y + 1.0, 1.0, body.h - 2.0), hi);
@@ -251,7 +238,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let font = pitch_font(nr.h).or_else(|| (nr.h >= 8.5).then(|| Font::new(8)));
         if let Some(font) = font.filter(|_| room > 8.0) {
             let label = crate::note_names::note_name(&s.session.settings, i32::from(n.key));
-            let pad = if lemon { 4.0 } else { 3.0 };
+            let pad = 3.0;
             let width = room - pad * 2.0;
             let mut font = font;
             while font.size > 8 && ui.c.text_width(font, &label) > width {
@@ -264,19 +251,17 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             }
         }
         if group_hl.contains(&i) {
-            let rad = if lemon { 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0) } else { 2.0 };
-            ui.c.stroke_rrect(nr.inset(0.5), rad, 1.5, ui.t.h(0x4fd6ff));
+            ui.c.stroke_rrect(nr.inset(0.5), 2.0, 1.5, ui.t.h(0x4fd6ff));
         }
         if active.contains(&i) {
-            let rad = if lemon { 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0) } else { 2.0 };
-            ui.c.stroke_rrect(nr.inset(0.5), rad, 1.5, t.key_lit);
+            ui.c.stroke_rrect(nr.inset(0.5), 2.0, 1.5, t.key_lit);
         }
     }
     // Notes still held while recording, growing to the playhead (spec: ui/recording.md §2 "Shown while held").
     for n in crate::record_ui::held_notes(s, f.tick).iter().filter(|n| f.playing && Some(n.channel) == ch) {
         let Some(nr) = g.note_rect(n) else { continue };
         let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), nr.h - 2.0);
-        let rad = if lemon { 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0) } else { 2.0 };
+        let rad = 2.0;
         ui.c.fill_rrect(nr, rad, t.note_rim);
         ui.c.fill_rect_gradient(body, t.note_top, t.note_bottom, (rad - 1.0).max(0.0));
     }

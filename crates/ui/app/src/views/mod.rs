@@ -426,11 +426,6 @@ pub fn raised(ui: &mut Ui, r: Rect, base: Color, radius: f32) {
     kit::raised_in(ui.c, ui.t, r, base, radius);
 }
 
-/// Whether the Lemon design draws (spec: ui/lemon-design.md); views keep their Classic drawing otherwise.
-pub fn lemon(ui: &Ui) -> bool {
-    kit::lemon::on(ui.t)
-}
-
 /// Button face states.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Look {
@@ -466,9 +461,6 @@ pub fn tool_face(ui: &mut Ui, r: Rect, look: Look) -> Color {
     let lit = matches!(look, Look::On | Look::Hot);
     if !ui.flat {
         button_face(ui, r, look);
-    } else if lit && lemon(ui) {
-        ui.c.fill_rrect(r.inset(1.0), ui.t.style.radius, ui.t.button);
-        return ui.t.brand_lit(theme::design::lemon::MAIN);
     } else if lit {
         ui.c.fill_rect(Rect::new(r.x, r.y + 1.0, r.w, r.h - 2.0), ui.t.s(0x282c2e));
         return ui.t.a(0x4589c7);
