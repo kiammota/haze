@@ -24,6 +24,8 @@ pub enum Target {
     /// The mixer track box of the channel on rack row `.0`, typed as a track number, 0 or "Master" for the master (Lemon
     /// Studio's design: spec ui/type-in-value.md "Haze").
     RackTrack(usize),
+    /// A sampler channel's pitch, typed in cents.
+    RackPitch(usize),
     /// The mute LED of the channel on rack row `.0`: "On" (playing) or "Off" (muted) (Haze's design, as above).
     RackLed(usize),
     /// The wet (`true`) or dry level of member `.2` (its id) of the container in slot `.1` of mixer track `.0`, as a
@@ -83,6 +85,8 @@ pub enum Unit {
     Latency,
     /// A rack row's mixer track box: "Master", "Bus 7" (no value mode).
     Track,
+    /// Channel pitch in cents.
+    Cents,
     /// A rack row's mute LED: "On" / "Off" (no value mode).
     Switch,
     /// The tempo in BPM (no value mode).
@@ -120,6 +124,7 @@ pub fn unit(t: Target) -> Unit {
         ) => Unit::Plain,
         Target::Latency(..) => Unit::Latency,
         Target::RackTrack(_) => Unit::Track,
+        Target::RackPitch(_) => Unit::Cents,
         Target::RackLed(_) => Unit::Switch,
         Target::Tempo => Unit::Bpm,
     }
@@ -132,7 +137,7 @@ pub fn mode_button(t: Target) -> Option<(&'static str, &'static str)> {
         Unit::Pan | Unit::Sep => Some(("C", "Centered")),
         Unit::Db(_) => Some(("dB", "dB")),
         Unit::Percent => Some(("%", "%")),
-        Unit::Hz | Unit::Plain | Unit::Latency | Unit::Track | Unit::Switch | Unit::Bpm => None,
+        Unit::Hz | Unit::Plain | Unit::Latency | Unit::Track | Unit::Cents | Unit::Switch | Unit::Bpm => None,
     }
 }
 
@@ -143,7 +148,7 @@ pub fn width(t: Target) -> f32 {
 /// The mode a box opens in: the remembered one, or the only one it has.
 pub fn opening_norm(t: Target, remembered: bool) -> bool {
     match unit(t) {
-        Unit::Hz | Unit::Latency | Unit::Track | Unit::Switch | Unit::Bpm => false,
+        Unit::Hz | Unit::Latency | Unit::Track | Unit::Cents | Unit::Switch | Unit::Bpm => false,
         Unit::Plain => true,
         _ => remembered,
     }

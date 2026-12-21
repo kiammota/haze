@@ -89,6 +89,39 @@ pub fn set_param_value(s: &mut State, key: usize, index: usize, v: f64) -> bool 
     set
 }
 
+/// A value explicitly edited by the user. Editing a sampler envelope also enables that envelope.
+/// Host automation, project restoration and Undo use the raw setter and preserve the switch.
+pub fn set_user_param(s: &mut State, key: usize, index: usize, v: f64) -> bool {
+    let before = param_value(s, key, index);
+    let switch = s
+        .session
+        .plugins
+        .hosted
+        .get(&key)
+        .filter(|h| h.name == crate::plugins::LEMON_SAMPLER)
+        .and_then(|_| s.session.params.lists.get(&key))
+        .and_then(|list| {
+            let id = lemon_sampler::params::envelope_switch_id(list.params.get(index)?.id)?;
+            list.params.iter().position(|p| p.id == id)
+        });
+    let switch = switch
+        .and_then(|i| Some((i, param_value(s, key, i)?)))
+        .filter(|&(_, on)| on <= 0.5 && before.is_some_and(|old| (old - v).abs() > 1e-6));
+    if !set_param_value(s, key, index, v) {
+        return false;
+    }
+    let mut edits = vec![(index, before, v)];
+    if let Some((i, on)) = switch {
+        if set_param_value(s, key, i, 1.0) {
+            edits.push((i, Some(on), 1.0));
+        } else {
+            s.message = Some("The sampler did not enable the envelope".into());
+        }
+    }
+    crate::control_ui::param_set_many(s, key, edits);
+    true
+}
+
 /// "Create automation clip" for parameter `index` of instance `key`: target, clip name, current value.
 pub fn automation(s: &State, key: usize, index: usize) -> Option<(u32, String, f64)> {
     Some((target_of(&s.session, key, index)?, clip_name(s, key, index), value_of(s, key, index).unwrap_or(0.5)))
@@ -249,6 +282,19 @@ impl App {
     pub fn params_tick(&mut self) {
         self.state.session.plugins.editors_open = self.state.editor_host.open_keys();
         let Tick { moved, recorded, automate, reverse_channels } = params_in(&mut self.state.session);
+        for row in self.state.editor_host.open_keys() {
+            let changed = self.state.editor_host.inline(row).is_some_and(|editor| {
+                self.state
+                    .session
+                    .params
+                    .lists
+                    .get(&row)
+                    .is_some_and(|list| editor.borrow_mut().sync_host_parameters(list))
+            });
+            if changed && self.state.shown(crate::app::Win::Hosted(row)) {
+                self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
+            }
+        }
         Self::damage_reversed_sample_waveforms(self, &reverse_channels);
         if let Some((key, index)) = moved {
             note(&mut self.state.tweaks, Tweak::Plugin { key, index });
@@ -395,11 +441,7 @@ impl App {
     /// counts as the user's edit of the plugin; one undo step, "Plugin parameter" (`control::param_set`). Returns a message
     /// when the plugin did not take it.
     fn params_set(&mut self, key: usize, index: usize, v: f64) -> Option<String> {
-        let before = param_value(&self.state, key, index);
-        let ok = set_param_value(&mut self.state, key, index, v);
-        if ok {
-            crate::control_ui::param_set(&mut self.state, key, index, before, v);
-        }
+        let ok = set_user_param(&mut self.state, key, index, v);
         (!ok).then(|| "The plugin did not take the value".to_string())
     }
 

@@ -337,6 +337,8 @@ impl App {
                 piano::center_keys(s, self.piano_grid.map_or(700.0, |g| g.h));
             }
             Action::RackMixer(_) => {}
+            Action::SamplerRoute(_) => {}
+            Action::SamplerPitch(_) => {}
             Action::RackAdd => {
                 let at = self.mouse;
                 self.open_plugin_palette(crate::plugin_menu::Target::Gen(None), at, None);

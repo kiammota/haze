@@ -60,6 +60,11 @@ pub enum Drag {
         y0: f32,
         v0: u16,
     },
+    SamplerPitch {
+        row: usize,
+        y0: f32,
+        v0: i32,
+    },
     /// A mixer fader: `track` follows the mouse from `v0`. `others` are the other selected tracks, which move with it, with
     /// their kept levels, `level` being `track`'s (spec: ui/mixer.md §4). `rate`: a quarter with Ctrl; `same`: Shift,
     /// the others take `track`'s value.

@@ -138,10 +138,10 @@ pub enum Request {
     Volume(usize, f64),
     Pan(usize, f64),
     PitchCents(usize, i32),
-    /// The strip's RANGE box (semitones) and TRACK box (mixer track); a double click on TRACK shows the mixer there.
+    /// The strip's RANGE box (semitones) and TRACK box (mixer track).
     PitchRange(usize, i32),
     Track(usize, u16),
-    ShowTrack(usize),
+    EditTrack(usize, i32, i32),
     /// A strip knob or box was let go, or the wheel over it paused: its run of changes ends (`FrameEvent::RunEnd`).
     RunEnd,
     /// A preview note from a Lemon plugin's own keyboard (host link): row, key, velocity, on.
@@ -911,7 +911,7 @@ impl EditorHost {
                         FrameEvent::PitchCents(c) => Request::PitchCents(row, c),
                         FrameEvent::PitchRange(r) => Request::PitchRange(row, r),
                         FrameEvent::Track(t) => Request::Track(row, t),
-                        FrameEvent::ShowTrack => Request::ShowTrack(row),
+                        FrameEvent::EditTrack(x, y) => Request::EditTrack(row, x, y),
                         FrameEvent::RunEnd => Request::RunEnd,
                         FrameEvent::Raise => Request::Raise(row),
                         FrameEvent::Menu(x, y) => Request::Menu(row, x, y),

@@ -247,6 +247,14 @@ pub struct Wave<'a> {
     /// Frames of the visible range, and of the whole sample (the overview strip).
     pub near: Frames<'a>,
     pub whole: Frames<'a>,
+    /// Cached exact extrema of the in-memory sample, built outside the paint and audio threads.
+    pub peaks: Option<&'a crate::preview::Peaks>,
+    /// Temporary projection while the new played sample is being built.
+    pub preview: Option<(&'a crate::preview::Preview, &'a dyn crate::preview::Audio)>,
+    /// Selected interval in the original file, shown on the overview strip.
+    pub selection: Option<(f64, f64)>,
+    /// Root-note duration and pitch after the current playback settings.
+    pub playback: Option<crate::preview::Playback>,
 }
 
 impl<'a> Wave<'a> {
@@ -259,6 +267,10 @@ impl<'a> Wave<'a> {
             on_disk: false,
             near: Frames::all(s),
             whole: Frames::all(s),
+            peaks: None,
+            preview: None,
+            selection: None,
+            playback: None,
         }
     }
 
@@ -701,18 +713,17 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
         ui.c.fill_rect(Rect::new(area.x, gy, area.w, 1.0), plug::GRID);
     }
     ui.c.pop_clip();
-    // Wordmark: the lemon mark and "LEMON" in lemon, "SAMPLER" in a light grey.
+    // The Haze Sampler wordmark, with the product name in the accent color.
     let (big, small) = (Font::condensed(22, 0).bold(), Font::condensed(10, 0).bold());
     let wb = lemon::spaced_width(ui.c, big, "SAMPLER", 2.0);
-    let ws = lemon::spaced_width(ui.c, small, "LEMON", 2.5);
+    let ws = lemon::spaced_width(ui.c, small, "HAZE", 2.5);
     let lh_b = ui.c.line_height(big);
     let lh_s = ui.c.line_height(small);
     let wy = y(328.0) + 15.0;
     let bx = 547.0 - wb;
     lemon::spaced(ui.c, big, bx, (wy - lh_b / 2.0).round(), Color::rgb(0xffffff).with_alpha(82), "SAMPLER", 2.0);
     let sx = bx - 8.0 - ws;
-    lemon::spaced(ui.c, small, sx, (wy - lh_s / 2.0).round() + 1.0, brand::MAIN, "LEMON", 2.5);
-    lemon::lemon_mark(ui.c, sx - 8.0, wy, 4.0, brand::MAIN);
+    lemon::spaced(ui.c, small, sx, (wy - lh_s / 2.0).round() + 1.0, brand::MAIN, "HAZE", 2.5);
     // Overview bar: an outlined strip with arrows at both ends and the visible range as a lighter thumb.
     let ov = overview_track();
     lemon::outlined(ui.c, rr(12.0, 555.0, 437.0, 453.0), 6.0, Color::rgb(0x1a1a1a), Color::rgb(0x232323));
@@ -759,10 +770,10 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
         let top = Rect::new(area.x, area.y, area.w, area.h / 2.0);
         let bot = Rect::new(area.x, area.y + area.h / 2.0, area.w, area.h / 2.0);
         ui.c.fill_rect(Rect::new(area.x, bot.y.round(), area.w, 1.0), plug::WELL_LINE);
-        wave_line(ui.c, &s.near, Side::Left, n, top, (v0, vl), top.h * 0.5, wave, 1.4, sv.tones);
-        wave_line(ui.c, &s.near, Side::Right, n, bot, (v0, vl), bot.h * 0.5, wave, 1.4, sv.tones);
+        wave_line(ui.c, &s.near, s.peaks, s.preview, Side::Left, n, top, (v0, vl), top.h * 0.5, wave, 1.4, sv.tones);
+        wave_line(ui.c, &s.near, s.peaks, s.preview, Side::Right, n, bot, (v0, vl), bot.h * 0.5, wave, 1.4, sv.tones);
     } else {
-        wave_line(ui.c, &s.near, Side::Mid, n, area, (v0, vl), area.h * 0.5, wave, 1.8, sv.tones);
+        wave_line(ui.c, &s.near, s.peaks, s.preview, Side::Mid, n, area, (v0, vl), area.h * 0.5, wave, 1.8, sv.tones);
     }
     let off = f64::from(ui.m.norm("start_offset")) * n as f64;
     if off > 0.0 {
@@ -794,7 +805,37 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
         }
     }
     let inner = Rect::new(ov.x + 1.0, ov.y, ov.w - 2.0, ov.h);
-    wave_line(ui.c, &s.whole, Side::Mid, n, inner, (0.0, n as f64), ov.h * 0.42, Color::rgb(0x9a9a9a), 1.3, sv.tones);
+    wave_line(
+        ui.c,
+        &s.whole,
+        s.peaks,
+        s.preview,
+        Side::Mid,
+        n,
+        inner,
+        (0.0, n as f64),
+        ov.h * 0.42,
+        Color::rgb(0x9a9a9a),
+        1.3,
+        sv.tones,
+    );
+    if let Some((a, b)) = s.selection
+        && (a > 0.0 || b < 1.0)
+    {
+        // The thin source strip shows which part of the original file survives the cut.
+        let x0 = inner.x + inner.w * a as f32;
+        let x1 = inner.x + inner.w * b as f32;
+        ui.c.fill_rect(Rect::new(x0, inner.bottom() - 2.0, (x1 - x0).max(1.0), 2.0), brand::MAIN);
+    }
+    if let Some(playback) = s.playback {
+        let mode = if playback.realtime { " live" } else { "" };
+        let text = format!("{:.3} s  {:+} ct{}", playback.seconds, playback.cents, mode);
+        let font = Font::new(10);
+        let width = ui.c.text_width(font, &text) + 8.0;
+        let r = Rect::new(area.x + 4.0, area.bottom() - 16.0, width, 13.0);
+        ui.c.fill_rrect(r, 3.0, Color::rgb(0x101010).with_alpha(190));
+        ui.c.text(font, r.x + 4.0, r.y, brand::MAIN, &text);
+    }
     // Bit depth and channel readout on a dark chip.
     let bits = format!("{}", sv.bits & 0xff);
     let zw = ui.c.text_width(LABEL, &bits);
@@ -825,6 +866,8 @@ enum Side {
 fn wave_line(
     c: &mut Canvas,
     fr: &Frames,
+    peaks: Option<&crate::preview::Peaks>,
+    preview: Option<(&crate::preview::Preview, &dyn crate::preview::Audio)>,
     side: Side,
     n: usize,
     area: Rect,
@@ -837,11 +880,36 @@ fn wave_line(
     if n == 0 || vl <= 0.0 || fr.left.is_empty() {
         return;
     }
+    if let (Some((preview, sample)), Some(peaks)) = (preview, peaks) {
+        let channel = match side {
+            Side::Left => 0,
+            Side::Right => 1,
+            Side::Mid => 2,
+        };
+        preview.draw(c, sample, peaks, channel, area, (v0, vl), amp, width, col);
+        return;
+    }
     let step = fr.step.max(1);
-    let peak_count = n.div_ceil(step);
+    // An exact window is indexed from its own first frame, even when it does not begin at frame zero.
+    let exact = step == 1 && fr.left.len() == fr.right.len();
+    let pyramid = peaks.filter(|_| fr.first == 0 && (step > 1 || fr.left.len() >= n)).map(|p| match side {
+        Side::Left => &p.left,
+        Side::Right => &p.right,
+        Side::Mid => &p.stereo,
+    });
+    let frames = if exact && pyramid.is_none() { fr.left.len() } else { n };
+    let base = if exact && pyramid.is_none() { fr.first } else { 0 };
+    let peak_frames = pyramid.map_or(step, |p| p.per);
+    let peak_count = frames.div_ceil(peak_frames);
     let range = |a: usize, b: usize| {
-        let first_frame = (a.saturating_mul(step)).max(fr.first);
-        let last_frame = (b.saturating_mul(step)).min(fr.first.saturating_add(fr.left.len().saturating_mul(step)));
+        if let Some(pyramid) = pyramid {
+            return pyramid.range(a, b);
+        }
+        let first_frame = a.saturating_mul(step).saturating_add(base).max(fr.first);
+        let last_frame = b
+            .saturating_mul(step)
+            .saturating_add(base)
+            .min(fr.first.saturating_add(fr.left.len().saturating_mul(step)));
         if first_frame >= last_frame {
             return None;
         }
@@ -859,7 +927,7 @@ fn wave_line(
             })
         })
     };
-    let pcm = (fr.step == 1 && fr.first == 0 && fr.left.len() >= n && fr.right.len() >= n).then(|| {
+    let pcm = (exact && fr.left.len() >= frames).then(|| {
         use ui::kit::waveform::{Pcm, PcmMode};
         let (left, right, mode) = match side {
             Side::Left => (fr.left, fr.left, PcmMode::Left),
@@ -881,11 +949,11 @@ fn wave_line(
         c,
         area,
         f64::from(area.x),
-        n,
-        step,
+        frames,
+        peak_frames,
         peak_count,
         pcm,
-        v0,
+        v0 - base as f64,
         vl / f64::from(area.w.max(1.0)),
         amp,
         width,
@@ -894,6 +962,43 @@ fn wave_line(
         colors,
         range,
     );
+}
+
+#[cfg(test)]
+mod waveform_window_tests {
+    use super::*;
+
+    #[test]
+    fn partial_pcm_window_matches_full_sample_at_high_dpi() {
+        let left: Vec<f32> = (0..1000).map(|i| ((i * 37 % 101) as f32 / 50.0 - 1.0) * 0.8).collect();
+        let right: Vec<f32> = left.iter().map(|v| -v * 0.7).collect();
+        let whole = Frames { left: &left, right: &right, first: 0, step: 1 };
+        let window = Frames { left: &left[300..428], right: &right[300..428], first: 300, step: 1 };
+        let area = Rect::new(0.0, 0.0, 128.0, 40.0);
+        for scale in [1.0, 1.5, 2.0] {
+            for side in [Side::Left, Side::Right, Side::Mid] {
+                let draw = |frames| {
+                    let mut canvas = Canvas::new((128.0 * scale) as u32, (40.0 * scale) as u32, scale).unwrap();
+                    wave_line(
+                        &mut canvas,
+                        &frames,
+                        None,
+                        None,
+                        side,
+                        1000,
+                        area,
+                        (320.0, 32.0),
+                        19.0,
+                        Color::rgb(0xf0f0f0),
+                        1.0,
+                        None,
+                    );
+                    canvas
+                };
+                assert_eq!(draw(whole).pixmap.data(), draw(window).pixmap.data(), "scale {scale}");
+            }
+        }
+    }
 }
 
 /// Frames in each column of [`spectrogram`].

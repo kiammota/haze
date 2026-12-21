@@ -20,7 +20,7 @@ pub fn label(s: &State, l: &Link) -> String {
     let name = crate::typein_ui::target_name(s, l.target);
     let what = match l.target {
         Target::Knob(KnobId::ChanVol(r) | KnobId::ChanPan(r)) if !l.omni => format!("{} - {name}", channel(r)),
-        Target::RackTrack(r) | Target::RackLed(r) => format!("{} - {name}", channel(r)),
+        Target::RackTrack(r) | Target::RackPitch(r) | Target::RackLed(r) => format!("{} - {name}", channel(r)),
         Target::Knob(KnobId::Send(a, _)) => format!("{} - {name}", crate::edit::mixer::name(&s.session, a)),
         Target::Param(key, index) => crate::params_ui::clip_name(s, key, index),
         Target::MemberParam(m, k, id, index) => {
@@ -216,7 +216,7 @@ impl App {
                 }
             }
             // One undo step for each track the box moves to, and each switch of the LED (`typein::set_value`).
-            Target::RackTrack(_) | Target::RackLed(_) => {
+            Target::RackTrack(_) | Target::RackPitch(_) | Target::RackLed(_) => {
                 let to = crate::typein_ui::at_position(&self.state, t, f64::from(v));
                 crate::typein_ui::set_value(&mut self.state, t, to);
             }

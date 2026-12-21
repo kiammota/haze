@@ -25,6 +25,7 @@ pub mod plugin_palette;
 pub mod playlist;
 pub mod project_forms;
 pub mod rack;
+pub(crate) mod sampler_route;
 pub mod remote_box;
 pub mod export_form;
 pub mod save_form;
@@ -246,11 +247,19 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
             Win::Hosted(row) if s.editor_host.inline(row).is_some() => ui.part(Seg::Win(win), a, |ui| {
                 let editor = s.editor_host.inline(row).unwrap();
                 let title = s.session.plugins.hosted.get(&row).map_or("Plugin", |h| h.name.as_str());
+                let title = if editor.borrow().sampler().is_some() {
+                    crate::project_plugins::display_name(title)
+                } else {
+                    title.into()
+                };
                 window_body(ui, r);
-                let body = window_frame(ui, s, win, r, title, 10.0, true);
+                let body = window_frame(ui, s, win, r, &title, 10.0, true);
                 if !editor.borrow().window().get().mini && body.h > 0.0 {
                     editor.borrow_mut().paint(ui.c, body, ui.t);
                     ui.hit(body, Action::InlinePlugin(row), "");
+                    if editor.borrow().sampler().is_some() {
+                        sampler_route::paint(ui, s, row, body);
+                    }
                 }
                 resize_zones(ui, s, win, r);
             }),

@@ -1125,6 +1125,8 @@ pub struct Summary {
     pub right: Vec<f32>,
     pub stereo: bool,
     pub tones: Tones,
+    /// Extrema retain short transients that decimation alone can miss.
+    pub peaks: crate::preview::Peaks,
 }
 
 impl Summary {
@@ -1135,31 +1137,46 @@ impl Summary {
         let mut file = File::open(path).ok()?;
         let n = layout.frames;
         let step = n.div_ceil(Self::POINTS).max(1);
+        let peak_step = step.div_ceil(64).max(1) * 64;
+        let (mut left_peaks, mut right_peaks) = (Vec::new(), Vec::new());
+        let (mut lp, mut rp) = ((f32::MAX, f32::MIN), (f32::MAX, f32::MIN));
         // A whole number of tone blocks per chunk: the tones come out as those of the whole.
         const PART: usize = 64 * dsp::tone::BLOCK;
         let (mut l, mut r, mut bytes) = (vec![0.0f32; PART], vec![0.0f32; PART], Vec::new());
-        let mut s = Summary {
-            step,
-            left: Vec::with_capacity(n / step + 1),
-            right: Vec::with_capacity(n / step + 1),
-            stereo: false,
-            tones: Tones { rate: layout.rate, blocks: Vec::new() },
-        };
+        let (mut left, mut right) = (Vec::with_capacity(n / step + 1), Vec::with_capacity(n / step + 1));
+        let mut stereo = false;
+        let mut tones = Tones { rate: layout.rate, blocks: Vec::new() };
         let mut at = 0;
         while at < n {
             let k = PART.min(n - at);
             layout.read(&mut file, at, &mut l[..k], &mut r[..k], &mut bytes);
-            s.stereo |= l[..k] != r[..k];
-            s.tones.blocks.extend(Tones::analyse_stereo(&l[..k], &r[..k], layout.rate).blocks);
+            stereo |= l[..k] != r[..k];
+            tones.blocks.extend(Tones::analyse_stereo(&l[..k], &r[..k], layout.rate).blocks);
+            for (j, (&a, &b)) in l[..k].iter().zip(&r[..k]).enumerate() {
+                lp = (lp.0.min(a), lp.1.max(a));
+                rp = (rp.0.min(b), rp.1.max(b));
+                if (at + j + 1) % peak_step == 0 || at + j + 1 == n {
+                    left_peaks.push(lp);
+                    right_peaks.push(rp);
+                    (lp, rp) = ((f32::MAX, f32::MIN), (f32::MAX, f32::MIN));
+                }
+            }
             let mut j = (at.div_ceil(step) * step) - at;
             while j < k {
-                s.left.push(l[j]);
-                s.right.push(r[j]);
+                left.push(l[j]);
+                right.push(r[j]);
                 j += step;
             }
             at += k;
         }
-        Some(s)
+        Some(Summary {
+            step,
+            left,
+            right,
+            stereo,
+            tones,
+            peaks: crate::preview::Peaks::from_bins(n, peak_step, left_peaks, right_peaks),
+        })
     }
 }
 
@@ -1335,6 +1352,21 @@ mod tests {
         assert!(s.right.iter().enumerate().all(|(i, &v)| v == want.right[i * 2]));
         assert!(s.stereo);
         assert_eq!(s.tones, Tones::analyse_stereo(&want.left, &want.right, want.rate));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn summary_keeps_transients_between_decimated_frames() {
+        let d = dir();
+        let p = d.join("transient.wav");
+        let frames = Summary::POINTS * 2 + 1;
+        let mut pcm = vec![0u8; frames * 2];
+        pcm[2..4].copy_from_slice(&16384i16.to_le_bytes());
+        std::fs::write(&p, wav_file(1, 1, 16, 16, 44100, &pcm)).unwrap();
+        let s = Summary::read(&p, &Layout::of(&p).unwrap()).unwrap();
+        assert_eq!(s.step, 3);
+        assert!(s.left.iter().all(|v| *v == 0.0));
+        assert_eq!(s.peaks.stereo.range(0, 1), Some((0.0, 0.5)));
         std::fs::remove_dir_all(&d).ok();
     }
 }

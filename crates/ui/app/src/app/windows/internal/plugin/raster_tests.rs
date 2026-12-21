@@ -34,19 +34,21 @@ fn hosted_sampler_records_its_bitmap_and_reuses_unchanged_pixels() {
 }
 
 #[test]
-fn sampler_input_tracks_the_bitmap_at_different_window_sizes() {
+fn sampler_viewport_keeps_controls_and_bitmap_aligned_when_resized() {
     for body in
         [Rect::new(30.0, 50.0, 560.0, 437.0), Rect::new(10.0, 20.0, 780.0, 500.0), Rect::new(10.0, 20.0, 420.0, 360.0)]
     {
+        let viewport = SamplerViewport::new(body).unwrap();
         let mut editor = InlineSampler::new(Arc::new(SamplerParams::default()), Arc::new(Shared::default()), 0.0);
         let mut canvas = Canvas::new(1200, 900, 1.25).unwrap();
         let raster = raster_command(&mut canvas, &mut editor, body);
-        assert_eq!(raster.rect, editor.viewport.get());
-        let screen = editor.screen(134.0, 23.5);
-        let (x, y) = editor.local(screen);
+        assert_eq!(raster.rect, viewport.rect);
+        let control = viewport.at(108.0, 3.0, 52.0, 41.0);
+        let (x, y) = editor.local((control.cx(), control.cy()));
         assert!((x - 134.0).abs() < 0.001);
         assert!((y - 23.5).abs() < 0.001);
     }
+    assert!(SamplerViewport::new(Rect::new(0.0, 0.0, 0.0, 100.0)).is_none());
 }
 
 #[test]

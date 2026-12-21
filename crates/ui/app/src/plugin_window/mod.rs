@@ -338,8 +338,8 @@ pub enum FrameEvent {
     PitchRange(i32),
     /// The TRACK box: the channel's target mixer track (0 = master).
     Track(u16),
-    /// The TRACK box was double-clicked: the app shows the mixer at the channel's track.
-    ShowTrack,
+    /// Edit the TRACK box numerically at this screen position.
+    EditTrack(i32, i32),
     /// The window was clicked: it comes to the front of the app's window stack (docked windows, Windows).
     #[cfg_attr(not(windows), allow(dead_code))]
     Raise,
@@ -533,7 +533,7 @@ impl State {
     pub fn box_text(&self, k: Knob) -> String {
         match k {
             Knob::Range => format!("Pitch range: \u{b1}{} semitones", self.info.range),
-            _ => format!("Target mixer track: {}  (double-click)", track_name(self.info.track)),
+            _ => format!("Target mixer track: {} (scroll, drag or double-click to edit)", self.info.target),
         }
     }
     pub fn size(&self) -> (f32, f32) {
@@ -757,7 +757,8 @@ impl State {
             }
             Some(Part::Track) if double => {
                 self.drag = None;
-                self.events.push(FrameEvent::ShowTrack);
+                let (sx, sy) = screen(x, y);
+                self.events.push(FrameEvent::EditTrack(sx, sy));
                 clap::wake();
                 Reply::Repaint
             }
@@ -805,6 +806,12 @@ impl State {
     pub fn right_down(&mut self, x: f32, y: f32, screen: ToScreen) -> Reply {
         if let Some(r) = self.misc_button(x, y, Btn::Right, screen) {
             return r;
+        }
+        if self.info.misc.is_some() && part_at(self, x, y) == Some(Part::Track) {
+            let (sx, sy) = screen(x, y);
+            self.events.push(FrameEvent::EditTrack(sx, sy));
+            clap::wake();
+            return Reply::Repaint;
         }
         // No channel behind the window: the strip's knobs do nothing.
         if let (Some(Part::Knob(i)), Some(_)) = (part_at(self, x, y), self.info.misc) {
@@ -1379,9 +1386,13 @@ mod tests {
         assert!(!st.events.iter().any(|e| matches!(e, FrameEvent::Track(_))), "no event at the limit");
         st.motion(tx, y, false);
         assert!(st.box_text(Knob::Track).starts_with("Target mixer track: Bus 20"));
+        st.info.target = "Drum bus".into();
+        assert!(st.box_text(Knob::Track).starts_with("Target mixer track: Drum bus"));
         st.left_down(tx, y, true, &screen);
-        assert_eq!(st.events.last(), Some(&FrameEvent::ShowTrack));
+        assert_eq!(st.events.last(), Some(&FrameEvent::EditTrack(tx as i32, y as i32)));
         assert!(st.drag.is_none());
+        st.right_down(tx, y, &screen);
+        assert_eq!(st.events.last(), Some(&FrameEvent::EditTrack(tx as i32, y as i32)));
     }
 
     /// The frame fits the tab shown: the Misc page's size while it is open (larger or smaller than the plugin's

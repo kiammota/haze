@@ -397,6 +397,9 @@ struct Voice {
     vol: Option<HostGain>,
     /// A reversed audio clip's voice: it reads `Engine::reversed` (its positions count from the sample's end).
     rev: bool,
+    /// Last source frame and the short de-click ramp used when a processed sample is replaced.
+    last_source: (f32, f32),
+    source_ramp: Option<(f32, f32, u32)>,
     /// Where it reads a sample kept on disk, and frames left of its fade back in after its frames came late.
     feed: Feed,
     gap: u32,
@@ -436,6 +439,9 @@ const NEAR: f64 = 0.003;
 /// Frames of the crossfade from the plain reading to the stretcher when a voice starts stretching while it plays.
 /// **(OS)**
 const SWITCH: u32 = 256;
+
+/// A sample edit can replace the source of an already sounding voice.
+const SOURCE_RAMP: u32 = 64;
 
 /// **(Haze)** Frames of a voice's fade back in after its frames from disk came late (live playback only).
 const GAP: u32 = 64;
@@ -677,6 +683,27 @@ impl Engine {
             self.ended.clear();
         }
         self.rate = rate;
+    }
+
+    /// Replace processed samples between blocks. A held voice glides from its last source frame
+    /// to the new one, without allocating or waiting in the audio callback.
+    pub fn set_samples(&mut self, sample: Option<Arc<Sample>>, reversed: Option<Arc<Sample>>) {
+        let same = |a: &Option<Arc<Sample>>, b: &Option<Arc<Sample>>| match (a, b) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        let forward_changed = !same(&self.sample, &sample);
+        let reverse_changed = !same(&self.reversed, &reversed);
+        if forward_changed || reverse_changed {
+            for v in &mut self.voices {
+                if v.age > 0 && (forward_changed || (v.rev && reverse_changed)) {
+                    v.source_ramp = Some((v.last_source.0, v.last_source.1, SOURCE_RAMP));
+                }
+            }
+        }
+        self.sample = sample;
+        self.reversed = reversed;
     }
 
     /// The channel's levels: its volume times its volume multiplier, and its pan plus its pan offset (spec:
@@ -923,6 +950,8 @@ impl Engine {
             xf: 0,
             vol: None,
             rev: false,
+            last_source: (0.0, 0.0),
+            source_ramp: None,
             feed,
             gap: 0,
         });
@@ -1377,6 +1406,12 @@ fn render_voice(
                 }
             },
         };
+        if let Some((a, b, left)) = v.source_ramp {
+            let t = 1.0 - left as f32 / SOURCE_RAMP as f32;
+            (l, r) = (a + (l - a) * t, b + (r - b) * t);
+            v.source_ramp = (left > 1).then_some((a, b, left.saturating_sub(1)));
+        }
+        v.last_source = (l, r);
         l = v.filt.run(0, k as usize, l);
         r = v.filt.run(1, k as usize, r);
         // The fades act on the signal before the gains (spec: audio/declick.md "Where the fades sit"). FL works on a

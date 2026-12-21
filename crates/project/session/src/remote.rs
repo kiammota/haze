@@ -165,6 +165,7 @@ fn target_text(t: Target) -> String {
         Target::Fader(m) => format!("fader:{m}"),
         Target::Param(key, i) => format!("param:{key}:{i}"),
         Target::RackTrack(r) => format!("racktrack:{r}"),
+        Target::RackPitch(r) => format!("rackpitch:{r}"),
         Target::RackLed(r) => format!("rackled:{r}"),
         Target::Member(m, k, id, wet) => format!("{}:{m}:{k}:{id}", if wet { "memberwet" } else { "memberdry" }),
         Target::MemberParam(m, k, id, i) => format!("memberparam:{m}:{k}:{id}:{i}"),
@@ -192,6 +193,7 @@ fn parse_target(s: &str) -> Option<Target> {
         "fader" => Target::Fader(n()? as u16),
         "param" => Target::Param(n()?, n()?),
         "racktrack" => Target::RackTrack(n()?),
+        "rackpitch" => Target::RackPitch(n()?),
         "rackled" => Target::RackLed(n()?),
         "memberwet" | "memberdry" => Target::Member(n()? as u16, n()? as u8, n()? as u32, kind == "memberwet"),
         "memberparam" => Target::MemberParam(n()? as u16, n()? as u8, n()? as u32, n()?),
@@ -563,6 +565,7 @@ mod tests {
             Target::Knob(KnobId::Send(1, 0)),
             Target::Knob(KnobId::MasterPitch),
             Target::RackTrack(4),
+            Target::RackPitch(4),
             Target::RackLed(2),
         ] {
             assert_eq!(parse_target(&target_text(t)), Some(t));

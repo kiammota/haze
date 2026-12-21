@@ -93,6 +93,10 @@ pub enum Action {
     /// (`views::rack::EDGE_*` bits).
     RackSelect(usize),
     RackMixer(usize),
+    /// The sampler editor's mixer destination selector.
+    SamplerRoute(usize),
+    /// Channel pitch in the sampler's compact strip.
+    SamplerPitch(usize),
     RackAdd,
     /// A rotary control (drag vertically, wheel steps).
     Knob(crate::knobs::KnobId),

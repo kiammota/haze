@@ -123,11 +123,27 @@ impl App {
         let (shift, ctrl, alt) = (self.shift, self.ctrl, self.alt);
         let now = crate::anim::now();
         let double = matches!(&self.rack_click, Some((p, t)) if p == a && now.duration_since(*t).as_millis() < 400);
-        if matches!(a, Action::RackSelect(_) | Action::RackMixer(_)) {
+        if matches!(a, Action::RackSelect(_) | Action::RackMixer(_) | Action::SamplerRoute(_) | Action::SamplerPitch(_))
+        {
             self.rack_click = if double { None } else { Some((a.clone(), now)) };
         }
         let mouse = self.mouse;
         match *a {
+            Action::SamplerRoute(i) => {
+                if double {
+                    crate::typein_ui::open(&mut self.state, crate::typein::Target::RackTrack(i), mouse);
+                } else {
+                    let v0 = self.state.session.project.channels.get(i).map_or(0, |c| c.mixer_track);
+                    self.drag = Some(Drag::RackMixer { ch: i, y0: mouse.1, v0 });
+                }
+            }
+            Action::SamplerPitch(row) => {
+                if double {
+                    crate::typein_ui::open(&mut self.state, crate::typein::Target::RackPitch(row), mouse);
+                } else if let Some(v0) = self.state.session.project.channels.get(row).map(|c| c.pitch_cents) {
+                    self.drag = Some(Drag::SamplerPitch { row, y0: mouse.1, v0 });
+                }
+            }
             Action::RackSelect(i) => {
                 if double {
                     self.state.rack.sel = rk::shown(&self.state.session).into_iter().collect();
@@ -211,6 +227,16 @@ impl App {
         use crate::knobs::KnobId;
         use crate::rack as rk;
         let (x, y) = self.mouse;
+        if let Action::SamplerRoute(row) = *a {
+            crate::typein_ui::open(&mut self.state, crate::typein::Target::RackTrack(row), (x, y));
+            self.invalidate();
+            return true;
+        }
+        if let Action::SamplerPitch(row) = *a {
+            crate::typein_ui::open(&mut self.state, crate::typein::Target::RackPitch(row), (x, y));
+            self.invalidate();
+            return true;
+        }
         let s = &self.state;
         let popup = match *a {
             Action::ChannelSelect(i) => rk::channel_menu(s, i, x, y),

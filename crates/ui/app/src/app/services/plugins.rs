@@ -183,7 +183,13 @@ pub(in crate::app) const PLUGIN_POPUPS: &str = "Menus of detached plugin windows
 pub fn channel_info(p: &Project, row: usize) -> Option<crate::plugin_window::ChannelInfo> {
     let ch = p.channels.get(row)?;
     Some(crate::plugin_window::ChannelInfo {
-        name: ch.name.clone().unwrap_or_else(|| format!("Channel {}", ch.index + 1)),
+        name: ch
+            .name
+            .as_deref()
+            .map(|n| {
+                if ch.kind.is_sampler() { crate::project_plugins::display_name(n).into_owned() } else { n.to_string() }
+            })
+            .unwrap_or_else(|| format!("Channel {}", ch.index + 1)),
         // The mixer track's own name when it has one, else "Master" / "Insert N".
         target: p
             .mixer

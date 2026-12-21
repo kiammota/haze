@@ -507,6 +507,21 @@ impl App {
             piano::clamp_scroll(&mut self.state, g.grid.h);
             return Some(Win::PianoRoll);
         }
+        if let Some(Action::SamplerPitch(row)) = area {
+            let n = self.notches(Some(&Action::SamplerPitch(row)), dy + dx);
+            if n != 0
+                && let Some(c) = self.state.session.project.channels.get(row)
+            {
+                let range = i32::from(c.misc.pitch_range.max(1)) * 100;
+                let v = (c.pitch_cents + n * 100).clamp(-range, range);
+                if v != c.pitch_cents {
+                    self.channel_control(row, ChannelControl::Pitch, |c| c.pitch_cents = v);
+                    self.invalidate();
+                }
+                self.hint = Cow::Owned(format!("Channel pitch: {v:+} cents"));
+            }
+            return None;
+        }
         if let Some(Action::Knob(id)) = area {
             let n = self.notch(area.as_ref(), dy);
             if n == 0 {
@@ -593,14 +608,18 @@ impl App {
         }
         // Channel rack value boxes (spec: ui/channel-rack.md §7, §12, §15): one per notch.
         let moves = shift && matches!(area, Some(Action::ChannelSelect(_)));
-        let steps = moves || matches!(area, Some(Action::RackMixer(_) | Action::RackLen | Action::RackLoopBox(_)));
+        let steps = moves
+            || matches!(
+                area,
+                Some(Action::RackMixer(_) | Action::SamplerRoute(_) | Action::RackLen | Action::RackLoopBox(_))
+            );
         let n = if steps { self.notches(area.as_ref(), dy + dx) } else { 0 };
         if steps && n == 0 {
             return None;
         }
         let d = n.signum();
         match area {
-            Some(Action::RackMixer(i)) => {
+            Some(Action::RackMixer(i) | Action::SamplerRoute(i)) => {
                 let max = crate::mixer::max_insert(&self.state.session.project);
                 if let Some(now) = self.state.session.project.channels.get(i).map(|c| c.mixer_track) {
                     let v = (i32::from(now) + d).clamp(0, i32::from(max)) as u16;

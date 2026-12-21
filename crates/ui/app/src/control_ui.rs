@@ -159,24 +159,44 @@ pub fn edit_app<R>(
 /// tweaks is off or the value stays. The step comes from no change the release could judge: a plugin may take the
 /// value on its next idle.
 pub fn param_set(s: &mut State, key: usize, index: usize, before: Option<f64>, to: f64) {
-    let Some(param) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else { return };
+    param_set_many(s, key, vec![(index, before, to)]);
+}
+
+/// Record related parameter edits together, including an envelope switch and its edited controls.
+pub fn param_set_many(s: &mut State, key: usize, edits: Vec<(usize, Option<f64>, f64)>) {
+    let Some(list) = s.session.params.lists.get(&key) else { return };
+    let edits: Vec<_> =
+        edits.into_iter().filter_map(|(index, before, to)| Some((list.params.get(index)?.id, before, to))).collect();
+    if edits.is_empty() {
+        return;
+    }
     // The owner's id (one hosted since the last settle has none yet).
     if command::key_owner(&s.session, key) == Some(0) {
         crate::control::settle_in(&mut s.session);
     }
     let Some(owner) = command::key_owner(&s.session, key) else { return };
     // Known for the undo's other side (`Command::apply`).
-    s.session.control.saw_param(owner, param, to);
-    if before.is_none_or(|v| v != to) {
+    for &(param, _, to) in &edits {
+        s.session.control.saw_param(owner, param, to);
+    }
+    if edits.iter().any(|&(_, before, to)| before.is_none_or(|v| v != to)) {
         s.session.plugins.mark_edited(key);
         s.session.mark_plugin_edited();
     }
-    let Some(from) = before.filter(|&v| v != to) else { return };
+    let commands: Vec<_> = edits
+        .into_iter()
+        .filter_map(|(param, before, to)| {
+            let from = before.filter(|&v| v != to)?;
+            Some(Command::SetParam { owner, param, value: to, from: Some(from) })
+        })
+        .collect();
+    if commands.is_empty() {
+        return;
+    }
     // The instance has the value already; the command records it as a client's `set_param` would (one step while
     // Undo knob tweaks is on).
-    let c = Command::SetParam { owner, param, value: to, from: Some(from) };
     crate::history::settle(&mut s.session);
-    match run(s, vec![c]) {
+    match run(s, commands) {
         Ok((_, undo)) => {
             if crate::prefs::check(&crate::prefs::UNDO_KNOB_TWEAKS) {
                 crate::history::record(&mut s.session, command::PLUGIN_PARAMETER, crate::history::Snap::Commands(undo));

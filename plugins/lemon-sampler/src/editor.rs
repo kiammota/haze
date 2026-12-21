@@ -518,6 +518,8 @@ pub struct Logic {
     pub view: ViewState,
     pub hits: Vec<Hit>,
     drag: Option<Drag>,
+    /// An envelope switch activated by the current drag, ended with that gesture.
+    auto_envelope: Option<String>,
     /// Hint text (`Label: value`, a tab before a right-aligned part).
     pub hint: String,
     copied: Option<f32>,
@@ -559,6 +561,7 @@ impl Logic {
             view: ViewState::default(),
             hits: Vec::new(),
             drag: None,
+            auto_envelope: None,
             hint: String::new(),
             copied: None,
             held: None,
@@ -583,6 +586,18 @@ impl Logic {
     }
     fn set(&mut self, id: &str, norm: f32) {
         let norm = norm.clamp(0.0, 1.0);
+        if (self.vals.norm(id) - norm).abs() > 1e-6
+            && let Some(switch) = params::envelope_switch(id)
+            && self.vals.norm(switch) <= 0.5
+        {
+            if self.drag.is_some() {
+                self.begin(switch);
+                self.set(switch, 1.0);
+                self.auto_envelope = Some(switch.to_string());
+            } else {
+                self.edit(switch, 1.0);
+            }
+        }
         self.vals.put(id, norm);
         if let Some(p) = self.vals.ptrs.get(id) {
             // The sound uses the edit at once, whether or not the host hands it back (params::Live).
@@ -654,7 +669,7 @@ impl Logic {
 
     fn with_sample<R>(&self, f: impl FnOnce(&SampleView) -> R) -> R {
         let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
-        let shown = Shown::of(&self.shared, &self.view, None);
+        let shown = Shown::live(&self.shared, &self.params, &self.view, None);
         let bits = (self.shared.bits.load(Ordering::Relaxed) & 0x1ff) as u16;
         f(&SampleView { sample: shown.wave(), path: &path, bits, spectrum: None, tones: None })
     }
@@ -1020,6 +1035,9 @@ impl Logic {
                 }
             }
             _ => {}
+        }
+        if let Some(switch) = self.auto_envelope.take() {
+            self.end(&switch);
         }
         acts
     }
@@ -1466,17 +1484,133 @@ pub fn paste_path() -> Option<PathBuf> {
 pub enum Shown {
     None,
     Ram(Arc<engine::Sample>),
-    Disk { played: Arc<Played>, summary: Option<Arc<Summary>>, near: Option<Arc<Near>> },
+    Live {
+        sample: Arc<engine::Sample>,
+        peaks: Arc<crate::preview::Peaks>,
+        preview: Option<crate::preview::Preview>,
+        selection: Option<(f64, f64)>,
+        playback: crate::preview::Playback,
+    },
+    Disk {
+        played: Arc<Played>,
+        summary: Option<Arc<Summary>>,
+        near: Option<Arc<Near>>,
+        preview: Option<crate::preview::Preview>,
+        selection: Option<(f64, f64)>,
+        playback: Option<crate::preview::Playback>,
+    },
+}
+
+// Use the asynchronous PCM window for a zoomed-in disk preview. The summary supplies
+// the rest of the file without opening or reading it on the UI thread.
+impl crate::preview::Audio for Shown {
+    fn frames(&self) -> usize {
+        match self {
+            Self::None => 0,
+            Self::Ram(s) | Self::Live { sample: s, .. } => s.frames(),
+            Self::Disk { played, .. } => played.frames(),
+        }
+    }
+
+    fn rate(&self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::Ram(s) | Self::Live { sample: s, .. } => s.rate,
+            Self::Disk { played, .. } => played.rate(),
+        }
+    }
+
+    fn at(&self, frame: usize, right: bool) -> f32 {
+        use crate::preview::Audio;
+        match self {
+            Self::None => 0.0,
+            Self::Ram(s) | Self::Live { sample: s, .. } => Audio::at(s.as_ref(), frame, right),
+            Self::Disk { summary, near, .. } => near
+                .as_ref()
+                .and_then(|n| n.at(frame, right))
+                .or_else(|| summary.as_ref().map(|s| Audio::at(s.as_ref(), frame, right)))
+                .unwrap_or(0.0),
+        }
+    }
+
+    fn exact(&self) -> bool {
+        match self {
+            Self::Disk { summary, .. } => summary.as_ref().is_some_and(|s| s.step == 1),
+            _ => true,
+        }
+    }
 }
 
 impl Shown {
+    /// Uses the current controls immediately while the played sample is rebuilt in the background.
+    /// Once the build catches up, the exact played sample replaces the projection.
+    pub fn live(shared: &Arc<Shared>, params: &SamplerParams, st: &ViewState, near: Option<&mut NearCache>) -> Shown {
+        let key = params.fx_key(shared.tempo(), shared.rate());
+        let snapshot = shared.processed.try_lock().ok().and_then(|p| {
+            p.as_ref().map(|p| {
+                (p.version, p.key, p.sample.clone(), p.waveform.clone(), p.raw_waveform.clone(), p.disk.clone())
+            })
+        });
+        if let Some((version, built_key, sample, peaks, raw_peaks, disk)) = snapshot
+            && version == shared.raw_version.load(Ordering::Acquire)
+        {
+            if let Some(played) = disk {
+                let summary = shared.summary();
+                let preview = if built_key != key {
+                    summary.as_ref().and_then(|s| {
+                        let source = shared.source.try_lock().ok().map(|s| *s)?;
+                        crate::preview::Preview::new(s.as_ref(), &s.peaks.stereo, &key, &source)
+                    })
+                } else {
+                    None
+                };
+                let n = played.frames();
+                let selection = crate::fx::cut_range(n, key.fx.start(), key.fx.length())
+                    .map(|(a, b)| (a as f64 / n as f64, (b + 1) as f64 / n as f64));
+                let frames = preview.map_or(n, |p| p.frames());
+                let playback = Some(crate::preview::Playback::new(params, frames, played.rate(), shared.tempo()));
+                let near = near.and_then(|cache| {
+                    if let Some(p) = preview {
+                        let (start, length) = view::wave_range(st, p.frames());
+                        let (first, end) = p.source_bounds(start, length);
+                        cache.get_range(shared.version(), first, end, &played)
+                    } else {
+                        cache.get(shared.version(), st, &played)
+                    }
+                });
+                return Shown::Disk { played, summary, near, preview, selection, playback };
+            }
+            let selection = raw_peaks.as_ref().and_then(|p| {
+                let n = p.stereo.frames;
+                crate::fx::cut_range(n, key.fx.start(), key.fx.length())
+                    .map(|(a, b)| (a as f64 / n as f64, (b + 1) as f64 / n as f64))
+            });
+            if built_key != key
+                && let Some(raw) = shared.raw.try_lock().ok().and_then(|r| r.clone())
+                && let Some(raw_peaks) = raw_peaks
+                && raw.frames() == raw_peaks.stereo.frames
+                && version == shared.raw_version.load(Ordering::Acquire)
+                && let Some(source) = shared.source.try_lock().ok().map(|s| *s)
+                && let Some(preview) = crate::preview::Preview::new(raw.as_ref(), &raw_peaks.stereo, &key, &source)
+            {
+                let playback = crate::preview::Playback::new(params, preview.frames(), preview.rate(), shared.tempo());
+                return Shown::Live { sample: raw, peaks: raw_peaks, preview: Some(preview), selection, playback };
+            }
+            if let (Some(sample), Some(peaks)) = (sample, peaks) {
+                let playback = crate::preview::Playback::new(params, sample.frames(), sample.rate, shared.tempo());
+                return Shown::Live { sample, peaks, preview: None, selection, playback };
+            }
+        }
+        Shown::of(shared, st, near)
+    }
+
     /// What `shared` shows in view `st`; `near` keeps a zoomed-in view's frames of a sample on disk between paints
     /// (`None`: the summary only).
     pub fn of(shared: &Arc<Shared>, st: &ViewState, near: Option<&mut NearCache>) -> Shown {
         if let Some(played) = shared.on_disk() {
             let summary = shared.summary();
-            let near = near.and_then(|c| c.get(shared.raw_version.load(Ordering::Acquire), st, &played));
-            return Shown::Disk { played, summary, near };
+            let near = near.and_then(|c| c.get(shared.version(), st, &played));
+            return Shown::Disk { played, summary, near, preview: None, selection: None, playback: None };
         }
         let s = shared.processed.lock().ok().and_then(|p| p.as_ref().and_then(|p| p.sample.clone()));
         match s.or_else(|| shared.raw.lock().ok().and_then(|r| r.clone())) {
@@ -1489,7 +1623,20 @@ impl Shown {
         match self {
             Shown::None => None,
             Shown::Ram(s) => Some(Wave::of(s)),
-            Shown::Disk { played, summary, near } => {
+            Shown::Live { sample, peaks, preview, selection, playback } => {
+                let mut wave = Wave::of(sample);
+                wave.peaks = Some(peaks);
+                wave.stereo = Some(peaks.stereo_channels);
+                wave.preview = preview.as_ref().map(|p| (p, sample.as_ref() as &dyn crate::preview::Audio));
+                wave.selection = *selection;
+                wave.playback = Some(*playback);
+                if let Some(preview) = preview {
+                    wave.frames = preview.frames();
+                    wave.rate = preview.rate();
+                }
+                Some(wave)
+            }
+            Shown::Disk { played, summary, near, preview, selection, playback } => {
                 let whole = summary.as_ref().map_or(Frames::NONE, |s| Frames {
                     left: &s.left,
                     right: &s.right,
@@ -1500,12 +1647,16 @@ impl Shown {
                     near.as_ref().map_or(whole, |n| Frames { left: &n.left, right: &n.right, first: n.first, step: 1 });
                 let stereo = summary.as_ref().map_or(played.disk().layout().channels > 1, |s| s.stereo);
                 Some(Wave {
-                    frames: played.frames(),
+                    frames: preview.map_or(played.frames(), |p| p.frames()),
                     rate: played.rate(),
                     stereo: Some(stereo),
                     on_disk: true,
                     near,
                     whole,
+                    peaks: summary.as_ref().map(|s| &s.peaks),
+                    preview: preview.as_ref().map(|p| (p, self as &dyn crate::preview::Audio)),
+                    selection: *selection,
+                    playback: *playback,
                 })
             }
         }
@@ -1521,6 +1672,9 @@ impl Shown {
         match self {
             Shown::None => None,
             Shown::Ram(s) => Some(cache.get(version, st, s)),
+            Shown::Live { preview: Some(_), .. } => None,
+            Shown::Live { sample, .. } => Some(cache.get(version, st, sample)),
+            Shown::Disk { preview: Some(_), .. } => None,
             Shown::Disk { played, .. } => {
                 let (n, rate) = (played.frames(), played.rate());
                 Some(cache.get_with(version, st, n, |v0, vl, w, h| {
@@ -1535,6 +1689,9 @@ impl Shown {
         match self {
             Shown::None => None,
             Shown::Ram(s) => Some(cache.get(version, s)),
+            Shown::Live { preview: Some(_), .. } => None,
+            Shown::Live { sample, .. } => Some(cache.get(version, sample)),
+            Shown::Disk { preview: Some(_), .. } => None,
             Shown::Disk { summary, .. } => summary.as_ref().map(|s| &s.tones),
         }
     }
@@ -1558,34 +1715,142 @@ pub struct Near {
     right: Vec<f32>,
 }
 
+impl Near {
+    fn at(&self, frame: usize, right: bool) -> Option<f32> {
+        let i = frame.checked_sub(self.first)?;
+        if right { &self.right } else { &self.left }.get(i).copied()
+    }
+}
+
 /// The zoomed-in view's frames of a sample on disk, read from its file when the view moves.
 #[derive(Default)]
 pub struct NearCache {
     key: Option<(u64, usize, usize)>,
     near: Option<Arc<Near>>,
+    reply: Option<(std::sync::mpsc::Sender<NearResult>, std::sync::mpsc::Receiver<NearResult>)>,
+    ready: Arc<std::sync::atomic::AtomicBool>,
+    retry: bool,
+}
+
+type NearKey = (u64, usize, usize);
+type NearResult = (NearKey, Arc<Near>);
+struct NearJob {
+    key: NearKey,
+    disk: Arc<crate::stream::Disk>,
+    reply: std::sync::mpsc::Sender<NearResult>,
+    ready: Arc<std::sync::atomic::AtomicBool>,
+}
+
+fn near_worker() -> Option<&'static std::sync::mpsc::SyncSender<NearJob>> {
+    static WORKER: std::sync::OnceLock<Option<std::sync::mpsc::SyncSender<NearJob>>> = std::sync::OnceLock::new();
+    WORKER
+        .get_or_init(|| {
+            let (tx, rx) = std::sync::mpsc::sync_channel::<NearJob>(16);
+            std::thread::Builder::new()
+                .name("sampler-waveform".into())
+                .spawn(move || {
+                    while let Ok(job) = rx.recv() {
+                        let (_, first, end) = job.key;
+                        let (mut left, mut right) = (vec![0.0; end - first], vec![0.0; end - first]);
+                        job.disk.read_frames(first, &mut left, &mut right);
+                        if job.reply.send((job.key, Arc::new(Near { first, left, right }))).is_ok() {
+                            job.ready.store(true, Ordering::Release);
+                        }
+                    }
+                })
+                .ok()
+                .map(|_| tx)
+        })
+        .as_ref()
 }
 
 impl NearCache {
     /// The widest view whose frames are read: wider views draw the summary.
     pub const MAX: usize = 1 << 16;
 
+    /// Called by the editor's timer. A completed window requires one repaint.
+    pub fn ready(&self) -> bool {
+        self.retry || self.ready.load(Ordering::Acquire)
+    }
+
+    pub fn poll(&mut self) -> bool {
+        let mut changed = std::mem::take(&mut self.retry);
+        self.ready.store(false, Ordering::Release);
+        if let Some((_, rx)) = &self.reply {
+            while let Ok((key, near)) = rx.try_recv() {
+                if self.key == Some(key) {
+                    self.near = Some(near);
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
     fn get(&mut self, version: u64, st: &ViewState, played: &Played) -> Option<Arc<Near>> {
         let n = played.frames();
         let (v0, vl) = view::wave_range(st, n);
         if vl > Self::MAX as f64 {
+            self.poll();
+            self.key = None;
+            self.near = None;
+            self.retry = false;
             return None;
         }
         let first = (v0.floor().max(0.0) as usize).min(n);
         let end = ((v0 + vl).ceil().max(0.0) as usize + 2).min(n);
+        self.get_range(version, first, end, played)
+    }
+
+    fn get_range(&mut self, version: u64, first: usize, end: usize, played: &Played) -> Option<Arc<Near>> {
+        self.poll();
+        let end = end.min(played.frames());
+        if first >= end || end - first > Self::MAX + 2 {
+            self.key = None;
+            self.near = None;
+            self.retry = false;
+            return None;
+        }
         let key = (version, first, end);
         if self.key != Some(key) {
-            let k = end.saturating_sub(first);
-            let (mut left, mut right) = (vec![0.0; k], vec![0.0; k]);
-            played.disk().read_frames(first, &mut left, &mut right);
-            self.near = Some(Arc::new(Near { first, left, right }));
-            self.key = Some(key);
+            self.near = None;
+            let worker = near_worker()?;
+            let (tx, _) = self.reply.get_or_insert_with(std::sync::mpsc::channel);
+            let job =
+                NearJob { key, disk: Arc::clone(played.disk()), reply: tx.clone(), ready: Arc::clone(&self.ready) };
+            self.retry = worker.try_send(job).is_err();
+            self.key = (!self.retry).then_some(key);
         }
         self.near.clone()
+    }
+}
+
+#[cfg(test)]
+mod near_cache_tests {
+    use super::*;
+
+    #[test]
+    fn zoomed_disk_window_preserves_individual_frames_and_channel_boundaries() {
+        let near = Near { first: 100, left: vec![0.0, 0.75, 0.0], right: vec![0.0, -0.5, 0.0] };
+        assert_eq!(near.at(99, false), None);
+        assert_eq!(near.at(101, false), Some(0.75));
+        assert_eq!(near.at(101, true), Some(-0.5));
+        assert_eq!(near.at(103, true), None);
+    }
+
+    #[test]
+    fn only_the_current_window_requests_a_repaint() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let key = (4, 100, 200);
+        let mut cache = NearCache { key: Some(key), reply: Some((tx.clone(), rx)), ..Default::default() };
+        let near = || Arc::new(Near { first: 100, left: vec![0.5; 100], right: vec![-0.5; 100] });
+        tx.send(((3, 100, 200), near())).unwrap();
+        assert!(!cache.poll());
+        assert!(cache.near.is_none());
+        tx.send((key, near())).unwrap();
+        assert!(cache.poll());
+        assert_eq!(cache.near.as_ref().unwrap().first, 100);
+        assert!(!cache.poll());
     }
 }
 
@@ -1797,7 +2062,7 @@ mod win32 {
                 tracking: false,
                 slot: slot.clone(),
             });
-            let title = wide("Lemon Sampler");
+            let title = wide(params::DISPLAY_NAME);
             let hwnd = CreateWindowExW(
                 0,
                 class.as_ptr(),
@@ -2022,6 +2287,7 @@ mod win32 {
         fn poll(&mut self) {
             let mut dirty = self.logic.vals.expire();
             dirty |= self.logic.refresh_lit();
+            dirty |= self.near.poll();
             if self.shared.stale(&self.params) {
                 self.shared.precompute_async(&self.params);
             }
@@ -2274,7 +2540,7 @@ mod win32 {
                 let mut ps: PAINTSTRUCT = std::mem::zeroed();
                 let hdc = BeginPaint(self.hwnd, &mut ps);
                 let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
-                let shown = Shown::of(&self.shared, &self.logic.view, Some(&mut self.near));
+                let shown = Shown::live(&self.shared, &self.params, &self.logic.view, Some(&mut self.near));
                 let bits = (self.shared.bits.load(Ordering::Relaxed) & 0x1ff) as u16;
                 let ver = self.shared.version();
                 let spectrum = if self.logic.view.spectrum {
@@ -2968,6 +3234,7 @@ mod gui {
         fn poll(&mut self) {
             let mut dirty = self.logic.vals.expire();
             dirty |= self.logic.refresh_lit();
+            dirty |= self.near.poll();
             if self.shared.stale(&self.params) {
                 self.shared.precompute_async(&self.params);
             }
@@ -3163,7 +3430,7 @@ mod gui {
         fn paint(&mut self) {
             self.dirty = false;
             let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
-            let shown = Shown::of(&self.shared, &self.logic.view, Some(&mut self.near));
+            let shown = Shown::live(&self.shared, &self.params, &self.logic.view, Some(&mut self.near));
             let bits = (self.shared.bits.load(Ordering::Relaxed) & 0x1ff) as u16;
             let ver = self.shared.version();
             let spectrum =
@@ -3521,6 +3788,48 @@ mod tests {
         for (got, w) in eg.x[2..].iter().zip(want) {
             assert!((got - w).abs() < 1.2, "{:?}", eg.x);
         }
+    }
+
+    #[test]
+    fn editing_envelope_controls_enables_their_own_switch_and_allows_manual_off() {
+        let mut l = logic(1);
+        l.view.sub = 1;
+        paint(&mut l);
+        assert_eq!(l.vals.norm("envvol_on"), 0.0);
+        let (x, y) = centre(&l, &Target::EnvPoint(1));
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        l.moved(x + 20.0, y, Mods::default());
+        l.up(Btn::Left);
+        assert_eq!(l.vals.norm("envvol_on"), 1.0);
+        assert!(l.params.env(1).record(1).on, "the DSP receives the enabled envelope");
+        assert_eq!(l.vals.norm("envpitch_on"), 0.0);
+
+        l.edit("envvol_on", 0.0);
+        l.edit("envvol_lfo_amt", 0.7);
+        assert_eq!(l.vals.norm("envvol_on"), 0.0, "LFO edits leave the envelope off");
+        assert!(!l.params.env(1).record(1).on);
+        l.typed("envvol_att", "75%");
+        assert_eq!(l.vals.norm("envvol_on"), 1.0, "typed envelope values enable it again");
+        l.edit("envvol_on", 0.0);
+        assert!(!l.params.env(1).record(1).on);
+    }
+
+    #[test]
+    fn auto_enabled_volume_envelope_changes_rendered_audio() {
+        let mut l = logic(1);
+        l.edit("envvol_att", 0.75);
+        let render = |b: crate::dsp::Block| {
+            let mut e = crate::dsp::Engine::new(44100.0);
+            e.sample = Some(Arc::new(engine::Sample { rate: 44100, left: vec![0.5; 44100], right: vec![0.5; 44100] }));
+            e.note_on(60, 100.0 / 128.0, &b);
+            let (mut left, mut right) = (vec![0.0; 1024], vec![0.0; 1024]);
+            e.render(&mut left, &mut right, &b);
+            left.iter().map(|v| v.abs()).sum::<f32>()
+        };
+        let enabled = render(crate::block(&l.params, 120.0, 0.0));
+        l.edit("envvol_on", 0.0);
+        let disabled = render(crate::block(&l.params, 120.0, 0.0));
+        assert!(enabled < disabled * 0.9, "attack should attenuate the beginning: {enabled} vs {disabled}");
     }
 
     // spec §4: double click does not reset; the fine-tune slider resets with a middle click.

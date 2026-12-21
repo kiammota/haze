@@ -68,6 +68,7 @@ impl ParamUi {
     pub fn set_by_linked(&mut self, key: usize, id: u32, v: f64) {
         if let Some(l) = self.lists.get_mut(&key) {
             l.values.insert(id, v);
+            self.host_values.insert((key, id), v);
         }
     }
 
@@ -77,6 +78,7 @@ impl ParamUi {
         if let Some(l) = self.lists.get_mut(&key) {
             l.values.insert(id, v);
             l.reread = true;
+            self.host_values.insert((key, id), v);
         }
     }
 
@@ -93,6 +95,8 @@ impl ParamUi {
 pub struct ParamUi {
     /// By hosted key (`plugins::Plugins::hosted`).
     pub lists: BTreeMap<usize, List>,
+    /// Values already known to the host, including changes queued for the next audio block.
+    host_values: BTreeMap<(usize, u32), f64>,
 }
 
 impl ParamUi {
@@ -246,6 +250,22 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
     let mut recorded = Vec::new();
     let mut stretch = Vec::new();
     let mut reverse = Vec::new();
+    let host_values = std::mem::take(&mut ui.host_values);
+    // A linked parameter can be queued without a plugin event or a synchronous read. Update the
+    // channel from the value the host sent so Undo also updates every Playlist preview while playing.
+    for (&(key, id), &v) in &host_values {
+        if key >= crate::plugins::FX_KEY
+            || !ses.plugins.hosted.get(&key).is_some_and(|h| h.name == crate::plugins::LEMON_SAMPLER)
+        {
+            continue;
+        }
+        if let Some(entry) = ui.lists.get(&key).and_then(|l| l.params.iter().find(|p| p.id == id)) {
+            stretch.push((key, entry.name.clone(), v));
+            if entry.name == lemon_sampler::params::FX_REVERSE {
+                reverse.push((key, v > 0.5));
+            }
+        }
+    }
     let (mut seen, mut steps) = (Vec::new(), Vec::new());
     for (&key, h) in &ses.plugins.hosted {
         // Only an instance with something new is locked, and never waited for: one the audio thread is rendering
@@ -374,7 +394,7 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
                 }
             }
         }
-        if reverse_value.is_none() && host_reread {
+        if reverse_value.is_none() && host_reread && !host_values.keys().any(|(k, _)| *k == key) {
             reverse_value = reverse_id.and_then(|id| p.param_value(id)).map(|v| v > 0.5);
         }
         if let Some(on) = reverse_value {

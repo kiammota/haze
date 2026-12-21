@@ -65,6 +65,12 @@ pub trait Editor {
     fn capturing(&self) -> bool;
     /// Changes whenever externally supplied state affects the rendered editor.
     fn revision(&self) -> u64;
+    /// Update a displayed parameter after automation or an external edit.
+    fn sync_parameter(&mut self, _id: u32, _value: f64) {}
+    /// Whether the host should synchronize its parameter values while the editor is visible.
+    fn wants_parameter_sync(&self) -> bool {
+        false
+    }
     /// Whether the host should advance a finite visual animation on its frame clock.
     fn animating(&self) -> bool {
         false

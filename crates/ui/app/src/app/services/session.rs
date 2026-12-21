@@ -402,12 +402,13 @@ impl App {
                         self.channel_control(row, ChannelControl::Track, |c| c.mixer_track = t.min(max));
                     }
                     Request::RunEnd => self.state.session.history.end_gesture_run(),
-                    Request::ShowTrack(row) => {
-                        // As a double click on the channel rack's mixer box (spec: ui/channel-rack.md Ã‚Â§12).
-                        if let Some(t) = self.state.session.project.channels.get(row).map(|c| c.mixer_track) {
-                            self.state.selected_mixer = t;
-                            self.state.raise(Win::Mixer);
-                        }
+                    Request::EditTrack(row, x, y) => {
+                        let at = self.screen_to_canvas(x, y);
+                        crate::typein_ui::open(&mut self.state, crate::typein::Target::RackTrack(row), at);
+                        self.popup_lift =
+                            self.state.editor_host.window_of(row).and_then(|(_, detached)| detached.then_some(row));
+                        self.invalidate();
+                        continue;
                     }
                     Request::Repaint(row) => {
                         self.hosted_tick(row);

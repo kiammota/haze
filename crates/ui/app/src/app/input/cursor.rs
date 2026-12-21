@@ -48,6 +48,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         | Drag::BarZoom { .. }
         | Drag::DialogBar { .. }
         | Drag::RackMixer { .. }
+        | Drag::SamplerPitch { .. }
         | Drag::RackLen { .. }
         | Drag::RackLoopLen { .. }
         | Drag::Velocity { .. }
@@ -151,7 +152,9 @@ impl App {
                 | Action::Dlg(crate::dialog::DHit::PathField | crate::dialog::DHit::NameField)
                 | Action::Dlg(crate::dialog::DHit::Form(crate::project_forms::FHit::Field(_))),
             ) => Cursor::Text,
-            Some(Action::Knob(_) | Action::Fader(_) | Action::Tempo) => Cursor::ResizeVertical,
+            Some(
+                Action::Knob(_) | Action::Fader(_) | Action::Tempo | Action::SamplerRoute(_) | Action::SamplerPitch(_),
+            ) => Cursor::ResizeVertical,
             Some(Action::SongPos) => Cursor::ResizeHorizontal,
             Some(Action::PianoVelocity | Action::RackGraphArea | Action::Mix(crate::mixer::MHit::EqGraph)) => {
                 Cursor::Crosshair

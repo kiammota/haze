@@ -9,6 +9,7 @@
 pub mod dsp;
 #[cfg(feature = "editor")]
 pub mod editor;
+pub mod preview;
 pub mod fx;
 pub mod params;
 pub mod stream;
@@ -61,6 +62,9 @@ pub struct Processed {
     pub looped: Option<(usize, usize)>,
     /// Frames of the played sample the whole loaded file stands for (per-note starts are fractions of the file).
     pub file_frames: f64,
+    /// Peak hierarchies built with the sample, outside the audio callback.
+    pub waveform: Option<Arc<preview::Peaks>>,
+    pub raw_waveform: Option<Arc<preview::Peaks>>,
 }
 
 impl Processed {
@@ -505,6 +509,16 @@ impl Shared {
         let version = self.raw_version.load(Ordering::Acquire);
         let key = params.fx_key(self.tempo(), self.rate());
         let dk = params.disk_key();
+        // A slow build must not replace a newer edit (including Undo during a build).
+        let current = || {
+            let current = self.raw_version.load(Ordering::Acquire) == version
+                && params.fx_key(self.tempo(), self.rate()) == key
+                && params.disk_key() == dk;
+            if !current {
+                self.again.store(true, Ordering::Release);
+            }
+            current
+        };
         // What plays now, when it was made for this load.
         let now = self
             .processed
@@ -549,6 +563,9 @@ impl Shared {
             };
             if let Some(disk) = disk {
                 let played = stream::Played::new(disk, &points, old.as_deref());
+                if !current() {
+                    return;
+                }
                 params.frames.store(l.frames as u32, Ordering::Relaxed);
                 self.store(Processed {
                     version,
@@ -560,6 +577,8 @@ impl Shared {
                     disk: Some(Arc::new(played)),
                     looped: lp,
                     file_frames: l.frames as f64,
+                    waveform: None,
+                    raw_waveform: None,
                 });
                 // The file plays from disk: its decoded frames are let go.
                 let mut raw = self.raw.lock().unwrap();
@@ -575,14 +594,34 @@ impl Shared {
             return;
         }
         let raw = self.decoded(version, &path);
-        let built = raw.map(|r| (shared_build(&r, &source, &key), r.frames()));
-        params.frames.store(built.as_ref().map_or(0, |(b, _)| b.sample.frames() as u32), Ordering::Relaxed);
+        let cached_raw_wave = self
+            .processed
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|p| p.version == version)
+            .and_then(|p| p.raw_waveform.clone());
+        let raw_waveform =
+            raw.as_ref().map(|r| cached_raw_wave.clone().unwrap_or_else(|| Arc::new(preview::Peaks::new(r))));
+        let built = raw.as_ref().map(|r| (shared_build(r, &source, &key), r.frames()));
         let (sample, looped, file_frames) = match built {
             Some((b, raw_frames)) => (Some(b.sample), b.looped, raw_frames as f64 * b.per_file_frame),
             None => (None, None, 0.0),
         };
         // Reversed audio clips play a reversed copy (spec: ui/audio-clip-pitch-reverse.md).
         let reversed = sample.as_deref().filter(|_| key.reversed).map(|s| Arc::new(dsp::reversed(s)));
+        let waveform = sample.as_ref().map(|s| {
+            if raw.as_ref().is_some_and(|r| Arc::ptr_eq(r, s)) {
+                raw_waveform.clone().unwrap_or_else(|| Arc::new(preview::Peaks::new(s)))
+            } else {
+                Arc::new(preview::Peaks::new(s))
+            }
+        });
+        // Peak construction can be slow for long recordings. Recheck the edit after it completes.
+        if !current() {
+            return;
+        }
+        params.frames.store(sample.as_ref().map_or(0, |s| s.frames() as u32), Ordering::Relaxed);
         self.store(Processed {
             version,
             key,
@@ -593,6 +632,8 @@ impl Shared {
             disk: None,
             looped,
             file_frames,
+            waveform,
+            raw_waveform,
         });
     }
 
@@ -801,8 +842,7 @@ pub fn block(p: &SamplerParams, tempo: f64, bend: f64) -> dsp::Block {
 
 /// The voices play a processed sample from now on.
 fn take(engine: &mut dsp::Engine, p: &Processed) {
-    engine.sample = p.sample.clone();
-    engine.reversed = p.reversed.clone();
+    engine.set_samples(p.sample.clone(), p.reversed.clone());
     engine.set_disk(p.disk.clone());
     engine.looped = p.looped;
     engine.file_frames = p.file_frames;
@@ -1061,6 +1101,7 @@ plugkit::linked_clap_entry!(LemonSampler);
 
 #[cfg(test)]
 mod tests {
+    mod reverse_history;
     use super::*;
 
     #[test]

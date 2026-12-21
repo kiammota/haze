@@ -302,6 +302,42 @@ pub fn time_from_file(units: f32) -> f64 {
     if units.is_finite() && units >= 1.0 { f64::from(units) / 48.0 } else { 0.0 }
 }
 
+/// The user-facing name. The legacy plugin name and format IDs remain stable for saved projects.
+pub const DISPLAY_NAME: &str = "Haze Sampler";
+
+/// The switch belonging to an envelope control, excluding its switch and the separate LFO controls.
+pub fn envelope_switch(id: &str) -> Option<&'static str> {
+    let (field, switch) = [
+        ("envpan_", "envpan_on"),
+        ("envvol_", "envvol_on"),
+        ("envmodx_", "envmodx_on"),
+        ("envmody_", "envmody_on"),
+        ("envpitch_", "envpitch_on"),
+    ]
+    .into_iter()
+    .find_map(|(prefix, switch)| id.strip_prefix(prefix).map(|field| (field, switch)))?;
+    matches!(field, "delay" | "att" | "hold" | "dec" | "sus" | "rel" | "att_t" | "dec_t" | "rel_t" | "amt" | "tempo")
+        .then_some(switch)
+}
+
+/// The stable parameter ID used by the hosted sampler.
+pub fn parameter_id(id: &str) -> u32 {
+    id.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff
+}
+
+/// Resolve the associated switch for an externally addressed envelope parameter.
+pub fn envelope_switch_id(id: u32) -> Option<u32> {
+    for prefix in ["envpan", "envvol", "envmodx", "envmody", "envpitch"] {
+        for field in ["delay", "att", "hold", "dec", "sus", "rel", "att_t", "dec_t", "rel_t", "amt", "tempo"] {
+            let name = format!("{prefix}_{field}");
+            if parameter_id(&name) == id {
+                return Some(parameter_id(&format!("{prefix}_on")));
+            }
+        }
+    }
+    None
+}
+
 /// One envelope / LFO target of the envelope tab (Panning, Volume, Mod X, Mod Y, Pitch).
 #[derive(Params)]
 pub struct EnvParams {

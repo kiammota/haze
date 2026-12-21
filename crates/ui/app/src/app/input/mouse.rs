@@ -290,12 +290,29 @@ impl App {
                         self.state.session.dirty = true;
                     }
                     self.hint = Cow::Owned(format!("Target mixer track: {}", views::rack::insert_name(v)));
-                    let r = self.hits.iter().rev().find(|h| h.action == Action::RackMixer(ch)).map(|h| h.rect);
+                    let r = self
+                        .hits
+                        .iter()
+                        .rev()
+                        .find(|h| matches!(h.action, Action::RackMixer(i) | Action::SamplerRoute(i) if i == ch))
+                        .map(|h| h.rect);
                     match r {
                         Some(r) => self.damage_rect(r.outset(2.0)),
                         None => self.invalidate(),
                     }
                     self.damage_band(HINT_RECT);
+                }
+                Drag::SamplerPitch { row, y0, v0 } => {
+                    if let Some(c) = self.state.session.project.channels.get(row) {
+                        let range = i32::from(c.misc.pitch_range.max(1)) * 100;
+                        let v = (v0 + ((y0 - y) * (2 * range) as f32 / 1024.0).round() as i32).clamp(-range, range);
+                        if c.pitch_cents != v {
+                            self.channel_control(row, ChannelControl::Pitch, |c| c.pitch_cents = v);
+                        }
+                        self.hint = Cow::Owned(format!("Channel pitch: {v:+} cents"));
+                        self.damage_rect(self.state.win_area(Win::Hosted(row)));
+                        self.damage_band(HINT_RECT);
+                    }
                 }
                 Drag::RackPaint { row, on, last } => {
                     if let Some(k) = views::rack::step_at(&self.state, x)

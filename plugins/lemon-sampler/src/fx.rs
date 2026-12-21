@@ -176,26 +176,32 @@ fn round(x: f64) -> i64 {
     x.round_ties_even() as i64
 }
 
+/// Inclusive file-frame bounds used by the start/length controls.
+pub(crate) fn cut_range(n: usize, start: f64, length: f64) -> Option<(usize, usize)> {
+    if n == 0 {
+        return None;
+    }
+    let n = n as i64;
+    let m = (n - 1) as f64;
+    let mut a = round(start * m);
+    let mut b = a + round(length * (1.0 - start) * m);
+    if b - a < 41 {
+        if a < n - 42 {
+            b = (b + 41).min(n - 1);
+        } else {
+            a -= 41;
+        }
+    }
+    let a = a.clamp(0, n - 1);
+    Some((a as usize, b.clamp(a, n - 1) as usize))
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // 1. Start and length
 
 /// Keeps the frames the start and length select, declicks the new edges, and moves the loop with the frames.
 fn cut(s: &mut Sides, lp: Option<(usize, usize)>, start: f64, length: f64, rate: f64) -> Option<(usize, usize)> {
-    let n = s[0].len() as i64;
-    let m = (n - 1) as f64;
-    let mut i0 = round(start * m);
-    let mut i1 = i0 + round(length * (1.0 - start) * m);
-    if i1 - i0 < 41 {
-        if i0 < n - 42 {
-            i1 = (i1 + 41).min(n - 1);
-        } else {
-            i0 -= 41;
-        }
-    }
-    // (Haze) Out-of-range values stay inside the sample.
-    let i0 = i0.clamp(0, n - 1);
-    let i1 = i1.clamp(i0, n - 1);
-    let (a, b) = (i0 as usize, i1 as usize);
+    let (a, b) = cut_range(s[0].len(), start, length)?;
     for side in s.iter_mut() {
         *side = side[a..=b].to_vec();
     }

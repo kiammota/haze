@@ -11,6 +11,7 @@ use lemon_sampler::{editor as sampler, params::SamplerParams, view, Shared};
 use ui::{Canvas, RasterImage, Rect};
 
 use crate::app::WinState;
+use crate::views::sampler_route::SamplerViewport;
 
 #[cfg(test)]
 mod raster_tests;
@@ -108,21 +109,25 @@ impl InlineSampler {
     }
 
     pub(crate) fn needs_paint(&self) -> bool {
-        self.last_paint != Some(self.stamp())
+        // Native editors poll this too. Inline editors must rebuild even when transport is stopped
+        // and no audio callback is available to request a new processed sample.
+        if self.shared.stale(&self.params) {
+            self.shared.precompute_async(&self.params);
+        }
+        self.near.ready() || self.last_paint != Some(self.stamp())
     }
 
     /// Paint the same sampler view used by its native editor into the shared workspace.
     pub(crate) fn paint(&mut self, canvas: &mut Canvas, body: Rect, palette: &theme::Palette) {
         self.logic.vals.expire();
+        let near_changed = self.near.poll();
         let stamp = self.stamp();
         self.last_paint = Some(stamp);
-        let k = (body.w / view::EDITOR_W as f32).min(body.h / view::EDITOR_H as f32).clamp(0.0, 1.0);
-        let (w, h) = (view::EDITOR_W as f32 * k, view::EDITOR_H as f32 * k);
-        let area = Rect::new(body.cx() - w * 0.5, body.y, w, h);
-        self.viewport.set(area);
-        if k <= 0.0 {
+        let Some(viewport) = SamplerViewport::new(body) else {
+            self.viewport.set(Rect::default());
             return;
-        }
+        };
+        self.viewport.set(viewport.rect);
         canvas.push_clip(body);
         canvas.fill_rect(body, palette.window_title);
         let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
@@ -134,7 +139,7 @@ impl InlineSampler {
             wave_generation: theme::waves::generation(),
             path,
         };
-        if self.paint_key.as_ref() != Some(&key) || self.raster.is_none() {
+        if near_changed || self.paint_key.as_ref() != Some(&key) || self.raster.is_none() {
             SCRATCH.with(|scratch| {
                 let mut scratch = scratch.borrow_mut();
                 let (c, full) = scratch.get_or_insert_with(|| {
@@ -143,7 +148,7 @@ impl InlineSampler {
                         vec![0; (view::W * view::H) as usize],
                     )
                 });
-                let shown = sampler::Shown::of(&self.shared, &self.logic.view, Some(&mut self.near));
+                let shown = sampler::Shown::live(&self.shared, &self.params, &self.logic.view, Some(&mut self.near));
                 let bits = (self.shared.bits.load(std::sync::atomic::Ordering::Relaxed) & 0x1ff) as u16;
                 let ver = self.shared.version();
                 let spectrum = if self.logic.view.spectrum {
@@ -172,7 +177,7 @@ impl InlineSampler {
         }
         if let Some(image) = &self.raster {
             // RasterImage records the same geometry for the GPU and CPU paths.
-            canvas.raster(area, image);
+            canvas.raster(viewport.rect, image);
         }
         canvas.pop_clip();
     }
@@ -244,8 +249,7 @@ impl InlineSampler {
             && plugin.lock().is_ok_and(|mut plugin| {
                 let mut changed = false;
                 for (id, old, v) in edits {
-                    let hash =
-                        id.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff;
+                    let hash = lemon_sampler::params::parameter_id(&id);
                     if plugin.set_param(hash, f64::from(v)) {
                         changed = true;
                         let (old, value) = (f64::from(old), f64::from(v));
@@ -341,7 +345,10 @@ fn menu_items(row: usize, menu: &sampler::MenuDef, commands: &mut Vec<sampler::C
 }
 
 pub(super) fn param_index(s: &crate::app::State, row: usize, id: &str) -> Option<usize> {
-    let hash = id.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff;
+    let hash = id
+        .strip_prefix('#')
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or_else(|| lemon_sampler::params::parameter_id(id));
     if let Some(list) = s.session.params.lists.get(&row) {
         return list.params.iter().position(|p| p.id == hash);
     }
@@ -366,11 +373,11 @@ impl crate::app::App {
                 self.record_plugin_param(row, index, value);
             }
         }
-        for (id, from, to) in completed {
-            if let Some(index) = param_index(&self.state, row, &id) {
-                crate::control_ui::param_set(&mut self.state, row, index, Some(from), to);
-            }
-        }
+        let edits = completed
+            .into_iter()
+            .filter_map(|(id, from, to)| Some((param_index(&self.state, row, &id)?, Some(from), to)))
+            .collect();
+        crate::control_ui::param_set_many(&mut self.state, row, edits);
     }
 
     /// Forward hover changes to the composed editor without reprocessing its parameters.

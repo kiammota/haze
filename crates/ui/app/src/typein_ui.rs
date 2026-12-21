@@ -49,6 +49,7 @@ pub fn target_name(s: &State, t: Target) -> String {
             u.name()
         ),
         Target::RackTrack(_) => "Target mixer track".into(),
+        Target::RackPitch(_) => "Channel pitch".into(),
         Target::RackLed(_) => "Channel on / off".into(),
         Target::Tempo => "Tempo".into(),
         Target::Member(m, k, id, wet) => crate::container::level_name(&s.session, m, k, id, wet),
@@ -74,6 +75,7 @@ pub fn get(s: &State, t: Target) -> Option<f64> {
             crate::mixer::track(&s.session, m).map(|t| f64::from(if input { t.latency_in } else { t.latency_out }))
         }
         Target::RackTrack(r) => s.session.project.channels.get(r).map(|c| f64::from(c.mixer_track)),
+        Target::RackPitch(r) => s.session.project.channels.get(r).map(|c| f64::from(c.pitch_cents)),
         Target::RackLed(r) => s.session.project.channels.get(r).map(|c| if c.enabled { 1.0 } else { 0.0 }),
         Target::Tempo => Some(s.tempo()),
         Target::Member(m, k, id, wet) => crate::container::level(&s.session, m, k, id, wet).map(f64::from),
@@ -102,10 +104,7 @@ fn set(s: &mut State, t: Target, v: f64) {
             }
         }
         Target::Param(key, index) => {
-            let before = crate::params_ui::param_value(s, key, index);
-            if crate::params_ui::set_param_value(s, key, index, v) {
-                crate::control_ui::param_set(s, key, index, before, v);
-            } else {
+            if !crate::params_ui::set_user_param(s, key, index, v) {
                 s.message = Some("The plugin did not take the value".into());
             }
         }
@@ -120,6 +119,20 @@ fn set(s: &mut State, t: Target, v: f64) {
                 && let Some(e) = crate::rack::set_mixer_track(s, r, track, None)
             {
                 s.message = Some(e);
+            }
+        }
+        Target::RackPitch(r) => {
+            let Some(ch) = s.session.project.channels.get(r) else { return };
+            let range = i32::from(ch.misc.pitch_range.max(1)) * 100;
+            let pitch = (v.round() as i32).clamp(-range, range);
+            if ch.pitch_cents != pitch {
+                let mut c = crate::control::command::Command::set_channel(ch.id.0);
+                if let crate::control::command::Command::SetChannel { pitch: p, .. } = &mut c {
+                    *p = Some(pitch);
+                }
+                if let Err(e) = crate::control_ui::command(s, "Channel pitch", None, vec![c]) {
+                    s.message = Some(e);
+                }
             }
         }
         Target::RackLed(r) => {
@@ -166,6 +179,10 @@ pub fn position(s: &State, t: Target) -> Option<f64> {
     let v = get(s, t)?;
     match t {
         Target::RackTrack(_) => Some(v / f64::from(crate::mixer::max_insert(&s.session.project).max(1))),
+        Target::RackPitch(r) => {
+            let range = f64::from(s.session.project.channels.get(r)?.misc.pitch_range.max(1)) * 100.0;
+            Some(0.5 + v / (2.0 * range))
+        }
         Target::RackLed(_) => Some(v),
         // The tempo's automation value: 10 BPM at 0, 522 at 1 (spec: ui/tempo-menu.md, 97.5 BPM copies as 17 %).
         Target::Tempo => Some(crate::playlist::tempo_value(v)),
@@ -179,6 +196,11 @@ pub fn at_position(s: &State, t: Target, p: f64) -> f64 {
     let p = p.clamp(0.0, 1.0);
     match t {
         Target::RackTrack(_) => (p * f64::from(crate::mixer::max_insert(&s.session.project))).round(),
+        Target::RackPitch(r) => {
+            let range =
+                s.session.project.channels.get(r).map_or(100.0, |c| f64::from(c.misc.pitch_range.max(1)) * 100.0);
+            (p * 2.0 - 1.0) * range
+        }
         Target::Tempo => TEMPO_MIN + p * (TEMPO_MAX - TEMPO_MIN),
         _ => {
             if p >= 0.5 {
@@ -215,6 +237,7 @@ pub fn text(s: &State, t: Target, norm: bool) -> String {
         Unit::Percent => format!("{:.0}%", n * 100.0),
         Unit::Hz => short(440.0 * 2f64.powf(bipolar), 11),
         Unit::Track => crate::views::rack::insert_name(n as u16),
+        Unit::Cents => format!("{n:+.0}c"),
         Unit::Switch => if n >= 0.5 { "On" } else { "Off" }.into(),
         Unit::Bpm => short(n, 3),
         Unit::Plain | Unit::Latency => short(n, 4),
@@ -269,6 +292,7 @@ pub fn parse(t: Target, norm: bool, text: &str) -> Option<f64> {
             let (hz, _) = number(strip_suffix_ci(text, "hz"))?;
             (hz > 0.0).then(|| 0.5 + (1200.0 * (hz / 440.0).log2()).clamp(-1200.0, 1200.0) / 2400.0)
         }
+        Unit::Cents => number(strip_suffix_ci(text, "c")).filter(|(_, pct)| !pct).map(|(v, _)| v),
         // A track number, with or without "Bus" (or the original's "Insert") before it; "Master" or "M" is 0. Above the
         // last bus: the last.
         Unit::Track => {

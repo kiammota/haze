@@ -101,6 +101,19 @@ pub(crate) enum InlineEditor {
 }
 
 impl InlineEditor {
+    /// Refresh host-owned controls after automation or another editor changes a parameter.
+    pub(crate) fn sync_host_parameters(&mut self, list: &session::params::List) -> bool {
+        let Self::Plugin(editor) = self else { return false };
+        if !editor.view.wants_parameter_sync() || !editor.gestures.is_empty() || editor.values == list.values {
+            return false;
+        }
+        editor.values.clone_from(&list.values);
+        for (&id, &value) in &editor.values {
+            editor.view.sync_parameter(id, value);
+        }
+        true
+    }
+
     pub(crate) fn sampler_editor(
         params: std::sync::Arc<lemon_sampler::params::SamplerParams>,
         shared: std::sync::Arc<lemon_sampler::Shared>,
@@ -227,7 +240,7 @@ impl HostedEditor {
     }
 
     pub(crate) fn new(factory: &api::EditorFactory, hosted: &session::plugins::Hosted, offset: f32) -> Self {
-        let view = (factory.0)();
+        let mut view = (factory.0)();
         let (w, h) = view.size();
         let mut values = BTreeMap::new();
         let mut known = None;
@@ -244,6 +257,9 @@ impl HostedEditor {
                 }
             }
             known = p.save_state().filter(|s| s.len() <= 1 << 20);
+        }
+        for (&id, &value) in &values {
+            view.sync_parameter(id, value);
         }
         Self {
             window: Cell::new(WinState {
@@ -318,6 +334,9 @@ impl HostedEditor {
                     self.values.insert(id, value);
                 }
             }
+        }
+        for (&id, &value) in &self.values {
+            self.view.sync_parameter(id, value);
         }
     }
 

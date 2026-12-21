@@ -10,6 +10,7 @@ mod audio_2;
 mod audio_3;
 mod audio_4;
 mod audio_5;
+mod sampler_history;
 mod interaction_1;
 mod interaction_2;
 mod interaction_3;
