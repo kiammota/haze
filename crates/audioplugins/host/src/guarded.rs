@@ -329,6 +329,9 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn has_editor(&self) -> bool {
         self.look(false, |p| p.has_editor())
     }
+    fn editor_unavailable_reason(&self) -> Option<String> {
+        self.look(None, |p| p.editor_unavailable_reason())
+    }
     fn editor_open(&self) -> bool {
         self.look(false, |p| p.editor_open())
     }

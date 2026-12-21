@@ -96,6 +96,8 @@ impl Default for Prefs {
 
 const PREFS_FILE: &str = "plugins.json";
 const CACHE_FILE: &str = "plugin_cache.json";
+/// Version of the scanner's validation contract, independent of user preferences.
+const SCAN_VERSION: u32 = 3;
 
 /// Reads a JSON file from the user folder (nothing under test: tests never see the user's files).
 fn read_json<T: for<'de> Deserialize<'de>>(name: &str) -> Option<T> {
@@ -103,7 +105,7 @@ fn read_json<T: for<'de> Deserialize<'de>>(name: &str) -> Option<T> {
         return None;
     }
     let bytes = std::fs::read(paths::user_file(name)?).ok()?;
-    serde_json::from_slice(&bytes).map_err(|e| eprintln!("lemonstudio: {name}: {e}")).ok()
+    serde_json::from_slice(&bytes).map_err(|e| eprintln!("haze: {name}: {e}")).ok()
 }
 
 /// Writes a JSON file into the user folder through a temporary file, so a failed write keeps the old one.
@@ -119,10 +121,10 @@ fn write_json<T: Serialize>(name: &str, v: &T) {
     match serde_json::to_vec_pretty(v) {
         Ok(text) if std::fs::write(&tmp, &text).is_ok() => {
             if let Err(e) = std::fs::rename(&tmp, &p) {
-                eprintln!("lemonstudio: {name}: {e}");
+                eprintln!("haze: {name}: {e}");
             }
         }
-        _ => eprintln!("lemonstudio: could not write {name}"),
+        _ => eprintln!("haze: could not write {name}"),
     }
 }
 
@@ -301,7 +303,7 @@ pub struct FileScan {
     pub format: String,
     #[serde(default)]
     pub size: u64,
-    /// Seconds since 1970.
+    /// Nanoseconds since 1970. The cache version changes if the timestamp unit changes.
     #[serde(default)]
     pub modified: u64,
     pub status: Status,
@@ -320,9 +322,16 @@ pub struct Cache {
     pub files: Vec<FileScan>,
 }
 
+impl FileScan {
+    /// A partially successful scan can still contain classes that failed to initialize.
+    fn has_errors(&self) -> bool {
+        self.status.failed() || (self.status == Status::Ok && !self.error.is_empty())
+    }
+}
+
 impl Cache {
     pub fn load() -> Option<Cache> {
-        read_json(CACHE_FILE)
+        read_json::<Cache>(CACHE_FILE).filter(|cache| cache.version == SCAN_VERSION)
     }
 
     pub fn save(&self) {
@@ -339,7 +348,7 @@ impl Cache {
     }
 
     fn errors(&self) -> usize {
-        self.files.iter().filter(|f| f.status.failed()).count()
+        self.files.iter().filter(|f| f.has_errors()).count()
     }
 }
 
@@ -533,8 +542,11 @@ pub fn stamp(path: &Path, format: Format) -> (u64, u64) {
     };
     let file = if module.exists() { module } else { path.to_path_buf() };
     let Ok(md) = std::fs::metadata(&file) else { return (0, 0) };
-    let modified =
-        md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+    let modified = md
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX));
     (if md.is_dir() { 0 } else { md.len() }, modified)
 }
 
@@ -545,6 +557,8 @@ pub enum Mode {
     Changed,
     /// Every file (Rescan all).
     All,
+    /// Rescan one cached file while retaining the other unchanged results.
+    One(usize),
 }
 
 /// What scanning one file gave.
@@ -583,12 +597,19 @@ pub fn sweep(
     for (i, f) in found.iter().enumerate() {
         let (size, modified) = stamp(&f.path, f.format);
         let prev = old_by.get(&(path_key(&f.path), f.format.as_str()));
+        let selected = match mode {
+            Mode::All => true,
+            Mode::Changed => false,
+            Mode::One(index) => old
+                .files
+                .get(index)
+                .is_some_and(|p| same_path(Path::new(&p.path), &f.path) && p.format == f.format.as_str()),
+        };
         match prev {
             Some(p)
-                if mode == Mode::Changed
-                    && p.size == size
-                    && p.modified == modified
-                    && !(p.status.failed() && rescan_errors) =>
+                if !selected
+                    && (mode != Mode::Changed
+                        || (p.size == size && p.modified == modified && !(p.has_errors() && rescan_errors))) =>
             {
                 files[i] = Some((*p).clone());
             }
@@ -628,7 +649,7 @@ pub fn sweep(
             });
         }
     });
-    Cache { version: 1, files: results.into_inner().unwrap_or_default().into_iter().flatten().collect() }
+    Cache { version: SCAN_VERSION, files: results.into_inner().unwrap_or_default().into_iter().flatten().collect() }
 }
 
 /// What changed between two scans (§4 "Results").
@@ -958,6 +979,12 @@ pub fn table(
     missing: &HashSet<String>,
 ) -> Vec<TableRow> {
     let mut rows = Vec::new();
+    let warnings: HashMap<(&str, &str), &str> = cache
+        .files
+        .iter()
+        .filter(|f| f.status == Status::Ok && !f.error.is_empty())
+        .map(|f| ((f.path.as_str(), f.format.as_str()), f.error.as_str()))
+        .collect();
     for (list, kind) in [(available, Kind::Instrument), (effects, Kind::Effect)] {
         let into = combined_into(list, prefs, missing);
         for (i, a) in list.iter().enumerate() {
@@ -968,9 +995,15 @@ pub fn table(
             }
             let builtin = crate::project_plugins::is_builtin(d);
             let path = d.path.to_string_lossy().into_owned();
-            let note = into[i]
+            let mut note = into[i]
                 .map(|j| format!("Listed as {} ({})", list[j].desc.name, format_label(list[j].desc.format)))
                 .unwrap_or_default();
+            if let Some(warning) = warnings.get(&(path.as_str(), d.format.as_str())) {
+                if !note.is_empty() {
+                    note.push_str(". ");
+                }
+                note.push_str(warning);
+            }
             rows.push(TableRow {
                 name: d.name.clone(),
                 format: format_label(d.format),
@@ -1034,7 +1067,12 @@ pub fn sort_filter(rows: &[TableRow], col: Col, rev: bool, find: &str) -> Vec<Ta
     let find = find.trim().to_lowercase();
     let mut v: Vec<TableRow> = rows
         .iter()
-        .filter(|r| find.is_empty() || [&r.name, &r.vendor, &r.file].iter().any(|s| s.to_lowercase().contains(&find)))
+        .filter(|r| {
+            find.is_empty()
+                || [&r.name, &r.vendor, &r.file].iter().any(|s| s.to_lowercase().contains(&find))
+                || crate::project_plugins::display_name(&r.name).to_lowercase().contains(&find)
+                || crate::project_plugins::display_name(&r.vendor).to_lowercase().contains(&find)
+        })
         .cloned()
         .collect();
     let text = |r: &TableRow| -> String {
@@ -1177,6 +1215,19 @@ pub fn fake(name: &str, kind: Kind) -> Available {
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    #[test]
+    fn external_legacy_sampler_remains_identifiable_and_searchable_by_its_display_name() {
+        let plugin = fake("Lemon Sampler", Kind::Instrument);
+        let uid = plugin.desc.uid();
+        let rows = table(&[plugin], &[], &Cache::default(), &Prefs::default(), &HashSet::new());
+        let found = sort_filter(&rows, Col::Name, false, "Haze Sampler");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Lemon Sampler");
+        assert_eq!(found[0].uid, uid);
+        assert_eq!(crate::project_plugins::display_name(&found[0].name), "Haze Sampler");
+        assert_eq!(sort_filter(&rows, Col::Name, false, "Lemon Sampler").len(), 1);
+    }
 
     fn desc(format: Format, id: &str, name: &str, vendor: &str, kind: Kind, features: &[&str]) -> Descriptor {
         Descriptor {
@@ -1479,6 +1530,96 @@ mod tests {
         sweep(&found(&["B.clap", "Bad.clap"]), &next, Mode::All, false, 1, &scan, &progress);
         assert_eq!(take().len(), 2);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn rescan_one_keeps_other_files_and_rechecks_the_selected_file() {
+        let d = temp("rescan_one");
+        let found: Vec<_> = ["A.clap", "B.clap"]
+            .into_iter()
+            .map(|name| {
+                let path = d.join(name);
+                std::fs::write(&path, b"plugin").unwrap();
+                Found { path, format: Format::Clap }
+            })
+            .collect();
+        let scanned = Mutex::new(Vec::new());
+        let scan = |path: &Path, _: Format| {
+            scanned.lock().unwrap().push(path.to_path_buf());
+            Scanned::failed(Status::Error, "test")
+        };
+        let progress = |_: usize, _: usize, _: &Path| {};
+        let first = sweep(&found, &Cache::default(), Mode::All, false, 1, &scan, &progress);
+        scanned.lock().unwrap().clear();
+        let next = sweep(&found, &first, Mode::One(1), true, 1, &scan, &progress);
+        assert_eq!(*scanned.lock().unwrap(), vec![found[1].path.clone()]);
+        assert_eq!(next.files[0], first.files[0]);
+        assert_eq!(next.version, SCAN_VERSION);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn partial_scan_errors_are_retried_only_when_requested() {
+        let d = temp("partial_scan");
+        let path = d.join("Multi.clap");
+        std::fs::write(&path, b"plugin").unwrap();
+        let found = [Found { path, format: Format::Clap }];
+        let attempts = AtomicUsize::new(0);
+        let scan = |_: &Path, _: Format| {
+            attempts.fetch_add(1, Ordering::Relaxed);
+            Scanned {
+                status: Status::Ok,
+                error: "Second class: activation failed".into(),
+                plugins: vec![Record {
+                    id: "working".into(),
+                    name: "Working".into(),
+                    vendor: String::new(),
+                    version: String::new(),
+                    features: Vec::new(),
+                    kind: "instrument".into(),
+                }],
+            }
+        };
+        let progress = |_: usize, _: usize, _: &Path| {};
+        let first = sweep(&found, &Cache::default(), Mode::Changed, false, 1, &scan, &progress);
+        assert_eq!(compare(&Cache::default(), &first).errors, 1);
+        sweep(&found, &first, Mode::Changed, false, 1, &scan, &progress);
+        assert_eq!(attempts.load(Ordering::Relaxed), 1);
+        sweep(&found, &first, Mode::Changed, true, 1, &scan, &progress);
+        assert_eq!(attempts.load(Ordering::Relaxed), 2);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn same_size_plugin_changed_within_a_second_is_rescanned() {
+        use std::fs::{File, FileTimes};
+        use std::time::{Duration, UNIX_EPOCH};
+
+        let d = temp("precise_stamp");
+        let path = d.join("Changed.clap");
+        std::fs::write(&path, b"first").unwrap();
+        let set_time = |millis| {
+            File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_times(FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_millis(millis)))
+                .unwrap();
+        };
+        set_time(1_700_000_000_100);
+        let found = [Found { path: path.clone(), format: Format::Clap }];
+        let attempts = AtomicUsize::new(0);
+        let scan = |_: &Path, _: Format| {
+            attempts.fetch_add(1, Ordering::Relaxed);
+            Scanned::failed(Status::Error, "test")
+        };
+        let progress = |_: usize, _: usize, _: &Path| {};
+        let first = sweep(&found, &Cache::default(), Mode::Changed, false, 1, &scan, &progress);
+        std::fs::write(&path, b"other").unwrap();
+        set_time(1_700_000_000_900);
+        sweep(&found, &first, Mode::Changed, false, 1, &scan, &progress);
+        assert_eq!(attempts.load(Ordering::Relaxed), 2);
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

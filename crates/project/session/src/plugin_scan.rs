@@ -16,7 +16,9 @@ use host::Format;
 
 use crate::plugin_db::{self as db, Cache, Mode, Record, Scanned, Status};
 
-/// The scanner's command-line switch: `lemonstudio --scan-plugin <format> <path>`.
+mod probe;
+
+/// The scanner's command-line switch: `haze --scan-plugin <format> <path>`.
 pub const ARG: &str = "--scan-plugin";
 /// The scanner's one line on standard output starts with this.
 const TAG: &str = "OSSCAN ";
@@ -47,7 +49,13 @@ pub fn child_main(args: &[String]) -> ! {
     let out = match (format, path) {
         (Some(format), Some(path)) => match crate::plugins::load_file(&path, format) {
             Ok(lib) => {
-                let out = serde_json::json!({ "ok": true, "plugins": lib.plugins().iter().map(Record::of).collect::<Vec<_>>() });
+                let result = probe::library(&lib);
+                let out = serde_json::json!({
+                    "ok": result.status == Status::Ok,
+                    "plugins": result.plugins,
+                    "error": result.error,
+                    "crashed": result.status == Status::Crashed
+                });
                 // Dropping it would unload the plugin (on Windows), running the clean-up code this process skips.
                 std::mem::forget(lib);
                 out
@@ -104,8 +112,10 @@ fn parse(line: &str) -> Scanned {
         return Scanned::failed(Status::Error, "the scanner's answer was unreadable");
     };
     if v["ok"].as_bool() == Some(true) {
-        let plugins = serde_json::from_value::<Vec<Record>>(v["plugins"].clone()).unwrap_or_default();
-        return Scanned::ok(plugins);
+        let Ok(plugins) = serde_json::from_value::<Vec<Record>>(v["plugins"].clone()) else {
+            return Scanned::failed(Status::Error, "the scanner returned an invalid plugin list");
+        };
+        return Scanned { status: Status::Ok, error: v["error"].as_str().unwrap_or_default().into(), plugins };
     }
     let error = v["error"].as_str().unwrap_or("the plugin did not load").to_string();
     Scanned::failed(if v["crashed"].as_bool() == Some(true) { Status::Crashed } else { Status::Error }, error)
@@ -177,26 +187,21 @@ pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
     }
 }
 
-/// Scans file `path` in this process (native files, whose libraries load nothing until used; tests).
+/// Scans a file in this process. Production scans use the child process.
 pub fn scan_here(path: &Path, format: Format) -> Scanned {
     match crate::plugins::load_file(path, format) {
-        Ok(lib) => Scanned::ok(lib.plugins().iter().map(Record::of).collect()),
+        Ok(lib) => probe::library(&lib),
         Err(e) => Scanned::failed(Status::Error, e),
     }
 }
 
-/// How the sweep scans one file: a plugin this program cannot load (its file tells) is not tried at all; native files
-/// are scanned in this process (nothing is loaded), the others in a scanner process.
+/// Files known to be incompatible are not loaded. Other files are probed in a scanner process.
 fn scan_file(path: &Path, format: Format) -> Scanned {
     if let Some(why) = unsupported(path, format) {
         return Scanned::failed(Status::Unsupported, why);
     }
     // Tests scan in this process (a test program is no scanner).
-    if format == Format::Native || cfg!(any(test, feature = "test-util")) {
-        scan_here(path, format)
-    } else {
-        scan_in_child(path, format)
-    }
+    if cfg!(any(test, feature = "test-util")) { scan_here(path, format) } else { scan_in_child(path, format) }
 }
 
 /// Why plugin file `path` cannot load in this program, when its file tells without loading it (`vst2::unsupported`).

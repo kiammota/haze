@@ -58,6 +58,27 @@ fn midi_value(v: f64) -> i32 {
     (v.clamp(0.0, 1.0) * rec::MIDI_FULL).round_ties_even() as i32
 }
 
+/// Transport changes are sent under the render lock, before the next plugin call.
+#[derive(Default)]
+struct PlaybackState {
+    requested: bool,
+    sent: bool,
+}
+
+impl PlaybackState {
+    fn update(&mut self, playing: bool) {
+        self.requested = playing;
+    }
+
+    fn take_change(&mut self) -> Option<bool> {
+        if self.requested == self.sent {
+            return None;
+        }
+        self.sent = self.requested;
+        Some(self.sent)
+    }
+}
+
 /// A sounding generator voice.
 struct Live {
     key: u8,
@@ -110,6 +131,7 @@ pub struct NativePlugin {
     next_event: u64,
     pending_reset: bool,
     pending_tempo: bool,
+    playback: PlaybackState,
     levels_dirty: bool,
     kills: Vec<(IntPtr, bool)>,
     releases: Vec<IntPtr>,
@@ -167,6 +189,7 @@ impl NativePlugin {
             next_event: 0,
             pending_reset: false,
             pending_tempo: false,
+            playback: PlaybackState::default(),
             levels_dirty: false,
             kills: Vec::with_capacity(MAX_VOICES),
             releases: Vec::with_capacity(MAX_VOICES),
@@ -233,11 +256,18 @@ impl NativePlugin {
         if self.pending_tempo {
             self.set_tempo(self.bpm);
         }
+        self.send_playback();
         if self.levels_dirty {
             for i in 0..self.voices.len() {
                 self.refresh(i);
             }
             self.levels_dirty = false;
+        }
+    }
+
+    fn send_playback(&mut self) {
+        if let Some(playing) = self.playback.take_change() {
+            self.plugin.set_playing(playing);
         }
     }
 
@@ -574,6 +604,7 @@ impl Instrument for NativePlugin {
     }
 
     fn transport(&mut self, info: &TransportInfo) {
+        self.playback.update(info.playing);
         if info.tempo > 0.0 && (info.tempo - self.bpm).abs() > 1e-6 && self.rate > 0 {
             self.bpm = info.tempo;
             self.pending_tempo = true;
@@ -596,7 +627,7 @@ impl Instrument for NativePlugin {
         if engine_tick {
             self.art_to_tick = 0.0;
         }
-        if !self.renders || self.plugin.stopped().is_some() {
+        if self.plugin.stopped().is_some() {
             self.events.clear();
             return;
         }
@@ -605,6 +636,11 @@ impl Instrument for NativePlugin {
             self.missed_block();
             return;
         };
+        if !self.renders {
+            self.send_playback();
+            self.events.clear();
+            return;
+        }
         self.resume_render();
         self.set_rate(rate);
         let mut events = std::mem::take(&mut self.events);
@@ -692,9 +728,13 @@ impl Drop for NativePlugin {
 }
 
 impl HostedEffect for NativePlugin {
+    fn transport_fx(&mut self, info: &TransportInfo) {
+        Instrument::transport(self, info);
+    }
+
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         // Plugins that process no buffers (controllers, visual plugins) and stopped plugins pass the sound through.
-        if !self.renders || self.plugin.stopped().is_some() {
+        if self.plugin.stopped().is_some() {
             return;
         }
         let lock = self.render_lock.clone();
@@ -702,6 +742,10 @@ impl HostedEffect for NativePlugin {
             self.missed_block();
             return;
         };
+        self.send_playback();
+        if !self.renders {
+            return;
+        }
         if self.pending_reset {
             self.plugin.dispatch(dispatch::FLUSH, 0, 0);
             self.pending_reset = false;
@@ -715,6 +759,9 @@ impl HostedEffect for NativePlugin {
         events.clear();
         self.events = events;
         self.set_rate(rate);
+        if self.pending_tempo {
+            self.set_tempo(self.bpm);
+        }
         let n = left.len().min(right.len());
         let mut off = 0;
         while off < n {
@@ -778,7 +825,8 @@ impl host::Plugin for NativePlugin {
                 self.set_tempo(self.bpm);
             }
             self.plugin.set_enabled(true);
-            self.plugin.set_playing(true);
+            self.plugin.set_playing(false);
+            self.playback = PlaybackState::default();
             self.active = true;
         }
         self.plugin.stopped().is_none()
@@ -950,6 +998,25 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playback_changes_are_sent_once_and_live_audition_stays_stopped() {
+        let mut state = PlaybackState::default();
+        state.update(false);
+        assert_eq!(state.take_change(), None);
+        state.update(true);
+        assert_eq!(state.take_change(), Some(true));
+        state.update(true);
+        assert_eq!(state.take_change(), None);
+        state.update(false);
+        assert_eq!(state.take_change(), Some(false));
+        state.update(false);
+        assert_eq!(state.take_change(), None);
+        // A transition that never reached the plugin needs no dispatch.
+        state.update(true);
+        state.update(false);
+        assert_eq!(state.take_change(), None);
+    }
 
     #[test]
     fn parameter_values_and_names() {

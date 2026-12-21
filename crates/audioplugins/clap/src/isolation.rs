@@ -21,10 +21,13 @@ use engine::{parallel::AudioScope, ChannelLevels, HostedEffect, Instrument, Note
 use host::{Descriptor, Library as HostLibrary, ParamInfo, Plugin as HostPlugin, SharedPlugin};
 use memmap2::{MmapMut, MmapOptions};
 
+mod param_bridge;
+use param_bridge::{ParamBridge, ParamResult};
+
 const MAGIC: [u8; 8] = *b"HZCLAP01";
 const VERSION: u32 = 2;
 const CONTROL_MAGIC: [u8; 4] = *b"HZCP";
-const CONTROL_VERSION: u16 = 2;
+const CONTROL_VERSION: u16 = 3;
 const MAX_CONTROL_BYTES: usize = 64 * 1024 * 1024;
 const MAX_FRAMES: usize = 1024;
 const MAX_EVENTS: usize = 256;
@@ -55,6 +58,8 @@ const MSG_ERROR: u16 = 104;
 const MSG_HEARTBEAT: u16 = 105;
 const MSG_COMPLETE: u16 = 106;
 const MSG_REQUEST_FAILED: u16 = 107;
+const MSG_PARAM_RESULT: u16 = 108;
+const MSG_PARAM_EVENTS: u16 = 109;
 
 static NEXT_MAP: AtomicU64 = AtomicU64::new(1);
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
@@ -262,7 +267,7 @@ enum ControlCommand {
     SaveState(Vec<(u32, f64)>),
     FlushParams(Vec<(u32, f64)>),
     RenderMode(engine::RenderMode),
-    SetParam(u32, f64),
+    SetParam { request: u64, id: u32, value: f64, pending: Vec<(u32, f64)> },
     Shutdown,
 }
 
@@ -278,6 +283,7 @@ struct RemoteState {
 struct ProcessState {
     audio: Arc<SharedMemory>,
     remote: Mutex<RemoteState>,
+    parameters: Mutex<ParamBridge>,
     status: AtomicU8,
     stopped: AtomicBool,
     pending_since_ms: AtomicU64,
@@ -368,6 +374,7 @@ impl ProcessControl {
                 state: Vec::new(),
                 error: None,
             }),
+            parameters: Mutex::new(ParamBridge::default()),
             status: AtomicU8::new(0),
             stopped: AtomicBool::new(false),
             pending_since_ms: AtomicU64::new(0),
@@ -784,6 +791,10 @@ impl HostPlugin for IsolatedPlugin {
         false
     }
 
+    fn editor_unavailable_reason(&self) -> Option<String> {
+        Some("Native CLAP editor unavailable in isolation. Set HAZE_CLAP_IN_PROCESS=1 before launch.".into())
+    }
+
     fn editor_open(&self) -> bool {
         false
     }
@@ -878,20 +889,28 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn set_param(&mut self, id: u32, value: f64) -> bool {
-        if self.parameter(id).is_none() {
+        if !value.is_finite() || !self.parameter(id).is_some_and(|param| !param.read_only) {
             return false;
         }
-        self.flush_pending();
         let value = value.clamp(0.0, 1.0);
-        if !matches!(self.process.request(ControlCommand::SetParam(id, value)), Some(ControlReply::Complete)) {
+        let pending = self.pending_params();
+        let Ok(mut parameters) = self.process.state.parameters.lock() else { return false };
+        let Ok(mut remote) = self.process.state.remote.lock() else { return false };
+        let request = parameters.next_request();
+        if !self.process.send(ControlCommand::SetParam { request, id, value, pending }) {
             return false;
         }
-        if let Ok(mut remote) = self.process.state.remote.lock()
-            && let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id)
-        {
+        parameters.submitted(id, request);
+        if let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id) {
             *current = value;
         }
+        // The command carries the queued automation preceding this edit.
+        self.flushed_params.store(self.events.len(), Ordering::Release);
         true
+    }
+
+    fn take_param_events(&mut self) -> Vec<host::ParamEvent> {
+        self.process.state.parameters.lock().map_or_else(|_| Vec::new(), |mut parameters| parameters.take_events())
     }
 
     fn stopped(&self) -> Option<u32> {
@@ -1125,6 +1144,7 @@ impl From<WireTransport> for TransportInfo {
 
 fn control_writer(mut stdin: impl Write, rx: Receiver<ControlCommand>, state: Arc<ProcessState>) {
     while let Ok(command) = rx.recv() {
+        let expects_reply = !matches!(&command, ControlCommand::SetParam { .. });
         let (kind, payload) = match command {
             ControlCommand::Activate(rate) => (CMD_ACTIVATE, rate.to_le_bytes().to_vec()),
             ControlCommand::LoadState(data) => (CMD_LOAD_STATE, data),
@@ -1134,14 +1154,14 @@ fn control_writer(mut stdin: impl Write, rx: Receiver<ControlCommand>, state: Ar
                 CMD_RENDER_MODE,
                 vec![u8::from(!matches!(mode, engine::RenderMode::Live)), u8::from(mode.high_quality())],
             ),
-            ControlCommand::SetParam(id, value) => {
-                let mut payload = id.to_le_bytes().to_vec();
-                payload.extend_from_slice(&value.to_le_bytes());
-                (CMD_SET_PARAM, payload)
+            ControlCommand::SetParam { request, id, value, pending } => {
+                (CMD_SET_PARAM, param_bridge::encode_request(request, id, value, &pending))
             }
             ControlCommand::Shutdown => (CMD_SHUTDOWN, Vec::new()),
         };
-        state.pending_since_ms.store(now_ms(), Ordering::Release);
+        if expects_reply {
+            state.pending_since_ms.store(now_ms(), Ordering::Release);
+        }
         if let Err(error) = write_frame(&mut stdin, kind, &payload) {
             state.fail(format!("control channel write failed: {error}"));
             break;
@@ -1187,6 +1207,59 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                 if let Ok(mut reply) = state.reply.lock() {
                     *reply = Some(if kind == MSG_COMPLETE { ControlReply::Complete } else { ControlReply::Failed });
                     state.reply_ready.notify_all();
+                }
+            }
+            MSG_PARAM_RESULT => {
+                let result = match param_bridge::decode_result(&payload) {
+                    Ok(result) => result,
+                    Err(error) => {
+                        state.fail(error);
+                        break;
+                    }
+                };
+                if let Ok(mut parameters) = state.parameters.lock()
+                    && parameters.complete(&result)
+                {
+                    if !result.accepted {
+                        hazelog::event!(
+                            hazelog::Level::Warn,
+                            "plugin.parameter",
+                            Some(state.instance_id),
+                            None,
+                            "CLAP rejected parameter {}",
+                            result.id
+                        );
+                    }
+                    if let Some(value) = result.value
+                        && let Ok(mut remote) = state.remote.lock()
+                        && let Some((_, current)) = remote.values.iter_mut().find(|(id, _)| *id == result.id)
+                    {
+                        let changed = *current != value;
+                        *current = value;
+                        if changed {
+                            parameters.receive(host::ParamEvent::Value(result.id, value));
+                        }
+                    }
+                }
+            }
+            MSG_PARAM_EVENTS => {
+                let events = match param_bridge::decode_events(&payload) {
+                    Ok(events) => events,
+                    Err(error) => {
+                        state.fail(error);
+                        break;
+                    }
+                };
+                if let Ok(mut parameters) = state.parameters.lock() {
+                    for event in events {
+                        if parameters.receive(event)
+                            && let host::ParamEvent::Value(id, value) = event
+                            && let Ok(mut remote) = state.remote.lock()
+                            && let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id)
+                        {
+                            *current = value;
+                        }
+                    }
                 }
             }
             MSG_ERROR => {
@@ -1460,8 +1533,10 @@ fn run_worker() -> Result<(), String> {
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
         let mut timing_changed = false;
+        let mut param_events = Vec::new();
         if let Ok(mut p) = plugin.lock() {
             p.idle();
+            param_events = p.take_param_events();
             let timing = (p.latency(), p.tail());
             timing_changed = timing != last_timing;
             last_timing = timing;
@@ -1473,6 +1548,9 @@ fn run_worker() -> Result<(), String> {
                 );
                 break;
             }
+        }
+        for events in param_events.chunks(param_bridge::EVENT_BATCH_SIZE) {
+            write_frame(&mut std::io::stdout(), MSG_PARAM_EVENTS, &param_bridge::encode_events(events))?;
         }
         if timing_changed {
             send_metadata(&plugin)?;
@@ -1722,15 +1800,16 @@ fn handle_command(
         }
         CMD_SET_PARAM => {
             wait_audio_idle(audio)?;
-            let mut input = payload;
-            let id = take_u32(&mut input)?;
-            let value = take_f64(&mut input)?;
+            let (request, id, value, pending) = param_bridge::decode_request(payload)?;
             let mut plugin = plugin.lock().map_err(|_| "CLAP plugin is busy")?;
-            let ok = plugin.set_param(id, value);
-            if ok {
+            apply_pending_params(&mut *plugin, pending)?;
+            let accepted = plugin.set_param(id, value);
+            if accepted {
                 plugin.flush_pending();
             }
-            write_frame(&mut std::io::stdout(), if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
+            let value = plugin.param_value(id).filter(|value| value.is_finite() && (0.0..=1.0).contains(value));
+            let result = ParamResult { request, id, accepted, value };
+            write_frame(&mut std::io::stdout(), MSG_PARAM_RESULT, &param_bridge::encode_result(&result))?;
         }
         CMD_SHUTDOWN => return Ok(true),
         _ => return Err(format!("unsupported CLAP control command {kind}")),
@@ -1982,6 +2061,7 @@ mod tests {
                 state: Vec::new(),
                 error: None,
             }),
+            parameters: Mutex::new(ParamBridge::default()),
             status: AtomicU8::new(1),
             stopped: AtomicBool::new(stopped),
             pending_since_ms: AtomicU64::new(0),
@@ -2096,6 +2176,43 @@ mod tests {
         assert_eq!(read_frame(&mut bytes.as_slice()).unwrap(), (CMD_LOAD_STATE, b"state".to_vec()));
         bytes[4] = 0;
         assert!(read_frame(&mut bytes.as_slice()).is_err());
+    }
+
+    #[test]
+    fn parameter_edits_enqueue_without_waiting_for_the_helper() {
+        let state = test_state(false);
+        {
+            let mut remote = state.remote.lock().unwrap();
+            remote.params.push(ParamInfo {
+                id: 42,
+                name: "Cutoff".into(),
+                unit: String::new(),
+                group: String::new(),
+                min: 0.0,
+                max: 1.0,
+                default: 0.5,
+                steps: 0,
+                automatable: true,
+                read_only: false,
+                hidden: false,
+                bypass: false,
+                enumerated: false,
+            });
+            remote.values.push((42, 0.5));
+        }
+        let (tx, rx) = mpsc::sync_channel(4);
+        let mut plugin = test_plugin(ProcessControl { tx: Some(tx), state, monitor: None, writer: None, reader: None });
+        plugin.param(12, 42, 0.25);
+        assert!(plugin.set_param(42, 0.75));
+        assert_eq!(plugin.param_value(42), Some(0.75));
+        assert!(plugin.pending_params().is_empty());
+        let ControlCommand::SetParam { id, value, pending, .. } = rx.try_recv().unwrap() else {
+            panic!("expected an asynchronous parameter edit");
+        };
+        assert_eq!((id, value), (42, 0.75));
+        assert_eq!(pending, [(42, 0.25)]);
+        assert!(!plugin.set_param(42, f64::NAN));
+        assert!(!plugin.set_param(99, 0.5));
     }
 
     #[test]

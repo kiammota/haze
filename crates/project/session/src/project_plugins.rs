@@ -18,6 +18,34 @@ use flp::wrapper::{self, WRAPPER};
 use host::{Descriptor, Format};
 use model::{Channel, ChannelKind, PluginRef, Project, SlotPlugin};
 
+/// Presentation-only names for the built-in product. Stored plugin names and IDs stay unchanged.
+pub fn display_name(name: &str) -> std::borrow::Cow<'_, str> {
+    let legacy = [("Lemon Sampler", "Haze Sampler"), ("Lemon Studio", "Haze")];
+    for (old, new) in legacy {
+        if name == old {
+            return new.into();
+        }
+        if let Some(suffix) = name.strip_prefix(old).filter(|s| s.starts_with(" (") && s.ends_with(')')) {
+            return format!("{new}{suffix}").into();
+        }
+    }
+    name.into()
+}
+
+#[cfg(test)]
+mod display_name_tests {
+    use super::display_name;
+
+    #[test]
+    fn legacy_names_are_only_changed_for_presentation() {
+        assert_eq!(display_name("Lemon Sampler"), "Haze Sampler");
+        assert_eq!(display_name("Lemon Sampler (CLAP)"), "Haze Sampler (CLAP)");
+        assert_eq!(display_name("Lemon Studio"), "Haze");
+        assert_eq!(display_name("My Lemon Sampler"), "My Lemon Sampler");
+        assert_eq!(crate::plugins::LEMON_SAMPLER, "Lemon Sampler");
+    }
+}
+
 use crate::plugins::{format_name, fx_of, Available, Plugins};
 
 /// A plugin compiled into Haze (its library is this program).

@@ -241,6 +241,10 @@ pub trait Plugin: Instrument + HostedEffect + Send {
 
     /// The plugin has an editor that can be embedded in a host window.
     fn has_editor(&self) -> bool;
+    /// Explain why an editor cannot be embedded, when the host knows the reason.
+    fn editor_unavailable_reason(&self) -> Option<String> {
+        None
+    }
     fn editor_open(&self) -> bool;
     /// Embeds the plugin's editor in `parent` (a host window handle: HWND on Windows); returns its size in pixels.
     /// The host draws the window frame around it (spec: ui/plugin-window.md). `scale` is the parent window's DPI
