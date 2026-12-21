@@ -35,3 +35,4 @@ mod piano_visual;
 mod timeline_selection;
 mod playlist_drop_audit;
 mod rack_drop;
+mod kit_browser;
