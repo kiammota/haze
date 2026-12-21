@@ -99,3 +99,16 @@ Keep one active workstream at a time. Each task should state the reproduction or
 - [CLAP isolation](docs/plugin-process-isolation.md)
 - [HazeTune](docs/haze-tune.md)
 - [Workspace](Cargo.toml)
+
+## Additional release work
+
+- [ ] P0: Investigate and eliminate audio crackling during Channel Rack selection, especially with Hazeum and sustained notes. Verify repeated visual selection preserves the running graph and plugin state. Add regression tests for rapid switching and measure callback timing, underruns, lock contention and allocations under UI load.
+- [ ] P0: Audit audio callbacks, scheduling, buffers, latency, DSP, mixing, resampling, streaming, automation, plugins and live graph changes. Stress prolonged playback during clip drags, knob moves, zoom and window interaction. Validate available Linux, Windows and macOS backends at multiple sample rates and buffer sizes, and record which checks used real hardware.
+- [x] Retain only Moos, Citrus, Salamander, Cobalt and Spearmint themes. Update the selector, registry, settings and tests, with a valid default for removed themes in projects and preferences.
+
+### Validation evidence
+
+- Channel Rack and playlist interaction with a sustained Hazeum note passed 40 consecutive isolated runs. Linked parameter edits use a bounded mailbox during playback. The preparation worker now accesses plugins only after the renderer requests preparation.
+- A 600-second Linux private PulseAudio null-sink stress run at 48 kHz and 512 frames recorded zero underruns, 2,385 edits and 28,801,980 monitored frames. This run preceded the final preparation-worker fix. Physical audio devices and Windows/macOS hardware remain unverified.
+- Large-project measurements used 1,000 clips, 32,000 notes and 64 automation targets. The two-worker render took 4.517 s versus 11.808 s serial with equal energy. The 100,000-clip UI benchmark reduced p95 zoom from 3,768.5 ms to 11.481 ms.
+- Project I/O and sample residency were exercised with 64 channels, 10,000 clips, 64,000 notes and 64 sample files. Cache limits and cancellation are covered by automated tests.
