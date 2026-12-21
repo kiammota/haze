@@ -5,40 +5,6 @@
 
 use super::*;
 
-/// Notes of one key at once (a copy laid on another, or two overlapping in part): each lies on the ones before it,
-/// whose edges show as a stack above it over the time they share, a 2 px layer for each note under it, three at most.
-/// The notes keep their places; only the layers tell that more lie there.
-pub(super) fn stack_edges(ui: &mut Ui, g: &Geom, grid: &Rect, notes: &[Note], ch: Option<u16>) {
-    const LAYER: f32 = 2.0;
-    const MOST: usize = 3;
-    let t = ui.t;
-    // This channel's notes in view, by key, in painting order.
-    let mut keys: std::collections::BTreeMap<u16, Vec<Rect>> = std::collections::BTreeMap::new();
-    for n in notes.iter().filter(|n| Some(n.channel) == ch) {
-        if let Some(r) = g.note_rect(n).filter(|r| r.right() > grid.x && r.x < grid.right()) {
-            keys.entry(n.key).or_default().push(r);
-        }
-    }
-    for rects in keys.values().filter(|v| v.len() > 1) {
-        for (a, r) in rects.iter().enumerate() {
-            let mut layer = 0;
-            for under in rects[..a].iter().rev() {
-                let (x0, x1) = (r.x.max(under.x) + 1.0, r.right().min(under.right()) - 1.0);
-                if x1 - x0 < 1.0 {
-                    continue;
-                }
-                layer += 1;
-                let y = r.y - LAYER * layer as f32;
-                ui.c.fill_rect(Rect::new(x0, y, x1 - x0, 1.0), t.note_rim);
-                ui.c.fill_rect(Rect::new(x0, y + 1.0, x1 - x0, LAYER - 1.0), t.note_bottom);
-                if layer == MOST {
-                    break;
-                }
-            }
-        }
-    }
-}
-
 /// Scroll arrow button (§1a): raised face with a 1 px dark rim and a chevron pointing `dir`
 /// (0 left, 1 right, 2 up, 3 down); a click steps `target` that way.
 pub(super) fn arrow_button(ui: &mut Ui, b: Rect, dir: u8, target: Scroll) {

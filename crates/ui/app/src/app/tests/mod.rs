@@ -27,3 +27,4 @@ mod piano_2;
 mod piano_3;
 mod piano_4;
 mod actions;
+mod piano_overlap_regression;

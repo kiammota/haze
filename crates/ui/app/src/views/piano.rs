@@ -106,7 +106,7 @@ mod frame;
 mod grid;
 mod lanes;
 
-use controls::{arrow_button, corner_button, stack_edges, toolbar};
+use controls::{arrow_button, corner_button, toolbar};
 pub use frame::paint;
 pub(crate) use frame::active_notes;
 use grid::{columns, grid, keyboard, overview, ruler};

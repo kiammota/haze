@@ -97,7 +97,7 @@ impl Geom {
         (lo, hi)
     }
 
-    /// A note covers its row plus the separators above and below (§5).
+    /// The note fills its own pitch row, leaving the lower grid separator visible.
     pub fn note_rect(&self, n: &Note) -> Option<Rect> {
         let key = i32::from(n.key);
         if key > TOP_KEY {
@@ -106,7 +106,7 @@ impl Geom {
         let len = if n.length == 0 { self.step } else { n.length };
         let x = self.x_of(n.position as f32);
         let w = (len as f32 * self.ppt).max(3.0);
-        Some(Rect::new(x, self.y_of(key) - 1.0, w, self.row + 1.0))
+        Some(Rect::new(x, self.y_of(key), w, (self.row - 1.0).max(1.0)))
     }
 }
 
