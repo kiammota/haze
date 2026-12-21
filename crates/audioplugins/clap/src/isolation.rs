@@ -23,6 +23,7 @@ use memmap2::{MmapMut, MmapOptions};
 
 mod param_bridge;
 use param_bridge::{ParamBridge, ParamResult};
+use crate::native_editor::{EditorUpdate, GuiProxy};
 
 const MAGIC: [u8; 8] = *b"HZCLAP01";
 const VERSION: u32 = 2;
@@ -52,6 +53,8 @@ const CMD_SET_PARAM: u16 = 4;
 const CMD_SHUTDOWN: u16 = 5;
 const CMD_FLUSH_PARAMS: u16 = 6;
 const CMD_RENDER_MODE: u16 = 7;
+const CMD_EDITOR_OPEN: u16 = 8;
+const CMD_EDITOR_CLOSE: u16 = 9;
 const MSG_READY: u16 = 101;
 const MSG_STATE: u16 = 103;
 const MSG_ERROR: u16 = 104;
@@ -60,6 +63,11 @@ const MSG_COMPLETE: u16 = 106;
 const MSG_REQUEST_FAILED: u16 = 107;
 const MSG_PARAM_RESULT: u16 = 108;
 const MSG_PARAM_EVENTS: u16 = 109;
+const MSG_EDITOR_CAPABILITY: u16 = 110;
+const MSG_EDITOR_OPENED: u16 = 111;
+const MSG_EDITOR_CLOSED: u16 = 112;
+const MSG_EDITOR_RESIZED: u16 = 113;
+const MSG_EDITOR_FAILED: u16 = 114;
 
 static NEXT_MAP: AtomicU64 = AtomicU64::new(1);
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
@@ -268,6 +276,8 @@ enum ControlCommand {
     FlushParams(Vec<(u32, f64)>),
     RenderMode(engine::RenderMode),
     SetParam { request: u64, id: u32, value: f64, pending: Vec<(u32, f64)> },
+    OpenEditor { parent: usize, scale: f32 },
+    CloseEditor,
     Shutdown,
 }
 
@@ -280,10 +290,30 @@ struct RemoteState {
     error: Option<String>,
 }
 
+#[derive(Default)]
+struct RemoteEditor {
+    supported: bool,
+    status: EditorStatus,
+    size: Option<(u32, u32)>,
+    error: Option<String>,
+    pending_opens: usize,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum EditorStatus {
+    #[default]
+    Closed,
+    Opening,
+    Open,
+    Closing,
+    Failed,
+}
+
 struct ProcessState {
     audio: Arc<SharedMemory>,
     remote: Mutex<RemoteState>,
     parameters: Mutex<ParamBridge>,
+    editor: Mutex<RemoteEditor>,
     status: AtomicU8,
     stopped: AtomicBool,
     pending_since_ms: AtomicU64,
@@ -375,6 +405,7 @@ impl ProcessControl {
                 error: None,
             }),
             parameters: Mutex::new(ParamBridge::default()),
+            editor: Mutex::new(RemoteEditor::default()),
             status: AtomicU8::new(0),
             stopped: AtomicBool::new(false),
             pending_since_ms: AtomicU64::new(0),
@@ -788,26 +819,67 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn has_editor(&self) -> bool {
-        false
+        self.process.state.editor.lock().is_ok_and(|editor| editor.supported)
     }
 
     fn editor_unavailable_reason(&self) -> Option<String> {
-        Some("Native CLAP editor unavailable in isolation. Set HAZE_CLAP_IN_PROCESS=1 before launch.".into())
+        let editor = self.process.state.editor.lock().ok()?;
+        editor.error.clone().or_else(|| {
+            (!editor.supported).then(|| {
+                if cfg!(target_os = "macos") {
+                    "Isolated CLAP editors cannot embed a Cocoa view across processes".into()
+                } else {
+                    "The plugin has no editor for the native window system".into()
+                }
+            })
+        })
     }
 
     fn editor_open(&self) -> bool {
-        false
+        !self.process.state.stopped.load(Ordering::Acquire)
+            && self.process.state.editor.lock().is_ok_and(|editor| {
+                matches!(editor.status, EditorStatus::Opening | EditorStatus::Open | EditorStatus::Closing)
+            })
     }
 
-    fn open_editor(&mut self, _parent: *mut c_void, _scale: f32) -> Result<(u32, u32), String> {
-        Err("The isolated CLAP editor is unavailable. Set HAZE_CLAP_IN_PROCESS=1 to use in-process hosting.".into())
+    fn open_editor(&mut self, parent: *mut c_void, scale: f32) -> Result<(u32, u32), String> {
+        if parent.is_null() || !scale.is_finite() || scale <= 0.0 {
+            return Err("Invalid CLAP editor parent or scale".into());
+        }
+        let mut editor = self.process.state.editor.lock().map_err(|_| "CLAP editor is busy")?;
+        if !editor.supported {
+            return Err("The isolated CLAP editor is unavailable".into());
+        }
+        if !self.process.send(ControlCommand::OpenEditor { parent: parent as usize, scale }) {
+            return Err("Could not request the isolated CLAP editor".into());
+        }
+        editor.status = EditorStatus::Opening;
+        editor.pending_opens += 1;
+        editor.error = None;
+        editor.size = None;
+        // Do not wait for the plugin's GUI creation with the host instance locked.
+        // The real size is delivered asynchronously and polled by the editor frame.
+        Ok(((560.0 * scale) as u32, (437.0 * scale) as u32))
     }
 
     fn editor_size(&self) -> Option<(u32, u32)> {
-        None
+        let editor = self.process.state.editor.lock().ok()?;
+        (editor.status == EditorStatus::Open).then_some(editor.size).flatten()
     }
 
-    fn close_editor(&mut self) {}
+    fn close_editor(&mut self) {
+        let Ok(mut editor) = self.process.state.editor.lock() else { return };
+        if !matches!(editor.status, EditorStatus::Opening | EditorStatus::Open) {
+            return;
+        }
+        if self.process.send(ControlCommand::CloseEditor) {
+            editor.status = EditorStatus::Closing;
+        } else {
+            editor.status = EditorStatus::Failed;
+            editor.error = Some("Could not close the isolated CLAP editor".into());
+            self.process.state.fail("CLAP editor close request failed");
+        }
+    }
 
     fn save_state(&self) -> Option<Vec<u8>> {
         let params = self.pending_params();
@@ -1144,7 +1216,10 @@ impl From<WireTransport> for TransportInfo {
 
 fn control_writer(mut stdin: impl Write, rx: Receiver<ControlCommand>, state: Arc<ProcessState>) {
     while let Ok(command) = rx.recv() {
-        let expects_reply = !matches!(&command, ControlCommand::SetParam { .. });
+        let expects_reply = !matches!(
+            &command,
+            ControlCommand::SetParam { .. } | ControlCommand::OpenEditor { .. } | ControlCommand::CloseEditor
+        );
         let (kind, payload) = match command {
             ControlCommand::Activate(rate) => (CMD_ACTIVATE, rate.to_le_bytes().to_vec()),
             ControlCommand::LoadState(data) => (CMD_LOAD_STATE, data),
@@ -1157,6 +1232,12 @@ fn control_writer(mut stdin: impl Write, rx: Receiver<ControlCommand>, state: Ar
             ControlCommand::SetParam { request, id, value, pending } => {
                 (CMD_SET_PARAM, param_bridge::encode_request(request, id, value, &pending))
             }
+            ControlCommand::OpenEditor { parent, scale } => {
+                let mut payload = (parent as u64).to_le_bytes().to_vec();
+                payload.extend_from_slice(&scale.to_le_bytes());
+                (CMD_EDITOR_OPEN, payload)
+            }
+            ControlCommand::CloseEditor => (CMD_EDITOR_CLOSE, Vec::new()),
             ControlCommand::Shutdown => (CMD_SHUTDOWN, Vec::new()),
         };
         if expects_reply {
@@ -1259,6 +1340,54 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                         {
                             *current = value;
                         }
+                    }
+                }
+            }
+            MSG_EDITOR_CAPABILITY => {
+                if payload.as_slice() != [0] && payload.as_slice() != [1] {
+                    state.fail("Invalid CLAP editor capability");
+                    break;
+                }
+                if let Ok(mut editor) = state.editor.lock() {
+                    editor.supported = payload[0] != 0;
+                }
+            }
+            MSG_EDITOR_OPENED | MSG_EDITOR_RESIZED => {
+                let mut input = payload.as_slice();
+                let size = take_u32(&mut input).and_then(|width| take_u32(&mut input).map(|height| (width, height)));
+                let Ok((width, height)) = size else {
+                    state.fail("Invalid CLAP editor size");
+                    break;
+                };
+                if width == 0 || height == 0 || !input.is_empty() {
+                    state.fail("Invalid CLAP editor size");
+                    break;
+                }
+                if let Ok(mut editor) = state.editor.lock() {
+                    if kind == MSG_EDITOR_OPENED {
+                        editor.pending_opens = editor.pending_opens.saturating_sub(1);
+                    }
+                    if editor.pending_opens == 0 && editor.status != EditorStatus::Closing {
+                        editor.status = EditorStatus::Open;
+                        editor.size = Some((width, height));
+                    }
+                }
+            }
+            MSG_EDITOR_CLOSED => {
+                if let Ok(mut editor) = state.editor.lock()
+                    && editor.status != EditorStatus::Opening
+                {
+                    editor.status = EditorStatus::Closed;
+                    editor.size = None;
+                }
+            }
+            MSG_EDITOR_FAILED => {
+                if let Ok(mut editor) = state.editor.lock() {
+                    editor.pending_opens = editor.pending_opens.saturating_sub(1);
+                    if editor.pending_opens == 0 {
+                        editor.status = EditorStatus::Failed;
+                        editor.size = None;
+                        editor.error = Some(String::from_utf8_lossy(&payload).into_owned());
                     }
                 }
             }
@@ -1480,7 +1609,8 @@ fn run_worker() -> Result<(), String> {
     let _ = parent_id;
     crate::set_main_thread();
     let library = crate::Library::load(&plugin_path)?;
-    let plugin = library.create(&id)?;
+    let (plugin, mut editor) = library.create_with_editor(&id)?;
+    write_frame(&mut std::io::stdout(), MSG_EDITOR_CAPABILITY, &[u8::from(editor.is_some())])?;
     let uid = plugin.lock().map_err(|_| "CLAP plugin is busy")?.desc().uid();
     hazelog::event!(
         hazelog::Level::Info,
@@ -1510,13 +1640,19 @@ fn run_worker() -> Result<(), String> {
         }
     };
     let mut last_heartbeat = Instant::now();
+    let mut last_idle = Instant::now();
     let mut last_timing = (0, 0);
     let mut stop = false;
     let mut reader_finished = false;
     let mut loop_result = Ok(());
     while !stop && audio.header().shutdown.load(Ordering::Acquire) == 0 {
-        match rx.recv_timeout(Duration::from_millis(250)) {
-            Ok((kind, payload)) => match handle_command(&plugin, &audio, kind, &payload, instance_id) {
+        let interval = if editor.as_ref().is_some_and(GuiProxy::is_open) {
+            Duration::from_millis(8)
+        } else {
+            Duration::from_millis(250)
+        };
+        match rx.recv_timeout(interval) {
+            Ok((kind, payload)) => match handle_command(&plugin, &audio, &mut editor, kind, &payload, instance_id) {
                 Ok(done) => {
                     stop = done;
                     reader_finished = done;
@@ -1532,10 +1668,33 @@ fn run_worker() -> Result<(), String> {
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
+        if let Some(gui) = editor.as_mut() {
+            crate::native_editor::pump_events();
+            match gui.tick() {
+                Ok(Some(EditorUpdate::Resize(width, height))) => {
+                    write_editor_size(MSG_EDITOR_RESIZED, width, height)?;
+                }
+                Ok(Some(EditorUpdate::Closed)) => {
+                    write_frame(&mut std::io::stdout(), MSG_EDITOR_CLOSED, &[])?;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    write_frame(&mut std::io::stdout(), MSG_EDITOR_FAILED, error.as_bytes())?;
+                }
+            }
+        }
         let mut timing_changed = false;
         let mut param_events = Vec::new();
-        if let Ok(mut p) = plugin.lock() {
-            p.idle();
+        // GUI callbacks run outside the processor lock. Routine housekeeping keeps its
+        // original cadence, while open editors can drain parameter events more promptly.
+        let do_idle = last_idle.elapsed() >= Duration::from_millis(250);
+        if (do_idle || editor.as_ref().is_some_and(GuiProxy::is_open))
+            && let Ok(mut p) = plugin.try_lock()
+        {
+            if do_idle {
+                p.idle();
+                last_idle = Instant::now();
+            }
             param_events = p.take_param_events();
             let timing = (p.latency(), p.tail());
             timing_changed = timing != last_timing;
@@ -1562,6 +1721,10 @@ fn run_worker() -> Result<(), String> {
             last_heartbeat = Instant::now();
         }
     }
+    if let Some(gui) = editor.as_mut() {
+        let _ = gui.close();
+    }
+    drop(editor);
     audio.header().shutdown.store(1, Ordering::Release);
     let reader_result = if reader_finished {
         reader.join().map_err(|_| "CLAP command reader thread panicked".to_string())
@@ -1717,9 +1880,16 @@ fn apply_pending_params(plugin: &mut dyn HostPlugin, payload: &[u8]) -> Result<(
     Ok(())
 }
 
+fn write_editor_size(kind: u16, width: u32, height: u32) -> Result<(), String> {
+    let mut payload = width.to_le_bytes().to_vec();
+    payload.extend_from_slice(&height.to_le_bytes());
+    write_frame(&mut std::io::stdout(), kind, &payload)
+}
+
 fn handle_command(
     plugin: &SharedPlugin,
     audio: &SharedMemory,
+    editor: &mut Option<GuiProxy>,
     kind: u16,
     payload: &[u8],
     instance_id: u64,
@@ -1810,6 +1980,28 @@ fn handle_command(
             let value = plugin.param_value(id).filter(|value| value.is_finite() && (0.0..=1.0).contains(value));
             let result = ParamResult { request, id, accepted, value };
             write_frame(&mut std::io::stdout(), MSG_PARAM_RESULT, &param_bridge::encode_result(&result))?;
+        }
+        CMD_EDITOR_OPEN => {
+            let result = (|| {
+                if payload.len() != 12 {
+                    return Err("Invalid CLAP editor request".to_string());
+                }
+                let parent = u64::from_le_bytes(payload[..8].try_into().map_err(|_| "Invalid CLAP parent")?);
+                let parent = usize::try_from(parent).map_err(|_| "CLAP parent does not fit this platform")?;
+                let scale = f32::from_le_bytes(payload[8..].try_into().map_err(|_| "Invalid CLAP scale")?);
+                editor.as_mut().ok_or("No isolated CLAP editor")?.open(parent as *mut c_void, scale)
+            })();
+            match result {
+                Ok((width, height)) => write_editor_size(MSG_EDITOR_OPENED, width, height)?,
+                Err(error) => write_frame(&mut std::io::stdout(), MSG_EDITOR_FAILED, error.as_bytes())?,
+            }
+        }
+        CMD_EDITOR_CLOSE => {
+            let result = editor.as_mut().map_or(Ok(()), GuiProxy::close);
+            match result {
+                Ok(()) => write_frame(&mut std::io::stdout(), MSG_EDITOR_CLOSED, &[])?,
+                Err(error) => write_frame(&mut std::io::stdout(), MSG_EDITOR_FAILED, error.as_bytes())?,
+            }
         }
         CMD_SHUTDOWN => return Ok(true),
         _ => return Err(format!("unsupported CLAP control command {kind}")),
@@ -2062,6 +2254,7 @@ mod tests {
                 error: None,
             }),
             parameters: Mutex::new(ParamBridge::default()),
+            editor: Mutex::new(RemoteEditor::default()),
             status: AtomicU8::new(1),
             stopped: AtomicBool::new(stopped),
             pending_since_ms: AtomicU64::new(0),
@@ -2176,6 +2369,87 @@ mod tests {
         assert_eq!(read_frame(&mut bytes.as_slice()).unwrap(), (CMD_LOAD_STATE, b"state".to_vec()));
         bytes[4] = 0;
         assert!(read_frame(&mut bytes.as_slice()).is_err());
+    }
+
+    #[test]
+    fn isolated_editor_opens_and_closes_without_waiting_on_the_helper() {
+        let state = test_state(false);
+        state.editor.lock().unwrap().supported = true;
+        let (tx, rx) = mpsc::sync_channel(4);
+        let mut plugin = test_plugin(ProcessControl {
+            tx: Some(tx),
+            state: state.clone(),
+            monitor: None,
+            writer: None,
+            reader: None,
+        });
+        let parent = std::ptr::dangling_mut::<c_void>();
+        assert!(plugin.open_editor(parent, 1.0).is_ok());
+        assert!(plugin.editor_open());
+        assert_eq!(plugin.editor_size(), None);
+        assert!(matches!(rx.try_recv().unwrap(), ControlCommand::OpenEditor { .. }));
+
+        let mut response = Vec::new();
+        let mut size = 640u32.to_le_bytes().to_vec();
+        size.extend_from_slice(&480u32.to_le_bytes());
+        write_frame(&mut response, MSG_EDITOR_OPENED, &size).unwrap();
+        state.audio.header().shutdown.store(1, Ordering::Release);
+        control_reader(response.as_slice(), state.clone());
+        assert_eq!(plugin.editor_size(), Some((640, 480)));
+
+        plugin.close_editor();
+        assert!(plugin.editor_open(), "the parent must survive until the helper closes");
+        assert!(matches!(rx.try_recv().unwrap(), ControlCommand::CloseEditor));
+        response.clear();
+        write_frame(&mut response, MSG_EDITOR_CLOSED, &[]).unwrap();
+        control_reader(response.as_slice(), state);
+        assert!(!plugin.editor_open());
+        assert_eq!(plugin.editor_size(), None);
+    }
+
+    #[test]
+    fn reopening_after_a_scale_change_ignores_the_previous_close_acknowledgement() {
+        let state = test_state(false);
+        state.editor.lock().unwrap().supported = true;
+        let (tx, _rx) = mpsc::sync_channel(4);
+        let mut plugin = test_plugin(ProcessControl {
+            tx: Some(tx),
+            state: state.clone(),
+            monitor: None,
+            writer: None,
+            reader: None,
+        });
+        let parent = std::ptr::dangling_mut::<c_void>();
+        assert!(plugin.open_editor(parent, 1.0).is_ok());
+        plugin.close_editor();
+        assert!(plugin.open_editor(parent, 1.5).is_ok());
+        let mut response = Vec::new();
+        write_frame(&mut response, MSG_EDITOR_CLOSED, &[]).unwrap();
+        state.audio.header().shutdown.store(1, Ordering::Release);
+        control_reader(response.as_slice(), state);
+        assert!(plugin.editor_open());
+        assert_eq!(plugin.editor_size(), None);
+    }
+
+    #[test]
+    fn isolated_editor_failure_exposes_the_reason() {
+        let state = test_state(false);
+        state.editor.lock().unwrap().supported = true;
+        let (tx, _rx) = mpsc::sync_channel(4);
+        let mut plugin = test_plugin(ProcessControl {
+            tx: Some(tx),
+            state: state.clone(),
+            monitor: None,
+            writer: None,
+            reader: None,
+        });
+        assert!(plugin.open_editor(std::ptr::dangling_mut::<c_void>(), 1.0).is_ok());
+        let mut response = Vec::new();
+        write_frame(&mut response, MSG_EDITOR_FAILED, b"Parent rejected").unwrap();
+        state.audio.header().shutdown.store(1, Ordering::Release);
+        control_reader(response.as_slice(), state);
+        assert!(!plugin.editor_open());
+        assert_eq!(plugin.editor_unavailable_reason().as_deref(), Some("Parent rejected"));
     }
 
     #[test]

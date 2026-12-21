@@ -36,6 +36,9 @@ pub struct Editor {
     inline_state: Option<crate::app::WinState>,
     #[cfg(plugin_windows)]
     pub window: Option<FrameWindow>,
+    /// Keep the parent frame alive until an isolated editor acknowledges its close.
+    #[cfg(plugin_windows)]
+    closing: bool,
     /// Set while the open editor belongs to a Lemon plugin that joined the strip (host link).
     #[cfg(plugin_windows)]
     pub link: Option<hostlink::Link>,
@@ -90,7 +93,7 @@ impl Editor {
             return true;
         }
         #[cfg(plugin_windows)]
-        return self.window.is_some();
+        return self.window.is_some() && !self.closing;
         #[cfg(not(plugin_windows))]
         false
     }
@@ -101,22 +104,42 @@ impl Editor {
         self.link.is_some()
     }
 
-    /// Closes its window, the editor first (a frame destroyed under an open editor took the editor's window with it,
-    /// and the plugin's own close then crashed at exit).
+    /// Closes the editor before its parent frame. Isolated editors acknowledge asynchronously.
     fn close(&mut self) {
         if let Some(editor) = self.inline.take() {
             self.inline_state = Some(editor.borrow().window().get());
         }
         #[cfg(plugin_windows)]
         {
-            if let (Some(plugin), true) = (self.plugin.take(), self.window.is_some())
+            if self.closing {
+                return;
+            }
+            if let (Some(plugin), true) = (self.plugin.as_ref(), self.window.is_some())
                 && let Ok(mut p) = plugin.lock()
             {
                 p.close_editor();
+                if p.editor_open() {
+                    self.closing = true;
+                    return;
+                }
             }
-            self.window = None;
-            self.link = None;
-            self.known = None;
+            self.finish_close();
+        }
+    }
+
+    #[cfg(plugin_windows)]
+    fn finish_close(&mut self) {
+        self.window = None;
+        self.plugin = None;
+        self.link = None;
+        self.known = None;
+        self.closing = false;
+    }
+
+    #[cfg(plugin_windows)]
+    fn finish_close_if_ready(&mut self) {
+        if self.closing && self.plugin.as_ref().is_none_or(|plugin| plugin.try_lock().is_ok_and(|p| !p.editor_open())) {
+            self.finish_close();
         }
     }
 }
@@ -125,6 +148,18 @@ impl Drop for Editor {
     /// An editor going (its instance gone, the program ending) closes first, before its frame window goes.
     fn drop(&mut self) {
         self.close();
+        #[cfg(plugin_windows)]
+        if self.closing {
+            // Shutdown cannot retain a frame for a later UI tick.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+            while self.closing && std::time::Instant::now() < deadline {
+                self.finish_close_if_ready();
+                if self.closing {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
+            self.finish_close();
+        }
     }
 }
 
@@ -564,6 +599,9 @@ impl EditorHost {
             editor.window().set(window);
             return Ok(());
         }
+        if self.editors.get(&row).is_some_and(|e| e.closing) {
+            return Err("The plugin editor is still closing".into());
+        }
         if let Some(w) = self.editors.get(&row).and_then(|e| e.window.as_ref()) {
             w.raise();
             return Ok(());
@@ -866,7 +904,13 @@ impl EditorHost {
                 eprintln!("haze: could not reopen plugin editor: {err}");
             }
         }
+        #[cfg(plugin_windows)]
+        for editor in self.editors.values_mut() {
+            editor.finish_close_if_ready();
+        }
         let mut close: Vec<usize> = Vec::new();
+        #[cfg(plugin_windows)]
+        let mut fallbacks: Vec<(usize, String)> = Vec::new();
         #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
         let mut rescale: Vec<(usize, f32)> = Vec::new();
         // Plugin -> host link messages (a woken tick polls the link below anyway; notes become requests).
@@ -915,6 +959,16 @@ impl EditorHost {
             #[cfg(not(plugin_windows))]
             let size = |_: (u32, u32)| {};
             let (stopped, menu) = Plugins::tick_row(h, row, open, menu_at, size);
+            #[cfg(plugin_windows)]
+            if ed.as_ref().is_some_and(|e| e.window.is_some() && !e.closing)
+                && let Ok(plugin) = h.plugin.try_lock()
+                && !plugin.editor_open()
+            {
+                if let Some(reason) = plugin.editor_unavailable_reason() {
+                    fallbacks.push((row, reason));
+                }
+                close.push(row);
+            }
             if let Some(said) = stopped {
                 out.push(Request::Stopped(row, said));
                 close.push(row);
@@ -999,6 +1053,12 @@ impl EditorHost {
         #[cfg(plugin_windows)]
         for row in close {
             self.close_window(pl, row);
+        }
+        #[cfg(plugin_windows)]
+        for (row, reason) in fallbacks {
+            if let Err(error) = self.open_fallback(pl, row, reason) {
+                eprintln!("haze: could not open plugin editor fallback: {error}");
+            }
         }
         #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
         for (row, k) in rescale {
