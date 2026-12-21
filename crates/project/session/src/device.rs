@@ -199,9 +199,9 @@ pub fn guard_trips() -> u64 {
     GUARD_TRIPS.load(Ordering::Relaxed)
 }
 
-/// Live speaker safety guard: scrubs `NaN`/`Inf` to silence and trips a soft attenuation ceiling when a faulty plugin
-/// or feedback loop produces runaway levels (> +12 dBFS). Transparent (bit-exact passthrough) for normal audio, and
-/// never touches offline renders or exports.
+/// Live speaker safety guard: scrubs `NaN`/`Inf` to silence and trips only on broken-plugin runaway levels
+/// (> +80 dBFS). Transparent (bit-exact passthrough) for normal and hot clipping mixes, and never touches offline
+/// renders or exports.
 struct ListeningGuard {
     /// Current output attenuation gain (1.0 = transparent passthrough; `FLOOR` when tripped).
     gain: f32,
@@ -210,10 +210,10 @@ struct ListeningGuard {
 }
 
 impl ListeningGuard {
-    /// Peak amplitude that trips the guard (+12 dBFS: far above normal mix headroom).
-    const TRIP: f32 = 4.0;
-    /// Safe amplitude threshold for counting recovery time.
-    const SAFE: f32 = 1.5;
+    /// Peak amplitude that trips the guard (+80 dBFS: runaway feedback / corrupt float protection only).
+    const TRIP: f32 = 10_000.0;
+    /// Safe amplitude threshold for counting recovery time (+40 dBFS).
+    const SAFE: f32 = 100.0;
     /// Attenuated gain while tripped (~-24 dB).
     const FLOOR: f32 = 0.0625;
     /// Safe frames required before recovery (~1 s at 48 kHz).
@@ -1617,8 +1617,8 @@ mod tests {
     #[test]
     fn listening_guard_is_transparent_for_normal_audio_and_catches_faults() {
         let mut g = ListeningGuard::new();
-        // Normal audio passes through bit-for-bit untouched.
-        let orig = [0.25f32, -0.5, 0.99, -1.0, 1.4, -1.2];
+        // Normal and hot clipping audio (+18 dBFS) passes through bit-for-bit untouched without implicit suppression.
+        let orig = [0.25f32, -0.5, 0.99, -1.0, 4.5, -8.0];
         let mut buf = orig;
         assert!(!g.process(&mut buf, 2));
         assert_eq!(buf, orig);
@@ -1633,8 +1633,8 @@ mod tests {
         assert_eq!(fault[1], 0.0);
         assert!(fault[2].abs() <= ListeningGuard::FLOOR + 1e-6);
 
-        // Runaway finite feedback stays bounded to FLOOR.
-        let mut blast = [1e6f32, -1e6, 50.0, -50.0];
+        // Runaway finite feedback (> +80 dBFS) stays bounded to FLOOR.
+        let mut blast = [1e6f32, -1e6, 50_000.0, -50_000.0];
         g.process(&mut blast, 2);
         assert!(blast.iter().all(|x| x.is_finite() && x.abs() <= ListeningGuard::FLOOR + 1e-6));
 
