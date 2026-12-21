@@ -33,6 +33,7 @@ pub mod factory_folder;
 pub mod flam;
 pub mod flip;
 pub mod history;
+pub mod haze_kits;
 pub mod icon;
 pub mod init;
 pub mod keep_on_disk;

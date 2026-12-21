@@ -50,6 +50,8 @@ def build_app(root, target, channel, version, *, install=False, home=None, run=r
     (contents / "MacOS").mkdir(parents=True)
     (contents / "Resources").mkdir()
     shutil.copy2(target / "release/haze", contents / "MacOS/haze")
+    if (root / "assets").is_dir():
+        shutil.copytree(root / "assets", contents / "Resources", dirs_exist_ok=True)
     shutil.copy2(root / "crates/ui/app/assets" / f"{icon}.icns", contents / "Resources/haze.icns")
     (contents / "Info.plist").write_bytes(plistlib.dumps(info_plist(name, identifier, version)))
     (contents / "PkgInfo").write_text("APPL????", encoding="ascii")

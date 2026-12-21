@@ -15,9 +15,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from eng.scripts.common.process import capture
+from eng.scripts.common.process import ROOT, capture
 from eng.scripts.package.bundle_version import bundle_version
-from eng.scripts.package.linux_validate import check_reference_tone, compare_audio, make_project
+from eng.scripts.package.linux_validate import check_reference_tone, check_runtime_assets, compare_audio, make_project
 from eng.scripts.package.plugins import plugin_config
 from eng.scripts.release.names import built
 
@@ -77,6 +77,13 @@ def windows_programs(downloads, names, work):
     return [portable, matches[0]]
 
 
+def check_installed_kit(resources):
+    source = ROOT / "assets/haze-kits/essentials"
+    if not (source / "manifest.json").is_file():
+        raise ValueError(f"Source kit manifest missing: {source}")
+    check_runtime_assets(source, resources / "haze-kits/essentials")
+
+
 def mac_app(bundle, version, work):
     with (bundle / "Contents/Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
@@ -98,6 +105,7 @@ def mac_programs(downloads, names, version, channel, work):
     checked(["ditto", "-x", "-k", downloads / names["program"], extracted], work)
     appname = "Haze Nightly.app" if channel == "nightly" else "Haze.app"
     zipped = mac_app(extracted / appname, version, work)
+    check_installed_kit(zipped.parent.parent / "Resources")
     plugins = work / "plugins"
     plugins.mkdir()
     checked(["ditto", "-x", "-k", downloads / names["plugins"], plugins], work)
@@ -120,6 +128,7 @@ def mac_programs(downloads, names, version, channel, work):
                  image], work, timeout=300)
         attached = True
         mounted = mac_app(mount / appname, version, work)
+        check_installed_kit(mounted.parent.parent / "Resources")
         if not filecmp.cmp(zipped, mounted, shallow=False):
             raise ValueError("The DMG and ZIP application executables differ")
         # Render from the extracted ZIP after the image is detached.
@@ -171,6 +180,7 @@ def validate(directory, platform, version, channel, reference):
         work = Path(temporary)
         if platform == "windows-x86_64":
             programs = windows_programs(directory, names, work)
+            check_installed_kit(programs[1].parent / "share/haze")
         elif platform == "macos-aarch64":
             programs = mac_programs(directory, names, version, channel, work)
         else:

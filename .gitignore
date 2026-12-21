@@ -6,6 +6,7 @@ __pycache__/
 # Project files and audio never belong in the repo
 *.flp
 *.wav
+!assets/haze-kits/essentials/**/*.wav
 
 # Local notes and secrets
 .env

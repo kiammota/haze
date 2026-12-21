@@ -149,7 +149,17 @@ fn browser_tree_and_drag() {
     // The all tab lists the roots with content, the preset store, the channel states and the user's projects, all
     // closed.
     let labels: Vec<String> = rows(&app.state).into_iter().map(|r| r.label).collect();
-    assert_eq!(labels, ["Current project", "Plugin library", "Plugin presets", "Channel presets", "My projects"]);
+    assert_eq!(
+        labels,
+        [
+            "Current project",
+            "Plugin library",
+            "Plugin presets",
+            "Channel presets",
+            "My projects",
+            "Haze Kits Essentials"
+        ]
+    );
     // Project tab: Current project opened with its patterns (default like the screenshot), History above them.
     let r0 = hit_rect(&app, &Action::BrowserTab(1));
     click(&mut app, &mut c, r0);
@@ -751,7 +761,7 @@ fn browser_menu_and_search() {
     // Esc clears the search and leaves the box.
     app.key(&Key::Named(NamedKey::Escape), false, false);
     assert!(app.state.browser_search.is_empty() && !app.state.browser_search_focus);
-    assert_eq!(rows(&app.state).len(), 5);
+    assert_eq!(rows(&app.state).len(), 6);
     // Search box on top moves the list down.
     app.browser_cmd(crate::browser::BCmd::Toggle("top"));
     frame(&mut app, &mut c, None);

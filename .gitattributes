@@ -3,3 +3,6 @@
 
 # Shell scripts run as they are, on Windows too (Git Bash): a CR at each line's end would break them.
 *.sh text eol=lf
+
+# Kit samples are binary audio.
+/assets/haze-kits/essentials/**/*.wav -text

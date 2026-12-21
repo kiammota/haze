@@ -64,7 +64,7 @@ def build_msi(program, version, channel, plugins, output, *, run=run_native, pac
         command = [
             "wix", "build", "-arch", "x64", "-ext", "WixToolset.Util.wixext",
             "-d", f"Channel={channel}", "-d", f"Version={version}", "-d", f"MsiVersion={msiversion}",
-            "-d", f"ProgramFile={program}", "-d", f"Plugins={plugins}", "-d", f"Probe={probes[0]}",
+            "-d", f"ProgramFile={program}", "-d", f"Plugins={plugins}", "-d", f"RuntimeAssets={Path(root) / 'assets'}", "-d", f"Probe={probes[0]}",
             "-d", f"Art={packaging / 'art' / channel}", "-d", f"Icon={icon}",
             "-d", f"DesktopIcon={assets / 'haze-desktop.ico'}",
             "-intermediatefolder", work / "msi", "-o", installer, packaging / "Package.wxs", packaging / "UI.wxs",

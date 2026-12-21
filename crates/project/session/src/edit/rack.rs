@@ -1140,7 +1140,7 @@ pub(crate) fn set_sample_path(st: &crate::settings_file::SettingsStore, ch: &mut
         return false;
     }
     auto_name(st, ch, std::path::Path::new(path));
-    ch.sample_path = Some(path.to_string());
+    ch.sample_path = Some(crate::haze_kits::reference(path));
     true
 }
 

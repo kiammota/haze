@@ -151,14 +151,60 @@ fn tree(s: &State) -> Vec<Row> {
                     disk_rows(s, &dir, &key, 1, &mut out);
                 }
             }
-            _ => {
+            4 => {
                 if let Some(dir) = crate::save_form::default_root().filter(|d| d.is_dir()) {
                     disk_rows(s, &dir, &key, 1, &mut out);
                 }
             }
+            5 => kit_rows(s, &key, &mut out),
+            _ => unreachable!(),
         }
     }
     out
+}
+
+/// The bundled index supplies names and paths without decoding the samples.
+fn kit_rows(s: &State, root_key: &str, out: &mut Vec<Row>) {
+    let Some(root) = session::haze_kits::root() else { return };
+    let query = s.browser_search.to_lowercase();
+    let expand_root = opt(s, OPT_EXPAND) && HAZE_KITS.to_lowercase().contains(&query);
+    for category in session::haze_kits::CATEGORIES {
+        let key = format!("{root_key}/{category}");
+        let open = is_open(s, &key);
+        out.push(Row {
+            key: key.clone(),
+            depth: 1,
+            label: category.into(),
+            icon: if open { Icon::FolderOpen } else { Icon::Folder },
+            cat: FOLDER,
+            open: Some(open),
+            bright: open,
+            item: Item::None,
+            path: Some(root.join(category)),
+        });
+        if !open {
+            continue;
+        }
+        let expand_category = opt(s, OPT_EXPAND) && category.to_lowercase().contains(&query);
+        for sample in session::haze_kits::samples().iter().filter(|p| p.category == category) {
+            let label = std::path::Path::new(&sample.path).file_name().unwrap_or_default().to_string_lossy();
+            if !query.is_empty() && !expand_root && !expand_category && !label.to_lowercase().contains(&query) {
+                continue;
+            }
+            let path = root.join(&sample.path);
+            out.push(Row {
+                key: format!("{key}/{}", sample.id),
+                depth: 2,
+                label: label.into_owned(),
+                icon: Icon::Wave,
+                cat: FILE,
+                open: None,
+                bright: false,
+                item: Item::Sample(path.to_string_lossy().into_owned()),
+                path: Some(path),
+            });
+        }
+    }
 }
 
 fn section(s: &State, parent: &str, label: &str, icon: Icon, cat: u8, out: &mut Vec<Row>) -> bool {

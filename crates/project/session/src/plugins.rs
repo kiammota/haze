@@ -2064,6 +2064,9 @@ pub fn resolve_sample(st: &crate::settings_file::SettingsStore, path: &str) -> S
     if path.is_empty() {
         return String::new();
     }
+    if let Some(path) = crate::haze_kits::resolve(path) {
+        return path.to_string_lossy().into_owned();
+    }
     engine::SampleLibrary::new(crate::factory_folder::dir(st))
         .resolve(path)
         .map_or_else(|| path.to_string(), |p| p.to_string_lossy().into_owned())

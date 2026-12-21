@@ -26,14 +26,17 @@ from eng.scripts.package.appimage import desktop_entry
 from eng.scripts.release.names import published
 
 
-def make_project(directory):
-    """Make a small FLP with an original, deterministic PCM sample."""
+def make_project(directory, sample=None):
+    """Make a small FLP with a supplied sample or a deterministic reference tone."""
     directory.mkdir(parents=True, exist_ok=True)
-    sample = directory / "tone.wav"
-    with wave.open(str(sample), "wb") as output:
-        output.setparams((1, 2, 44100, 0, "NONE", "not compressed"))
-        output.writeframes(b"".join(struct.pack("<h", round(12000 * math.sin(2 * math.pi * 440 * i / 44100)))
-                                    for i in range(22050)))
+    if sample is None:
+        sample = directory / "tone.wav"
+        with wave.open(str(sample), "wb") as output:
+            output.setparams((1, 2, 44100, 0, "NONE", "not compressed"))
+            output.writeframes(b"".join(struct.pack("<h", round(12000 * math.sin(2 * math.pi * 440 * i / 44100)))
+                                        for i in range(22050)))
+    elif not sample.is_file():
+        raise ValueError(f"Sample does not exist: {sample}")
 
     def u8(event, value):
         return bytes([event, value])
@@ -237,6 +240,48 @@ def check_runtime_assets(source, destination):
             raise ValueError(f"Missing packaged resource directory: {relative}")
         if original.is_file() and (not packaged.is_file() or not files_equal(original, packaged)):
             raise ValueError(f"Missing or changed packaged resource: {relative}")
+
+
+def kit_examples(source):
+    """Choose an audible PCM example per category for packaged playback checks."""
+    import json
+    from eng.scripts.assets.validate_bwb import CATEGORIES
+
+    manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+    examples = {}
+    for item in manifest["samples"]:
+        category = item["category"]
+        if category in examples or category not in CATEGORIES or item["duration"] < 0.05:
+            continue
+        with wave.open(str(source / item["path"]), "rb") as audio:
+            width = audio.getsampwidth()
+            frames = audio.readframes(min(audio.getnframes(), audio.getframerate()))
+        peak = max((abs((frames[i] - 128) / 128) if width == 1 else
+                    abs(int.from_bytes(frames[i:i + width], "little", signed=True)) / (1 << (8 * width - 1))
+                    for i in range(0, len(frames), width)), default=0)
+        if peak >= 0.1:
+            examples[category] = source / item["path"]
+    if set(examples) != set(CATEGORIES):
+        raise ValueError(f"No audible kit example for {set(CATEGORIES) - set(examples)}")
+    return examples
+
+
+def check_kit_audio(reference, packages, work):
+    """Render each category from the installed resources and compare with the source."""
+    source = ROOT / "assets/haze-kits/essentials"
+    examples = kit_examples(source)
+    for category, sample in examples.items():
+        folder = work / category
+        project = make_project(folder / "source", sample)
+        expected = folder / "reference.wav"
+        render(reference, project, expected, folder / "reference-env")
+        for label, binary, resources, appimage in packages:
+            installed = resources / sample.relative_to(source)
+            project = make_project(folder / label, installed)
+            output = folder / f"{label}.wav"
+            render(binary, project, output, folder / f"{label}-env", appimage=appimage)
+            compare_audio(expected, output)
+    print(f"Haze Kits Essentials: {len(examples)} categories rendered from each package", flush=True)
 
 
 def check_desktop(prefix, source, version, channel, *, appdir=None):
@@ -489,6 +534,10 @@ def validate(directory, version, channel, reference):
         check_licenses(ROOT, prefix)
         check_runtime_assets(ROOT / "assets", appdir / "usr/share/haze")
         check_runtime_assets(ROOT / "assets", prefix / "share/haze")
+        check_kit_audio(reference, [
+            ("appimage", image_copy, appdir / "usr/share/haze/haze-kits/essentials", True),
+            ("tar", tar_binary, prefix / "share/haze/haze-kits/essentials", False),
+        ], work / "kit-audio")
         reference_wav = work / "reference.wav"
         render(reference, project, reference_wav, work / "reference-env")
         check_reference_tone(reference_wav, imported.parent / "tone.wav")

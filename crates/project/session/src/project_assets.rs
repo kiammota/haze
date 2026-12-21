@@ -121,7 +121,8 @@ pub(crate) fn restore(
             (None, None)
         };
         let original_hash = asset.original_sha256.as_deref();
-        let replacement = if file_matches(Path::new(source), original_hash, &cancelled)? {
+        let source_file = crate::haze_kits::resolve(source).unwrap_or_else(|| PathBuf::from(source));
+        let replacement = if file_matches(&source_file, original_hash, &cancelled)? {
             source.to_owned()
         } else if let Some(relative) = relative_to_project(path, asset.relative_path.as_deref().unwrap_or(source))
             && file_matches(&relative, original_hash, &cancelled)?

@@ -1294,7 +1294,8 @@ pub fn add_audio_clip_on(
     let track = crate::track_links::audio_drop_track(s, track, tick, tick + 1);
     let mixer = mixer.or_else(|| crate::track_links::audio_mixer(s, track));
     let index = s.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
-    let name = std::path::Path::new(path)
+    let display_path = crate::plugins::resolve_sample(&s.settings, path);
+    let name = std::path::Path::new(&display_path)
         .file_stem()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Audio".into());
@@ -1308,7 +1309,7 @@ pub fn add_audio_clip_on(
         // Spec: ui/settings-choices.md "Light mode and clip note colours (2026-10-16)" (`clip_colors`).
         color: Some(s.clip_colors.new_channel(index)),
         mixer_track,
-        sample_path: Some(path.to_string()),
+        sample_path: Some(crate::haze_kits::reference(path)),
         ..audio_clip_channel()
     });
     let src = track_info(s, track).and_then(|t| t.clip_lock).unwrap_or(ClipSource::Channel(index));

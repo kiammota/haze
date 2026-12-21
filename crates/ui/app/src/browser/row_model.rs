@@ -28,10 +28,12 @@ pub(super) const ROOTS: &[(&str, Icon, u8)] = &[
     (PLUGIN_PRESETS, Icon::FilePreset, 1),
     (CHANNEL_PRESETS, Icon::FilePreset, 1),
     (MY_PROJECTS, Icon::Folder, FOLDER),
+    (HAZE_KITS, Icon::Wave, FOLDER),
 ];
 pub const PLUGIN_PRESETS: &str = "Plugin presets";
 pub const CHANNEL_PRESETS: &str = "Channel presets";
 pub const MY_PROJECTS: &str = "My projects";
+pub const HAZE_KITS: &str = "Haze Kits Essentials";
 
 /// Tree key of the All tab's Channel presets root.
 pub fn channel_presets_key() -> String {

@@ -2576,7 +2576,7 @@ impl Command {
                 if let Some(path) = sample.filter(|p| !p.is_empty()) {
                     crate::edit::rack::auto_name(&s.settings, ch, std::path::Path::new(&path));
                     crate::edit::rack::read_tags(&s.settings, ch, std::path::Path::new(&path));
-                    ch.sample_path = Some(path.clone());
+                    ch.sample_path = Some(crate::haze_kits::reference(&path));
                     s.sample_loads.push((row, path));
                 }
                 if let Some(n) = name {
@@ -2801,7 +2801,7 @@ impl Command {
                 } else {
                     crate::edit::rack::auto_name(&s.settings, ch, std::path::Path::new(&path));
                     crate::edit::rack::read_tags(&s.settings, ch, std::path::Path::new(&path));
-                    ch.sample_path = Some(path.clone());
+                    ch.sample_path = Some(crate::haze_kits::reference(&path));
                 }
                 s.sample_loads.push((row, path));
                 none
