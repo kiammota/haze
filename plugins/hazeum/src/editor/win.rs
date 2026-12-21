@@ -220,12 +220,12 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                     0x2e => 0xffff,
                     _ => return DefWindowProcW(hwnd, message, w, l),
                 };
-                window.view.key(sym, None, pw::mods().0);
+                window.view.key(sym, None, pw::mods().0, pw::mods().1);
             }
             WM_CHAR if GetFocus() == hwnd => {
                 let unit = w as u16;
                 if unit == 1 {
-                    window.view.key(0, Some('a'), true);
+                    window.view.key(0, Some('a'), true, pw::mods().1);
                 } else if (0xd800..=0xdbff).contains(&unit) {
                     window.high_surrogate = Some(unit);
                     return 0;
@@ -237,7 +237,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                         char::from_u32(u32::from(unit))
                     };
                     if let Some(ch) = ch.filter(|c| !c.is_control()) {
-                        window.view.key(0, Some(ch), pw::mods().0);
+                        window.view.key(0, Some(ch), pw::mods().0, pw::mods().1);
                     }
                 }
             }
@@ -257,6 +257,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                 );
             }
             WM_TIMER => {
+                window.view.poll_browser_search();
                 // Stop repainting the static editor when the scope, parameters and palette are settled.
                 let palette = theme::current();
                 let stamp = window.view.stamp(&palette);

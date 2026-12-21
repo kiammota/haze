@@ -38,10 +38,11 @@ pub fn open(parent: gui::Parent, scale: f32, mut view: View, slot: &gui::Slot) -
                     Input::Move { x, y } if view.captured() => view.move_to(x / scale, y / scale, fine),
                     Input::Move { .. } => dirty = false,
                     Input::Wheel { x, y, notches } => view.wheel(x / scale, y / scale, notches, fine),
-                    Input::Key { sym, text } => view.key(sym, text, window.mods().0),
+                    Input::Key { sym, text } => view.key(sym, text, window.mods().0, window.mods().1),
                     Input::Drop { path } => view.drop_file(path.into()),
                     Input::Expose => {}
                     Input::Tick => {
+                        view.poll_browser_search();
                         let stamp = view.stamp(&theme::current());
                         dirty = stamp != view.last_stamp;
                         view.last_stamp = stamp;

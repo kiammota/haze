@@ -20,6 +20,8 @@ use ui::visualization;
 use crate::HazeumState;
 
 mod browser;
+#[cfg(test)]
+mod browser_visual_tests;
 mod dialog;
 mod fx_page;
 mod hosted;
@@ -671,6 +673,7 @@ impl View {
     }
 
     fn cancel_interaction(&mut self) {
+        self.browser.blur_search();
         if let Some(drag) = self.drag.take() {
             self.end(drag.id);
         }
@@ -846,6 +849,14 @@ impl View {
         self.touch();
     }
 
+    fn poll_browser_search(&mut self) -> bool {
+        let changed = self.browser.poll_search();
+        if changed {
+            self.touch();
+        }
+        changed
+    }
+
     fn touch(&mut self) {
         self.ui_revision = self.ui_revision.wrapping_add(1);
     }
@@ -900,6 +911,7 @@ impl View {
     fn accept_text(&mut self, id: &str, text: &str) {
         if id == "browser-search" {
             self.browser.set_query(text.into());
+            self.touch();
             return;
         }
         if !self.vals.ptrs.contains_key(id) {
@@ -913,7 +925,7 @@ impl View {
     }
 
     /// Native adapters call this only for keys delivered to the focused editor.
-    fn key(&mut self, sym: u32, character: Option<char>, ctrl: bool) {
+    fn key(&mut self, sym: u32, character: Option<char>, ctrl: bool, shift: bool) {
         self.touch();
         if let Some(dialog) = &mut self.dialog {
             let action = dialog.key(BODY, sym, character, ctrl);
@@ -926,14 +938,18 @@ impl View {
                 0xff1b => Some(EditorKey::Escape),
                 0xff52 => Some(EditorKey::Up),
                 0xff54 => Some(EditorKey::Down),
+                0xff51 => Some(EditorKey::Left),
+                0xff53 => Some(EditorKey::Right),
                 0xff50 => Some(EditorKey::Home),
                 0xff57 => Some(EditorKey::End),
-                0xff0d => Some(EditorKey::Char('\n')),
-                _ => None,
+                0xff0d | 0xff8d => Some(EditorKey::Char('\n')),
+                0xff08 => Some(EditorKey::Char('\u{8}')),
+                0xffff => Some(EditorKey::Delete),
+                _ => character.filter(|c| !c.is_control()).map(EditorKey::Char),
             };
             if self.page == Page::Browser {
                 if let Some(key) = key {
-                    self.browser_key(key);
+                    self.browser_key(key, plugkit::inline::Mods { ctrl, shift, alt: false });
                 }
             } else if sym == 0xff1b {
                 self.cancel_interaction();
@@ -975,7 +991,6 @@ impl View {
         match action {
             BrowserAction::None => (),
             BrowserAction::Close => self.set_page(Page::Osc),
-            BrowserAction::Search => self.request_text("browser-search", self.body().x + 30.0, self.body().y + 60.0),
             BrowserAction::Open => self.request_file(FileRequest::PresetOpen),
             BrowserAction::Save => self.request_file(FileRequest::PresetSave),
             BrowserAction::Load(key) => self.load_preset(key),
@@ -1130,7 +1145,7 @@ impl View {
         }
         match self.page {
             Page::Browser => {
-                let action = self.browser.down(x, y, self.body(), &self.library);
+                let action = self.browser.down(x, y, double, self.body(), &self.library);
                 self.browser_action(action);
                 return;
             }
@@ -1203,6 +1218,10 @@ impl View {
         if self.dialog.is_some() {
             return;
         }
+        if self.page == Page::Browser && self.browser.captured() {
+            self.browser.move_to(x, self.body());
+            return;
+        }
         if let Some(drag) = &mut self.route_drag {
             drag.x = x;
             drag.y = y;
@@ -1225,6 +1244,7 @@ impl View {
 
     pub fn up(&mut self) {
         self.touch();
+        self.browser.up();
         if self.dialog.is_some() {
             return;
         }
@@ -1288,7 +1308,11 @@ impl View {
     }
 
     fn captured(&self) -> bool {
-        self.drag.is_some() || self.route_drag.is_some() || self.wave.captured() || self.modulation.capturing()
+        self.browser.captured()
+            || self.drag.is_some()
+            || self.route_drag.is_some()
+            || self.wave.captured()
+            || self.modulation.capturing()
     }
 
     fn shape_signature(&self) -> u64 {
@@ -1409,11 +1433,11 @@ impl View {
         self.state.params.param_map().iter().position(|(key, _, _)| key == id)
     }
 
-    fn browser_key(&mut self, key: plugkit::inline::EditorKey) {
+    fn browser_key(&mut self, key: plugkit::inline::EditorKey, mods: plugkit::inline::Mods) {
         if self.page != Page::Browser {
             return;
         }
-        let action = self.browser.key(key, &self.library);
+        let action = self.browser.key(key, mods, &self.library);
         self.browser_action(action);
         self.touch();
     }
@@ -1843,7 +1867,8 @@ mod tests {
         view.set_page(Page::Browser);
         wait_for_job(&mut view);
         let out = click(&mut view, BODY.x + BODY.w * 0.1, BODY.y + BODY.h * 0.13, Button::Left);
-        assert!(matches!(&out[..], [Output::TypeIn { id, .. }, Output::Repaint] if id == "browser-search"));
+        assert!(matches!(&out[..], [Output::Repaint]));
+        assert!(view.browser.search_focused());
         InlineEditor::input(&mut view, Input::TextNamed { id: "browser-search".into(), value: "glass".into() });
         assert_eq!(view.browser.query(), "glass");
 
@@ -1852,14 +1877,35 @@ mod tests {
         let r = control(&view, "level").rect;
         view.down(r.cx(), r.cy(), true, false, false);
         assert!(view.text_edit.is_some());
-        view.key(0, Some('7'), false);
-        view.key(0, Some('0'), false);
-        view.key(0xff0d, None, false);
+        view.key(0, Some('7'), false, false);
+        view.key(0, Some('0'), false, false);
+        view.key(0xff0d, None, false, false);
         assert!((view.vals.plain("level") - 0.7).abs() < 1e-5);
         view.down(r.cx(), r.cy(), true, false, false);
-        view.key(0, Some('0'), false);
-        view.key(0xff1b, None, false);
+        view.key(0, Some('0'), false, false);
+        view.key(0xff1b, None, false, false);
         assert!((view.vals.plain("level") - 0.7).abs() < 1e-5);
+    }
+
+    #[test]
+    fn hosted_search_wakes_and_repaints_without_enter() {
+        let mut view = view();
+        view.set_page(Page::Browser);
+        wait_for_job(&mut view);
+        click(&mut view, BODY.x + BODY.w * 0.1, BODY.y + BODY.h * 0.13, Button::Left);
+        InlineEditor::input(
+            &mut view,
+            Input::Key { key: plugkit::inline::EditorKey::Char('b'), mods: Default::default() },
+        );
+        assert!(InlineEditor::animating(&view));
+        assert!(InlineEditor::text_input_active(&view));
+        assert!(InlineEditor::input(&mut view, Input::Tick).is_empty());
+
+        std::thread::sleep(std::time::Duration::from_millis(510));
+        assert!(matches!(&InlineEditor::input(&mut view, Input::Tick)[..], [Output::Repaint]));
+        assert!(!InlineEditor::animating(&view));
+        assert!(InlineEditor::text_input_active(&view));
+        assert_eq!(view.browser.query(), "b");
     }
 
     #[test]
@@ -1916,7 +1962,7 @@ mod tests {
         assert!(native.take_file_request().is_none());
         let mut canvas = Canvas::new(SIZE.0, SIZE.1, 1.0).unwrap();
         native.paint(&mut canvas, &theme::current());
-        native.key(0xff1b, None, false);
+        native.key(0xff1b, None, false, false);
         assert!(native.dialog.is_none());
         assert!(native.pending_file.is_none());
 

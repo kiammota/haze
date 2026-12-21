@@ -69,6 +69,7 @@ impl Editor for View {
 
     fn input(&mut self, event: Input) -> Vec<Output> {
         let tick = matches!(&event, Input::Tick);
+        let mut search_changed = false;
         match event {
             Input::Down { x, y, button, mods, double } => {
                 if button == Button::Left || button == Button::Right {
@@ -92,12 +93,15 @@ impl Editor for View {
             Input::Key { key: plugkit::inline::EditorKey::Escape, .. } if self.captured() || self.menu.is_some() => {
                 self.cancel_interaction();
             }
-            Input::Key { key, .. } => self.browser_key(key),
-            Input::Tick => self.poll_import(),
+            Input::Key { key, mods } => self.browser_key(key, mods),
+            Input::Tick => {
+                self.poll_import();
+                search_changed = self.poll_browser_search();
+            }
             _ => (),
         }
         let mut out = self.hosted_outputs();
-        if !out.is_empty() || !tick {
+        if !out.is_empty() || !tick || search_changed {
             out.push(Output::Repaint);
         }
         out
@@ -109,6 +113,9 @@ impl Editor for View {
     fn wants_keyboard(&self) -> bool {
         true
     }
+    fn text_input_active(&self) -> bool {
+        self.page == super::Page::Browser && self.browser.search_focused()
+    }
     fn accepts_file_drop(&self) -> bool {
         true
     }
@@ -118,8 +125,10 @@ impl Editor for View {
 
     fn animating(&self) -> bool {
         let audible = self.state.scope.audible();
-        (self.page == super::Page::Scope
-            && (audible != self.last_scope_audible || (audible && self.scope_revision() != self.last_scope_revision)))
+        self.browser.search_pending()
+            || (self.page == super::Page::Scope
+                && (audible != self.last_scope_audible
+                    || (audible && self.scope_revision() != self.last_scope_revision)))
             || !self.events.is_empty()
     }
 

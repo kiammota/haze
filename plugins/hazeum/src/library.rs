@@ -86,6 +86,24 @@ impl LibraryEntry {
     }
 }
 
+fn category_path(id: Option<&str>, categories: &BTreeMap<&str, &hzum::Category>) -> String {
+    let mut parts = Vec::new();
+    let mut id = id;
+    // Bound display depth even for unusually deep or cyclic category trees.
+    for _ in 0..32 {
+        let Some(category) = id.and_then(|id| categories.get(id)) else { break };
+        parts.push(category.name.as_str());
+        id = category.parent.as_deref();
+    }
+    parts.reverse();
+    parts.join(" / ")
+}
+
+fn category_names(bank: &Container) -> BTreeSet<String> {
+    let categories = bank.categories.iter().map(|c| (c.id.as_str(), c)).collect();
+    bank.categories.iter().map(|category| category_path(Some(&category.id), &categories)).collect()
+}
+
 fn rows(bank: Arc<Container>) -> Vec<LibraryEntry> {
     let categories: BTreeMap<_, _> = bank.categories.iter().map(|c| (c.id.as_str(), c)).collect();
     let mut entries: Vec<_> = bank
@@ -93,17 +111,9 @@ fn rows(bank: Arc<Container>) -> Vec<LibraryEntry> {
         .iter()
         .enumerate()
         .map(|(index, preset)| {
-            let mut parts = Vec::new();
-            let mut id = preset.category_id.as_deref();
-            // Limit display depth even for unusually deep, otherwise valid category trees.
-            for _ in 0..32 {
-                let Some(category) = id.and_then(|id| categories.get(id)) else { break };
-                parts.push(category.name.as_str());
-                id = category.parent.as_deref();
-            }
-            parts.reverse();
-            let category = if !parts.is_empty() {
-                parts.join(" / ")
+            let path = category_path(preset.category_id.as_deref(), &categories);
+            let category = if !path.is_empty() {
+                path
             } else if !preset.meta.category_path.is_empty() {
                 preset.meta.category_path.join(" / ")
             } else {
@@ -184,6 +194,13 @@ impl ImportPreview {
 
     pub fn entries(&self) -> &[LibraryEntry] {
         &self.entries
+    }
+
+    /// All declared categories, including categories with no matching presets.
+    pub fn categories(&self) -> BTreeSet<String> {
+        let mut names = category_names(&self.bank);
+        names.extend(self.entries.iter().map(|entry| entry.category.clone()));
+        names
     }
     pub fn issues(&self) -> &[hzum::ValidationIssue] {
         &self.issues
@@ -310,6 +327,16 @@ impl Library {
             .map(|key| self.entries[key].as_ref())
             .filter(|entry| (!favorites_only || self.is_favorite(entry.key())) && entry.matches(&query))
             .collect()
+    }
+
+    /// Return categories from all banks, independently of the current search or favorites filter.
+    pub fn categories(&self) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        for bank in std::iter::once(&self.factory).chain(self.banks.values()) {
+            names.extend(category_names(bank));
+        }
+        names.extend(self.entries.values().map(|entry| entry.category.clone()));
+        names
     }
 
     /// Save a favorite only after the complete library has been successfully written.

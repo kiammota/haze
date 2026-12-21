@@ -5,19 +5,26 @@
 //! Shared, platform-independent preset browser. File dialogs and parameter gestures are handled by the editor.
 
 use std::collections::BTreeSet;
+use std::time::Instant;
 
-use plugkit::inline::EditorKey;
+use plugkit::inline::{EditorKey, Mods};
 use theme::Palette;
 use ui::{Canvas, Font, Rect};
 
 use crate::hzum::PresetKey;
 use crate::library::{ConflictPolicy, ImportPreview, Library, LibraryEntry};
 
+mod categories;
+mod debounce;
+mod search;
+use categories::CategoryMenu;
+use debounce::SearchFilter;
+use search::SearchField;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BrowserAction {
     None,
     Close,
-    Search,
     Open,
     Save,
     Load(PresetKey),
@@ -27,9 +34,11 @@ pub enum BrowserAction {
 
 #[derive(Default)]
 pub struct Browser {
-    query: String,
+    search: SearchField,
+    filter: SearchFilter,
     favorites_only: bool,
     category: Option<String>,
+    category_menu: Option<CategoryMenu>,
     offset: usize,
     focus: usize,
     preview: Option<ImportPreview>,
@@ -48,22 +57,74 @@ fn row(bounds: Rect, i: usize) -> Rect {
     rect(bounds, 0.035, 0.245 + i as f32 * 0.049, 0.93, 0.046)
 }
 
+fn search_rect(bounds: Rect) -> Rect {
+    rect(bounds, 0.035, 0.105, 0.54, 0.06)
+}
+
 impl Browser {
     pub fn query(&self) -> &str {
-        &self.query
+        self.search.text()
     }
 
     pub fn set_query(&mut self, query: String) {
-        self.query = query.chars().take(256).collect();
+        if self.search.text() == query {
+            return;
+        }
+        self.search.set_text(&query);
+        self.filter.edited(self.search.text(), Instant::now());
+        if self.search.text().is_empty() {
+            self.offset = 0;
+            self.focus = 0;
+        }
+    }
+
+    /// Keep the editor ticking until the last edit has been applied.
+    pub fn search_pending(&self) -> bool {
+        self.filter.pending()
+    }
+
+    pub fn poll_search(&mut self) -> bool {
+        self.poll_search_at(Instant::now())
+    }
+
+    fn poll_search_at(&mut self, now: Instant) -> bool {
+        if !self.filter.poll(self.search.text(), now) {
+            return false;
+        }
         self.offset = 0;
         self.focus = 0;
+        true
+    }
+
+    pub fn search_focused(&self) -> bool {
+        self.search.focused()
+    }
+
+    pub fn captured(&self) -> bool {
+        self.search.captured()
+    }
+
+    pub fn blur_search(&mut self) {
+        self.search.blur();
+        self.category_menu = None;
+    }
+
+    pub fn move_to(&mut self, x: f32, bounds: Rect) {
+        self.search.drag(x, search_rect(bounds));
+    }
+
+    pub fn up(&mut self) {
+        self.search.release();
     }
 
     pub fn show_import(&mut self, preview: ImportPreview) {
         self.preview = Some(preview);
         self.selected.clear();
-        self.query.clear();
+        self.search.set_text("");
+        self.filter = SearchFilter::default();
+        self.search.blur();
         self.category = None;
+        self.category_menu = None;
         self.favorites_only = false;
         self.offset = 0;
         self.focus = 0;
@@ -84,10 +145,10 @@ impl Browser {
 
     fn all<'a>(&'a self, library: &'a Library) -> Vec<&'a LibraryEntry> {
         if let Some(preview) = &self.preview {
-            let query = self.query.to_lowercase();
+            let query = self.filter.query().to_lowercase();
             preview.entries().iter().filter(|entry| entry.matches(&query)).collect()
         } else {
-            library.entries(&self.query, self.favorites_only)
+            library.entries(self.filter.query(), self.favorites_only)
         }
     }
 
@@ -95,20 +156,23 @@ impl Browser {
         self.all(library).into_iter().filter(|e| self.category.as_ref().is_none_or(|c| e.category() == c)).collect()
     }
 
-    fn cycle_category(&mut self, library: &Library) {
-        let categories: BTreeSet<_> = self.all(library).into_iter().map(|e| e.category().to_owned()).collect();
-        self.category = match &self.category {
-            None => categories.first().cloned(),
-            Some(current) => categories
-                .range((std::ops::Bound::Excluded(current.clone()), std::ops::Bound::Unbounded))
-                .next()
-                .cloned(),
-        };
+    fn open_categories(&mut self, library: &Library) {
+        let categories = self.preview.as_ref().map_or_else(|| library.categories(), ImportPreview::categories);
+        self.category_menu = Some(CategoryMenu::new(categories, self.category.as_deref()));
+    }
+
+    fn select_category(&mut self, category: Option<String>) {
+        self.category = category;
+        self.category_menu = None;
         self.offset = 0;
         self.focus = 0;
     }
 
     pub fn wheel(&mut self, delta: f32) {
+        if let Some(menu) = &mut self.category_menu {
+            menu.wheel(delta);
+            return;
+        }
         if delta > 0.0 {
             self.offset = self.offset.saturating_sub(3);
         }
@@ -128,16 +192,32 @@ impl Browser {
         }
     }
 
-    pub fn down(&mut self, x: f32, y: f32, bounds: Rect, library: &Library) -> BrowserAction {
+    pub fn down(&mut self, x: f32, y: f32, double: bool, bounds: Rect, library: &Library) -> BrowserAction {
+        let category_button = rect(bounds, 0.775, 0.105, 0.19, 0.06);
+        if let Some(menu) = &mut self.category_menu {
+            if menu.click_scrollbar(x, y, bounds) {
+                return BrowserAction::None;
+            }
+            if let Some(category) = menu.click(x, y, bounds) {
+                self.select_category(category);
+                return BrowserAction::None;
+            }
+            self.category_menu = None;
+            if category_button.contains(x, y) {
+                return BrowserAction::None;
+            }
+        }
+        if search_rect(bounds).contains(x, y) {
+            self.search.down(x, search_rect(bounds), double);
+            return BrowserAction::None;
+        }
+        self.search.blur();
         if rect(bounds, 0.86, 0.025, 0.105, 0.055).contains(x, y) {
             if self.is_importing() {
                 self.take_import();
                 return BrowserAction::None;
             }
             return BrowserAction::Close;
-        }
-        if rect(bounds, 0.035, 0.105, 0.54, 0.06).contains(x, y) {
-            return BrowserAction::Search;
         }
         if rect(bounds, 0.59, 0.105, 0.17, 0.06).contains(x, y) {
             if !self.is_importing() {
@@ -147,8 +227,8 @@ impl Browser {
             }
             return BrowserAction::None;
         }
-        if rect(bounds, 0.775, 0.105, 0.19, 0.06).contains(x, y) {
-            self.cycle_category(library);
+        if category_button.contains(x, y) {
+            self.open_categories(library);
             return BrowserAction::None;
         }
         if self.is_importing() && rect(bounds, 0.035, 0.175, 0.23, 0.055).contains(x, y) {
@@ -202,7 +282,34 @@ impl Browser {
         BrowserAction::None
     }
 
-    pub fn key(&mut self, key: EditorKey, library: &Library) -> BrowserAction {
+    pub fn key(&mut self, key: EditorKey, mods: Mods, library: &Library) -> BrowserAction {
+        if let Some(menu) = &mut self.category_menu {
+            if key == EditorKey::Escape {
+                self.category_menu = None;
+            } else if let Some(category) = menu.key(key) {
+                self.select_category(category);
+            }
+            return BrowserAction::None;
+        }
+        if self.search.focused() {
+            match key {
+                EditorKey::Escape | EditorKey::Char('\n' | '\r') => {
+                    self.search.blur();
+                    return BrowserAction::None;
+                }
+                EditorKey::Up | EditorKey::Down => self.search.blur(),
+                _ => {
+                    if self.search.key(key, mods) {
+                        self.filter.edited(self.search.text(), Instant::now());
+                        if self.search.text().is_empty() {
+                            self.offset = 0;
+                            self.focus = 0;
+                        }
+                    }
+                    return BrowserAction::None;
+                }
+            }
+        }
         let len = self.visible(library).len();
         self.offset = self.offset.min(len.saturating_sub(ROWS));
         self.focus = self.focus.min(len.saturating_sub(1));
@@ -250,26 +357,24 @@ impl Browser {
         }
     }
 
-    pub fn paint(&self, c: &mut Canvas, t: &Palette, bounds: Rect, library: &Library) {
+    pub fn paint(&mut self, c: &mut Canvas, t: &Palette, bounds: Rect, library: &Library) {
         c.fill_rrect(bounds, 8.0, t.window_body);
         let title = if self.is_importing() { "Import HZUM presets" } else { "Preset browser" };
         c.text(Font::condensed(24, 0).bold(), bounds.x + bounds.w * 0.035, bounds.y + bounds.h * 0.025, t.text, title);
         let button = |c: &mut Canvas, r: Rect, text: &str, active: bool| {
             c.fill_rrect(r, 5.0, if active { t.accent_dim } else { t.sunken_dark });
-            c.text_center(Font::new(12).bold(), r, t.text, text);
+            let font = c.fit_font(Font::new(12).bold(), text, (r.w - 8.0).max(1.0));
+            c.push_clip(r.inset(2.0));
+            c.text_center(font, r, t.text, text);
+            c.pop_clip();
         };
         button(c, rect(bounds, 0.86, 0.025, 0.105, 0.055), "Close", false);
-        button(
-            c,
-            rect(bounds, 0.035, 0.105, 0.54, 0.06),
-            if self.query.is_empty() { "Search presets..." } else { &self.query },
-            false,
-        );
+        self.search.paint(c, t, search_rect(bounds));
         button(c, rect(bounds, 0.59, 0.105, 0.17, 0.06), "Favorites", self.favorites_only);
         button(
             c,
             rect(bounds, 0.775, 0.105, 0.19, 0.06),
-            self.category.as_deref().unwrap_or("All categories"),
+            &format!("{} ▾", self.category.as_deref().unwrap_or("All categories")),
             self.category.is_some(),
         );
         if self.is_importing() {
@@ -338,6 +443,9 @@ impl Browser {
             button(c, rect(bounds, 0.035, 0.88, 0.26, 0.075), "Open HZUM", false);
             button(c, rect(bounds, 0.32, 0.88, 0.26, 0.075), "Save preset", false);
         }
+        if let Some(menu) = &self.category_menu {
+            menu.paint(c, t, bounds);
+        }
     }
 }
 
@@ -348,7 +456,7 @@ mod tests {
     const BOUNDS: Rect = Rect::new(0.0, 0.0, 660.0, 735.0);
 
     fn click(browser: &mut Browser, library: &Library, r: Rect) -> BrowserAction {
-        browser.down(r.cx(), r.cy(), BOUNDS, library)
+        browser.down(r.cx(), r.cy(), false, BOUNDS, library)
     }
 
     #[test]
@@ -363,6 +471,7 @@ mod tests {
         click(&mut browser, &library, rect(BOUNDS, 0.59, 0.105, 0.17, 0.06));
         assert_eq!(browser.visible(&library).len(), 1);
         browser.set_query("no such preset".into());
+        assert!(browser.poll_search_at(Instant::now() + std::time::Duration::from_secs(1)));
         assert!(browser.visible(&library).is_empty());
         browser.set_query(String::new());
         assert_eq!(browser.visible(&library)[0].key(), &first);
@@ -392,14 +501,79 @@ mod tests {
         let library = Library::memory();
         let mut browser = Browser::default();
         let next = browser.visible(&library)[1].key().clone();
-        assert_eq!(browser.key(EditorKey::Down, &library), BrowserAction::None);
-        assert_eq!(browser.key(EditorKey::Char('\n'), &library), BrowserAction::Load(next));
+        assert_eq!(browser.key(EditorKey::Down, Mods::default(), &library), BrowserAction::None);
+        assert_eq!(browser.key(EditorKey::Char('\n'), Mods::default(), &library), BrowserAction::Load(next));
 
         browser.show_import(ImportPreview::from_container(crate::presets::factory_bank()).unwrap());
         let first = browser.visible(&library)[0].key().clone();
-        assert_eq!(browser.key(EditorKey::Space, &library), BrowserAction::None);
+        assert_eq!(browser.key(EditorKey::Space, Mods::default(), &library), BrowserAction::None);
         assert!(browser.selected.contains(&first));
-        assert_eq!(browser.key(EditorKey::Char('\r'), &library), BrowserAction::None);
+        assert_eq!(browser.key(EditorKey::Char('\r'), Mods::default(), &library), BrowserAction::None);
         assert!(!browser.selected.contains(&first));
+    }
+
+    #[test]
+    fn search_edits_filter_live_without_loading_a_preset() {
+        let library = Library::memory();
+        let mut browser = Browser::default();
+        let field = search_rect(BOUNDS);
+        assert_eq!(click(&mut browser, &library, field), BrowserAction::None);
+        assert!(browser.search_focused());
+        assert!(browser.captured());
+        browser.up();
+        for ch in "Bass é".chars() {
+            assert_eq!(browser.key(EditorKey::Char(ch), Mods::default(), &library), BrowserAction::None);
+        }
+        assert_eq!(browser.query(), "Bass é");
+        assert!(browser.search_pending());
+        assert!(!browser.visible(&library).is_empty());
+        assert!(browser.poll_search_at(Instant::now() + std::time::Duration::from_secs(1)));
+        assert!(browser.visible(&library).is_empty());
+        browser.key(EditorKey::Char('\u{8}'), Mods::default(), &library);
+        assert_eq!(browser.query(), "Bass ");
+        browser.key(EditorKey::Char('A'), Mods { ctrl: true, ..Mods::default() }, &library);
+        browser.key(EditorKey::Char('x'), Mods::default(), &library);
+        assert_eq!(browser.query(), "x");
+        assert_eq!(browser.key(EditorKey::Char('\n'), Mods::default(), &library), BrowserAction::None);
+        assert!(!browser.search_focused());
+        click(&mut browser, &library, field);
+        assert_eq!(browser.key(EditorKey::Escape, Mods::default(), &library), BrowserAction::None);
+        assert!(!browser.search_focused());
+        assert_eq!(browser.key(EditorKey::Escape, Mods::default(), &library), BrowserAction::Close);
+    }
+
+    #[test]
+    fn category_popup_selects_directly_even_when_search_has_no_results() {
+        let library = Library::memory();
+        let mut browser = Browser::default();
+        let category_button = rect(BOUNDS, 0.775, 0.105, 0.19, 0.06);
+        let first_category = library.categories().first().unwrap().clone();
+        browser.set_query("no matching preset".into());
+        browser.poll_search_at(Instant::now() + std::time::Duration::from_secs(1));
+        assert!(browser.visible(&library).is_empty());
+        click(&mut browser, &library, category_button);
+        assert!(browser.category_menu.is_some());
+        let first_category_row = rect(BOUNDS, 0.565, 0.17 + 0.048, 0.40, 0.048);
+        click(&mut browser, &library, first_category_row);
+        assert_eq!(browser.category.as_deref(), Some(first_category.as_str()));
+        assert!(browser.category_menu.is_none());
+        click(&mut browser, &library, category_button);
+        click(&mut browser, &library, rect(BOUNDS, 0.565, 0.17, 0.40, 0.048));
+        assert_eq!(browser.category, None);
+    }
+
+    #[test]
+    fn category_popup_supports_keyboard_navigation_and_cancellation() {
+        let library = Library::memory();
+        let mut browser = Browser::default();
+        let category_button = rect(BOUNDS, 0.775, 0.105, 0.19, 0.06);
+        click(&mut browser, &library, category_button);
+        browser.key(EditorKey::End, Mods::default(), &library);
+        browser.key(EditorKey::Char('\n'), Mods::default(), &library);
+        assert_eq!(browser.category.as_ref(), library.categories().last());
+        click(&mut browser, &library, category_button);
+        assert_eq!(browser.key(EditorKey::Escape, Mods::default(), &library), BrowserAction::None);
+        assert!(browser.category_menu.is_none());
+        assert!(browser.category.is_some());
     }
 }
