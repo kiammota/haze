@@ -1,0 +1,5 @@
+# Labels assigned to dedicated machines used by the engineering validation workflow.
+self-hosted-runner:
+  labels:
+    - haze-validation
+    - haze-release-validation

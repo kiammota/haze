@@ -5,50 +5,19 @@
 """Check whether an RC still lacks the strict engineering validation evidence."""
 
 import argparse
-import json
 import re
 import subprocess
 import sys
-import tempfile
-from pathlib import Path
 
 from eng.scripts.release.ci import api
 from eng.scripts.release.command import verify_report
-
-
-def download(repo, run_id, directory):
-    result = subprocess.run(
-        ["gh", "run", "download", str(run_id), "--repo", repo, "--name", "release-validation", "--dir", str(directory)],
-        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600,
-    )
-    if result.returncode:
-        raise ValueError(f"Cannot retrieve validation artifact from run {run_id}: {result.stderr.strip()}")
+from eng.scripts.release.validated import download, find_validation
 
 
 def has_validation(repo, sha, version, *, request=api, fetch=download, verify=verify_report):
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise ValueError("Invalid repository or commit SHA")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*", version):
         raise ValueError("Expected a release candidate version")
-    base = f"repos/{repo}/actions"
-    runs = request(f"{base}/workflows/eng-validation.yml/runs", head_sha=sha, per_page=100).get("workflow_runs", [])
-    for run in runs:
-        if (run.get("head_sha"), run.get("event"), run.get("status"), run.get("conclusion")) != (
-                sha, "workflow_dispatch", "completed", "success"):
-            continue
-        artifacts = request(f"{base}/runs/{run['id']}/artifacts", per_page=100).get("artifacts", [])
-        if not any(a.get("name") == "release-validation" and not a.get("expired") for a in artifacts):
-            continue
-        with tempfile.TemporaryDirectory(prefix="haze-rc-evidence-") as temporary:
-            directory = Path(temporary)
-            fetch(repo, run["id"], directory)
-            report = directory / "release.json"
-            data = json.loads(report.read_text(encoding="utf-8"))
-            if data.get("context") != {"channel": "stable", "version": version}:
-                continue
-            verify(report, sha, "stable", version, directory / "dist")
-            return True
-    return False
+    return find_validation(repo, sha, "stable", version, request=request, fetch=fetch, verify=verify)
 
 
 def main(argv=None):

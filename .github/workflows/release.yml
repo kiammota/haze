@@ -96,7 +96,10 @@ jobs:
   build:
     name: ${{ matrix.name }}
     needs: plan
-    if: needs.plan.outputs.skip != 'true'
+    # A final release promotes the exact downloads validated in the dry run.
+    if: >-
+      needs.plan.outputs.skip != 'true' &&
+      (inputs.dry_run || needs.plan.outputs.channel != 'stable' || contains(needs.plan.outputs.version, '-rc.'))
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true
@@ -215,7 +218,11 @@ jobs:
   publish:
     name: Publish
     needs: [plan, build]
-    if: always() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' && needs.build.result == 'success'
+    if: >-
+      always() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' &&
+      (needs.build.result == 'success' ||
+      (needs.build.result == 'skipped' && !inputs.dry_run && needs.plan.outputs.channel == 'stable' &&
+      !contains(needs.plan.outputs.version, '-rc.')))
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -224,6 +231,7 @@ jobs:
       TAG: ${{ needs.plan.outputs.tag }}
       PREVIOUS: ${{ needs.plan.outputs.previous }}
       SHA: ${{ needs.plan.outputs.sha }}
+      PROMOTE_VALIDATED: ${{ !inputs.dry_run && needs.plan.outputs.channel == 'stable' && !contains(needs.plan.outputs.version, '-rc.') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -233,7 +241,16 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Retrieve the validated final downloads
+        if: env.PROMOTE_VALIDATED == 'true'
+        run: |
+          set -euo pipefail
+          python3 -m eng.scripts.release.validated --repo "$GITHUB_REPOSITORY" --sha "$SHA" \
+            --channel "$CHANNEL" --version "$VERSION" --output "$RUNNER_TEMP/validated"
+          cp -a "$RUNNER_TEMP/validated/dist" dist
+
       - uses: actions/download-artifact@v4
+        if: env.PROMOTE_VALIDATED != 'true'
         with:
           path: dist
           merge-multiple: true
@@ -241,6 +258,7 @@ jobs:
       # A nightly's zips say Nightly and their platform: Haze-Nightly-Plugins-Windows-x64.zip and so on
       # (eng/scripts/release/names.py).
       - name: Name the downloads
+        if: env.PROMOTE_VALIDATED != 'true'
         run: python3 -m eng.scripts.release.names rename dist "$CHANNEL" "$VERSION" && ls -l dist
 
       - name: Release notes
@@ -282,7 +300,10 @@ jobs:
                   "All downloads are covered by the signed manifest.\n\n"
               )
               if "-rc." in os.environ["VERSION"]:
-                  text += "This build is a release candidate.\n\n"
+                  blocker = open("eng/packaging/rc-blocker.md", encoding="utf-8").read().strip()
+                  if not blocker:
+                      raise SystemExit("A release candidate requires a documented blocker")
+                  text += f"This build is a release candidate.\n\n### Release blocker\n\n{blocker}\n\n"
           archive = names.published(os.environ["CHANNEL"], os.environ["VERSION"])["linux-x86_64"]["archive"]
           text += (
               "\n### Linux runtime and first test\n\n"
@@ -306,16 +327,20 @@ jobs:
           MINISIGN_PUBLIC_KEY: ${{ vars.MINISIGN_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          cp LICENSE THIRD-PARTY-NOTICES.txt dist/
-          python3 -m eng release manifest --channel "$CHANNEL" --version "$VERSION" --commit "$SHA" \
-            --repo "$GITHUB_REPOSITORY" --tag "$TAG" --notes "$RUNNER_TEMP/changes.md" --dist dist --out "dist/$CHANNEL.json"
+          if [ "$PROMOTE_VALIDATED" != true ]; then
+            cp LICENSE THIRD-PARTY-NOTICES.txt dist/
+            python3 -m eng release manifest --channel "$CHANNEL" --version "$VERSION" --commit "$SHA" \
+              --repo "$GITHUB_REPOSITORY" --tag "$TAG" --notes "$RUNNER_TEMP/changes.md" --dist dist --out "dist/$CHANNEL.json"
+          fi
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
-          key="$RUNNER_TEMP/minisign.key"
-          umask 077
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$MINISIGN_SECRET_KEY" >"$key"
-          minisign -S -s "$key" -m "dist/$CHANNEL.json" -t "haze $CHANNEL $VERSION"
-          rm -f "$key"
+          if [ "$PROMOTE_VALIDATED" != true ]; then
+            key="$RUNNER_TEMP/minisign.key"
+            umask 077
+            trap 'rm -f "$key"' EXIT
+            printf '%s\n' "$MINISIGN_SECRET_KEY" >"$key"
+            minisign -S -s "$key" -m "dist/$CHANNEL.json" -t "haze $CHANNEL $VERSION"
+            rm -f "$key"
+          fi
           # The signature must check out against the key the updater was built with, or no installed copy could update.
           public=$(printf '%s\n' "$MINISIGN_PUBLIC_KEY" | grep -v '^untrusted comment' | grep . | tail -n1)
           minisign -V -P "$public" -m "dist/$CHANNEL.json"

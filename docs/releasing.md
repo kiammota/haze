@@ -144,9 +144,11 @@ GPU evidence format. Protect the `release-validation` environment and use dedica
 
 Run the validation workflow on the candidate's commit, supplying the channel, version and dry-run workflow run ID.
 It runs full native checks, verifies the candidate and uploads the exact validated downloads and their hashes.
-Set `HAZE_VALIDATION_RUN_ID` to the successful validation run ID. Publication checks the commit, version,
-hashes and signature before promoting those downloads. Missing evidence blocks publication. Existing formatting
-and source-header debt can currently block the full profile.
+For a final tagged release, the publication workflow finds the successful validation run for that commit and
+version, verifies the report and hashes, and promotes those signed downloads without rebuilding them. It also
+requires successful Linux, Windows and macOS CI for the exact commit on `main`. Missing evidence blocks a final
+release. A release candidate can use hosted platform validation when dedicated hardware is unavailable. Its notes
+must include the specific remaining blocker from `eng/packaging/rc-blocker.md`.
 
 ### 4. Publish the first nightly and turn the schedule on
 
@@ -177,7 +179,8 @@ check that each one offers it, installs it and starts again.
    git switch main && git pull && git tag v0.1.0 && git push origin v0.1.0
    ```
 
-The workflow refuses a tag that isn't `vMAJOR.MINOR.PATCH`, doesn't match `Cargo.toml` or isn't on `main`.
+The workflow accepts `vMAJOR.MINOR.PATCH` and `vMAJOR.MINOR.PATCH-rc.N` tags that match `Cargo.toml` and are on
+`main`. Release candidates are marked as GitHub pre-releases and do not replace the latest stable release.
 
 Once the first alpha is out, nightlies and builds from source stop being "pre-alpha": change `stage_of` in
 [version.rs](../crates/project/session/src/version.rs).

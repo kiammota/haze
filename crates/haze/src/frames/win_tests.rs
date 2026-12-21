@@ -2425,8 +2425,8 @@ impl host::Plugin for Tracked {
 }
 
 /// The UI locks an instance for its per-tick jobs only when it has work: its attention count moved, its editor is
-/// open, or `PLUGIN_LOOK_EVERY` passed; an instance without a count is looked at on every tick (spec:
-/// audio/implementing.md "Playing live").
+/// open, or `PLUGIN_LOOK_EVERY` passed for an external instance. Linked instances publish their own state, so an
+/// unchanged linked instance is left to the audio thread. An instance without a count is looked at on every tick.
 #[test]
 fn instances_are_looked_at_when_they_ask() {
     let fx = &builtin_effects()[0];
@@ -2438,7 +2438,8 @@ fn instances_are_looked_at_when_they_ask() {
     let next = h.due(first, false).expect("it asked");
     assert!(next.count > first.count);
     assert!(h.due(next, false).is_none());
-    assert!(h.due(Look { at: next.at - PLUGIN_LOOK_EVERY, ..next }, false).is_some(), "looked at after a while anyway");
+    assert!(h.due(Look { at: next.at - PLUGIN_LOOK_EVERY, ..next }, false).is_none(), "linked instances do not poll");
+    assert!(h.due(next, true).is_some(), "an open editor is still looked at");
     let untracked = Hosted::new(Arc::new(Mutex::new(Tracked(fx.desc.clone(), Arc::new(Mutex::new(None))))));
     assert!(untracked.attention.is_none());
     let seen = untracked.due(Look::never(), false).unwrap();
