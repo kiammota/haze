@@ -190,7 +190,8 @@ impl Feeder {
                                 *p = p.max(v);
                             }
                         }
-                        if let Ok(mut t) = self.shared.tracks.lock() {
+                        // Meter readers must never delay rendering.
+                        if let Ok(mut t) = self.shared.tracks.try_lock() {
                             t.tick(at, e);
                         }
                     }
@@ -205,7 +206,7 @@ impl Feeder {
             {
                 self.ctl.held.store(true, Ordering::Relaxed);
                 self.shared.marker_hold.store(t + 1, Ordering::Release);
-                if let Ok(mut v) = self.shared.sounding.lock() {
+                if let Ok(mut v) = self.shared.sounding.try_lock() {
                     v.clear();
                 }
             }
@@ -230,7 +231,7 @@ impl Feeder {
                 self.shared.load.store((load as f32).to_bits(), Ordering::Relaxed);
                 (self.busy, self.rendered) = (Duration::ZERO, 0);
             }
-            if let Ok(mut t) = self.shared.tracks.lock() {
+            if let Ok(mut t) = self.shared.tracks.try_lock() {
                 e.take_track_peaks(&mut t.now);
             }
         }
@@ -241,7 +242,7 @@ impl Feeder {
         // Lit keys run ahead of what is heard by the queue's length (a few milliseconds).
         if frames > 0
             && self.ctl.report.load(Ordering::Relaxed)
-            && let Ok(mut v) = self.shared.sounding.lock()
+            && let Ok(mut v) = self.shared.sounding.try_lock()
         {
             v.clear();
             if !e.paused() {

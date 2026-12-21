@@ -3802,6 +3802,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn locked_ui_meters_do_not_block_the_feeder() {
+        let (engine, _) = looping_engine();
+        let (mut renderer, _, shared) = renderer(engine);
+        let mut feeder = renderer.inline.take().unwrap();
+        let tracks = shared.tracks.lock().unwrap();
+        let sounding = shared.sounding.lock().unwrap();
+        let peaks = shared.playlist_peaks.lock().unwrap();
+        let (done, received) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            feeder.fill(256);
+            done.send(()).unwrap();
+        });
+        let result = received.recv_timeout(Duration::from_secs(2));
+        drop((tracks, sounding, peaks));
+        worker.join().unwrap();
+        assert!(result.is_ok(), "UI telemetry blocked the audio feeder");
+    }
+
     /// Playback publishes the tempo it plays at, so the toolbar follows a tempo automation clip (spec: audio/timing.md
     /// "Tempo that changes").
     #[test]
