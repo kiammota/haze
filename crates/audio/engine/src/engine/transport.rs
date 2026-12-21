@@ -33,6 +33,8 @@ impl Engine {
         if self.end_tick < end {
             let n = self.triggers.partition_point(|t| t.tick < self.end_tick);
             self.triggers.truncate(n);
+            self.origins = self.triggers.iter().map(super::Trigger::origin).collect();
+            self.has_audio_clips = self.triggers.iter().any(|t| t.cut.is_some());
             self.next_trigger = self.next_trigger.min(n);
         }
         self.spans = spans;
@@ -72,6 +74,8 @@ impl Engine {
     /// Drop the scheduled notes: the engine only plays live notes (`note_on`).
     pub fn clear_schedule(&mut self) {
         self.triggers.clear();
+        self.origins.clear();
+        self.has_audio_clips = false;
         self.next_trigger = 0;
         self.late.clear();
         self.end_tick = 0;
@@ -211,7 +215,7 @@ impl Engine {
                 continue;
             }
             let mut keys = [false; 128];
-            for &(_, ch, key, _, origin) in &self.inst_offs {
+            for &(_, ch, key, _, origin, _) in &self.inst_offs {
                 if ch == c && origin.is_none() {
                     keys[usize::from(key)] = true;
                 }
@@ -315,6 +319,9 @@ impl Engine {
             pos: 0.0,
             step,
             cut: None,
+            cut_phase: 0,
+            delay_frames: 0,
+            cut_after: None,
             release_at: None,
             vel,
             pan,

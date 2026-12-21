@@ -238,6 +238,7 @@ fn playback_during_live_edits() {
     let start = Instant::now();
     let startup_callback = session::device::take_callback_timing();
     let startup_render_max = transport.take_render_max_ns();
+    let startup_slot = transport.take_slot_timing();
     let initial = resources();
     let mut max_threads = initial.threads;
     let mut peak_rss = initial.peak_rss_kib;
@@ -258,10 +259,15 @@ fn playback_during_live_edits() {
         if first_dropout.is_none() && transport.underruns() > underruns {
             let drops = transport.drops();
             let callback = session::device::callback_timing();
+            let slot = transport.slot_timing();
             first_dropout = Some(json!({
                 "seconds": start.elapsed().as_secs_f64(), "feeder": drops.feeder,
                 "plugin": drops.plugin, "device": drops.device, "render_load": transport.load(),
                 "render_max_ns": transport.render_max_ns(),
+                "feeder_slot_wait_max_ns": slot.feeder_wait_ns,
+                "feeder_slot_hold_max_ns": slot.feeder_hold_ns,
+                "control_slot_hold_max_ns": slot.control_hold_ns,
+                "priority_inheritance": slot.priority_inheritance,
                 "callback_max_work_ns": callback.max_work_ns, "callback_max_gap_ns": callback.max_gap_ns,
             }));
             eprintln!("playback stress first dropout: {}", first_dropout.as_ref().unwrap());
@@ -353,6 +359,7 @@ fn playback_during_live_edits() {
     }
     let cpu_seconds = (final_resources.cpu_seconds - initial.cpu_seconds).max(0.0);
     let callback = session::device::take_callback_timing();
+    let slot = transport.take_slot_timing();
     let (feeder_realtime, callback_realtime) = session::rt::roles();
     let report = serde_json::json!({
         "outcome": if failure.is_none() { "PASS" } else { "FAIL" }, "reason": failure,
@@ -371,6 +378,11 @@ fn playback_during_live_edits() {
         "callback_max_work_ns": callback.max_work_ns, "callback_max_gap_ns": callback.max_gap_ns,
         "feeder_realtime": feeder_realtime, "callback_realtime": callback_realtime,
         "render_max_tick_ns": transport.take_render_max_ns(),
+        "feeder_slot_wait_max_ns": slot.feeder_wait_ns,
+        "feeder_slot_hold_max_ns": slot.feeder_hold_ns,
+        "control_slot_hold_max_ns": slot.control_hold_ns,
+        "priority_inheritance": slot.priority_inheritance,
+        "startup_control_slot_hold_max_ns": startup_slot.control_hold_ns,
         "startup_callback_max_gap_ns": startup_callback.max_gap_ns, "startup_render_max_tick_ns": startup_render_max,
         "process_cpu_seconds": cpu_seconds, "process_cpu_percent_one_core": 100.0 * cpu_seconds / elapsed,
         "process_peak_rss_kib_lifetime": peak_rss, "process_max_observed_threads": max_threads,

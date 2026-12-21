@@ -97,7 +97,7 @@ impl Engine {
             });
         }
         // Audio clips end with a choke of their voice: a note off would leave a sample without an envelope playing.
-        for &(_, c, key, voice, _) in &self.inst_offs {
+        for &(_, c, key, voice, _, _) in &self.inst_offs {
             if let Some(v) = voice {
                 visit(InstrumentRelease { channel: c, key: sent(c, key), action: ReleaseAction::VoiceChoke(v) });
             }
@@ -107,7 +107,7 @@ impl Engine {
         for c in 0..self.channels.len() {
             let mut notes = [0usize; 128];
             let mut voices = [0usize; 128];
-            for &(_, ch, key, voice, _) in &self.inst_offs {
+            for &(_, ch, key, voice, _, _) in &self.inst_offs {
                 if ch == c && voice.is_none() {
                     notes[usize::from(key)] += 1;
                 }

@@ -165,6 +165,22 @@ pub(super) fn render_voice_into(
     resampling: Resampling,
 ) -> bool {
     v.activity_peak = 0.0;
+    let span_len = end.saturating_sub(offset);
+    if v.delay_frames >= span_len {
+        v.delay_frames -= span_len;
+        return true;
+    }
+    let offset = offset + v.delay_frames;
+    v.delay_frames = 0;
+    let cut_here = v.cut_after.is_some_and(|n| n <= end.saturating_sub(offset));
+    let end = if let Some(n) = v.cut_after.as_mut() {
+        let len = end.saturating_sub(offset);
+        let n_here = (*n).min(len);
+        *n = n.saturating_sub(len);
+        offset + n_here
+    } else {
+        end
+    };
     let ch = &channels[v.channel];
     let Some(s) = ch.buffer(v.buf) else { return false };
     let n = s.frames();
@@ -290,7 +306,7 @@ pub(super) fn render_voice_into(
     v.pos = pos;
     v.gain = (gl, gr);
     v.ramp_left = left;
-    pos < n as f64 || v.activity_peak > 0.0
+    !cut_here && (pos < n as f64 || v.activity_peak > 0.0)
 }
 
 fn sinc(x: f64) -> f64 {

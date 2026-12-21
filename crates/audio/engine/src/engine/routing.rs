@@ -60,7 +60,7 @@ impl Engine {
         }
         // Its instrument's notes get their note offs now; its audio clips' voices play on.
         let events = &mut self.inst_events;
-        self.inst_offs.retain(|&(_, ch, key, voice, _)| {
+        self.inst_offs.retain(|&(_, ch, key, voice, _, _)| {
             if ch != c || voice.is_some() {
                 return true;
             }

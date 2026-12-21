@@ -1,10 +1,11 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use engine::Engine;
 
 use super::queue::Queue;
+use super::slot_lock::SlotLock;
 use super::{reset_some, sound_lately, Ctl, Instruments, PAUSED, PLAYING, Shared, Slot, SILENT};
 
 /// What a stream keeps queued beyond the block its device is about to take (spec: audio/devices.md "Render-ahead"):
@@ -17,7 +18,7 @@ pub(super) const MARGIN_MAX: f64 = 0.006;
 /// `fill` directly).
 pub(super) struct Feeder {
     wave_had_signal: bool,
-    pub(super) slot: Arc<Mutex<Slot>>,
+    pub(super) slot: Arc<SlotLock<Slot>>,
     queue: Arc<Queue>,
     shared: Arc<Shared>,
     ctl: Arc<Ctl>,
@@ -45,7 +46,7 @@ pub(super) fn margin(block: u64, rate: u32) -> u64 {
 
 impl Feeder {
     pub(super) fn new(
-        slot: Arc<Mutex<Slot>>,
+        slot: Arc<SlotLock<Slot>>,
         queue: Arc<Queue>,
         shared: Arc<Shared>,
         ctl: Arc<Ctl>,
@@ -81,7 +82,7 @@ impl Feeder {
     /// it asked for, and only its own ticks count: the callback goes on to them once it has faded out the ones before.
     pub(super) fn fill(&mut self, block: usize) {
         let slot = self.slot.clone();
-        let Ok(mut slot) = slot.lock() else { return };
+        let Ok(mut slot) = slot.lock_feeder() else { return };
         let t0 = Instant::now();
         let begun = slot.epoch != self.epoch;
         if begun {

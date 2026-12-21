@@ -10,9 +10,9 @@ use model::{ChannelKind, ClipSource, Project, Stretching};
 
 use super::{
     click_bars, clip_audible, controllers, ctl_to, fallback_tone, keyed_copy, layers, marks, mix_level, multicore,
-    notes, param_auto, pdc, processing_order, reversed_copy, schedule, schedule_controls, stretched_frames, rec,
-    Adjust, AutoClip, BUSY_WAIT, ChannelState, ClipShape, CtlEvent, CtlTo, Engine, EngineReport, Fx, FxSlot,
-    InstTuning, MixTrack, PlayMode, Route, Sched, SINC_W, TrackCapture, Trigger,
+    notes, param_auto, pdc, phase_frame, processing_order, reversed_copy, schedule, schedule_controls,
+    stretched_frames, rec, Adjust, AutoClip, BUSY_WAIT, ChannelState, ClipShape, CtlEvent, CtlTo, Engine, EngineReport,
+    Fx, FxSlot, InstTuning, MixTrack, PlayMode, Route, Sched, SINC_W, TrackCapture, Trigger,
 };
 use crate::clock::Clock;
 use crate::envelope;
@@ -311,7 +311,7 @@ impl Engine {
             .fold(tempo, f64::min);
         let max_frames = super::max_tick_frames(rate, ppq, project.bar().1, lowest_tempo);
         let (mut sched, end_tick) = schedule(project, mode, &mut report);
-        sched.sort_by_key(|s| s.tick);
+        sched.sort_by_key(|s| (s.tick, s.start_phase));
         let mut triggers: Vec<Trigger> = sched
             .into_iter()
             .filter_map(|n: Sched| {
@@ -344,12 +344,14 @@ impl Engine {
                 Some(Trigger {
                     playlist_track: n.playlist_track,
                     tick: n.tick,
+                    start_phase: n.start_phase,
                     at: n.tick,
                     channel: n.channel,
                     // The note's fine pitch is the voice's pitch offset, kept apart from its key (spec: audio/voice-levels.md).
                     rate: laws::playback_rate(n.key, laws::fine_pitch_cents(n.fine) + n.cents),
                     fine: (laws::fine_pitch_cents(n.fine) + n.cents) as f32 / 100.0,
                     cut: n.cut,
+                    cut_phase: n.cut_phase,
                     // A playlist audio clip's voice has its own volume in place of a velocity: unity through a channel at
                     // its default volume, centred (spec: audio/audio-clips.md "Level").
                     vel: if n.cut.is_some() {
@@ -374,8 +376,11 @@ impl Engine {
                     // voice gains gets the channel's clip level on the clips' voices alone (`instrument_job`).
                     shape: n.cut.and(n.clip).map(|fx| {
                         let ms = |v: f32| (f64::from(v.max(0.0)) * f64::from(rate) / 1000.0).round() as u64;
-                        let total = Clock::frame_of_tick(rate, ppq, tick_tempo, n.tick + n.len)
-                            - Clock::frame_of_tick(rate, ppq, tick_tempo, n.tick);
+                        let frame = |tick| Clock::frame_of_tick(rate, ppq, tick_tempo, tick);
+                        let phase =
+                            |tick, p| phase_frame(p, frame(tick + 1).saturating_sub(frame(tick)) as usize) as u64;
+                        let total = (frame(n.tick + n.len) + phase(n.tick + n.len, n.cut_phase))
+                            .saturating_sub(frame(n.tick) + phase(n.tick, n.start_phase));
                         ClipShape {
                             since: 0,
                             total,
@@ -490,8 +495,8 @@ impl Engine {
 
         let main_volume = project.main_volume.unwrap_or(model::Project::MAIN_VOLUME_DEFAULT);
         let main_gain = dsp::level::curve(f32::from(main_volume) * dsp::level::R12800);
-        // The markers act on a song played from the playlist (an empty playlist plays a pattern).
-        let marks = match project.arrangement().filter(|a| mode == PlayMode::Song && !a.clips.is_empty()) {
+        // Song markers belong to the arrangement even when it has no clips.
+        let marks = match project.arrangement().filter(|_| mode == PlayMode::Song) {
             Some(a) => marks::Marks::new(&a.markers),
             None => marks::Marks::default(),
         };
@@ -534,6 +539,8 @@ impl Engine {
             order,
             swing: project.swing.unwrap_or(0).min(128),
             swung: triggers.iter().any(|t| t.swing.is_some()),
+            origins: triggers.iter().map(Trigger::origin).collect(),
+            has_audio_clips: triggers.iter().any(|t| t.cut.is_some()),
             triggers,
             next_trigger: 0,
             late: Vec::new(),
