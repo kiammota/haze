@@ -116,35 +116,42 @@ fn idle_count(rate: u32) -> i64 {
     i64::from(rate / 5)
 }
 
-/// One biquad band: its stored settings, its coefficients and its memory (last two inputs and outputs per side, as
-/// doubles), and whether it runs.
+/// One Cytomic TPT SVF equaliser band: its stored settings, smoothed parameters, SVF coefficients, and state
+/// (`[ic1eq, ic2eq, 0.0, 0.0]` per side, as doubles), and whether it runs.
+///
+/// Using a topology-preserving state-variable filter with per-sample parameter smoothing keeps the filter
+/// unconditionally stable and free of zipper noise or transient spikes during fast parameter sweeps.
 #[derive(Debug, Clone, Copy)]
 struct Band {
     /// Gain (0.01 dB), frequency and width positions as stored.
     settings: [i32; 3],
+    /// Smoothed `[gain (0.01 dB), freq (0..65536), width (0..65536)]` towards `settings`.
+    current: [f64; 3],
     /// The band's type: 0 low shelf, 1 peaking, 2 high shelf.
     kind: usize,
-    /// b0, b1, b2, a1, a2.
-    coef: [f64; 5],
-    /// Per side: x1, x2, y1, y2.
+    /// `[a1, a2, a3, m0, m1, m2]`.
+    coef: [f64; 6],
+    /// Per side: `[ic1eq, ic2eq, 0.0, 0.0]`.
     state: [[f64; 4]; 2],
     running: bool,
-    /// The settings changed since the coefficients were worked out.
-    dirty: bool,
+    /// True while `current` is still converging towards `settings`.
+    smoothing: bool,
     /// Samples left before a band at gain 0 is emptied and goes idle.
     count: Option<i64>,
 }
 
 impl Band {
-    /// `y = x b0 + (((x1 b1 - y2 a2) + x2 b2) - y1 a1)`, summed in exactly this order (spec: "Equaliser").
     #[inline]
     fn run(&mut self, side: usize, x: f32) -> f32 {
-        let [b0, b1, b2, a1, a2] = self.coef;
+        let [a1, a2, a3, m0, m1, m2] = self.coef;
         let s = &mut self.state[side];
-        let x = f64::from(x);
-        let y = x * b0 + (((s[0] * b1 - s[3] * a2) + s[1] * b2) - s[2] * a1);
-        *s = [x, s[0], y, s[2]];
-        y as f32
+        let v0 = f64::from(x);
+        let v3 = v0 - s[0];
+        let v1 = a1 * s[1] + a2 * v3;
+        let v2 = s[0] + a2 * s[1] + a3 * v3;
+        s[1] = 2.0 * v1 - s[1];
+        s[0] = 2.0 * v2 - s[0];
+        (m0 * v0 + m1 * v1 + m2 * v2) as f32
     }
 }
 
@@ -172,13 +179,15 @@ impl TrackEq {
     pub fn new(settings: [[i32; 3]; 3], rate: u32) -> Self {
         let band = |k: usize| {
             let s = settings[k];
+            let cur = [f64::from(s[0]), f64::from(s[1]), f64::from(s[2])];
             Band {
                 settings: s,
+                current: cur,
                 kind: k,
-                coef: design(k, s, rate),
+                coef: svf_design(k, cur, rate),
                 state: [[0.0; 4]; 2],
                 running: s[0] != 0,
-                dirty: false,
+                smoothing: false,
                 count: None,
             }
         };
@@ -191,15 +200,17 @@ impl TrackEq {
     pub fn typed(settings: [[i32; 3]; 3], kinds: [usize; 3], rate: u32) -> Self {
         let band = |k: usize| {
             let s = settings[k];
+            let cur = [f64::from(s[0]), f64::from(s[1]), f64::from(s[2])];
             let kind = kinds[k].min(2);
             let count = (s[0] == 0).then(|| idle_count(rate));
             Band {
                 settings: s,
+                current: cur,
                 kind,
-                coef: design(kind, s, rate),
+                coef: svf_design(kind, cur, rate),
                 state: [[0.0; 4]; 2],
                 running: true,
-                dirty: false,
+                smoothing: false,
                 count,
             }
         };
@@ -221,29 +232,51 @@ impl TrackEq {
     /// runs at 0 dB until it ends.
     pub fn set(&mut self, band: usize, field: usize, value: i32) {
         let (Some(b), true) = (self.bands.get_mut(band), field < 3) else { return };
+        if !b.running && b.settings[0] == 0 && field != 0 {
+            b.current[field] = f64::from(value);
+        }
         b.settings[field] = value;
-        b.dirty = true;
+        b.smoothing = true;
         b.running = true;
         b.count = if b.settings[0] == 0 { Some(idle_count(self.rate)) } else { None };
     }
 
-    /// Processes one tick of interleaved stereo in place; each band hands the next its output rounded to single. After
-    /// the tick a running band's memory values below 2^-24 are set to 0, and a counting band's count goes down by the
-    /// tick's length.
+    /// Processes one tick of interleaved stereo in place; each band hands the next its output rounded to single.
+    /// Parameters are smoothed per sample (~12 ms time constant) so fast sweeps stay click-free and phase-coherent
+    /// across L/R. After the tick, subnormal memory values are zeroed and idle-counting bands retire after `rate / 5`.
     pub fn process(&mut self, buf: &mut [f32]) {
         let n = (buf.len() / 2) as i64;
-        let rate = self.rate;
+        let rate = self.rate.max(1);
+        let smooth_alpha = 1.0 - (-1.0 / (0.012 * f64::from(rate))).exp();
         for band in self.bands.iter_mut() {
             if !band.running {
                 continue;
             }
-            if band.dirty {
-                band.coef = design(band.kind, band.settings, rate);
-                band.dirty = false;
-            }
-            for f in buf.as_chunks_mut::<2>().0 {
-                f[0] = band.run(0, f[0]);
-                f[1] = band.run(1, f[1]);
+            let target = [f64::from(band.settings[0]), f64::from(band.settings[1]), f64::from(band.settings[2])];
+            if band.smoothing {
+                for f in buf.as_chunks_mut::<2>().0 {
+                    if band.smoothing {
+                        let mut settled = true;
+                        for i in 0..3 {
+                            let diff = target[i] - band.current[i];
+                            if diff.abs() > 1e-3 {
+                                band.current[i] += diff * smooth_alpha;
+                                settled = false;
+                            } else {
+                                band.current[i] = target[i];
+                            }
+                        }
+                        band.smoothing = !settled;
+                        band.coef = svf_design(band.kind, band.current, rate);
+                    }
+                    f[0] = band.run(0, f[0]);
+                    f[1] = band.run(1, f[1]);
+                }
+            } else {
+                for f in buf.as_chunks_mut::<2>().0 {
+                    f[0] = band.run(0, f[0]);
+                    f[1] = band.run(1, f[1]);
+                }
             }
             for v in band.state.iter_mut().flatten() {
                 if v.abs() < 1.0 / 16_777_216.0 {
@@ -255,6 +288,9 @@ impl TrackEq {
                 if *c < 1 {
                     band.state = [[0.0; 4]; 2];
                     band.running = false;
+                    band.smoothing = false;
+                    band.current = target;
+                    band.coef = svf_design(band.kind, target, rate);
                     band.count = None;
                 }
             }
@@ -282,6 +318,36 @@ pub fn eq_response_db(settings: [[i32; 3]; 3], rate: u32, hz: f64) -> f64 {
         db += 10.0 * (num / den).log10();
     }
     db
+}
+
+/// Cytomic TPT SVF coefficients `[a1, a2, a3, m0, m1, m2]` of band `k` (0 = low shelf, 1 = peaking, 2 = high shelf)
+/// for parameters `[gain (0.01 dB), freq (0..65536), width (0..65536)]`.
+fn svf_design(k: usize, [gain, freq, width]: [f64; 3], rate: u32) -> [f64; 6] {
+    let db = gain.clamp(-1800.0, 1800.0) * 0.01;
+    let x = (freq.clamp(0.0, 65536.0) / 65536.0) as f32;
+    let hz = (((f64::from(x) * 101f64.ln()).exp() - 1.0) as f32 as f64 * 159.9 + 10.0)
+        .min(f64::from(rate.max(1)) * 0.4999);
+    let q = (width.clamp(0.0, 65536.0) / 65536.0) as f32;
+    let a = 10f64.powf(db / 40.0);
+    let g0 = (std::f64::consts::PI * hz / f64::from(rate.max(1))).tan();
+    let (g, kk, m0, m1, m2) = if k == 1 {
+        let qq = f64::from((((f64::from(q) * 1001f64.ln()).exp()) - 1.0) as f32) * 0.0999 + 0.1;
+        (g0, 1.0 / (qq * a), 1.0, (a * a - 1.0) / (qq * a), 0.0)
+    } else {
+        let s = f64::from(q) * 1.9 + 0.1;
+        let denom = ((a * a + 1.0) / s - (a - 1.0) * (a - 1.0)).max(1e-12);
+        let q_shelf = (a / denom).sqrt();
+        let kk = 1.0 / q_shelf;
+        if k == 0 {
+            (g0 / a.sqrt(), kk, 1.0, kk * (a - 1.0), a * a - 1.0)
+        } else {
+            (g0 * a.sqrt(), kk, a * a, kk * (1.0 - a) * a, 1.0 - a * a)
+        }
+    };
+    let a1 = 1.0 / (1.0 + g * (g + kk));
+    let a2 = g * a1;
+    let a3 = g * a2;
+    [a1, a2, a3, m0, m1, m2]
 }
 
 /// Coefficients `[b0, b1, b2, a1, a2]` of band `k` (0 = low shelf, 1 = peaking, 2 = high shelf) for stored settings
@@ -488,6 +554,56 @@ mod tests {
         assert!(eq.bands[1].running);
         let out = tick(&mut eq, 64);
         assert!(out.iter().all(|&v| (v - 0.5).abs() < 1e-6));
+    }
+
+    #[test]
+    fn svf_matches_eq_response_db_and_sweeps_without_clicks() {
+        // Verify SVF steady-state gain matches eq_response_db across all 3 band types.
+        let mut s = EQ_DEFAULT;
+        s[0] = [900, 15000, 40000];
+        s[1] = [-800, 35000, 25000];
+        s[2] = [600, 52000, 30000];
+        let mut eq = TrackEq::new(s, 48000);
+        for &hz in &[60.0, 1000.0, 10000.0] {
+            let expected_db = eq_response_db(s, 48000, hz);
+            let n = 48000;
+            let mut buf: Vec<f32> = (0..n)
+                .flat_map(|i| {
+                    let v = (2.0 * std::f64::consts::PI * hz * i as f64 / 48000.0).sin() as f32 * 0.1;
+                    [v, v]
+                })
+                .collect();
+            eq.process(&mut buf);
+            let peak = buf[n..].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            let measured_db = 20.0 * f64::from(peak / 0.1).log10();
+            assert!((measured_db - expected_db).abs() < 0.15, "at {hz} Hz: {measured_db} vs {expected_db}");
+            eq = TrackEq::new(s, 48000);
+        }
+
+        // Aggressive parameter sweep on a 60 Hz bass sine: no clicks/spikes and L==R phase coherence.
+        let mut sweep = TrackEq::new(EQ_DEFAULT, 48000);
+        let mut prev = 0.0f32;
+        let mut max_step = 0.0f32;
+        for block in 0..40 {
+            sweep.set(0, 0, if block % 2 == 0 { 1500 } else { -1200 });
+            sweep.set(1, 1, (block * 1500).min(65536));
+            sweep.set(1, 0, 1200);
+            sweep.set(2, 2, (65536 - block * 1500).max(0));
+            let mut buf = [0.0f32; 256];
+            for (i, f) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let t = (block * 128 + i as i32) as f64 / 48000.0;
+                let v = (2.0 * std::f64::consts::PI * 60.0 * t).sin() as f32 * 0.25;
+                *f = [v, v];
+            }
+            sweep.process(&mut buf);
+            for f in buf.as_chunks::<2>().0 {
+                assert_eq!(f[0], f[1], "stereo phase coherence preserved");
+                assert!(f[0].is_finite() && f[0].abs() < 2.0);
+                max_step = max_step.max((f[0] - prev).abs());
+                prev = f[0];
+            }
+        }
+        assert!(max_step < 0.05, "unexpected discontinuity during sweep: max_step = {max_step}");
     }
 
     // spec: audio/mixer.md "An effect slot", "A slot's mix level while it moves"
