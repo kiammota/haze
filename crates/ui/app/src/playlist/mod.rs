@@ -47,7 +47,7 @@ use self::clip_edits::*;
 use self::clips::*;
 pub use self::clips::{
     TRACK_ICON_KEY, window_icon, display_clip, STRIP_H, scroll_extent, snap64, snap, source, source_for,
-    source_flash_key, grid_snap, grid_unit, grid_interval, snap_ticks, snap_ticks_at, snap_unit, snap_place,
+    clip_flash_key, grid_snap, grid_unit, grid_interval, snap_ticks, snap_ticks_at, snap_unit, snap_place,
     snap_place_precise, snap_delta, place, brush, brush_len, set_brush, pick_source,
 };
 pub use self::clip_edits::{

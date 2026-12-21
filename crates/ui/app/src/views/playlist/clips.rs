@@ -150,7 +150,9 @@ pub(super) fn clip_paint(
             opacity,
         );
         ui.c.fill_rrect(r, 1.5, col);
-        flash(ui, s, g, c.source, r, 1.5);
+        if i != usize::MAX {
+            flash(ui, s, g, c, r, true);
+        }
         return;
     }
     let kind = pl::source_kind(&s.session, c.source);
@@ -298,7 +300,7 @@ pub(super) fn clip_paint(
     }
     ui.c.pop_clip();
     if i != usize::MAX {
-        flash(ui, s, g, c.source, r, 0.0);
+        flash(ui, s, g, c, r, false);
     }
 }
 
@@ -324,15 +326,24 @@ fn loading(ui: &mut Ui, s: &State, body: Rect) {
     }
 }
 
-/// Clips sharing the double-clicked source flash together, held still at Animations Off
-/// (spec: ui/animations.md §4.7).
-fn flash(ui: &mut Ui, s: &State, g: &PGeom, source: model::ClipSource, r: Rect, radius: f32) {
-    let a = s.motion.borrow_mut().flash_of(pl::source_flash_key(source), r);
-    if a > 0.0 {
-        ui.c.push_clip(r.intersect(&g.grid));
-        ui.c.fill_rrect(r, radius, ui.t.tx(0xffffff).with_alpha((a * 255.0).round() as u8));
-        ui.c.pop_clip();
+/// Discreetly highlights only the specific double-clicked clip instance (concentrated on its title strip
+/// and subtle inner rim rather than flooding the body), held still at Animations Off.
+fn flash(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, r: Rect, strip_only: bool) {
+    let Some(key) = pl::clip_flash_key(s.session.project.current_arrangement, c) else { return };
+    let a = s.motion.borrow_mut().flash_of(key, r);
+    if a <= 0.0 {
+        return;
     }
+    let white = ui.t.tx(0xffffff);
+    ui.c.push_clip(r.intersect(&g.grid));
+    if strip_only || r.h <= TITLE_H + 2.0 {
+        ui.c.fill_rrect(r, 1.5, white.with_alpha((a * 255.0).round() as u8));
+    } else {
+        let header = Rect::new(r.x + 1.0, r.y + 1.0, (r.w - 2.0).max(1.0), (TITLE_H - 1.0).min(r.h - 2.0));
+        ui.c.fill_rect(header, white.with_alpha((a * 255.0).round() as u8));
+        ui.c.stroke_rrect(r.inset(0.5), 1.5, 1.0, white.with_alpha((a * 0.85 * 255.0).round() as u8));
+    }
+    ui.c.pop_clip();
 }
 
 /// A clip's body as drawn (`r`, its edges possibly pulled in by `PGeom::clip_draw_rect`) and its true left edge and

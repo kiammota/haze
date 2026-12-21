@@ -48,9 +48,14 @@ fn gain_tooltip_follows_pointer_and_stays_in_grid() {
 }
 
 #[test]
-fn clip_flash_keys_distinguish_sources() {
-    assert_ne!(source_flash_key(ClipSource::Pattern(1)), source_flash_key(ClipSource::Channel(1)));
-    assert_ne!(source_flash_key(ClipSource::Pattern(1)), source_flash_key(ClipSource::Pattern(2)));
+fn clip_flash_keys_distinguish_individual_clip_instances() {
+    let mut a = Clip::new(0, 384, 0, ClipSource::Channel(1));
+    let mut b = Clip::new(384, 384, 1, ClipSource::Channel(1));
+    assert_eq!(clip_flash_key(Some(1), &a), None, "unsettled clip id yields no flash key");
+    a.id = model::Id(10);
+    b.id = model::Id(11);
+    assert_ne!(clip_flash_key(Some(1), &a), clip_flash_key(Some(1), &b), "twins sharing a channel have distinct keys");
+    assert_ne!(clip_flash_key(Some(1), &a), clip_flash_key(Some(2), &a), "different arrangements have distinct keys");
 }
 
 fn app() -> App {

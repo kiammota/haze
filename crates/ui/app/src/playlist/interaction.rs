@@ -94,7 +94,11 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 s.playlist.last_clip = (!double).then_some((ci, now));
                 let opens = audio.map(|_| crate::shortcuts::clip_double_click(alt));
                 if double && opens != Some(None) {
-                    s.motion.get_mut().flash(source_flash_key(c.source));
+                    clip_ids(s);
+                    let clicked = clips(&s.session)[ci];
+                    if let Some(key) = clip_flash_key(s.session.project.current_arrangement, &clicked) {
+                        s.motion.get_mut().flash(key);
+                    }
                     if let Some(row) = audio {
                         if opens == Some(Some(crate::shortcuts::ClipOpen::Channel)) {
                             s.rack.select_only(row);
@@ -186,12 +190,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             None => {
                 let base = s.playlist.sel.clone();
                 let original = base.clone();
-                app.drag = Some(Drag::Pl(PlDrag::Marquee {
-                    anchor: g.selection_point(x, y),
-                    base,
-                    toggle: false,
-                    original,
-                }));
+                app.drag =
+                    Some(Drag::Pl(PlDrag::Marquee { anchor: g.selection_point(x, y), base, toggle: false, original }));
             }
         }
         app.invalidate();

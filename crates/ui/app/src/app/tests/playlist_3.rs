@@ -574,27 +574,36 @@ fn a_clip_drawn_with_other_edges_keeps_its_content() {
     );
 }
 
-/// Double-clicking a clip flashes the clips sharing its source: up to a 60 % white tint and back over the flash duration,
-/// held still at Animations Off; a clip of another source stays as it was (spec: ui/animations.md Â§4.7).
+/// Double-clicking a clip highlights only that specific clip instance (by clip ID, not shared channel/source)
+/// with a discreet header/rim highlight that decays smoothly; other instances of the same sample or pattern stay untouched.
 #[test]
-fn double_clicked_clips_flash_their_twins() {
-    use model::{Clip, ClipSource};
+fn double_clicked_clips_flash_only_clicked_instance() {
+    use model::{ChannelKind, Clip, ClipSource};
     let (mut c, mut whole) = (
         Canvas::new(1920, 1080, 1.0).expect("create test canvas"),
         Canvas::new(1920, 1080, 1.0).expect("create test canvas"),
     );
     let (mut app, _, g, bar) = ruler_app(&mut c);
-    let clips = &mut crate::edit::playlist::arr_mut(&mut app.state.session).clips;
-    clips.push(Clip::new(0, bar, 3, ClipSource::Pattern(1)));
-    clips.push(Clip::new(bar, bar, 4, ClipSource::Pattern(1)));
-    clips.push(Clip::new(bar, bar, 5, ClipSource::Pattern(2)));
+    app.add_clip_channel(ChannelKind::AudioClip);
+    let audio_ch =
+        app.state.session.project.channels.iter().rfind(|c| c.kind == ChannelKind::AudioClip).expect("audio").index;
+    {
+        let clips = &mut crate::edit::playlist::arr_mut(&mut app.state.session).clips;
+        clips.clear();
+        clips.push(Clip::new(0, bar, 3, ClipSource::Channel(audio_ch)));
+        clips.push(Clip::new(0, bar, 4, ClipSource::Channel(audio_ch)));
+        clips.push(Clip::new(0, bar, 5, ClipSource::Pattern(1)));
+    }
     frame(&mut app, &mut c, None);
-    let spot = |track: u16| (g.x_of(bar as f32 * 1.5) as u32, (g.y_of(track) + 30.0) as u32);
-    let (twin, other) = (spot(4), spot(5));
+    let header_spot = |track: u16| (g.x_of(bar as f32 * 0.5) as u32, (g.y_of(track) + 6.0) as u32);
+    let body_spot = |track: u16| (g.x_of(bar as f32 * 0.5) as u32, (g.y_of(track) + 30.0) as u32);
+    let (clicked_hdr, clicked_body, twin_hdr, other_hdr) =
+        (header_spot(3), body_spot(3), header_spot(4), header_spot(5));
     let lum = |c: &Canvas, (x, y): (u32, u32)| {
         c.pixmap.pixel(x, y).map_or(0, |p| u32::from(p.red()) + u32::from(p.green()) + u32::from(p.blue()))
     };
-    let (twin0, other0) = (lum(&c, twin), lum(&c, other));
+    let (clicked0, body0, twin0, other0) =
+        (lum(&c, clicked_hdr), lum(&c, clicked_body), lum(&c, twin_hdr), lum(&c, other_hdr));
     crate::anim::set_clock(true);
     let mut flash = |app: &mut App, c: &mut Canvas| {
         for _ in 0..2 {
@@ -602,10 +611,10 @@ fn double_clicked_clips_flash_their_twins() {
             app.mouse_down();
             app.mouse_up();
         }
-        // The piano roll it opens is put away: the playlist shows.
+        // Keep Playlist in front so its pixels can be inspected directly.
         app.state.z = vec![Win::Playlist];
         frame(app, c, None);
-        let mut seen = vec![(lum(c, twin), lum(c, other))];
+        let mut seen = vec![(lum(c, clicked_hdr), lum(c, clicked_body), lum(c, twin_hdr), lum(c, other_hdr))];
         while app.animating() {
             crate::anim::advance(16);
             app.tick();
@@ -613,27 +622,31 @@ fn double_clicked_clips_flash_their_twins() {
             frame_damage(app, c, d);
             frame(app, &mut whole, None);
             assert_same(c, &whole, "a frame of the flash");
-            seen.push((lum(c, twin), lum(c, other)));
-            assert!(seen.len() < 60, "it ends");
+            seen.push((lum(c, clicked_hdr), lum(c, clicked_body), lum(c, twin_hdr), lum(c, other_hdr)));
+            assert!(seen.len() < 80, "it ends");
         }
         seen
     };
     let seen = flash(&mut app, &mut c);
-    let twins: Vec<u32> = seen.iter().map(|s| s.0).collect();
-    assert!((15..=17).contains(&seen.len()), "about 250 ms: {twins:?}");
-    let peak = twins.iter().position(|&v| v == *twins.iter().max().unwrap()).unwrap();
-    assert!(twins[peak] > twin0 + 150 && (3..=5).contains(&peak), "it lights quickly: {twins:?}");
+    let hdrs: Vec<u32> = seen.iter().map(|s| s.0).collect();
+    assert!((25..=29).contains(&seen.len()), "about 420 ms smooth fade: {hdrs:?}");
+    let peak = hdrs.iter().position(|&v| v == *hdrs.iter().max().unwrap()).unwrap();
+    let lift = hdrs[peak].saturating_sub(clicked0);
+    assert!((40..=160).contains(&lift) && (2..=5).contains(&peak), "discreet header highlight: lift={lift} {hdrs:?}");
     assert!(
-        twins[peak..].windows(2).all(|w| w[1] <= w[0]) && *twins.last().unwrap() == twin0,
-        "and fades back: {twins:?}"
+        hdrs[peak..].windows(2).all(|w| w[1] <= w[0]) && *hdrs.last().unwrap() == clicked0,
+        "fades smoothly back to original color: {hdrs:?}"
     );
-    assert!(seen.iter().all(|s| s.1 == other0), "another pattern's clip does not flash");
-    // At Off it is a still tint for the same duration.
+    assert!(seen.iter().all(|s| s.1 == body0), "clip body interior is not flooded");
+    assert!(seen.iter().all(|s| s.2 == twin0), "another instance of the same sample stays completely untouched");
+    assert!(seen.iter().all(|s| s.3 == other0), "another source's clip does not flash");
+    // At Off it is a still discreet tint on only the clicked clip for the same duration.
     crate::anim::set_level(crate::anim::Level::Off);
     let seen = flash(&mut app, &mut c);
-    let twins: Vec<u32> = seen.iter().map(|s| s.0).collect();
-    assert!((15..=17).contains(&seen.len()) && twins[0] > twin0 + 150, "{twins:?}");
-    assert!(twins[..twins.len() - 1].iter().all(|&v| v == twins[0]) && *twins.last().unwrap() == twin0, "{twins:?}");
+    let hdrs: Vec<u32> = seen.iter().map(|s| s.0).collect();
+    assert!((25..=29).contains(&seen.len()) && hdrs[0] > clicked0 + 40, "{hdrs:?}");
+    assert!(hdrs[..hdrs.len() - 1].iter().all(|&v| v == hdrs[0]) && *hdrs.last().unwrap() == clicked0, "{hdrs:?}");
+    assert!(seen.iter().all(|s| s.2 == twin0), "twin instance stays untouched at Off too");
     crate::anim::set_level(crate::anim::Level::Playful);
     crate::anim::set_clock(false);
 }
