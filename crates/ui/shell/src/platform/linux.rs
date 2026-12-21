@@ -18,6 +18,15 @@ thread_local! {
 }
 
 mod display_probe;
+mod wayland_warp;
+
+pub fn prepare_cursor_reposition(window: &Window) {
+    wayland_warp::prepare(window);
+}
+
+pub fn wayland_warp_pointer(window: &Window, x_logical: f64, y_logical: f64) -> bool {
+    wayland_warp::warp_pointer(window, x_logical, y_logical)
+}
 
 pub fn use_x11() -> bool {
     display_probe::selection().protocol == display_probe::Protocol::X11

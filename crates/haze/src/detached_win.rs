@@ -136,6 +136,7 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
         }
     };
     let window = Rc::new(el.create_window(attrs).ok()?);
+    shell::input::prepare_cursor_reposition(&window);
     #[cfg(target_os = "linux")]
     if app.state.session.plugins.owner != 0 {
         use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};

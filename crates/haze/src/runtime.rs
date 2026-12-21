@@ -1062,6 +1062,7 @@ impl ApplicationHandler for Runtime {
         let platform_icon = None;
         let attrs = shell::window::configure_platform_attributes(attrs, APP_ID, platform_icon);
         let window = Rc::new(el.create_window(attrs).expect("create window"));
+        shell::input::prepare_cursor_reposition(&window);
         if self.clipboard.is_none() {
             self.clipboard = PROXY.get().cloned().map(|proxy| {
                 shell::clipboard::Clipboard::start(move || {
