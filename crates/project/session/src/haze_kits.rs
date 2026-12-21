@@ -30,6 +30,14 @@ pub struct Sample {
     pub name: String,
     pub category: String,
     pub path: String,
+    #[serde(default)]
+    pub original_name: String,
+    #[serde(default)]
+    pub original_path: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub kind: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -43,6 +51,17 @@ struct Kit {
     samples: Vec<Sample>,
     ids: HashMap<String, usize>,
     paths: HashMap<PathBuf, usize>,
+    search: Vec<String>,
+}
+
+fn kit_path(path: &str) -> Option<&Path> {
+    let path = Path::new(path);
+    let components: Vec<_> = path.components().collect();
+    let [Component::Normal(category), Component::Normal(name)] = components.as_slice() else { return None };
+    (CATEGORIES.iter().any(|c| *category == *c)
+        && !path.to_string_lossy().contains(['\\', ':'])
+        && name.to_string_lossy().ends_with(".wav"))
+    .then_some(path)
 }
 
 impl Kit {
@@ -53,20 +72,17 @@ impl Kit {
             return None;
         }
         let manifest: Manifest = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
-        if manifest.version != 1 || manifest.samples.len() > 11_000 {
+        if !matches!(manifest.version, 1 | 2) || manifest.samples.len() > 11_000 {
             return None;
         }
         let (mut ids, mut paths) = (HashMap::new(), HashMap::new());
         for (i, sample) in manifest.samples.iter().enumerate() {
-            let path = Path::new(&sample.path);
-            let components: Vec<_> = path.components().collect();
-            let [Component::Normal(category), Component::Normal(name)] = components.as_slice() else { return None };
-            let prefix = format!("{}-", sample.category.to_ascii_lowercase().replace(' ', "-"));
-            let number = sample.id.strip_prefix(&prefix)?;
+            let path = kit_path(&sample.path)?;
+            let category = path.components().next()?;
+            let (prefix, number) = sample.id.rsplit_once('-')?;
             if !CATEGORIES.contains(&sample.category.as_str())
-                || *category != sample.category.as_str()
-                || sample.path.contains(['\\', ':'])
-                || !name.to_string_lossy().ends_with(".wav")
+                || category.as_os_str() != sample.category.as_str()
+                || !CATEGORIES.iter().any(|c| c.to_ascii_lowercase().replace(' ', "-") == prefix)
                 || number.len() != 3
                 || !number.bytes().all(|b| b.is_ascii_digit())
                 || number == "000"
@@ -76,7 +92,27 @@ impl Kit {
                 return None;
             }
         }
-        Some(Self { root, samples: manifest.samples, ids, paths })
+        for (i, sample) in manifest.samples.iter().enumerate() {
+            for alias in &sample.aliases {
+                let path = kit_path(alias)?;
+                if paths.insert(path.to_owned(), i).is_some_and(|previous| previous != i) {
+                    return None;
+                }
+            }
+        }
+        let search = manifest
+            .samples
+            .iter()
+            .map(|s| {
+                [&s.id, &s.name, &s.category, &s.path, &s.original_name, &s.original_path, &s.kind]
+                    .into_iter()
+                    .chain(s.aliases.iter())
+                    .map(|text| text.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" "))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .collect();
+        Some(Self { root, samples: manifest.samples, ids, paths, search })
     }
 
     fn resolve(&self, id: &str) -> Option<PathBuf> {
@@ -86,10 +122,23 @@ impl Kit {
     }
 
     fn reference(&self, path: &str) -> Option<String> {
-        let path = Path::new(path).canonicalize().ok()?;
-        let relative = path.strip_prefix(&self.root).ok()?;
+        let path = Path::new(path);
+        let canonical = path.canonicalize().ok();
+        let relative = if let Some(path) = canonical.as_ref() {
+            path.strip_prefix(&self.root).ok()?
+        } else if path.is_absolute() {
+            path.strip_prefix(&self.root).ok()?
+        } else {
+            path
+        };
         let sample = &self.samples[*self.paths.get(relative)?];
         Some(format!("{PREFIX}{}", sample.id))
+    }
+
+    fn matches(&self, id: &str, query: &str) -> bool {
+        let Some(&index) = self.ids.get(id) else { return false };
+        let query = query.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
+        !query.is_empty() && self.search[index].contains(&query)
     }
 }
 
@@ -117,8 +166,20 @@ pub fn sample_path(sample: &Sample) -> Option<PathBuf> {
 }
 
 pub fn resolve(reference: &str) -> Option<PathBuf> {
-    let id = reference.strip_prefix(PREFIX)?;
-    kit()?.resolve(id)
+    let kit = kit()?;
+    let portable;
+    let id = if let Some(id) = reference.strip_prefix(PREFIX) {
+        id
+    } else {
+        portable = kit.reference(reference)?;
+        portable.strip_prefix(PREFIX)?
+    };
+    kit.resolve(id)
+}
+
+/// Search the indexed name, provenance, historical paths and sound type.
+pub fn matches(id: &str, query: &str) -> bool {
+    kit().is_some_and(|kit| kit.matches(id, query))
 }
 
 /// Convert a selected kit file to a portable project identity. Other paths remain unchanged.
@@ -154,6 +215,32 @@ mod tests {
         assert!(Kit::read(&root).is_none());
         std::fs::write(root.join("manifest.json"), manifest("Kicks/../outside.wav").to_string()).unwrap();
         assert!(Kit::read(&root).is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn migrated_samples_keep_identity_and_searchable_history() {
+        let root = std::env::temp_dir().join(format!("haze-kit-alias-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("FX")).unwrap();
+        std::fs::write(root.join("FX/FX fall bass drop [001].wav"), b"audio").unwrap();
+        let manifest = serde_json::json!({"version": 2, "samples": [{
+            "id": "bass-008", "name": "FX fall bass drop", "category": "FX",
+            "path": "FX/FX fall bass drop [001].wav", "kind": "one-shot",
+            "original_name": "BWB FX FALL (7) (BASS DROP).wav",
+            "original_path": "BWB/FX/BWB FX FALL (7) (BASS DROP).wav",
+            "aliases": ["Bass/Fx fall bass drop [008].wav"]
+        }]});
+        std::fs::write(root.join("manifest.json"), manifest.to_string()).unwrap();
+        let kit = Kit::read(&root).unwrap();
+        let old = kit.root.join("Bass/Fx fall bass drop [008].wav");
+        assert_eq!(kit.reference(old.to_str().unwrap()).as_deref(), Some("haze-kit:bass-008"));
+        assert!(kit.resolve("bass-008").unwrap().ends_with("FX fall bass drop [001].wav"));
+        assert!(kit.matches("bass-008", "FALL (7)"));
+        assert!(kit.matches("bass-008", "one-shot"));
+        assert!(kit.matches("bass-008", "[008]"));
+        assert!(!kit.matches("bass-008", "snare"));
+        assert!(!kit.matches("missing", "bass"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

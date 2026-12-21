@@ -752,7 +752,7 @@ fn browser_menu_and_search() {
     assert_eq!(app.state.browser_sel.clone().unwrap(), first);
     // Parents off: matches listed flat.
     app.state.browser_opts.remove("parents");
-    assert!(rows(&app.state).iter().all(|r| r.depth == 0 && r.label.to_lowercase().contains("kick")));
+    assert!(rows(&app.state).iter().all(|r| r.depth == 0 && crate::browser::matches(&app.state, r, "kick")));
     // Navigation history: back = the second match (first, second, first), forward = first again.
     app.browser_cmd(crate::browser::BCmd::History(-1));
     assert_eq!(app.state.browser_sel.clone().unwrap(), second);

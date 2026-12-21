@@ -11,17 +11,19 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import wave
+from .bwb_catalog import CATEGORIES
 
-CATEGORIES = ("Kicks", "Snares", "Claps", "Hi-hats", "Percussion", "808s", "Bass", "Keys", "Synths", "Instruments", "FX", "Textures")
 LICENSE = "unspecified (user-declared redistributable)"
 NAME = re.compile(r"^[A-Z0-9][^_\[\]]* \[(\d{3})\]\.wav$")
 
 def validate(root, *, audio=True):
     root = Path(root).resolve(strict=True)
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    if manifest.get("version") != 1 or not isinstance(manifest.get("samples"), list):
+    version = manifest.get("version")
+    if version not in (1, 2) or not isinstance(manifest.get("samples"), list):
         raise ValueError("Unsupported kit manifest")
-    ids, paths, hashes, groups = set(), set(), set(), defaultdict(list)
+    ids, paths, hashes, groups, aliases = set(), set(), set(), defaultdict(list), {}
+    id_prefixes = {c.lower().replace(" ", "-") for c in CATEGORIES}
     for item in manifest["samples"]:
         category, relative = item["category"], item["path"]
         p = PurePosixPath(relative)
@@ -32,9 +34,24 @@ def validate(root, *, audio=True):
         if not match or p.name != f"{item['name']} [{match.group(1)}].wav":
             raise ValueError(f"Invalid sample name: {relative}")
         number = int(match.group(1))
-        expected_id = f"{category.lower().replace(' ', '-')}-{number:03}"
-        if item["id"] != expected_id or item["id"] in ids or relative in paths:
+        prefix, _, serial = item["id"].rpartition("-")
+        if (prefix not in id_prefixes or not re.fullmatch(r"\d{3}", serial) or serial == "000" or
+                (version == 1 and item["id"] != f"{category.lower().replace(' ', '-')}-{number:03}") or
+                item["id"] in ids or relative.casefold() in paths):
             raise ValueError(f"Duplicate or invalid ID/path: {relative}")
+        if version == 2:
+            if (not item.get("original_path") or item.get("kind") not in ("loop", "one-shot", "uncertain")
+                    or not isinstance(item.get("classification", {}).get("signal"), dict)
+                    or not isinstance(item.get("aliases"), list)):
+                raise ValueError(f"Missing audit metadata: {relative}")
+            for alias in item["aliases"]:
+                ap = PurePosixPath(alias)
+                if (ap.is_absolute() or len(ap.parts) != 2 or ap.parts[0] not in CATEGORIES or
+                        ".." in ap.parts or "\\" in alias or not NAME.fullmatch(ap.name)):
+                    raise ValueError(f"Invalid alias: {alias}")
+                if alias.casefold() in aliases and aliases[alias.casefold()] != item["id"]:
+                    raise ValueError(f"Duplicate alias: {alias}")
+                aliases[alias.casefold()] = item["id"]
         if item["origin"] != "BWB" or item["license"] != LICENSE or not item["original_name"]:
             raise ValueError(f"Invalid provenance: {relative}")
         checksum = item["sha256"]
@@ -61,16 +78,26 @@ def validate(root, *, audio=True):
                     audible |= any(b != 128 for b in chunk) if w.getsampwidth() == 1 else any(chunk)
                 if size != expected or not audible:
                     raise ValueError(f"Truncated or silent audio: {relative}")
-        ids.add(item["id"]); paths.add(relative); hashes.add(checksum)
+        ids.add(item["id"]); paths.add(relative.casefold()); hashes.add(checksum)
+        if version == 2 and aliases.get(relative.casefold(), item["id"]) != item["id"]:
+            raise ValueError(f"Path conflicts with alias: {relative}")
         groups[category].append(number)
     if set(groups) != set(CATEGORIES):
         raise ValueError("Every category must contain samples")
     for category, numbers in groups.items():
         if sorted(numbers) != list(range(1, len(numbers) + 1)):
             raise ValueError(f"Nonconsecutive numbering in {category}")
-    actual = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
-    if actual != paths | {"manifest.json"}:
-        raise ValueError(f"Unexpected kit files: {sorted(actual - paths - {'manifest.json'})[:5]}")
+    actual = {p.relative_to(root).as_posix().casefold() for p in root.rglob("*") if p.is_file()}
+    allowed = paths | {"manifest.json"} | ({"audit.json"} if version == 2 else set())
+    if actual != allowed:
+        raise ValueError(f"Unexpected or missing kit files: {sorted(actual ^ allowed)[:5]}")
+    if version == 2:
+        report = json.loads((root / "audit.json").read_text(encoding="utf-8"))
+        if report.get("version") != 1 or report.get("samples") != len(ids):
+            raise ValueError("Invalid kit audit report")
+        for item in manifest["samples"]:
+            if aliases.get(item["path"].casefold(), item["id"]) != item["id"]:
+                raise ValueError(f"Path conflicts with alias: {item['path']}")
     return len(paths)
 
 def main():

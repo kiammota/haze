@@ -14,7 +14,12 @@ use super::row_model::*;
 
 /// Whether `row` matches the search text `q` (lower case), spec §5.
 pub fn matches(s: &State, row: &Row, q: &str) -> bool {
-    !q.is_empty() && (opt(s, OPT_FOLDERS) || row.open.is_none()) && row.label.to_lowercase().contains(q)
+    let kit_match = row
+        .key
+        .strip_prefix(&format!("0:{HAZE_KITS}/"))
+        .and_then(|key| key.rsplit_once('/'))
+        .is_some_and(|(_, id)| session::haze_kits::matches(id, q));
+    !q.is_empty() && (opt(s, OPT_FOLDERS) || row.open.is_none()) && (row.label.to_lowercase().contains(q) || kit_match)
 }
 
 /// A node is open when the user opened it, or always while searching (search covers the whole tree).
@@ -188,7 +193,8 @@ fn kit_rows(s: &State, root_key: &str, out: &mut Vec<Row>) {
         let expand_category = opt(s, OPT_EXPAND) && category.to_lowercase().contains(&query);
         for sample in session::haze_kits::samples().iter().filter(|p| p.category == category) {
             let label = std::path::Path::new(&sample.path).file_name().unwrap_or_default().to_string_lossy();
-            if !query.is_empty() && !expand_root && !expand_category && !label.to_lowercase().contains(&query) {
+            if !query.is_empty() && !expand_root && !expand_category && !session::haze_kits::matches(&sample.id, &query)
+            {
                 continue;
             }
             let path = root.join(&sample.path);
