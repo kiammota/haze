@@ -25,3 +25,43 @@ fn edge_scroll_refreshes_the_native_preview_and_stops_on_exit() {
     assert!(app.playlist_drag_scroll_at.is_none());
     assert!(app.external_drop_preview.is_none());
 }
+
+#[test]
+fn pl_drag_move_auto_scrolls_diagonally_keeps_anchor_and_stops_on_exit_or_release() {
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Playlist];
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    app.paint(&mut canvas, None);
+    let grid = app.pl_grid().expect("Playlist grid");
+    let clip = model::Clip::new(0, 96, 0, model::ClipSource::Pattern(0));
+    app.drag = Some(Drag::Pl(crate::playlist::PlDrag::Move {
+        x0: grid.cx(),
+        y0: grid.cy(),
+        orig: vec![(0, clip)],
+        fresh: false,
+    }));
+
+    // Dragging past the right and bottom borders activates simultaneous X/Y auto-scroll.
+    app.mouse_move(grid.right() + 10.0, grid.bottom() + 10.0);
+    let start = app.playlist_drag_scroll_at.expect("diagonal edge scroll scheduled");
+    app.playlist_drag_scroll_tick(start + Duration::from_millis(40));
+    let (sx, sy) = app.state.playlist_scroll;
+    assert!(sx > 0.0 && sy > 0.0, "scrolled diagonally: ({sx}, {sy})");
+
+    // Drag anchor (x0, y0) was compensated by (-sx, -sy) so the clip remains anchored to the cursor.
+    let Some(Drag::Pl(crate::playlist::PlDrag::Move { x0, y0, .. })) = app.drag else {
+        panic!("expected active PlDrag::Move");
+    };
+    assert!((x0 - (grid.cx() - sx)).abs() < 1e-3);
+    assert!((y0 - (grid.cy() - sy)).abs() < 1e-3);
+
+    // Moving back inside the viewport stops auto-scroll immediately.
+    app.mouse_move(grid.cx(), grid.cy());
+    assert!(app.playlist_drag_scroll_at.is_none());
+
+    // Moving back to the edge resumes, and releasing the mouse stops it.
+    app.mouse_move(grid.right() - 2.0, grid.cy());
+    assert!(app.playlist_drag_scroll_at.is_some());
+    app.mouse_up();
+    assert!(app.playlist_drag_scroll_at.is_none());
+}

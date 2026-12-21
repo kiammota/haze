@@ -26,7 +26,6 @@ impl App {
                             | Plug::Remove(_)
                             | Plug::Prefer(_)
                             | Plug::Sort(_)
-                            | Plug::Rescan(_)
                             | Plug::Star(_)
                             | Plug::Show(_)
                     )
@@ -751,6 +750,7 @@ impl App {
         }
         if let Some(Drag::Pl(d)) = self.drag.clone() {
             self.drag = None;
+            self.stop_playlist_drag_scroll();
             if let Some(g) = self.pl_grid {
                 crate::playlist::drag_end(self, d, g);
             }

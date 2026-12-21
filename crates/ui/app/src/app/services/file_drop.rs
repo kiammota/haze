@@ -1,45 +1,24 @@
 use crate::app::*;
 
-#[cfg(test)]
-mod playlist_drag_scroll_tests {
-    use super::*;
-    use std::time::Duration;
-
-    #[test]
-    fn edge_scroll_refreshes_the_native_preview_and_stops_on_exit() {
-        let mut app = App::new(None);
-        app.state.z = vec![Win::Playlist];
-        let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
-        app.paint(&mut canvas, None);
-        let grid = app.pl_grid().expect("Playlist grid");
-        let y = grid.cy();
-        app.hover_file(PathBuf::from("scroll-preview.wav"));
-        app.external_drop_move(grid.right() - 2.0, y);
-        let start = app.playlist_drag_scroll_at.expect("edge scroll scheduled");
-        let before = app.external_drop_preview.as_ref().expect("placement preview").tick;
-        app.playlist_drag_scroll_tick(start + Duration::from_millis(40));
-        assert!(app.scroll_get(Scroll::PlaylistX) > 0.0);
-        assert!(app.external_drop_preview.as_ref().unwrap().tick > before);
-
-        app.external_drop_move(grid.cx(), y);
-        assert!(app.playlist_drag_scroll_at.is_none());
-        app.external_drop_move(grid.right() - 2.0, y);
-        assert!(app.playlist_drag_scroll_at.is_some());
-        app.cancel_hovered_file();
-        assert!(app.playlist_drag_scroll_at.is_none());
-        assert!(app.external_drop_preview.is_none());
-    }
-}
-
 impl App {
-    /// Scroll the Playlist only while a valid transfer rests near an edge of its grid.
+    /// Scroll velocity `(dx, dy)` in px/s while a playlist drag or file transfer rests near/past a grid edge.
     fn playlist_drag_velocity(&self) -> (f32, f32) {
-        let transferring = matches!(self.drag, Some(Drag::Transfer { started: true, .. }))
-            && self.state.drop_on.is_some_and(|(win, _)| win == Win::Playlist);
-        if !transferring && self.external_drop_preview.is_none() {
-            return (0.0, 0.0);
-        }
-        let Some(grid) = self.pl_grid.filter(|grid| grid.contains(self.mouse.0, self.mouse.1)) else {
+        let (ax_x, ax_y, allow_outside) = if let Some(Drag::Pl(ref d)) = self.drag {
+            let (x, y) = d.auto_scroll_axes();
+            if !x && !y {
+                return (0.0, 0.0);
+            }
+            (x, y, true)
+        } else {
+            let transferring = matches!(self.drag, Some(Drag::Transfer { started: true, .. }))
+                && self.state.drop_on.is_some_and(|(win, _)| win == Win::Playlist);
+            if !transferring && self.external_drop_preview.is_none() {
+                return (0.0, 0.0);
+            }
+            (true, true, false)
+        };
+        let Some(grid) = self.pl_grid.filter(|grid| allow_outside || grid.contains(self.mouse.0, self.mouse.1))
+        else {
             return (0.0, 0.0);
         };
         let edge_speed = |p: f32, start: f32, end: f32| {
@@ -47,15 +26,15 @@ impl App {
             if edge <= 0.0 {
                 0.0
             } else if p < start + edge {
-                -480.0 * (start + edge - p) / edge
+                -480.0 * ((start + edge - p) / edge).min(2.0)
             } else if p > end - edge {
-                480.0 * (p - (end - edge)) / edge
+                480.0 * ((p - (end - edge)) / edge).min(2.0)
             } else {
                 0.0
             }
         };
-        let mut dx = edge_speed(self.mouse.0, grid.x, grid.right());
-        let mut dy = edge_speed(self.mouse.1, grid.y, grid.bottom());
+        let mut dx = if ax_x { edge_speed(self.mouse.0, grid.x, grid.right()) } else { 0.0 };
+        let mut dy = if ax_y { edge_speed(self.mouse.1, grid.y, grid.bottom()) } else { 0.0 };
         for (v, axis) in [(&mut dx, Scroll::PlaylistX), (&mut dy, Scroll::PlaylistY)] {
             let position = self.scroll_get(axis);
             let max = self.bar(axis).map_or(0.0, |bar| bar.max);
@@ -110,10 +89,18 @@ impl App {
                 app.scroll_set(Scroll::PlaylistX, before.0 + dx * elapsed);
                 app.scroll_set(Scroll::PlaylistY, before.1 + dy * elapsed);
                 if app.state.playlist_scroll != before {
+                    let ds_x = app.state.playlist_scroll.0 - before.0;
+                    let ds_y = app.state.playlist_scroll.1 - before.1;
                     app.damage_win(Win::Playlist);
                     app.refresh_external_drop_preview();
                     if let Some(Drag::Transfer { item, label, m0, started: true }) = app.drag.clone() {
                         app.browser_drag_move(label, m0, true, item);
+                    } else if let Some(Drag::Pl(d)) = &mut app.drag {
+                        d.offset_scroll(ds_x, ds_y);
+                        let d_moved = d.clone();
+                        if let Some(g) = app.pl_grid {
+                            crate::playlist::drag_move(app, d_moved, g);
+                        }
                     }
                 }
             }
@@ -730,3 +717,6 @@ impl App {
         true
     }
 }
+
+#[cfg(test)]
+mod playlist_drag_scroll_tests;

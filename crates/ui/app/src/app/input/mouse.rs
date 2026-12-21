@@ -51,6 +51,7 @@ impl App {
                         }
                         crate::playlist::drag_move(self, d, g);
                     }
+                    self.update_playlist_drag_scroll();
                 }
                 Drag::BarZoom { t, m0, p0, ratio, z0, center, view } => {
                     let z = z0 * 1.012f32.powf(m0.1 - y);

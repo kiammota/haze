@@ -82,6 +82,7 @@ impl App {
         }
         if matches!(key, Key::Named(NamedKey::Escape)) && matches!(self.drag, Some(Drag::RackChannel { .. })) {
             self.drag = None;
+            self.stop_playlist_drag_scroll();
             self.state.drop_on = None;
             self.pressed = None;
             return;
@@ -414,6 +415,7 @@ impl App {
         }
         if matches!(self.drag, Some(Drag::Touch | Drag::PianoKeys { .. } | Drag::Scrub { .. })) {
             self.drag = None;
+            self.stop_playlist_drag_scroll();
         }
         self.cancel_inline_previews();
     }

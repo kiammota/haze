@@ -754,6 +754,52 @@ pub enum PlDrag {
     },
 }
 
+impl PlDrag {
+    /// Which axes `(horizontal, vertical)` auto-scroll when this drag approaches the playlist grid edges.
+    pub fn auto_scroll_axes(&self) -> (bool, bool) {
+        match self {
+            PlDrag::Move { .. }
+            | PlDrag::Marquee { .. }
+            | PlDrag::Paint { .. }
+            | PlDrag::Erase { .. }
+            | PlDrag::Mute { .. }
+            | PlDrag::Slice { .. }
+            | PlDrag::Point { .. } => (true, true),
+            PlDrag::ResizeL { .. }
+            | PlDrag::ResizeR { .. }
+            | PlDrag::Slip { .. }
+            | PlDrag::TimeSel { .. }
+            | PlDrag::Marker { .. }
+            | PlDrag::SongPos
+            | PlDrag::Fade { .. }
+            | PlDrag::Crossfade { .. } => (true, false),
+            _ => (false, false),
+        }
+    }
+
+    /// Shifts screen-space drag anchors by `(-dx, -dy)` when the playlist viewport scrolls by `(dx, dy)`,
+    /// keeping the dragged item anchored to the cursor.
+    pub fn offset_scroll(&mut self, dx: f32, dy: f32) {
+        match self {
+            PlDrag::Move { x0, y0, .. } | PlDrag::Point { x0, y0, .. } | PlDrag::ZoomBox { x0, y0 } => {
+                *x0 -= dx;
+                *y0 -= dy;
+            }
+            PlDrag::ResizeL { x0, .. } | PlDrag::ResizeR { x0, .. } | PlDrag::Slip { x0, .. } => {
+                *x0 -= dx;
+            }
+            PlDrag::Erase { last } => {
+                last.0 -= dx;
+                last.1 -= dy;
+            }
+            PlDrag::Slice { y0 } => {
+                *y0 -= dy;
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The handles an audio clip shows while the mouse is over it (§9a).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Handle {
