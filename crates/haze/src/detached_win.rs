@@ -320,14 +320,17 @@ impl Runtime {
                     MouseScrollDelta::PixelDelta(p) => (p.x as f32 / 40.0, p.y as f32 / 40.0),
                 };
                 let (shift, c) = (self.mods.shift_key(), ctrl(self.mods));
-                let warp = self.app.on_surface(win, |a| {
+                let (from, warp) = self.app.on_surface(win, |a| {
+                    let from = a.mouse;
                     a.wheel(dx, dy, shift, c);
-                    a.warp.take()
+                    (from, a.warp.take())
                 });
                 if let Some((x, y)) = warp {
+                    let delta = (f64::from(x - from.0) * k, f64::from(y - from.1) * k);
                     if shell::input::reposition_cursor(
                         &window,
                         PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k),
+                        delta,
                     ) {
                         self.app.on_surface(win, |a| {
                             a.mouse_move(x, y);

@@ -1445,12 +1445,14 @@ impl ApplicationHandler for Runtime {
                     MouseScrollDelta::LineDelta(x, y) => (x, y),
                     MouseScrollDelta::PixelDelta(p) => (p.x as f32 / 40.0, p.y as f32 / 40.0),
                 };
+                let from = self.app.mouse;
                 self.app.wheel(dx, dy, self.mods.shift_key(), ctrl(self.mods));
                 // A wheel step in a menu or mixer slot moves the cursor onto the target row when supported.
                 if let Some((x, y)) = self.app.warp.take() {
                     let k = ui_scale(&window);
                     let at = (f64::from(x) * k + f64::from(self.inset.0), f64::from(y) * k + f64::from(self.inset.1));
-                    if shell::input::reposition_cursor(&window, winit::dpi::PhysicalPosition::new(at.0, at.1)) {
+                    let delta = (f64::from(x - from.0) * k, f64::from(y - from.1) * k);
+                    if shell::input::reposition_cursor(&window, winit::dpi::PhysicalPosition::new(at.0, at.1), delta) {
                         self.app.mouse_move(x, y);
                     }
                 }
