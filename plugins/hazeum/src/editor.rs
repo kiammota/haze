@@ -296,7 +296,21 @@ enum UiEvent {
 
 enum JobResult {
     Audio,
-    Sources { slot: usize, count: usize },
+    Sources {
+        slot: usize,
+        count: usize,
+    },
+    SlicesAnalyzed {
+        slot: usize,
+        zone: usize,
+        revision: u64,
+        sensitivity: f32,
+        preview: crate::sources::sample::slicing::SlicePreview,
+    },
+    SlicesApplied {
+        slot: usize,
+        zone: usize,
+    },
     TableEdited,
     Preview(crate::library::ImportPreview),
     InstallFailed(crate::library::ImportPreview, String),
@@ -880,6 +894,12 @@ impl View {
             (Ok(()), Some(Ok(JobResult::Audio))) => {
                 self.edited();
                 self.status = "Wavetable imported".into();
+            }
+            (Ok(()), Some(Ok(JobResult::SlicesAnalyzed { slot, zone, revision, sensitivity, preview }))) => {
+                self.accept_slices(slot, zone, revision, sensitivity, preview);
+            }
+            (Ok(()), Some(Ok(JobResult::SlicesApplied { slot, zone }))) => {
+                self.slices_applied(slot, zone);
             }
             (Ok(()), Some(Ok(JobResult::Sources { slot, count }))) => {
                 if slot == self.source_page.oscillator() {
