@@ -59,6 +59,36 @@ pub fn magnetic_pitch(start: f32, delta: f32, limit: f32) -> f32 {
     value.clamp(-limit, limit)
 }
 
+/// Map a continuous normalized `0..=1` drag from `start` by `delta` with a magnetic detent at `anchor`.
+///
+/// Inside `hold` around `anchor`, the output stays locked at `anchor`; between `hold` and `edge`, it smoothly catches
+/// up to the linear drag position without jumping. An inverse mapping on `start` ensures starting a drag near
+/// `anchor` never causes a sudden jump.
+pub fn magnetic_detent(start: f32, delta: f32, anchor: f32, hold: f32, edge: f32) -> f32 {
+    let start = start.clamp(0.0, 1.0);
+    let anchor = anchor.clamp(0.0, 1.0);
+    if hold <= 0.0 || edge <= hold {
+        return (start + delta).clamp(0.0, 1.0);
+    }
+    let offset = start - anchor;
+    let raw_start = if offset.abs() > 0.0 && offset.abs() < edge {
+        anchor + offset.signum() * (hold + offset.abs() * (edge - hold) / edge)
+    } else {
+        start
+    };
+    let raw = (raw_start + delta).clamp(0.0, 1.0);
+    let offset = raw - anchor;
+    let d = offset.abs();
+    let value = if d <= hold {
+        anchor
+    } else if d < edge {
+        anchor + offset.signum() * (d - hold) * edge / (edge - hold)
+    } else {
+        raw
+    };
+    value.clamp(0.0, 1.0)
+}
+
 /// An axis-aligned rectangle in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Rect {
@@ -2117,6 +2147,20 @@ mod tests {
         for start in [-113.5, -99.0, 4.0, 112.0, 150.0] {
             assert!((magnetic_pitch(start, 0.0, 1200.0) - start).abs() < 0.001);
         }
+    }
+
+    #[test]
+    fn magnetic_detent_holds_anchor_and_releases_smoothly() {
+        use super::magnetic_detent;
+        let (anchor, hold, edge) = (0.5, 0.025, 0.045);
+        assert_eq!(magnetic_detent(anchor, 0.0, anchor, hold, edge), anchor);
+        assert_eq!(magnetic_detent(anchor, hold * 0.8, anchor, hold, edge), anchor);
+        assert_eq!(magnetic_detent(anchor, -hold * 0.8, anchor, hold, edge), anchor);
+        let mid = magnetic_detent(anchor, 0.035, anchor, hold, edge);
+        assert!(mid > anchor && mid < anchor + 0.035);
+        assert!((magnetic_detent(anchor, 0.1, anchor, hold, edge) - 0.6).abs() < 1e-6);
+        let near = anchor + 0.015;
+        assert!((magnetic_detent(near, 0.0, anchor, hold, edge) - near).abs() < 1e-6);
     }
     use super::*;
 
