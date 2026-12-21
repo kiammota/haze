@@ -65,7 +65,6 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     ui.c.fill_rect(win, t.window_border);
     ui.c.fill_rect(win.inset(1.0), t.window_body);
     ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
-    }
     ui.hit(win, Action::Swallow, "");
     ui.hit(
         Rect::new(win.x + 1.0, win.y + 1.0, win.w - 34.0, TITLE_H - 2.0),
