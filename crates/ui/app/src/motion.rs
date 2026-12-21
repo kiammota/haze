@@ -153,25 +153,31 @@ pub struct Motion {
     sweeps: Option<Instant>,
     /// Deleted clips rippling away.
     ripples: Vec<Ripple>,
+    next_ripple_id: u64,
     /// Clips on their way to where the magnet put them, by what they are known by (a whole selection can be).
     clip_glides: HashMap<u64, ClipGlide>,
 }
 
-/// A deleted clip rippling away. It is kept as a clip, so that it scrolls and zooms with the view.
+/// A deleted clip rippling away. It is kept as a clip, so that it scrolls and zooms with the view,
+/// together with an optional cached visual snapshot (`Sprite`) captured on first paint.
 struct Ripple {
+    id: u64,
     clip: Clip,
     selected: bool,
     arrangement: Option<u16>,
     at: Instant,
+    sprite: Option<(std::rc::Rc<ui::Sprite>, Rect, f32)>,
 }
 
 /// A deleted clip's visual representation for this frame.
 pub struct RippleDraw {
+    pub id: u64,
     pub clip: Clip,
     pub selected: bool,
     pub arrangement: Option<u16>,
     pub alpha: f32,
     pub scale: f32,
+    pub sprite: Option<(std::rc::Rc<ui::Sprite>, Rect, f32)>,
 }
 
 /// A clip on its way to where the magnet put it: how far from there its edges and its top were at `at` (px).
@@ -404,6 +410,7 @@ impl Motion {
     pub fn damage(&mut self) -> &[Live] {
         let now = anim::now();
         self.live.retain(|l| since(now, l.at) < 1.0);
+        self.ripples.retain(|r| since(now, r.at) < RIPPLE_TIME);
         &self.live
     }
 
@@ -420,7 +427,7 @@ impl Motion {
 
     /// Whether anything still moves: the shell keeps ticking at animation rate.
     pub fn moving(&self) -> bool {
-        !self.live.is_empty() || self.tag.as_ref().is_some_and(|t| t.pend.moving())
+        !self.live.is_empty() || !self.ripples.is_empty() || self.tag.as_ref().is_some_and(|t| t.pend.moving())
     }
 
     // ------------------------------------------------------------------------------------------------ menus
@@ -1028,7 +1035,16 @@ impl Motion {
     /// Keep only the visual clip while it fades. Playback uses the edited project immediately.
     pub fn ripple(&mut self, clip: Clip, selected: bool, arrangement: Option<u16>) {
         if glides() && self.ripples.len() < RIPPLE_MAX {
-            self.ripples.push(Ripple { clip, selected, arrangement, at: anim::now() });
+            let id = self.next_ripple_id;
+            self.next_ripple_id = self.next_ripple_id.wrapping_add(1);
+            self.ripples.push(Ripple { id, clip, selected, arrangement, at: anim::now(), sprite: None });
+        }
+    }
+
+    /// Cache the captured visual snapshot for an active deletion ripple.
+    pub fn set_ripple_sprite(&mut self, id: u64, sprite: std::rc::Rc<ui::Sprite>, rect: Rect, scale: f32) {
+        if let Some(r) = self.ripples.iter_mut().find(|r| r.id == id) {
+            r.sprite = Some((sprite, rect, scale));
         }
     }
 
@@ -1048,11 +1064,13 @@ impl Motion {
                 let smooth = tf * tf * (3.0 - 2.0 * tf);
                 let ease = anim::ease_out(t) as f32;
                 RippleDraw {
+                    id: r.id,
                     clip: r.clip,
                     selected: r.selected,
                     arrangement: r.arrangement,
-                    alpha: 0.85 * (1.0 - smooth),
-                    scale: 1.0 - 0.14 * ease,
+                    alpha: 0.92 * (1.0 - smooth),
+                    scale: 1.0 - 0.32 * ease,
+                    sprite: r.sprite.clone(),
                 }
             })
             .collect()
