@@ -1,5 +1,7 @@
 # Haze Kits Essentials
 
+## Overview
+
 The bundled BWB index lives in `assets/haze-kits/essentials/manifest.json`.
 The adjacent `audit.json` records path changes and entries requiring review.
 Each manifest entry retains its original name, source path, origin, license
