@@ -64,6 +64,10 @@ pub use crate::user_dir::THEME_DIR;
 #[cfg(test)]
 mod tests;
 
+// Tests that replace the process-wide simulated output take turns.
+#[cfg(test)]
+static SIM_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 impl App {
     /// Exercise the background save and wait for its result before inspecting the file.

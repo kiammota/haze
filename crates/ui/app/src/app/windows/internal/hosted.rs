@@ -66,8 +66,8 @@ impl InlineEditor {
         Self::Sampler(Box::new(super::plugin::InlineSampler::new(params, shared, offset)))
     }
 
-    pub(crate) fn plugin_editor(factory: &api::EditorFactory, plugin: &host::SharedPlugin, offset: f32) -> Self {
-        Self::Plugin(Box::new(HostedEditor::new(factory, plugin, offset)))
+    pub(crate) fn plugin_editor(factory: &api::EditorFactory, hosted: &session::plugins::Hosted, offset: f32) -> Self {
+        Self::Plugin(Box::new(HostedEditor::new(factory, hosted, offset)))
     }
 
     pub(crate) fn window(&self) -> &Cell<WinState> {
@@ -183,13 +183,16 @@ impl HostedEditor {
         self.view.capturing() || !self.notes.is_empty() || !self.gestures.is_empty()
     }
 
-    pub(crate) fn new(factory: &api::EditorFactory, plugin: &host::SharedPlugin, offset: f32) -> Self {
+    pub(crate) fn new(factory: &api::EditorFactory, hosted: &session::plugins::Hosted, offset: f32) -> Self {
         let view = (factory.0)();
         let (w, h) = view.size();
         let mut values = BTreeMap::new();
         let mut known = None;
-        if let Ok(mut p) = plugin.lock() {
-            p.flush_pending();
+        // Linked editors can open without holding the playing instance.
+        if let Some(snapshot) = hosted.editor_snapshot() {
+            values = snapshot.values;
+            known = snapshot.state;
+        } else if let Some(p) = hosted.lock_for_state() {
             for i in 0..p.param_count() {
                 if let Some(info) = p.param_info(i)
                     && let Some(v) = p.param_value(info.id)
@@ -257,11 +260,15 @@ impl HostedEditor {
     }
 
     /// Start a gesture from the current host values, including automation changes.
-    fn refresh_values(&mut self, plugin: &host::SharedPlugin) {
+    fn refresh_values(&mut self, hosted: &session::plugins::Hosted, list: Option<&session::params::List>) {
         if !self.gestures.is_empty() {
             return;
         }
-        if let Ok(p) = plugin.lock() {
+        if hosted.mailbox.is_some()
+            && let Some(list) = list
+        {
+            self.values.clone_from(&list.values);
+        } else if let Ok(p) = hosted.plugin.lock() {
             let ids: Vec<_> = self.values.keys().copied().collect();
             for (id, value) in ids.iter().copied().zip(p.param_values(&ids)) {
                 if let Some(value) = value {
@@ -435,6 +442,17 @@ impl crate::app::App {
 
     /// Keep non-parameter undo snapshots aligned after a parameter gesture.
     fn hosted_refresh_known(&mut self, row: usize) {
+        if self.state.session.plugins.hosted.get(&row).is_some_and(|h| h.mailbox.is_some()) {
+            if let Some(editor) = self.state.editor_host.inline(row)
+                && let InlineEditor::Plugin(editor) = &mut *editor.borrow_mut()
+            {
+                editor.known = editor
+                    .known
+                    .as_deref()
+                    .and_then(|base| self.state.session.plugins.editor_state_with_values(row, base, &editor.values));
+            }
+            return;
+        }
         let now = self.state.session.plugins.state(row).filter(|s| s.len() <= 1 << 20);
         if let Some(editor) = self.state.editor_host.inline(row)
             && let InlineEditor::Plugin(editor) = &mut *editor.borrow_mut()
@@ -476,7 +494,7 @@ impl crate::app::App {
         if matches!(input, Some(InlineInput::Down(..) | InlineInput::Wheel(..)))
             && let Some(plugin) = self.state.session.plugins.hosted.get(&row)
         {
-            e.refresh_values(&plugin.plugin);
+            e.refresh_values(plugin, self.state.session.params.lists.get(&row));
         }
         let (x, y, k) = e.local(self.mouse);
         let mods = api::Mods { ctrl: self.ctrl, shift: self.shift, alt: self.alt };
@@ -528,7 +546,7 @@ impl crate::app::App {
         let mut editor = editor.borrow_mut();
         let InlineEditor::Plugin(e) = &mut *editor else { return };
         if let Some(plugin) = self.state.session.plugins.hosted.get(&row) {
-            e.refresh_values(&plugin.plugin);
+            e.refresh_values(plugin, self.state.session.params.lists.get(&row));
         }
         let out = e.input(api::Input::MenuPick(id));
         drop(editor);
@@ -558,10 +576,11 @@ impl crate::app::App {
                 Output::Notes(notes) => self.notes_from_plugin(row, &notes),
                 Output::Gesture { id, phase } => {
                     let Some(index) = param_index(&self.state, row, &id) else { continue };
-                    let Some(p) = self.state.session.plugins.hosted.get(&row).map(|h| h.plugin.clone()) else {
+                    let Some(hash) =
+                        self.state.session.params.lists.get(&row).and_then(|l| l.params.get(index)).map(|p| p.id)
+                    else {
                         continue;
                     };
-                    let Some(hash) = p.lock().ok().and_then(|p| p.param_info(index)).map(|p| p.id) else { continue };
                     let mut editor = self.state.editor_host.inline(row).unwrap().borrow_mut();
                     let InlineEditor::Plugin(e) = &mut *editor else { continue };
                     match phase {
@@ -583,15 +602,25 @@ impl crate::app::App {
                         self.params_tick();
                     }
                     let Some(index) = param_index(&self.state, row, &id) else { continue };
-                    let Some(plugin) = self.state.session.plugins.hosted.get(&row).map(|h| h.plugin.clone()) else {
+                    let Some(hosted) = self.state.session.plugins.hosted.get(&row) else {
                         continue;
                     };
                     let value = f64::from(value.clamp(0.0, 1.0));
-                    let Some((hash, old)) = plugin.lock().ok().and_then(|mut p| {
-                        let hash = p.param_info(index)?.id;
+                    let Some(hash) =
+                        self.state.session.params.lists.get(&row).and_then(|l| l.params.get(index)).map(|p| p.id)
+                    else {
+                        continue;
+                    };
+                    let queued = self.state.session.transport.playing()
+                        && hosted.mailbox.as_ref().is_some_and(|m| m.send(hash, value));
+                    let old = if queued {
+                        self.state.session.params.lists[&row].values.get(&hash).copied().unwrap_or(value)
+                    } else if let Some(old) = hosted.plugin.lock().ok().and_then(|mut p| {
                         let old = p.param_value(hash)?;
-                        p.set_param(hash, value).then_some((hash, old))
-                    }) else {
+                        p.set_param(hash, value).then_some(old)
+                    }) {
+                        old
+                    } else {
                         continue;
                     };
                     let mut editor = self.state.editor_host.inline(row).unwrap().borrow_mut();
@@ -599,11 +628,14 @@ impl crate::app::App {
                     let before = e.values.insert(hash, value).unwrap_or(old);
                     let gesturing = e.gestures.contains_key(&id);
                     drop(editor);
-                    self.state.session.params.set_by_host(row, hash, value);
+                    if queued {
+                        self.state.session.params.set_by_linked(row, hash, value);
+                    } else {
+                        self.state.session.params.set_by_host(row, hash, value);
+                    }
                     if before != value {
                         self.state.session.mark_plugin_edited();
                     }
-                    self.state.session.dirty = true;
                     self.record_plugin_param(row, index, value);
                     if !gesturing {
                         crate::control_ui::param_set(&mut self.state, row, index, Some(before), value);
@@ -950,6 +982,113 @@ mod tests {
             assert_eq!((frame.w, frame.h), (content.0 as f32 + 14.0, content.1 as f32 + 35.0), "{row}");
             assert!(!app.state.window_can_maximize(win), "{row}");
         }
+    }
+
+    #[cfg(feature = "stock-hazeum")]
+    #[test]
+    fn repeated_rack_selection_does_not_submit_the_hazeum_graph() {
+        use crate::app::Action;
+
+        let mut app = App::new(None);
+        app.state.session.plugins = crate::plugins::Plugins::builtins();
+        let index = app.state.session.plugins.index_of(crate::plugins::HAZEUM).unwrap();
+        app.state.session.plugins.create(0, index).unwrap();
+        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+        let updates = app.state.session.transport.updates_for_tests();
+        for n in 0..1000 {
+            let row = n % 2;
+            assert!(app.rack_act(&Action::RackSelect(row)));
+            assert_eq!(app.state.selected_channel, row);
+        }
+        assert_eq!(app.state.session.transport.updates_for_tests(), updates);
+        assert!(app.state.editor_host.inline(0).is_some());
+    }
+
+    #[cfg(feature = "stock-hazeum")]
+    #[test]
+    fn rack_and_playlist_interaction_preserve_a_sustained_hazeum_note() {
+        use crate::app::Action;
+        use std::time::{Duration, Instant};
+
+        let _exclusive = crate::app::SIM_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        struct Sim;
+        impl Drop for Sim {
+            fn drop(&mut self) {
+                session::device::sim::set(None);
+            }
+        }
+        session::device::sim::set(Some(session::device::sim::Config { block: 512, rate: 48_000 }));
+        let _sim = Sim;
+        let mut app = App::new(None);
+        let project = app.state.session.project.project_mut_for_test();
+        let row = session::projects::add_plugin_channel(project, crate::plugins::HAZEUM);
+        let channel = project.channels[row].index;
+        project.patterns[0].length = Some(96 * 32);
+        project.patterns[0].notes =
+            vec![model::Note { length: 96 * 32, key: 60, velocity: 100, ..model::Note::step(channel, 0) }];
+        project.arrangements = vec![model::Arrangement {
+            clips: (0..2000)
+                .map(|i| model::Clip::new((i / 32) * 384, 384, (i % 32) as u16, model::ClipSource::Pattern(1)))
+                .collect(),
+            ..Default::default()
+        }];
+        app.state.session.plugins = crate::plugins::Plugins::builtins();
+        let index = app.state.session.plugins.index_of(crate::plugins::HAZEUM).unwrap();
+        app.state.session.plugins.create(row, index).unwrap();
+        app.state.session.hosted_rows.push(row);
+        app.state.session.transport.set_instruments(app.state.session.plugins.instruments());
+        for _ in 0..5 {
+            app.tick();
+        }
+        let play = crate::rack::play_project_in(&app.state.session);
+        app.state.session.transport.play(&play, engine::PlayMode::Pattern(1), 0.0);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.state.session.transport.peaks().0 <= 0.01 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(app.state.session.transport.peaks().0 > 0.01, "Hazeum is sounding");
+        let updates = app.state.session.transport.updates_for_tests();
+        let drops_before = app.state.session.transport.drops().plugin;
+        let mut canvas = Canvas::new(960, 540, 1.0).unwrap();
+        app.state.session.transport.start_signal_check();
+        app.state.editor_host.open_inline(&app.state.session.plugins, row).unwrap();
+        app.state.raise(Win::Hosted(row));
+        assert!(app.state.session.plugins.hosted[&row].mailbox.is_some());
+        let cutoff = super::super::plugin::param_index(&app.state, row, "cutoff").unwrap();
+        let cutoff_id = app.state.session.params.lists[&row].params[cutoff].id;
+        app.hosted_outputs(row, vec![api::Output::Gesture { id: "cutoff".into(), phase: api::Gesture::Begin }]);
+        for frame in 0..40 {
+            assert!(app.rack_act(&Action::RackSelect(if frame % 2 == 0 { 0 } else { row })));
+            app.hosted_outputs(
+                row,
+                vec![api::Output::Param { id: "cutoff".into(), value: 0.5 + (frame % 10) as f32 * 0.001 }],
+            );
+            app.state.playlist_bar_w = crate::playlist::BAR_W * if frame % 2 == 0 { 0.8 } else { 1.2 };
+            app.state.playlist_scroll.0 = (frame * 32) as f32;
+            app.tick();
+            app.paint(&mut canvas, None);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        app.hosted_outputs(row, vec![api::Output::Gesture { id: "cutoff".into(), phase: api::Gesture::End }]);
+        let (blocks, silent) = app.state.session.transport.finish_signal_check();
+        assert!(blocks >= 8, "observed {blocks} sustained output blocks");
+        assert_eq!(silent, 0, "the sustained note has no silent output blocks during selection");
+        assert_eq!(app.state.session.transport.updates_for_tests(), updates, "visual changes kept the graph");
+        assert_eq!(app.state.session.transport.drops().plugin, drops_before, "UI polling did not interrupt Hazeum");
+        app.state.session.transport.stop();
+        let hosted = &app.state.session.plugins.hosted[&row];
+        let mut plugin = hosted.plugin.lock().unwrap();
+        plugin.flush_pending();
+        assert!((plugin.param_value(cutoff_id).unwrap() - 0.509).abs() < 0.001, "the last edit reached the DSP");
+        drop(plugin);
+        let editor = app.state.editor_host.inline(row).unwrap().borrow();
+        let InlineEditor::Plugin(editor) = &*editor else { panic!("Hazeum editor") };
+        let snapshot = editor.known.as_deref().expect("gesture kept an undo snapshot");
+        let mut copy = crate::plugins::Plugins::builtins();
+        let index = copy.index_of(crate::plugins::HAZEUM).unwrap();
+        copy.create_with(0, index, Some(snapshot)).unwrap();
+        let copied = copy.hosted[&0].plugin.lock().unwrap().param_value(cutoff_id).unwrap();
+        assert!((copied - 0.509).abs() < 0.001, "undo snapshot kept the final edit");
     }
 
     #[test]

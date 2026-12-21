@@ -156,12 +156,42 @@ pub trait Source: Send {
 
 /// Counts the device's blocks (0: none yet), so the sources of one block can tell they share it (`blocks`).
 static BLOCKS: AtomicU64 = AtomicU64::new(0);
+static CALLBACKS: AtomicU64 = AtomicU64::new(0);
+static CALLBACK_MAX_WORK_NS: AtomicU64 = AtomicU64::new(0);
+static CALLBACK_MAX_GAP_NS: AtomicU64 = AtomicU64::new(0);
 /// Counts how many times the live listening guard tripped on non-finite or runaway output (`guard_trips`).
 static GUARD_TRIPS: AtomicU64 = AtomicU64::new(0);
 
 /// The device block being played now (sources asked within one block see the same count).
 pub fn blocks() -> u64 {
     BLOCKS.load(Ordering::Relaxed)
+}
+
+/// Lifetime output callback timing, including native sample conversion.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CallbackTiming {
+    pub callbacks: u64,
+    pub max_work_ns: u64,
+    /// Longest start-to-start interval across output streams, including idle periods.
+    pub max_gap_ns: u64,
+}
+
+pub fn callback_timing() -> CallbackTiming {
+    CallbackTiming {
+        callbacks: CALLBACKS.load(Ordering::Relaxed),
+        max_work_ns: CALLBACK_MAX_WORK_NS.load(Ordering::Relaxed),
+        max_gap_ns: CALLBACK_MAX_GAP_NS.load(Ordering::Relaxed),
+    }
+}
+
+/// Take the timing counters for a measurement interval. Intended for diagnostics.
+#[cfg(any(test, feature = "test-util"))]
+pub fn take_callback_timing() -> CallbackTiming {
+    CallbackTiming {
+        callbacks: CALLBACKS.swap(0, Ordering::Relaxed),
+        max_work_ns: CALLBACK_MAX_WORK_NS.swap(0, Ordering::Relaxed),
+        max_gap_ns: CALLBACK_MAX_GAP_NS.swap(0, Ordering::Relaxed),
+    }
 }
 
 /// How many times the live speaker safety guard tripped since start (live output only; offline exports are untouched).
@@ -268,6 +298,7 @@ struct Mix {
     guard: ListeningGuard,
     /// Unified Master Bus tap (optional; called once per summed output block).
     master: Option<Arc<dyn MasterTap>>,
+    last_callback: Option<std::time::Instant>,
 }
 
 impl Mix {
@@ -284,6 +315,7 @@ impl Mix {
             width: 2,
             guard: ListeningGuard::new(),
             master,
+            last_callback: None,
         }
     }
 
@@ -307,16 +339,24 @@ impl Mix {
 
     /// As `render`, but allows the simulated device to stop between chunks when it is being closed.
     fn render_until(&mut self, frames: usize, mut write: impl FnMut(usize, &[f32]) -> bool) -> bool {
+        let start = std::time::Instant::now();
+        if let Some(previous) = self.last_callback.replace(start) {
+            CALLBACK_MAX_GAP_NS.fetch_max(start.duration_since(previous).as_nanos() as u64, Ordering::Relaxed);
+        }
         let mut offset = 0;
+        let mut completed = true;
         while offset < frames {
             let n = (frames - offset).min(MAX_FRAMES);
             let block_idx = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
             if !write(offset, self.mix_block(n, block_idx)) {
-                return false;
+                completed = false;
+                break;
             }
             offset += n;
         }
-        true
+        CALLBACK_MAX_WORK_NS.fetch_max(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        CALLBACKS.fetch_add(1, Ordering::Relaxed);
+        completed
     }
 
     /// The next bounded block, summed (interleaved, `width` channels, not clipped).

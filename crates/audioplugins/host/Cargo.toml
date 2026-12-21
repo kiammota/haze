@@ -11,6 +11,7 @@ doctest = false
 [dependencies]
 engine.workspace = true
 libloading = "0.8"
+crossbeam-queue = "0.3"
 
 [build-dependencies]
 cc = "1"

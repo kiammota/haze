@@ -32,6 +32,7 @@ pub(super) struct InstCx<'a> {
     /// Per channel: a note held or due to end (`Engine::inst_held`); the program's Auto-bypass when silent setting.
     pub(super) held: &'a [bool],
     pub(super) auto_bypass: bool,
+    pub(super) preparation: &'a super::PreparationRequest,
 }
 
 // SAFETY: `shapes` is shared under its own rule (each channel's turn touches its own clips); the rest is read only.
@@ -206,6 +207,7 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
         inst.process(cx.rate, l, r);
     }
     out.delay = inst.reported_delay();
+    cx.preparation.observe(inst.needs_prepare(), out.delay);
     // An instrument without voice gains: the clips' shapes on its whole output. A clip that has ended keeps the channel
     // silent through its choke's tail only while no other clip of the channel plays; then the playing clips' gains
     // alone count. Clips that overlap still share one gain, so a crossfade between them dips.

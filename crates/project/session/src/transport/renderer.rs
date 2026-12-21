@@ -35,6 +35,14 @@ impl MasterTap for MasterBusTap {
         self.0.rms_l.store(rl.to_bits(), Ordering::Relaxed);
         self.0.rms_r.store(rr.to_bits(), Ordering::Relaxed);
         self.0.master_block.store(block, Ordering::Release);
+        #[cfg(any(test, feature = "test-util"))]
+        if self.0.signal_check.load(Ordering::Acquire) {
+            self.0.signal_blocks.fetch_add(1, Ordering::Relaxed);
+            if pl.max(pr) <= 0.001 {
+                self.0.silent_blocks.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
         if pl > 0.0 || pr > 0.0 {
             self.0.mixer_master_l.fetch_max(pl.to_bits(), Ordering::Relaxed);
             self.0.mixer_master_r.fetch_max(pr.to_bits(), Ordering::Relaxed);

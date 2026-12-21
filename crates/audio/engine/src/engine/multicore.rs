@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use super::{pdc, InstClip, InstTuning, MixTrack, Voice};
 use super::mixer::{mix_track, Lane};
-use super::voices::{render_voice, render_voice_into};
+use super::voices::{render_voice, render_voice_into, Resampling};
 use super::instruments::{instrument_job, InstCx, InstLane};
 use crate::parallel::{Graph, Pool};
 use crate::TransportInfo;
@@ -169,6 +169,7 @@ pub(super) struct MixCx<'a> {
     pub keys: Keys,
     pub export: bool,
     pub wait: Duration,
+    pub preparation: &'a super::PreparationRequest,
     /// While the song plays: where armed tracks record, and the song tick being mixed (spec: audio/track-io.md §2.5).
     pub record: Option<(&'a dyn super::RecordTap, u64)>,
     /// The song tick being mixed and the ticks per beat (controllers that work on the song's ticks).
@@ -528,7 +529,7 @@ impl Multicore {
         let GenParts { tuning, owed, pads, until, voices, bus } = p;
         if let Some((voices, w)) = voices {
             let (channels, len) = (cx.channels, cx.n);
-            voices.retain_mut(|v| render_voice(v, channels, bus, 0, 0, len, w));
+            voices.retain_mut(|v| render_voice(v, channels, bus, 0, 0, len, Resampling::new(w, cx.export)));
         }
         let scratch = &mut self.lanes[0];
         for &c in &self.gen_jobs {
@@ -880,7 +881,15 @@ impl GenJobs<'_> {
                 let buf = &mut *self.voice_buf.add(i);
                 buf.clear();
                 buf.resize(cx.n * 2, 0.0);
-                *self.keep.add(i) = render_voice_into(&mut *self.voices.0.add(i), cx.channels, buf, 0, 0, cx.n, self.w);
+                *self.keep.add(i) = render_voice_into(
+                    &mut *self.voices.0.add(i),
+                    cx.channels,
+                    buf,
+                    0,
+                    0,
+                    cx.n,
+                    Resampling::new(self.w, cx.export),
+                );
             }
         }
     }

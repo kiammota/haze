@@ -504,7 +504,7 @@ impl EditorHost {
         let editor = if let Some((params, shared)) = state.downcast_ref::<SamplerState>() {
             crate::app::InlineEditor::sampler_editor(params.clone(), shared.clone(), offset)
         } else if let Some(factory) = state.downcast_ref::<session::plugins::inline_editor::EditorFactory>() {
-            crate::app::InlineEditor::plugin_editor(factory, &hosted.plugin, offset)
+            crate::app::InlineEditor::plugin_editor(factory, hosted, offset)
         } else {
             return Err("This plugin does not provide a compatible internal editor".into());
         };

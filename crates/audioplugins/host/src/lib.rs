@@ -23,11 +23,13 @@ pub mod bundle;
 pub mod guard;
 mod guarded;
 mod meter;
+mod mailbox;
 #[cfg(unix)]
 pub mod runloop;
 
 pub use guarded::{share, Guarded};
 pub use meter::{Attention, Meter};
+pub use mailbox::ParamMailbox;
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -199,6 +201,16 @@ pub const NOTE_MOD_Y: [&str; 2] = ["Filter bandwidth (modulation Y)", "Mod B"];
 /// Main-thread calls (everything except the `Instrument` / `HostedEffect` methods) come from the UI thread only.
 pub trait Plugin: Instrument + HostedEffect + Send {
     fn desc(&self) -> &Descriptor;
+
+    /// Linked instances can accept editor changes without locking the processor.
+    fn param_mailbox(&self) -> Option<Arc<ParamMailbox>> {
+        None
+    }
+
+    /// Dispatches pending main-thread callbacks without locking a linked audio processor.
+    fn ui_callback_pump(&self) -> Option<UiCallbackPump> {
+        None
+    }
 
     /// The plugin's help page, for its menu's Help (spec: ui/plugin-window.md "Help"): a CLAP plugin's manual URL, else
     /// its URL; a VST3 plug-in's factory URL. `None`: the plugin names none.
@@ -423,6 +435,9 @@ pub struct NoteOut {
 }
 
 pub type SharedPlugin = Arc<Mutex<dyn Plugin>>;
+
+/// A linked plugin's main-thread callback dispatcher, independent of its audio processor lock.
+pub type UiCallbackPump = Arc<dyn Fn() + Send + Sync>;
 
 /// Called when a plugin wants the UI thread soon (parameter flush, callback, restart, resize): the app wakes its event
 /// loop so `idle` runs at once instead of on the next timer tick.

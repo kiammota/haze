@@ -41,6 +41,8 @@
 //! `preview` plays one note once on the previews' stream, whose engines host no plugins: previews of plugin channels
 //! play as timed live notes.
 
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -104,6 +106,14 @@ const RING_QUIET_LEVEL: f32 = 1.584_893_1e-5;
 /// State the UI reads every frame.
 #[derive(Default)]
 pub struct Shared {
+    #[cfg(any(test, feature = "test-util"))]
+    signal_check: AtomicBool,
+    #[cfg(any(test, feature = "test-util"))]
+    signal_blocks: AtomicU64,
+    #[cfg(any(test, feature = "test-util"))]
+    silent_blocks: AtomicU64,
+    /// Stops the audio command loop without processing stale queued edits on exit.
+    shutdown: AtomicBool,
     #[cfg(test)]
     prepared_ready: AtomicU64,
     #[cfg(test)]
@@ -177,6 +187,8 @@ pub struct Shared {
     device_late: AtomicU64,
     /// Nanoseconds the feeder of the stream that plays spent rendering since the program started.
     render_ns: AtomicU64,
+    /// Longest single playback tick, including time the feeder was descheduled.
+    render_max_ns: AtomicU64,
     /// When a stream last handed the device a block that was not silent (`now_ms`; 0: never).
     sound_at: AtomicU64,
     /// How far the stream that plays renders ahead of the device.
@@ -638,6 +650,10 @@ struct Hosts {
     fx: Vec<(usize, usize, SharedEffect)>,
 }
 
+fn same_instruments(a: &[(usize, SharedInstrument)], b: &[(usize, SharedInstrument)]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|((ra, a), (rb, b))| ra == rb && Arc::ptr_eq(a, b))
+}
+
 type Instruments = Arc<Mutex<Hosts>>;
 
 /// Set by a render without a window (`crate::render`): the audio thread never opens an output device by itself.
@@ -659,23 +675,31 @@ struct Sent {
 
 /// Keep the audio graph in its original track order when the UI moves tracks.
 /// All references in the incoming project are translated to that order.
-fn audio_track_order(project: &Project, previous: &Project) -> Option<(Project, Vec<usize>)> {
+fn audio_track_order<'a>(project: &'a Project, previous: &Project) -> Option<(Cow<'a, Project>, Vec<usize>)> {
     if project.mixer.len() != previous.mixer.len() {
         return None;
     }
+    let mut positions = HashMap::with_capacity(previous.mixer.len());
+    for (index, track) in previous.mixer.iter().enumerate() {
+        if track.id.is_none() || positions.insert(track.id.0, index).is_some() {
+            return None;
+        }
+    }
+    let mut seen = vec![false; previous.mixer.len()];
     let mut map = Vec::with_capacity(project.mixer.len());
     for track in &project.mixer {
         if track.id.is_none() {
             return None;
         }
-        let index = previous.mixer.iter().position(|m| m.id.0 == track.id.0)?;
-        if map.contains(&index) {
+        let index = *positions.get(&track.id.0)?;
+        if std::mem::replace(&mut seen[index], true) {
             return None;
         }
         map.push(index);
     }
     if map.iter().copied().eq(0..map.len()) {
-        return Some((project.clone(), map));
+        // The common case needs no copy of the notes, clips, or plugin state.
+        return Some((Cow::Borrowed(project), map));
     }
     let mut p = project.clone();
     let translate = |t: u16| map.get(usize::from(t)).copied().map(|n| n as u16);
@@ -694,7 +718,7 @@ fn audio_track_order(project: &Project, previous: &Project) -> Option<(Project, 
     }
     p.remap_link_mixers(translate);
     p.follow_mixer_places(&translate, &|t, k| Some((translate(t)?, k)));
-    Some((p, map))
+    Some((Cow::Owned(p), map))
 }
 
 /// Queues `project` for the audio thread: in-band `Cmd::LiveEdits` tagged with the current full-update revision when
@@ -813,6 +837,11 @@ impl Transport {
     /// Hosted generator plugins by rack row; playing engines pick them up at once.
     pub fn set_instruments(&self, list: Vec<(usize, SharedInstrument)>) {
         if let Ok(mut slot) = self.instruments.lock() {
+            // UI synchronization can present the same instances on every tick. Rebuilding the
+            // playing graph for an unchanged list interrupts sustained notes.
+            if same_instruments(&slot.inst, &list) {
+                return;
+            }
             slot.inst = list;
         }
         let _ = self.tx.send(Cmd::Instruments);
@@ -1066,7 +1095,9 @@ impl Transport {
     /// Whether playback holds `project` as it is (what `update` last sent, with its edits).
     pub fn holds(&self, project: &Project) -> bool {
         self.sent.lock().is_ok_and(|s| {
-            s.project.as_ref().is_some_and(|old| audio_track_order(project, old).is_some_and(|(p, _)| &p == old))
+            s.project
+                .as_ref()
+                .is_some_and(|old| audio_track_order(project, old).is_some_and(|(p, _)| p.as_ref() == old))
         })
     }
 
@@ -1081,10 +1112,10 @@ impl Transport {
                 *order = map;
             }
             // A pure reorder changes no audio settings and needs no engine update.
-            if self.sent.lock().is_ok_and(|s| s.project.as_ref() == Some(&p)) {
+            if self.sent.lock().is_ok_and(|s| s.project.as_ref().is_some_and(|old| old == p.as_ref())) {
                 return;
             }
-            enqueue_update(&self.sent, &self.latest, &self.tx, &p);
+            enqueue_update(&self.sent, &self.latest, &self.tx, p.as_ref());
         } else {
             self.restore_display_order();
             enqueue_update(&self.sent, &self.latest, &self.tx, project);
@@ -1420,6 +1451,30 @@ impl Transport {
         f32::from_bits(self.shared.load.load(Ordering::Relaxed))
     }
 
+    /// Longest rendered playback tick in nanoseconds since the transport started.
+    pub fn render_max_ns(&self) -> u64 {
+        self.shared.render_max_ns.load(Ordering::Relaxed)
+    }
+
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn take_render_max_ns(&self) -> u64 {
+        self.shared.render_max_ns.swap(0, Ordering::Relaxed)
+    }
+
+    /// Check the output of this transport without capturing other devices in the process.
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn start_signal_check(&self) {
+        self.shared.signal_blocks.store(0, Ordering::Relaxed);
+        self.shared.silent_blocks.store(0, Ordering::Relaxed);
+        self.shared.signal_check.store(true, Ordering::Release);
+    }
+
+    #[cfg(any(test, feature = "test-util"))]
+    pub fn finish_signal_check(&self) -> (u64, u64) {
+        self.shared.signal_check.store(false, Ordering::Release);
+        (self.shared.signal_blocks.load(Ordering::Acquire), self.shared.silent_blocks.load(Ordering::Acquire))
+    }
+
     /// Frames in the device's last block (0 before any stream ran).
     pub fn block(&self) -> u32 {
         self.shared.block.load(Ordering::Relaxed)
@@ -1489,7 +1544,8 @@ pub struct Drops {
 /// app crashed on close.
 impl Drop for Transport {
     fn drop(&mut self) {
-        // The audio thread ends when its command channel closes.
+        // Wake the audio thread and discard queued work when the transport is gone.
+        self.shared.shutdown.store(true, Ordering::Release);
         drop(std::mem::replace(&mut self.tx, mpsc::channel().0));
         if let Some(t) = self.thread.take() {
             let _ = t.join();
@@ -1704,6 +1760,9 @@ fn audio_thread(
     let debug = std::env::var_os("OS_DEBUG").is_some();
     let mut logged = Instant::now();
     loop {
+        if a.shared.shutdown.load(Ordering::Acquire) {
+            return;
+        }
         crate::device::pump();
         let deadline = if debug || a.device.is_open() {
             // An open device may owe driver messages, source retirement, input or error notifications.
@@ -1724,6 +1783,9 @@ fn audio_thread(
             Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
+        if a.shared.shutdown.load(Ordering::Acquire) {
+            return;
+        }
         match command {
             Ok(cmd) => a.command(cmd),
             Err(RecvTimeoutError::Timeout) => {}
@@ -2866,6 +2928,8 @@ struct Ctl {
     level: AtomicU32,
     /// The engine handed in last (`Slot::epoch`): the callback fades out what it plays and goes on with it.
     want: AtomicU64,
+    /// The latest requested slot epoch, including one not yet rendered by the feeder.
+    requested: AtomicU64,
     /// An engine handed in that carries on from the one before (`Stream::follow`): the callback plays that one's
     /// queue to its end, unfaded, and this one's from the next frame.
     follow: AtomicU64,
@@ -2981,6 +3045,7 @@ impl Stream {
         let preparation = engine.as_ref().map(Engine::plugin_preparation);
         let old = self.slot.lock().ok().map(|mut s| {
             s.epoch += 1;
+            self.ctl.requested.store(s.epoch, Ordering::Release);
             (s.fade_in, s.reset) = (fade_in, s.reset | reset);
             self.ctl.report.store(report, Ordering::Relaxed);
             std::mem::replace(&mut s.engine, engine)
@@ -3000,6 +3065,7 @@ impl Stream {
         let preparation = engine.plugin_preparation();
         let old = self.slot.lock().ok().map(|mut s| {
             s.epoch += 1;
+            self.ctl.requested.store(s.epoch, Ordering::Release);
             (s.fade_in, s.reset) = (false, s.reset | reset);
             self.ctl.report.store(report, Ordering::Relaxed);
             self.ctl.follow.store(s.epoch, Ordering::Release);
@@ -3016,6 +3082,7 @@ impl Stream {
     fn quiet(&self) -> Option<Engine> {
         let old = self.slot.lock().ok().map(|mut s| {
             s.epoch += 1;
+            self.ctl.requested.store(s.epoch, Ordering::Release);
             s.reset = 0;
             self.ctl.report.store(false, Ordering::Relaxed);
             s.engine.take()
@@ -3036,7 +3103,8 @@ impl Stream {
 
     /// The engine handed in last has played out, and the callback has played everything it rendered.
     fn played_out(&self) -> bool {
-        let epoch = self.slot.lock().map_or(0, |s| s.epoch);
+        // Polling completion must not wait for the feeder's rendering lock.
+        let epoch = self.ctl.requested.load(Ordering::Acquire);
         self.ctl.done.load(Ordering::Acquire) == epoch + 1
     }
 }
@@ -3045,6 +3113,113 @@ impl Stream {
 mod tests {
     use super::*;
     use super::feeder::margin;
+
+    #[test]
+    fn repeating_the_same_instrument_list_does_not_rebuild_the_graph() {
+        struct Silent;
+        impl engine::Instrument for Silent {
+            fn note_on(&mut self, _: u32, _: u8, _: f32) {}
+            fn note_off(&mut self, _: u32, _: u8) {}
+            fn process(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
+        }
+        let mut transport = Transport::new(None);
+        let (tx, rx) = mpsc::channel();
+        drop(std::mem::replace(&mut transport.tx, tx));
+        let first: SharedInstrument = Arc::new(Mutex::new(Silent));
+        let second: SharedInstrument = Arc::new(Mutex::new(Silent));
+        transport.set_instruments(vec![(0, first.clone())]);
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Instruments)));
+        for _ in 0..100 {
+            transport.set_instruments(vec![(0, first.clone())]);
+        }
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        transport.set_instruments(vec![(1, first.clone())]);
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Instruments)));
+        transport.set_instruments(vec![(1, second)]);
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Instruments)));
+        transport.set_instruments(Vec::new());
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Instruments)));
+    }
+
+    #[cfg(feature = "stock-hazeum")]
+    #[test]
+    fn opening_a_live_target_during_hazeum_sustain_keeps_the_playing_graph() {
+        let _sim = Sim::new();
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut project = crate::projects::test_project();
+        let row = crate::projects::add_plugin_channel(&mut project, crate::plugins::HAZEUM);
+        let channel = project.channels[row].index;
+        project.patterns[0].length = Some(96 * 32);
+        project.patterns[0].notes =
+            vec![model::Note { length: 96 * 32, key: 60, velocity: 100, ..model::Note::step(channel, 0) }];
+        let mut plugins = crate::plugins::Plugins::builtins();
+        let index = plugins.index_of(crate::plugins::HAZEUM).unwrap();
+        plugins.create(row, index).unwrap();
+        // A session-only build omits the editor feature. Model the presence of
+        // the inline editor here without creating a window.
+        plugins.hosted.get_mut(&row).unwrap().inline.get_or_insert_with(|| {
+            Arc::new(crate::plugins::inline_editor::EditorFactory(Arc::new(|| {
+                panic!("the headless test must not open an editor")
+            })))
+        });
+        let mut session = crate::session::Session::new(project, Transport::new(None), settings);
+        session.plugins = plugins;
+        session.plugins.editors_open.insert(row);
+        crate::params::params_in(&mut session);
+        session.transport.set_instruments(session.plugins.instruments());
+        let play = crate::edit::rack::play_project_in(&session);
+        session.transport.play(&play, PlayMode::Pattern(1), 0.0);
+        wait_for(|| session.transport.peaks().0 > 0.01);
+        assert!(session.transport.peaks().0 > 0.01, "Hazeum is sounding");
+        let drops_before = session.transport.drops().plugin;
+        session.transport.start_signal_check();
+        for _ in 0..200 {
+            // Opening a channel editor asks for live notes, and host sync can repeat on every tick.
+            session.sync_live();
+            session.transport.set_instruments(session.plugins.instruments());
+            session.transport.listen(true);
+            crate::params::params_in(&mut session);
+            let hosted = session.plugins.hosted.get_mut(&row).unwrap();
+            crate::plugins::Plugins::tick_row(hosted, row, true, |_| None, |_| {});
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        commands_applied(&session.transport);
+        let (blocks, silent) = session.transport.finish_signal_check();
+        assert_eq!(session.transport.updates_for_tests(), 0, "the running graph was not resubmitted");
+        assert!(blocks >= 8, "observed {blocks} sustained blocks");
+        assert_eq!(silent, 0, "the note remains audible");
+        assert_eq!(session.transport.drops().plugin, drops_before, "no plugin tick was skipped");
+        session.transport.stop();
+    }
+
+    #[test]
+    fn unchanged_track_order_borrows_the_project_and_rejects_ambiguous_ids() {
+        let mut project = Project { mixer: (0..3).map(model::MixerTrack::new).collect(), ..Project::default() };
+        for (i, track) in project.mixer.iter_mut().enumerate() {
+            track.id = model::Id(i as u32 + 1);
+        }
+        let previous = project.clone();
+        let (ordered, indices) = audio_track_order(&project, &previous).unwrap();
+        assert!(matches!(ordered, Cow::Borrowed(p) if std::ptr::eq(p, &project)));
+        assert_eq!(indices, [0, 1, 2]);
+
+        project.mixer[2].id = project.mixer[1].id;
+        assert!(audio_track_order(&project, &previous).is_none());
+        assert!(audio_track_order(&project, &project).is_none());
+        project.mixer[2].id = model::Id::NONE;
+        assert!(audio_track_order(&project, &previous).is_none());
+    }
+
+    #[test]
+    fn shutdown_discards_queued_commands() {
+        let (tx, rx) = mpsc::channel();
+        let (barrier, acknowledged) = mpsc::channel();
+        tx.send(Cmd::Barrier(barrier)).unwrap();
+        let shared = Arc::new(Shared::default());
+        shared.shutdown.store(true, Ordering::Release);
+        audio_thread(rx, shared, Arc::default(), Arc::default(), host_library(None));
+        assert!(matches!(acknowledged.try_recv(), Err(mpsc::TryRecvError::Disconnected)));
+    }
 
     #[test]
     fn moving_tracks_during_playback_keeps_the_audio_graph() {
@@ -3095,7 +3270,7 @@ mod tests {
         moved.follow_mixer_places(&|t| Some(swap(t)), &|t, k| Some((swap(t), k)));
         let (normalized, order) = audio_track_order(&moved, &original).unwrap();
         assert_eq!(order, vec![0, 2, 1]);
-        assert_eq!(normalized, original);
+        assert_eq!(normalized.as_ref(), &original);
 
         // Render across the move with the same running engine and compare against uninterrupted playback.
         original.channels[0].kind = model::ChannelKind::Plugin;
@@ -3109,7 +3284,7 @@ mod tests {
         reference.render_ticks(24, &mut expected);
         assert_eq!(actual, expected);
         let (restored, _) = audio_track_order(&moved, &normalized).unwrap();
-        assert_eq!(restored, normalized);
+        assert_eq!(restored.as_ref(), normalized.as_ref());
         actual.clear();
         expected.clear();
         playing.render_ticks(48, &mut actual);

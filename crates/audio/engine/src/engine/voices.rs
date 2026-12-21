@@ -6,6 +6,141 @@
 
 use super::{ChannelState, Voice, KEYBOARD_PREVIEW_LIMIT_SECONDS, RELEASE_SECONDS};
 use crate::laws;
+use crate::sample::Sample;
+use std::sync::OnceLock;
+
+/// The sampler window and whether to evaluate its weights exactly. Exports
+/// retain the original double-precision formula.
+#[derive(Clone, Copy)]
+pub(super) struct Resampling {
+    width: f64,
+    exact: bool,
+}
+
+impl Resampling {
+    pub(super) fn new(width: f64, exact: bool) -> Self {
+        Self { width, exact }
+    }
+}
+
+// Live playback interpolates the same sinc and Blackman functions used for
+// exports. At 4096 points per source frame the sinc interpolation error is
+// below 3e-8 per coefficient. Windows wider than the table use the formula.
+const SINC_RES: usize = 4096;
+const SINC_SPAN: usize = 32;
+const WINDOW_RES: usize = 8192;
+const PHASES: usize = 4096;
+const TAPS: usize = 27;
+const SIN_CYCLE: usize = 16384;
+
+struct Tables {
+    sinc: Box<[f64]>,
+    window: Box<[f64]>,
+    /// Window divided by pi times the tap distance, in contiguous phase rows.
+    factors: Box<[[f64; TAPS]]>,
+    sin: Box<[f64]>,
+}
+
+static TABLES: OnceLock<Tables> = OnceLock::new();
+
+impl Tables {
+    fn new() -> Self {
+        let sinc = (0..=SINC_SPAN * SINC_RES + 1).map(|i| sinc(i as f64 / SINC_RES as f64)).collect();
+        let window = (0..=WINDOW_RES + 1).map(|i| blackman(i as f64 / WINDOW_RES as f64, 1.0)).collect();
+        let factors = (0..=PHASES)
+            .map(|phase| {
+                let fraction = phase as f64 / PHASES as f64 - 0.5;
+                std::array::from_fn(|tap| {
+                    let distance = tap as f64 - 13.0 - fraction;
+                    if tap == 13 { 0.0 } else { blackman(distance, 13.5) / (std::f64::consts::PI * distance) }
+                })
+            })
+            .collect();
+        let sin = (0..=SIN_CYCLE + 1)
+            .map(|i| (std::f64::consts::TAU * (i % SIN_CYCLE) as f64 / SIN_CYCLE as f64).sin())
+            .collect();
+        Self { sinc, window, factors, sin }
+    }
+
+    #[inline]
+    fn interpolate(table: &[f64], position: f64) -> f64 {
+        let i = position as usize;
+        let a = table[i];
+        a + (table[i + 1] - a) * (position - i as f64)
+    }
+
+    #[inline]
+    fn weight(&self, t: f64, scale: f64, w: f64) -> f64 {
+        let t = t.abs();
+        if t >= w {
+            return 0.0;
+        }
+        let s = Self::interpolate(&self.sinc, t / scale * SINC_RES as f64);
+        let window = Self::interpolate(&self.window, t / w * WINDOW_RES as f64);
+        s / scale * window
+    }
+
+    /// Sine of pi*x, with a periodic table so negative phases wrap safely.
+    #[inline]
+    fn sin_pi(&self, x: f64) -> f64 {
+        let phase = (x * 0.5).rem_euclid(1.0) * SIN_CYCLE as f64;
+        Self::interpolate(&self.sin, phase)
+    }
+
+    /// Render the standard window using a sine recurrence across adjacent taps.
+    /// The factor rows are contiguous, avoiding scattered reads of both kernel
+    /// tables for every tap. `rotation` is sin/cos(pi / scale) for this span.
+    #[inline]
+    fn frame(&self, sample: &Sample, pos: f64, scale: f64, rotation: (f64, f64)) -> (f32, f32) {
+        let center = pos.round() as usize;
+        let fraction = pos - center as f64;
+        let phase = ((fraction + 0.5) * PHASES as f64).clamp(0.0, PHASES as f64);
+        let row = (phase as usize).min(PHASES - 1);
+        let blend = phase - row as f64;
+        let (a, b) = (&self.factors[row], &self.factors[row + 1]);
+        let start = center.saturating_sub(13);
+        let end = center.saturating_add(13).min(sample.frames() - 1);
+        let first_tap = 13 - (center - start);
+        let first_angle = (first_tap as f64 - 13.0 - fraction) / scale;
+        let (mut sin, mut cos) = (self.sin_pi(first_angle), self.sin_pi(first_angle + 0.5));
+        let (sin_step, cos_step) = rotation;
+        let (mut l, mut r) = (0.0, 0.0);
+        for (index, tap) in (start..=end).zip(first_tap..) {
+            let k =
+                if tap == 13 { self.weight(fraction, scale, 13.5) } else { sin * (a[tap] + (b[tap] - a[tap]) * blend) };
+            l += f64::from(sample.left[index]) * k;
+            r += f64::from(sample.right[index]) * k;
+            (sin, cos) = (sin * cos_step + cos * sin_step, cos * cos_step - sin * sin_step);
+        }
+        (l as f32, r as f32)
+    }
+}
+
+/// Called when an engine is built, before its first audio callback.
+pub(super) fn prepare() {
+    TABLES.get_or_init(Tables::new);
+}
+
+#[inline]
+fn sinc_frame(s: &Sample, pos: f64, scale: f64, w: f64, tables: Option<&Tables>) -> (f32, f32) {
+    let i0 = (pos - w).ceil().max(0.0) as usize;
+    let i1 = ((pos + w).floor() as usize).min(s.frames() - 1);
+    match tables {
+        Some(tables) => sum_sinc(s, pos, i0, i1, |t| tables.weight(t, scale, w)),
+        None => sum_sinc(s, pos, i0, i1, |t| sinc(t / scale) / scale * blackman(t, w)),
+    }
+}
+
+#[inline]
+fn sum_sinc(s: &Sample, pos: f64, i0: usize, i1: usize, weight: impl Fn(f64) -> f64) -> (f32, f32) {
+    let (mut l, mut r) = (0.0f64, 0.0f64);
+    for i in i0..=i1 {
+        let k = weight(i as f64 - pos);
+        l += f64::from(s.left[i]) * k;
+        r += f64::from(s.right[i]) * k;
+    }
+    (l as f32, r as f32)
+}
 
 pub(super) fn render_voice(
     v: &mut Voice,
@@ -14,9 +149,9 @@ pub(super) fn render_voice(
     span: usize,
     offset: usize,
     end: usize,
-    w: f64,
+    resampling: Resampling,
 ) -> bool {
-    render_voice_into(v, channels, &mut bus[channels[v.channel].insert], span, offset, end, w)
+    render_voice_into(v, channels, &mut bus[channels[v.channel].insert], span, offset, end, resampling)
 }
 
 /// `render_voice` into `out`, its track's input (or a buffer of its own, added into it later).
@@ -27,7 +162,7 @@ pub(super) fn render_voice_into(
     span: usize,
     offset: usize,
     end: usize,
-    w: f64,
+    resampling: Resampling,
 ) -> bool {
     v.activity_peak = 0.0;
     let ch = &channels[v.channel];
@@ -54,6 +189,13 @@ pub(super) fn render_voice_into(
     // Rate 1 copies samples only while the position is whole (a voice that was pitched keeps its fraction).
     let exact = step == 1.0 && v.pos.fract() == 0.0 && ch.pitch_env.is_none();
     let mut scale = step.max(1.0);
+    let w = resampling.width;
+    // `get` is non-blocking. The builder prepares the tables before playback.
+    let tables = (!resampling.exact && w > 1.0 && w <= SINC_SPAN as f64)
+        .then(|| TABLES.get().expect("resampler prepared by engine builder"));
+    // Pitch envelopes vary the scale per frame and retain the general kernel.
+    let rotation =
+        (tables.is_some() && w == 13.5 && ch.pitch_env.is_none()).then(|| (std::f64::consts::PI / scale).sin_cos());
     let off_s = v.off.map(|o| o as f64 * ch.frame_s);
     // A keyboard note using a long volume-envelope release still has a preview deadline.
     let preview_fade = v.live.and(v.off).map(|off| {
@@ -109,17 +251,10 @@ pub(super) fn render_voice_into(
             let i = pos as usize;
             let (j, x) = ((i + 1).min(n - 1), (pos - i as f64) as f32);
             (s.left[i] + (s.left[j] - s.left[i]) * x, s.right[i] + (s.right[j] - s.right[i]) * x)
+        } else if let (Some(tables), Some(rotation)) = (tables, rotation) {
+            tables.frame(s, pos, scale, rotation)
         } else {
-            let i0 = (pos - w).ceil().max(0.0) as usize;
-            let i1 = ((pos + w).floor() as usize).min(n - 1);
-            let (mut l, mut r) = (0.0f64, 0.0f64);
-            for i in i0..=i1 {
-                let t = i as f64 - pos;
-                let k = sinc(t / scale) / scale * blackman(t, w);
-                l += f64::from(s.left[i]) * k;
-                r += f64::from(s.right[i]) * k;
-            }
-            (l as f32, r as f32)
+            sinc_frame(s, pos, scale, w, tables)
         };
         if let Some(r) = glide {
             // The volume parameter glides linearly and the volume law applies to it; the pan glides linearly
@@ -173,4 +308,97 @@ fn blackman(t: f64, w: f64) -> f64 {
     }
     let x = std::f64::consts::PI * t / w;
     0.42 + 0.5 * x.cos() + 0.08 * (2.0 * x).cos()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference(s: &Sample, pos: f64, scale: f64, w: f64) -> (f32, f32) {
+        let i0 = (pos - w).ceil().max(0.0) as usize;
+        let i1 = ((pos + w).floor() as usize).min(s.frames() - 1);
+        let (mut l, mut r) = (0.0f64, 0.0f64);
+        for i in i0..=i1 {
+            let t = i as f64 - pos;
+            let k = sinc(t / scale) / scale * blackman(t, w);
+            l += f64::from(s.left[i]) * k;
+            r += f64::from(s.right[i]) * k;
+        }
+        (l as f32, r as f32)
+    }
+
+    fn signal() -> Sample {
+        let left = (0..1024).map(|i| (i as f64 * 0.47).sin() as f32 * 0.75).collect();
+        let right = (0..1024).map(|i| (i as f64 * 2.81).cos() as f32 * 0.5).collect();
+        Sample { rate: 48_000, left, right }
+    }
+
+    #[test]
+    fn interpolated_weights_match_the_windowed_sinc() {
+        let tables = Tables::new();
+        let mut error = 0.0f64;
+        for w in [1.0001, 2.0, 13.5, 31.99, 32.0] {
+            for scale in [1.0, 1.01, 1.5, 2.0, 4.0, 128.0] {
+                for i in 0..=20_000 {
+                    let t = w * (i as f64 / 20_000.0);
+                    let expected = sinc(t / scale) / scale * blackman(t, w);
+                    error = error.max((tables.weight(t, scale, w) - expected).abs());
+                    assert_eq!(tables.weight(t, scale, w), tables.weight(-t, scale, w));
+                }
+            }
+        }
+        assert!(error < 5e-8, "maximum coefficient error {error}");
+    }
+
+    #[test]
+    fn live_and_export_sinc_match_reference_at_edges_and_fractional_rates() {
+        let tables = Tables::new();
+        let signal = signal();
+        let mut max_error = 0.0f64;
+        let mut sum_error = 0.0f64;
+        let mut count = 0;
+        for w in [1.25, 13.5, 31.99, 64.0] {
+            for scale in [1.0, 1.0001, 1.3, 2.0, 5.75, 100.0] {
+                for i in 0..1024 {
+                    // Include both edges and a broad range of fractional positions.
+                    let pos = i as f64 + ((i * 77 % 1024) as f64 / 1024.0);
+                    let expected = reference(&signal, pos, scale, w);
+                    let exact = sinc_frame(&signal, pos, scale, w, None);
+                    assert_eq!((exact.0.to_bits(), exact.1.to_bits()), (expected.0.to_bits(), expected.1.to_bits()));
+                    let live = sinc_frame(&signal, pos, scale, w, (w <= SINC_SPAN as f64).then_some(&tables));
+                    for (a, b) in [(live.0, expected.0), (live.1, expected.1)] {
+                        let err = f64::from(a) - f64::from(b);
+                        max_error = max_error.max(err.abs());
+                        sum_error += err * err;
+                        count += 1;
+                    }
+                }
+            }
+        }
+        let rms = (sum_error / count as f64).sqrt();
+        assert!(max_error < 2e-6 && rms < 3e-7, "maximum {max_error}, RMS {rms}");
+    }
+
+    #[test]
+    fn contiguous_live_kernel_matches_the_reference() {
+        let tables = Tables::new();
+        let sample = signal();
+        let (mut max, mut square, mut count) = (0.0f64, 0.0f64, 0usize);
+        for scale in [1.0, 1.00001, 1.13, 1.5, 2.0, 3.7, 10.0, 128.0] {
+            let rotation = (std::f64::consts::PI / scale).sin_cos();
+            for i in 0..1024 {
+                let pos = i as f64 + (i * 77 % 1024) as f64 / 1024.0;
+                let expected = reference(&sample, pos, scale, 13.5);
+                let actual = tables.frame(&sample, pos, scale, rotation);
+                for (a, b) in [(actual.0, expected.0), (actual.1, expected.1)] {
+                    let error = f64::from(a) - f64::from(b);
+                    max = max.max(error.abs());
+                    square += error * error;
+                    count += 1;
+                }
+            }
+        }
+        let rms = (square / count as f64).sqrt();
+        assert!(max < 2e-6 && rms < 3e-7, "maximum {max}, RMS {rms}");
+    }
 }

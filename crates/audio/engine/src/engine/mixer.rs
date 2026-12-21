@@ -75,6 +75,7 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
                 extra,
                 (key, main),
                 cx.auto_bypass,
+                cx.preparation,
             );
         }
     }

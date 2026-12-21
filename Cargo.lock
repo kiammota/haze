@@ -2187,6 +2187,7 @@ name = "host"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "crossbeam-queue",
  "engine",
  "libc",
  "libloading 0.8.9",

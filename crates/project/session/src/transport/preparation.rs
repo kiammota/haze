@@ -32,14 +32,12 @@ impl Worker {
                 while !stop.load(Ordering::Acquire) {
                     let plugins = work.lock().ok().and_then(|current| current.clone());
                     if let Some(plugins) = plugins {
-                        let unsupported = plugins.unsupported_delay();
-                        if let Some(delay) = unsupported
-                            && reported_delay != Some(delay)
-                        {
+                        let (pending, delay) = plugins.take_request();
+                        if delay != 0 && reported_delay != Some(delay) {
                             hazelog::warn!("Hosted plugin latency exceeds the supported buffer: {delay} frames");
                             reported_delay = Some(delay);
                         }
-                        if plugins.needs_prepare() {
+                        if pending {
                             plugins.prepare();
                         }
                     } else {
@@ -115,6 +113,10 @@ mod tests {
         let worker = Worker::new().unwrap();
         worker.set(Some(engine.plugin_preparation()));
         pending.store(true, Ordering::Release);
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err(), "idle worker does not lock live plugins");
+        for _ in 0..20 {
+            engine.next_tick();
+        }
         let thread = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_ne!(thread, thread::current().id());
     }

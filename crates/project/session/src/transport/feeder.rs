@@ -135,7 +135,12 @@ impl Feeder {
             if wave_start.is_none() {
                 self.wave_had_signal = false;
             }
-            match e.next_tick() {
+            let tick_start = Instant::now();
+            let tick = e.next_tick();
+            if self.meters {
+                self.shared.render_max_ns.fetch_max(tick_start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            }
+            match tick {
                 None => {
                     self.queue.ended.store(true, Ordering::Release);
                     break;

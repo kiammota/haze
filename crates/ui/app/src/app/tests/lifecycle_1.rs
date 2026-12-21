@@ -164,6 +164,7 @@ fn fl_peak_controller_slots_open_as_lemon_peak_controller() {
 
 #[test]
 fn new_project_play_advances_without_edits() {
+    let _exclusive = crate::app::SIM_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     struct Sim;
     impl Drop for Sim {
         fn drop(&mut self) {

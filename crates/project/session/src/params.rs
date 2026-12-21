@@ -37,6 +37,8 @@ pub struct Entry {
     /// The default value (normalized) and the number of steps (0 = continuous), for "Set..." (§5.2).
     pub default: f64,
     pub steps: u32,
+    /// The plugin's plain range, used when recording automation.
+    pub range: (f64, f64),
 }
 
 /// A hosted instance's parameter list in plugin order (position = automation index k).
@@ -62,6 +64,13 @@ pub struct List {
 const REREAD_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
 
 impl ParamUi {
+    /// The linked editor already knows the value it queued for the next audio block.
+    pub fn set_by_linked(&mut self, key: usize, id: u32, v: f64) {
+        if let Some(l) = self.lists.get_mut(&key) {
+            l.values.insert(id, v);
+        }
+    }
+
     /// The host set parameter `id` of instance `key` to `v` (an undo, the value box, Paste): what the plugin's window
     /// moves it from next.
     pub fn set_by_host(&mut self, key: usize, id: u32, v: f64) {
@@ -243,9 +252,12 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
         // is read again next tick (its events stay queued).
         let editor = ses.plugins.editors_open.contains(&key);
         let host_reread = ui.lists.get(&key).is_some_and(|l| l.reread);
-        let Some(look) =
-            h.due(ui.lists.get(&key).map_or(crate::plugins::Look::never(), |l| l.seen), editor || host_reread)
-        else {
+        // Linked editors share their controls with the plugin. An open window alone
+        // does not require locking the instance on every UI frame.
+        let Some(look) = h.due(
+            ui.lists.get(&key).map_or(crate::plugins::Look::never(), |l| l.seen),
+            (editor && h.inline.is_none()) || host_reread,
+        ) else {
             continue;
         };
         // A plugin's parameters can take a few ms to read (`lock_for_tick`).
@@ -267,8 +279,16 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
                         hidden: info.hidden,
                         default: info.default,
                         steps: info.steps,
+                        range: (info.min, info.max),
                     },
-                    None => Entry { id: u32::MAX, name: String::new(), hidden: true, default: 0.0, steps: 0 },
+                    None => Entry {
+                        id: u32::MAX,
+                        name: String::new(),
+                        hidden: true,
+                        default: 0.0,
+                        steps: 0,
+                        range: (0.0, 1.0),
+                    },
                 })
                 .collect();
             let values = read_values(&*p, &params);

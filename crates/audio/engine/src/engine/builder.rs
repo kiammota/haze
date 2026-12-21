@@ -46,6 +46,7 @@ impl Engine {
     }
 
     fn build(project: &Project, library: &mut SampleLibrary, rate: u32, mode: PlayMode, hosted: &[usize]) -> Self {
+        super::voices::prepare();
         let mut report = EngineReport::default();
         let tempo = project.tempo.filter(|t| t.is_finite() && *t > 0.0).unwrap_or(140.0);
         let ppq = project.ppq.max(1);
@@ -513,6 +514,7 @@ impl Engine {
             plugins_offline: false,
             export_high_quality: true,
             max_frames,
+            preparation: Default::default(),
             params: param_auto::ParamAuto::new(auto_capacity, param_curves, max_frames),
             // Seeded, one output taken, at every start of playback or of a render (spec: audio/channel-misc.md "FL's
             // random generator"; whether FL's live playback draws as its render does is not covered, Haze

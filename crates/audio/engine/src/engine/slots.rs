@@ -40,6 +40,7 @@ pub(super) fn run_slot(
     (t, routes, out): (usize, &[Route], &mut multicore::Outbox),
     (key, main): (PaddedInput<'_>, PaddedInput<'_>),
     auto: bool,
+    preparation: &super::PreparationRequest,
 ) -> bool {
     let n = buf.len() / 2;
     let ramp = fx.dry.block(dsp::mixer::dry_level(fx.mix), n, limit);
@@ -190,7 +191,9 @@ pub(super) fn run_slot(
                 f[0] = l[i];
                 f[1] = r[i];
             }
-            h.reported_delay_fx()
+            let delay = h.reported_delay_fx();
+            preparation.observe(h.needs_prepare_fx(), delay);
+            delay
         }
     };
     if delay != fx.delay {
@@ -278,6 +281,7 @@ mod tests {
                 (0, &[], &mut out),
                 (None, None),
                 true,
+                &super::super::PreparationRequest::default(),
             ));
             echo |= buf[0] == 1.0;
         }

@@ -6,7 +6,7 @@
 //! Tick-based playback engine: schedules notes from patterns / playlist clips on the sequencer's tick clock, plays
 //! sampler and audio-clip channels, and sums them through the mixer routing graph. Everything that is scheduled
 //! happens at a tick's start; the engine renders whole ticks and hands them out in the block sizes the caller asks
-//! for, so live playback and an offline render produce the same samples.
+//! for. Live playback interpolates the sampler kernel; exports evaluate it exactly.
 //!
 // spec: audio/timing.md (tick clock, what a tick does, the song's end, the tail), audio/swing.md,
 //       audio/song-structure.md, audio/implementing.md ("Playing live"), audio/sampler-playback.md,
@@ -28,10 +28,11 @@ pub use device::{input_channels, DeviceInput};
 use device::DeviceIo;
 use buffers::TrackCapture;
 use instruments::{lock_busy, InstCx};
-use voices::render_voice;
+use voices::{render_voice, Resampling};
 use routing::{input, input_at, processing_order, Route};
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use model::target::Target;
@@ -1230,6 +1231,26 @@ pub struct PluginPreparation {
     max_frames: usize,
     instruments: Vec<SharedInstrument>,
     effects: Vec<crate::instrument::SharedEffect>,
+    request: Arc<PreparationRequest>,
+}
+
+/// The render thread requests background preparation only after observing a change while it
+/// already owns the plugin. An idle worker must never poll the live plugin mutexes.
+#[derive(Default)]
+struct PreparationRequest {
+    pending: AtomicBool,
+    unsupported: AtomicU32,
+}
+
+impl PreparationRequest {
+    fn observe(&self, pending: bool, delay: u32) {
+        if pending {
+            self.pending.store(true, Ordering::Release);
+        }
+        if delay as usize > MAX_PREPARED_PLUGIN_DELAY {
+            self.unsupported.fetch_max(delay, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Bound for a plugin's delay storage. Each plugin reserves only its reported delay plus a small margin.
@@ -1247,6 +1268,10 @@ fn max_tick_frames(rate: u32, ppq: u16, steps: u16, tempo: f64) -> usize {
 }
 
 impl PluginPreparation {
+    /// Consume a request published by rendering, without touching any plugin mutex.
+    pub fn take_request(&self) -> (bool, u32) {
+        (self.request.pending.swap(false, Ordering::AcqRel), self.request.unsupported.swap(0, Ordering::AcqRel))
+    }
     /// Whether a plugin reported a larger buffer or delay than it has prepared.
     pub fn needs_prepare(&self) -> bool {
         self.instruments.iter().any(|i| {
@@ -1297,6 +1322,7 @@ pub struct Engine {
     rate: u32,
     /// Maximum tick size at the project's lowest possible playback tempo, including half speed and nudge.
     max_frames: usize,
+    preparation: Arc<PreparationRequest>,
     /// The main volume's gain `curve(stored / 12800)` and its ramp (spec: audio/mixer.md "Main volume"). Playback
     /// multiplies the master by it; an export does not (FL applies it after writing the tick), but the tail test sees it.
     main_gain: f32,
@@ -1592,7 +1618,7 @@ impl Engine {
                 Fx::Own(_) => None,
             })
             .collect();
-        PluginPreparation { max_frames: self.max_frames, instruments, effects }
+        PluginPreparation { max_frames: self.max_frames, instruments, effects, request: self.preparation.clone() }
     }
 
     /// Prepare native effects while the engine is still being built.
@@ -3021,7 +3047,7 @@ impl Engine {
             b.clear();
             b.resize(len * 2, 0.0);
         }
-        let (channels, w) = (&self.channels, self.sinc_w);
+        let (channels, w) = (&self.channels, Resampling::new(self.sinc_w, self.exporting));
         let bus = &mut self.bus;
         self.voices.retain_mut(|v| render_voice(v, channels, bus, 0, 0, len, w));
         let beat = self.beat_ticks();
@@ -3055,7 +3081,7 @@ impl Engine {
         }
         // Held, the engine still plays what is played live (typed notes, a controller's, a tap's click), so it stays the
         // stream's engine through Pause and Stop: the song's own voices stay where they are.
-        let (channels, w) = (&self.channels, self.sinc_w);
+        let (channels, w) = (&self.channels, Resampling::new(self.sinc_w, self.exporting));
         let bus = &mut self.bus;
         self.voices.retain_mut(|v| v.live.is_none() || render_voice(v, channels, bus, 0, 0, len, w));
         if !self.exporting {
@@ -3535,6 +3561,7 @@ impl Engine {
             shapes: multicore::Shapes::of(&mut self.inst_shapes, &self.inst_shape_channels),
             held: &self.inst_held,
             auto_bypass: auto_bypass::enabled(),
+            preparation: &self.preparation,
         };
         let parts = multicore::GenParts {
             tuning: &mut self.inst_tuning,
@@ -3690,6 +3717,7 @@ impl Engine {
             None => (None, None),
         };
         let cx = multicore::MixCx {
+            preparation: &self.preparation,
             wave_frame,
             rate: self.rate,
             limit,

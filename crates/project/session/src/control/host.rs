@@ -212,12 +212,20 @@ pub fn host_commands(ses: &mut crate::session::Session) {
     }
     for (owner, param, v) in std::mem::take(&mut ses.control.params) {
         let Some(key) = crate::control::command::owner_key(&*ses, owner) else { continue };
-        let set =
-            ses.plugins.hosted.get(&key).and_then(|h| h.plugin.lock().ok()).is_some_and(|mut p| p.set_param(param, v));
+        let known = ses.params.lists.get(&key).is_some_and(|l| l.params.iter().any(|p| p.id == param));
+        let queued = ses.transport.playing()
+            && known
+            && ses.plugins.hosted.get(&key).and_then(|h| h.mailbox.as_ref()).is_some_and(|m| m.send(param, v));
+        let set = queued
+            || ses.plugins.hosted.get(&key).is_some_and(|h| h.plugin.lock().is_ok_and(|mut p| p.set_param(param, v)));
         if set {
             ses.plugins.mark_edited(key);
             ses.mark_plugin_edited();
-            ses.params.set_by_host(key, param, v);
+            if queued {
+                ses.params.set_by_linked(key, param, v);
+            } else {
+                ses.params.set_by_host(key, param, v);
+            }
         }
     }
     // Plugin states an undo or redo put back (`Taken::Plugin`): the state and preset each one replaces become the

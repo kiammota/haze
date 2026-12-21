@@ -317,6 +317,12 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn flush_pending(&mut self) {
         self.run((), |p| p.flush_pending())
     }
+    fn param_mailbox(&self) -> Option<Arc<crate::ParamMailbox>> {
+        self.look(None, |p| p.param_mailbox())
+    }
+    fn ui_callback_pump(&self) -> Option<crate::UiCallbackPump> {
+        self.look(None, |p| p.ui_callback_pump())
+    }
     fn idle(&mut self) {
         self.run((), |p| p.idle())
     }

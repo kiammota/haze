@@ -288,6 +288,9 @@ fn menu_items(row: usize, menu: &sampler::MenuDef, commands: &mut Vec<sampler::C
 
 pub(super) fn param_index(s: &crate::app::State, row: usize, id: &str) -> Option<usize> {
     let hash = id.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) & 0x7fff_ffff;
+    if let Some(list) = s.session.params.lists.get(&row) {
+        return list.params.iter().position(|p| p.id == hash);
+    }
     let p = s.session.plugins.hosted.get(&row)?.plugin.lock().ok()?;
     (0..p.param_count()).find(|&i| p.param_info(i).is_some_and(|v| v.id == hash))
 }

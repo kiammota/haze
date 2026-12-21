@@ -29,6 +29,14 @@ pub struct Available {
 
 pub struct Hosted {
     pub plugin: SharedPlugin,
+    descriptor: Option<Descriptor>,
+    pub mailbox: Option<Arc<host::ParamMailbox>>,
+    /// Main-thread callbacks for a linked plugin can run without locking its processor.
+    ui_callback_pump: Option<host::UiCallbackPump>,
+    /// A plugin compiled into this process, even when its editor feature is absent.
+    linked: bool,
+    /// A UI-only snapshot made before the instance enters the audio graph.
+    editor_snapshot: std::sync::Mutex<Option<EditorSnapshot>>,
     /// State made available by a linked plugin for an editor composed by Haze.
     pub inline: Option<plugkit::inline::InlineState>,
     /// The channel or slot plugin it plays (`model::Id`): the control plane keeps it with them when rows or slots
@@ -61,6 +69,28 @@ pub struct Hosted {
     pub hide_preset: bool,
     /// Last channel model applied to this sampler, independent of editor-owned plugin parameters.
     sampler_model: Option<model::Channel>,
+}
+
+/// Initial values and undo state for an editor composed by Haze.
+#[derive(Clone)]
+pub struct EditorSnapshot {
+    pub values: BTreeMap<u32, f64>,
+    pub state: Option<Vec<u8>>,
+}
+
+impl EditorSnapshot {
+    fn values(p: &dyn host::Plugin) -> BTreeMap<u32, f64> {
+        (0..p.param_count())
+            .filter_map(|i| {
+                let info = p.param_info(i)?;
+                Some((info.id, p.param_value(info.id)?))
+            })
+            .collect()
+    }
+
+    fn read(p: &dyn host::Plugin) -> Self {
+        Self { values: Self::values(p), state: p.save_state().filter(|s| s.len() <= 1 << 20) }
+    }
 }
 
 /// When the UI last locked an instance for one of its per-tick jobs: the attention count it acted on, and when.
@@ -140,14 +170,30 @@ pub fn lock_between_blocks<'a, T: ?Sized>(
 impl Hosted {
     /// A newly hosted instance, without a window.
     pub fn new(plugin: SharedPlugin) -> Hosted {
-        let (meter, attention, name) =
-            plugin.lock().map(|p| (p.meter(), p.attention(), p.desc().name.clone())).unwrap_or_default();
+        let (meter, attention, descriptor, linked, mailbox, ui_callback_pump) = plugin
+            .lock()
+            .map(|p| {
+                (
+                    p.meter(),
+                    p.attention(),
+                    Some(p.desc().clone()),
+                    crate::project_plugins::is_builtin(p.desc()),
+                    p.param_mailbox(),
+                    p.ui_callback_pump(),
+                )
+            })
+            .unwrap_or_default();
         Hosted {
             plugin,
+            name: descriptor.as_ref().map_or_else(String::new, |d| d.name.clone()),
+            descriptor,
+            mailbox,
+            ui_callback_pump,
+            linked,
+            editor_snapshot: std::sync::Mutex::new(None),
             inline: None,
             owner: model::Id::NONE,
             meter,
-            name,
             stop_told: false,
             keep_file_state: false,
             stand_in: false,
@@ -161,8 +207,28 @@ impl Hosted {
 
     pub fn with_inline(plugin: SharedPlugin, inline: Option<plugkit::inline::InlineState>) -> Self {
         let mut hosted = Self::new(plugin);
+        if inline.as_ref().is_some_and(|s| s.is::<plugkit::inline::EditorFactory>()) {
+            let snapshot = hosted.plugin.lock().ok().map(|p| EditorSnapshot::read(&*p));
+            *hosted.editor_snapshot.get_mut().expect("editor snapshot poisoned") = snapshot;
+        }
         hosted.inline = inline;
         hosted
+    }
+
+    /// Opening an inline editor must not lock a playing instrument.
+    pub fn editor_snapshot(&self) -> Option<EditorSnapshot> {
+        self.editor_snapshot.lock().ok()?.clone()
+    }
+
+    fn refresh_editor_snapshot(&self, p: &dyn host::Plugin, state: impl FnOnce() -> Option<Vec<u8>>) {
+        if let Ok(mut snapshot) = self.editor_snapshot.lock()
+            && snapshot.is_some()
+        {
+            *snapshot = Some(EditorSnapshot {
+                values: EditorSnapshot::values(p),
+                state: state().filter(|s| s.len() <= 1 << 20),
+            });
+        }
     }
 
     /// Locks the instance to read its whole state, applying pending parameter edits first. Tries between
@@ -180,7 +246,8 @@ impl Hosted {
     }
 
     /// Whether a per-tick job last done at `last` should lock the instance now, and the look to remember if it does:
-    /// its attention count moved, its editor is open, it has no count, or `LOOK_EVERY` passed. Otherwise the UI leaves
+    /// its attention count moved, its editor needs polling, it has no count, or `LOOK_EVERY` passed for an external
+    /// instance. Otherwise the UI leaves
     /// it to the audio thread (spec: audio/implementing.md "Playing live").
     /// How often the instance has asked for attention (a parameter changed in its window, a state to save...); None
     /// for one that never says.
@@ -194,7 +261,10 @@ impl Hosted {
             return Some(Look { count: 0, at: now });
         };
         let count = a.count();
-        (count != last.count || editor || now.duration_since(last.at) >= LOOK_EVERY).then_some(Look { count, at: now })
+        // Linked instances publish editor state directly and signal host callbacks through attention.
+        // Periodic polling would contend with their audio processing even when nothing changed.
+        let periodic = !self.linked && now.duration_since(last.at) >= LOOK_EVERY;
+        (count != last.count || editor || periodic).then_some(Look { count, at: now })
     }
 
     /// The instance stopped after a crash.
@@ -311,6 +381,28 @@ pub struct Plugins {
 type TickRowResult = (Option<String>, Option<(host::Menu, (i32, i32))>);
 
 impl Plugins {
+    /// Build an editor undo snapshot on a detached instance, leaving the playing instance untouched.
+    pub fn editor_state_with_values(&self, key: usize, base: &[u8], values: &BTreeMap<u32, f64>) -> Option<Vec<u8>> {
+        let hosted = self.hosted.get(&key).filter(|h| h.linked)?;
+        let available = self
+            .available
+            .iter()
+            .chain(&self.effects)
+            .find(|a| a.desc.name == hosted.name && crate::project_plugins::is_builtin(&a.desc))?;
+        let plugin = available.lib.clone().create(&available.desc.id).ok()?;
+        let mut plugin = plugin.lock().ok()?;
+        if !plugin.activate(48_000) || !plugin.load_state(base) {
+            return None;
+        }
+        for (&id, &value) in values {
+            if plugin.param_value(id).is_some_and(|old| (old - value).abs() > 1e-7) {
+                plugin.set_param(id, value);
+            }
+        }
+        plugin.flush_pending();
+        plugin.save_state().filter(|s| s.len() <= 1 << 20)
+    }
+
     /// One instance's tick on the UI thread (`EditorHost::idle`, and without windows `idle_headless`): its plugin's
     /// idle, a crash told once, and what its editor shows. `menu_at` places a menu the plugin asks for (`None`: no
     /// window to show it over, closed at once); `size` takes the editor size the plugin asks for. Returns what to tell
@@ -322,7 +414,12 @@ impl Plugins {
         menu_at: impl FnOnce(&host::Menu) -> Option<(i32, i32)>,
         size: impl FnOnce((u32, u32)),
     ) -> TickRowResult {
-        let look = h.due(h.seen, open);
+        if let Some(pump) = &h.ui_callback_pump {
+            pump();
+        }
+        // Linked editors render and edit shared state directly. Only poll their plugin
+        // when it requests attention.
+        let look = h.due(h.seen, open && h.inline.is_none());
         let mut stopped = None;
         let mut menu = None;
         if let Some(mut p) = look.and_then(|_| lock_for_tick(&h.plugin, h.meter.as_deref())) {
@@ -1013,12 +1110,16 @@ impl Plugins {
 
     /// What the instance under `key` (rack row or `fx_key`) is: format, id, name, file (for project files).
     pub fn descriptor(&self, key: usize) -> Option<Descriptor> {
-        Some(self.hosted.get(&key)?.plugin.lock().ok()?.desc().clone())
+        self.hosted.get(&key)?.descriptor.clone()
     }
 
     /// The saved state of the instance under `key`, in its format's own bytes.
     pub fn state(&self, key: usize) -> Option<Vec<u8>> {
-        self.hosted.get(&key)?.lock_for_state()?.save_state()
+        let hosted = self.hosted.get(&key)?;
+        let p = hosted.lock_for_state()?;
+        let state = p.save_state();
+        hosted.refresh_editor_snapshot(&*p, || state.clone());
+        state
     }
 
     /// Marks the instance under `key`, just created, as a copy standing in for a plugin in another format
@@ -1045,7 +1146,13 @@ impl Plugins {
 
     /// Restores a `state` blob into the instance under `key`.
     pub fn set_state(&self, key: usize, data: &[u8]) -> bool {
-        self.hosted.get(&key).and_then(|h| h.plugin.lock().ok()).is_some_and(|mut p| p.load_state(data))
+        let Some(h) = self.hosted.get(&key) else { return false };
+        let Ok(mut p) = h.plugin.lock() else { return false };
+        let loaded = p.load_state(data);
+        if loaded {
+            h.refresh_editor_snapshot(&*p, || p.save_state());
+        }
+        loaded
     }
 
     /// Sets the parameter named `name` of the instance under `key` to plain value `plain` (the plugin's own range).
@@ -2420,6 +2527,23 @@ mod state_order_tests {
 #[cfg(test)]
 mod inline_editor_tests {
     use super::*;
+
+    #[cfg(feature = "stock-hazeum")]
+    #[test]
+    fn linked_hazeum_is_polled_only_when_it_requests_attention() {
+        let mut plugins = Plugins::builtins();
+        let index = plugins.index_of(HAZEUM).unwrap();
+        plugins.create(0, index).unwrap();
+        let hosted = plugins.hosted.get_mut(&0).unwrap();
+        assert!(hosted.linked);
+        let attention = hosted.attention.as_ref().unwrap();
+        let last = Look { count: attention.count(), at: Instant::now() - LOOK_EVERY * 2 };
+        assert!(hosted.due(last, false).is_none());
+        attention.raise();
+        assert!(hosted.due(last, false).is_some());
+        hosted.linked = false;
+        assert!(hosted.due(last, false).is_some(), "external instances retain periodic polling");
+    }
 
     #[test]
     fn linked_sampler_exposes_its_editor_state() {

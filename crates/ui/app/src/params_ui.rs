@@ -25,9 +25,21 @@ pub fn clip_name(s: &State, key: usize, index: usize) -> String {
 
 /// Current normalized value of parameter `index` of instance `key`.
 fn value_of(s: &State, key: usize, index: usize) -> Option<f64> {
-    let id = s.session.params.lists.get(&key)?.params.get(index)?.id;
+    let list = s.session.params.lists.get(&key)?;
+    let id = list.params.get(index)?.id;
+    if s.session.transport.playing() && s.session.plugins.hosted.get(&key).is_some_and(|h| h.mailbox.is_some()) {
+        return list.values.get(&id).copied();
+    }
     let p = s.session.params.plugin(key)?;
     p.lock().ok()?.param_value(id)
+}
+
+/// Formatting a linked plugin through its processor would compete with playback.
+fn text_for(s: &State, key: usize, id: u32, v: f64) -> Option<String> {
+    if s.session.transport.playing() && s.session.plugins.hosted.get(&key).is_some_and(|h| h.mailbox.is_some()) {
+        return Some(format!("{:.1}%", v * 100.0));
+    }
+    s.session.params.plugin(key)?.lock().ok()?.param_text(id, v)
 }
 
 /// Parameter `index` of instance `key`: its name, its normalized value, and setting it (the value box, spec:
@@ -44,6 +56,20 @@ pub fn set_param_value(s: &mut State, key: usize, index: usize, v: f64) -> bool 
     let Some(id) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else {
         return false;
     };
+    if s.session.transport.playing()
+        && let Some(mailbox) = s.session.plugins.hosted.get(&key).and_then(|h| h.mailbox.as_ref())
+    {
+        let before = s.session.params.lists[&key].values.get(&id).copied();
+        if !mailbox.send(id, v) {
+            return false;
+        }
+        s.session.params.set_by_linked(key, id, v);
+        if before.is_none_or(|old| old != v) {
+            s.session.plugins.mark_edited(key);
+            s.session.mark_plugin_edited();
+        }
+        return true;
+    }
     let mut changed = false;
     let set = s.session.params.plugin(key).is_some_and(|p| {
         p.lock().is_ok_and(|mut p| {
@@ -72,18 +98,13 @@ pub fn automation(s: &State, key: usize, index: usize) -> Option<(u32, String, f
 pub fn value_text(s: &State, t: Target, v: f64) -> Option<String> {
     let (key, index) = key_of(&s.session, t)?;
     let id = s.session.params.lists.get(&key)?.params.get(index)?.id;
-    let p = s.session.params.plugin(key)?;
-    p.lock().ok()?.param_text(id, v)
+    text_for(s, key, id, v)
 }
 
 /// The hint of a parameter row in the browser (spec §6): "<parameter>: <value text>".
 pub fn row_hint(s: &State, key: usize, index: usize) -> String {
     let Some(e) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)) else { return String::new() };
-    let text = s.session.params.plugin(key).and_then(|p| {
-        let p = p.lock().ok()?;
-        let v = p.param_value(e.id)?;
-        p.param_text(e.id, v)
-    });
+    let text = value_of(s, key, index).and_then(|v| text_for(s, key, e.id, v));
     match text {
         Some(t) => format!("{}: {t}", e.name),
         None => e.name.clone(),
@@ -95,10 +116,15 @@ pub fn row_hint(s: &State, key: usize, index: usize) -> String {
 /// 25 %, 50 %, 75 % and maximum with the plugin's text after them. The current value has the radio mark.
 fn set_items(s: &State, key: usize, index: usize) -> Vec<PItem> {
     let Some(e) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)) else { return Vec::new() };
-    let plugin = s.session.params.plugin(key);
+    let linked_live =
+        s.session.transport.playing() && s.session.plugins.hosted.get(&key).is_some_and(|h| h.mailbox.is_some());
+    let plugin = (!linked_live).then(|| s.session.params.plugin(key)).flatten();
     let p = plugin.as_ref().and_then(|p| p.lock().ok());
-    let now = p.as_ref().and_then(|p| p.param_value(e.id));
-    let text = |v: f64| p.as_ref().and_then(|p| p.param_text(e.id, v)).filter(|t| !t.trim().is_empty());
+    let now = if linked_live { value_of(s, key, index) } else { p.as_ref().and_then(|p| p.param_value(e.id)) };
+    let text = |v: f64| {
+        if linked_live { Some(format!("{:.1}%", v * 100.0)) } else { p.as_ref().and_then(|p| p.param_text(e.id, v)) }
+            .filter(|t| !t.trim().is_empty())
+    };
     let item = |label: String, v: f64| {
         PItem::new(label, Cmd::Param(PCmd::Set(key, index, v)))
             .mark(Mark::Radio(now.is_some_and(|n| (n - v).abs() < 1e-6)))
@@ -143,9 +169,7 @@ fn parameter_items(
         None => PItem::new("Edit automation clip...", Cmd::Nothing).off(),
     };
     // spec: ui/event-editor.md §1
-    let range = param
-        .and_then(|(key, index)| s.session.params.plugin(key).and_then(|p| p.lock().ok()?.param_info(index)))
-        .map(|i| (i.min, i.max));
+    let range = param.and_then(|(key, index)| s.session.params.lists.get(&key)?.params.get(index).map(|e| e.range));
     let events = crate::events::menu_item(create.as_ref(), range);
     let window = crate::events::window_item(create.as_ref(), range);
     let create = match create {
@@ -268,13 +292,7 @@ impl App {
     /// A plugin parameter set from outside its window (a remote control) to `level`, for automation recording.
     pub fn record_plugin_param(&mut self, key: usize, index: usize, level: f64) {
         let Some(target) = target_of(&self.state.session, key, index) else { return };
-        let range = self
-            .state
-            .session
-            .params
-            .plugin(key)
-            .and_then(|p| p.lock().ok()?.param_info(index))
-            .map(|i| (i.min, i.max));
+        let range = self.state.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|p| p.range);
         if let Some(range) = range {
             self.record_param(target, range, level);
         }
@@ -302,12 +320,7 @@ impl App {
         let s = &self.state;
         let Some(v) = value_of(s, key, index) else { return };
         let Some(id) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else { return };
-        let text = s
-            .session
-            .params
-            .plugin(key)
-            .and_then(|p| p.lock().ok()?.param_text(id, v))
-            .unwrap_or_else(|| format!("{:.0}%", v * 100.0));
+        let text = text_for(s, key, id, v).unwrap_or_else(|| format!("{:.0}%", v * 100.0));
         self.hint = std::borrow::Cow::Owned(format!("{}: {text}", clip_name(s, key, index)));
         self.damage_band(crate::app::HINT_RECT);
     }
@@ -539,7 +552,7 @@ mod tests {
         assert_eq!(target_of(&s.session, fx_key(2, 3), 35), Some(target::slot_param(2, 3, 35)));
         assert_eq!(key_of(&s.session, Target::ChannelParam(ch, 7)), Some((0, 7)));
         assert_eq!(key_of(&s.session, Target::SlotParam(2, 3, 35)), Some((fx_key(2, 3), 35)));
-        let cutoff = Entry { id: 9, name: "Cutoff".into(), hidden: false, default: 1.0, steps: 0 };
+        let cutoff = Entry { id: 9, name: "Cutoff".into(), hidden: false, default: 1.0, steps: 0, range: (0.0, 1.0) };
         s.session.params.lists.insert(
             0,
             List {

@@ -293,7 +293,8 @@ impl host::Library for Library {
 struct HostData {
     /// Raised with every request below and when the audio thread leaves work for the UI thread.
     attention: Arc<host::Attention>,
-    callback: AtomicBool,
+    linked: bool,
+    callback: Arc<AtomicBool>,
     restart: AtomicBool,
     /// The plugin asked for a parameter flush (`clap_host_params.request_flush`): an edit from its editor waits in its
     /// output queue and only takes effect when the host flushes (or processes). The host's waker
@@ -607,8 +608,15 @@ unsafe extern "C" fn host_request_process(host: *const clap_host) {
 }
 unsafe extern "C" fn host_request_callback(host: *const clap_host) {
     let Some(d) = (unsafe { host_data(host) }) else { return };
-    d.callback.store(true, Ordering::Release);
-    unsafe { attend(host) };
+    let already_pending = d.callback.swap(true, Ordering::AcqRel);
+    if d.linked {
+        // Linked callbacks can be dispatched without taking the processor lock.
+        if !already_pending {
+            wake();
+        }
+    } else {
+        unsafe { attend(host) };
+    }
 }
 
 /// The plugin left work for the UI thread: its attention count goes up and the UI wakes.
@@ -725,6 +733,9 @@ pub struct Plugin {
     /// Linked into this program ([`Library::from_entry`]): a Lemon plugin, whose state the host frames itself
     /// ([`Plugin::load_state`]).
     linked: bool,
+    /// Linked editors send parameter changes without taking the processor lock.
+    mailbox: Option<Arc<host::ParamMailbox>>,
+    callbacks: Option<Arc<LinkedCallbacks>>,
     /// The voice-info extension (the plugin's polyphony), if it has one.
     voice_info: *const clap_plugin_voice_info,
     /// The voices it plays, from the notes sent and the voice ends it reports (spec: audio/voices.md §2).
@@ -849,6 +860,41 @@ pub struct Plugin {
     /// It declares a note output port (`host::Plugin::puts_out_notes`).
     note_outputs: bool,
     _lib: Arc<Library>,
+}
+
+/// CLAP permits main-thread callbacks while processing runs on the audio thread. The target is
+/// invalidated before destruction; the mutex protects its lifetime without locking processing.
+struct CallbackTarget(*const clap_plugin);
+// SAFETY: the pointer is only used on the UI thread while its lifetime mutex is held.
+unsafe impl Send for CallbackTarget {}
+
+struct LinkedCallbacks {
+    target: Mutex<Option<CallbackTarget>>,
+    pending: Arc<AtomicBool>,
+    guard: Arc<host::guard::Module>,
+    attention: Arc<host::Attention>,
+}
+
+impl LinkedCallbacks {
+    fn dispatch(&self) {
+        if !self.pending.load(Ordering::Acquire) {
+            return;
+        }
+        let Ok(target) = self.target.lock() else { return };
+        let Some(target) = target.as_ref() else { return };
+        if self.pending.swap(false, Ordering::AcqRel) {
+            // SAFETY: the target is alive under the lifetime lock. CLAP allows this callback
+            // concurrently with audio processing, and this dispatcher is called on the UI thread.
+            let result = host::guard::call(&self.guard, || unsafe {
+                if let Some(f) = (*target.0).on_main_thread {
+                    f(target.0);
+                }
+            });
+            if result.is_err() {
+                self.attention.raise();
+            }
+        }
+    }
 }
 
 /// A parameter event the plugin sent the host, or a voice end (key, note id; taken right after the call).
@@ -993,8 +1039,6 @@ impl Plugin {
     /// [`Plugin::new`] for an instance called under `guard` ([`Library::create`]): the run loop's callbacks into it
     /// run under the same guard (Linux).
     fn with_guard(lib: &Arc<Library>, id: &str, guard: Arc<host::guard::Module>) -> Result<Plugin, String> {
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
-        drop(guard);
         let desc = lib
             .plugins
             .iter()
@@ -1003,7 +1047,8 @@ impl Plugin {
             .ok_or_else(|| format!("{}: no plugin {id}", lib.path.display()))?;
         let host_data = Box::new(HostData {
             attention: Arc::default(),
-            callback: AtomicBool::new(false),
+            linked: lib._lib.is_none(),
+            callback: Arc::new(AtomicBool::new(false)),
             restart: AtomicBool::new(false),
             flush: AtomicBool::new(false),
             rescan: AtomicU32::new(0),
@@ -1018,7 +1063,7 @@ impl Plugin {
             #[cfg(all(unix, not(target_os = "macos")))]
             run: Mutex::new(Vec::new()),
             #[cfg(all(unix, not(target_os = "macos")))]
-            guard,
+            guard: guard.clone(),
         });
         let host = Box::new(clap_host {
             clap_version: CLAP_VERSION,
@@ -1090,8 +1135,18 @@ impl Plugin {
             let routed_capacity = if mixer_midi_port.is_some() { midi_capacity } else { 0 };
             #[cfg(all(unix, not(target_os = "macos")))]
             std::mem::forget(run_guard);
+            let callbacks = lib._lib.is_none().then(|| {
+                Arc::new(LinkedCallbacks {
+                    target: Mutex::new(Some(CallbackTarget(plugin))),
+                    pending: host_data.callback.clone(),
+                    guard,
+                    attention: host_data.attention.clone(),
+                })
+            });
             Ok(Plugin {
                 linked: lib._lib.is_none(),
+                mailbox: lib._lib.is_none().then(|| Arc::new(host::ParamMailbox::default())),
+                callbacks,
                 desc,
                 plugin,
                 gui,
@@ -1182,7 +1237,7 @@ impl Plugin {
                 param_queue: Vec::new(),
                 auto: Vec::with_capacity(params::MAX_AUTO),
                 processed: false,
-                pvals: Vec::with_capacity(params::MAX_AUTO + 64),
+                pvals: Vec::with_capacity(params::MAX_AUTO + 64 + host::ParamMailbox::CAPACITY),
                 param_out: Vec::with_capacity(64),
                 controls: [None; 16],
                 capture: false,
@@ -1419,6 +1474,28 @@ impl Plugin {
                 key: -1,
                 value,
             });
+        }
+        for _ in 0..host::ParamMailbox::CAPACITY {
+            let Some((id, value)) = self.mailbox.as_ref().and_then(|m| m.pop()) else { break };
+            if self.range(id).is_some() {
+                let value = self.plain(id, value);
+                self.pvals.push(clap_event_param_value {
+                    header: clap_event_header {
+                        size: std::mem::size_of::<clap_event_param_value>() as u32,
+                        time: 0,
+                        space_id: CLAP_CORE_EVENT_SPACE_ID,
+                        type_: CLAP_EVENT_PARAM_VALUE,
+                        flags: 0,
+                    },
+                    param_id: id,
+                    cookie: ptr::null_mut(),
+                    note_id: -1,
+                    port_index: -1,
+                    channel: -1,
+                    key: -1,
+                    value,
+                });
+            }
         }
     }
 
@@ -1706,6 +1783,13 @@ impl Plugin {
 
     /// Restores a saved state (UI thread).
     pub fn load_state(&mut self, data: &[u8]) -> bool {
+        if let Some(mailbox) = &self.mailbox {
+            for _ in 0..host::ParamMailbox::CAPACITY {
+                if mailbox.pop().is_none() {
+                    break;
+                }
+            }
+        }
         if self.state.is_null() {
             return false;
         }
@@ -1798,6 +1882,7 @@ impl Plugin {
             && !self.host_data.process.load(Ordering::Acquire)
             && self.queue.is_empty()
             && self.param_queue.is_empty()
+            && self.mailbox.as_ref().is_none_or(|m| m.is_empty())
             && self.auto.is_empty()
             && self.mod_resend.is_empty()
             && self.midi_queue.is_empty()
@@ -2224,6 +2309,15 @@ impl Plugin {
 
 // The hosting layer's view of a CLAP instance (the inherent methods above do the work).
 impl host::Plugin for Plugin {
+    fn param_mailbox(&self) -> Option<Arc<host::ParamMailbox>> {
+        self.mailbox.clone()
+    }
+    fn ui_callback_pump(&self) -> Option<host::UiCallbackPump> {
+        self.callbacks.as_ref().map(|callbacks| {
+            let callbacks = callbacks.clone();
+            Arc::new(move || callbacks.dispatch()) as host::UiCallbackPump
+        })
+    }
     fn desc(&self) -> &Descriptor {
         &self.desc
     }
@@ -2293,7 +2387,11 @@ impl host::Plugin for Plugin {
     }
 
     fn flush_pending(&mut self) {
-        if self.rate != 0 && (!self.param_queue.is_empty() || self.sysex_due.is_some()) {
+        if self.rate != 0
+            && (!self.param_queue.is_empty()
+                || self.mailbox.as_ref().is_some_and(|m| !m.is_empty())
+                || self.sysex_due.is_some())
+        {
             let (mut left, mut right) = ([0.0], [0.0]);
             self.process_chunk(&mut left, &mut right);
         }
@@ -2844,6 +2942,9 @@ fn transport_event(t: &engine::TransportInfo, rate: u32) -> clap_event_transport
 
 impl Drop for Plugin {
     fn drop(&mut self) {
+        if let Some(callbacks) = &self.callbacks {
+            callbacks.target.lock().unwrap_or_else(|e| e.into_inner()).take();
+        }
         self.close_editor();
         self.deactivate();
         #[cfg(all(unix, not(target_os = "macos")))]
@@ -2865,6 +2966,25 @@ mod timer_mock;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linked_callbacks_do_not_take_the_processor_lock_and_expire_on_drop() {
+        let entry = &mono_mock::ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("Mono Test.clap")) }.expect("mock");
+        let plugin = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
+        let pump = host::Plugin::ui_callback_pump(&plugin).unwrap();
+        let pending = plugin.host_data.callback.clone();
+        let plugin = Mutex::new(plugin);
+        let held = plugin.lock().unwrap();
+        pending.store(true, Ordering::Release);
+        pump();
+        assert!(!pending.load(Ordering::Acquire));
+        drop(held);
+        drop(plugin);
+        pending.store(true, Ordering::Release);
+        pump();
+        assert!(pending.load(Ordering::Acquire), "a destroyed instance is never called");
+    }
 
     /// A crash in a run loop callback (an editor's timer, Linux) stops the instance like a crash in any other call: its
     /// registrations are removed and it is never called again (spec: plugins/plugin-formats.md, "Crash containment").
