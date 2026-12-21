@@ -17,6 +17,7 @@ use theme::design::lemon as brand;
 use theme::waves::Waves;
 use theme::Palette;
 use ui::kit::lemon::{self, plug};
+use ui::piano_keys as keys;
 use ui::kit::{self, inst, State};
 use ui::tabler as tb;
 use ui::{Canvas, Color, Font, Rect};
@@ -59,13 +60,10 @@ const CAP: Font = inst::CAPTION;
 /// The filter's MOD X / MOD Y captions (larger than knob captions).
 const MOD_CAP: Font = Font::new(10).bold();
 
-/// An accent colour of the view: the sample page's orange and the root key's blues are drawn in lemon.
+/// Map the sample page's accent to the plugin's visual identity.
 fn accent(t: &Palette, hex: u32) -> Color {
     match hex {
-        ORANGE | 0x77a9e6 => brand::MAIN,
-        0x235fc3 => brand::DEEP,
-        0x5785d2 => brand::DEEP.mix(brand::MAIN, 0.5),
-        0x225cc3 => brand::COLORED_DARK,
+        ORANGE => brand::MAIN,
         _ => t.a(hex),
     }
 }
@@ -1424,15 +1422,20 @@ fn root_panel(ui: &mut Ui) {
     }
 }
 
-/// White key face colour at row `yy` of a key spanning `kt..kb` (lighter towards the bottom).
-fn white_face(t: &Palette, top: u32) -> (Color, Color) {
-    (t.tx(top), t.tx(0xced3da))
-}
-
-/// Colour of a dimmed (out of zone) pixel: 0.3 c + #4e5156 (measured).
-fn dim(c: Color) -> Color {
-    let f = |v: u8, o: u32| (f32::from(v) * 0.3 + o as f32).min(255.0) as u32;
-    Color::rgb((f(c.r, 0x4e) << 16) | (f(c.g, 0x51) << 8) | f(c.b, 0x56))
+/// Draw independent root and sounding-note indicators without recoloring the keys.
+fn key_markers(canvas: &mut Canvas, key: Rect, black: bool, root: bool, sounding: bool) {
+    const MARK_HEIGHT: f32 = 3.0;
+    let (root_color, sounding_color) = keys::marks(black);
+    let width = (key.w - 4.0).max(0.0);
+    let y = key.bottom() - MARK_HEIGHT - 1.0;
+    if root && sounding {
+        let half = width / 2.0;
+        canvas.fill_rect(Rect::new(key.x + 2.0, y, half, MARK_HEIGHT), root_color);
+        canvas.fill_rect(Rect::new(key.x + 2.0 + half, y, half, MARK_HEIGHT), sounding_color);
+    } else if root || sounding {
+        let color = if root { root_color } else { sounding_color };
+        canvas.fill_rect(Rect::new(key.x + 2.0, y, width, MARK_HEIGHT), color);
+    }
 }
 
 fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
@@ -1441,14 +1444,13 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
     let area = Rect::new(KEYS_X, lt, KEYS_W, kb - lt);
     let ox = KEYS_X - ui.st.key_scroll;
     let lit = |k: i32| ui.st.lit.contains(&k);
-    let out = |k: i32| zone && (k < lo || k > hi);
-    let ruler = t.tx(0xbabec5);
     ui.c.push_clip(area);
-    ui.c.fill_rect(Rect::new(KEYS_X, lt - 1.0, KEYS_W, 1.0), t.s(0x1c1e21));
-    ui.c.fill_rect(Rect::new(KEYS_X, lt, KEYS_W, kt - lt), ruler);
-    ui.c.fill_rect(Rect::new(KEYS_X, kt, KEYS_W, kb - kt), ruler);
+    ui.c.fill_rect(Rect::new(KEYS_X, lt - 1.0, KEYS_W, 1.0), keys::BLACK_EDGE);
+    ui.c.fill_rect(Rect::new(KEYS_X, lt, KEYS_W, kt - lt), keys::WHITE_SHADE);
+    ui.c.fill_rect(Rect::new(KEYS_X, kt, KEYS_W, kb - kt), keys::WHITE_EDGE);
     let vis = |l: f32, w: f32| ox + l + w >= KEYS_X && ox + l <= KEYS_X + KEYS_W;
-    // White keys: C flat, the others a gradient; no gaps between them.
+
+    // Natural keys share neutral physical faces in every theme.
     for k in 0..KEY_COUNT {
         if is_black(k) {
             continue;
@@ -1459,29 +1461,16 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
         }
         let x = (ox + l).round();
         let r = Rect::new(x, kt, (ox + l + w).round() - x, kb - kt);
-        let (mut a, mut b) = if k.rem_euclid(12) == 0 { (ruler, ruler) } else { white_face(t, 0xbabec5) };
+        ui.c.fill_rect_gradient(r, keys::WHITE_LIGHT, keys::WHITE_SHADE, 0.0);
+        ui.c.fill_rect(Rect::new(r.x, kt, 1.0, kb - kt), keys::WHITE_EDGE);
+        key_markers(ui.c, r, false, k == root, lit(k));
         if k == root {
-            a = accent(t, 0x77a9e6);
-            b = a;
-        } else if lit(k) {
-            a = t.h(0xeca449);
-            b = t.h(0xfeb65b);
+            ui.c.fill_rect(Rect::new(r.x, kt - 3.0, r.w, 3.0), keys::ROOT_MARK_ON_WHITE);
         }
-        if out(k) {
-            a = dim(a);
-            b = dim(b);
-        }
-        ui.c.fill_rect_gradient(r, a, b, 0.0);
-        if k == root {
-            // The root's column runs through the ruler.
-            ui.c.fill_rect(
-                Rect::new(r.x, lt, r.w, kt - lt),
-                if out(k) { dim(accent(t, 0x77a9e6)) } else { accent(t, 0x77a9e6) },
-            );
-        }
-        ui.key_hit(Rect::new(r.x, kt, r.w, kb - kt), area, k);
+        ui.key_hit(r, area, k);
     }
-    // Black keys over them.
+
+    // Black keys overlay the natural-key shoulders.
     for k in 0..KEY_COUNT {
         if !is_black(k) {
             continue;
@@ -1492,23 +1481,15 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
         }
         let x = (ox + l).round();
         let r = Rect::new(x, kt, w, bb - kt);
-        let d = |c: Color| if out(k) { dim(c) } else { c };
-        let border = if k == root { accent(t, 0x235fc3) } else { t.s(0x2f3031) };
-        ui.c.fill_rect(r, d(border));
-        let (top, bot) = if k == root {
-            (accent(t, 0x5785d2), accent(t, 0x77a9e6))
-        } else if lit(k) {
-            (t.h(0xc9832f), t.h(0xeca449))
-        } else {
-            (t.s(0x3a3b3c), t.s(0x555657))
-        };
-        ui.c.fill_rect_gradient(Rect::new(x + 1.0, kt + 1.0, w - 3.0, 24.0), d(top), d(bot), 0.0);
-        ui.c.fill_rect(Rect::new(x + 1.0, kt + 1.0, 1.0, bb - kt - 4.0), d(t.s(0x404142)));
-        ui.c.fill_rect(Rect::new(x + 1.0, kt + 36.0, w - 3.0, 1.0), d(t.s(0x575859)));
-        ui.c.fill_rect(Rect::new(x, bb, w + 1.0, 1.0), d(t.tx(0xa2a5ab)));
+        ui.c.fill_rect(r, keys::BLACK_EDGE);
+        ui.c.fill_rect_gradient(Rect::new(x + 1.0, kt + 1.0, w - 3.0, 24.0), keys::BLACK_LIGHT, keys::BLACK_SHADE, 0.0);
+        ui.c.fill_rect(Rect::new(x + 1.0, kt + 36.0, w - 3.0, 1.0), keys::BLACK_LIGHT);
+        ui.c.fill_rect(Rect::new(x, bb, w + 1.0, 1.0), keys::WHITE_EDGE);
+        key_markers(ui.c, r, true, k == root, lit(k));
         ui.key_hit(r, area, k);
     }
-    // Ruler: dim outside the zone, octave labels, zone labels, root label.
+
+    // Zone bounds are shown on the ruler, leaving the key faces unchanged.
     if zone {
         for (a, b) in [(0, lo), (hi + 1, KEY_COUNT)] {
             if a >= b {
@@ -1516,7 +1497,7 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
             }
             let xa = ox + key_span(a, false).0.min(edge_x(a));
             let xb = ox + edge_x(b);
-            ui.c.fill_rect(Rect::new(xa, lt, xb - xa, kt - lt), dim(ruler));
+            ui.c.fill_rect(Rect::new(xa, lt, xb - xa, kt - lt), keys::WHITE_SHADE.shade(-0.18));
         }
     }
     let f = Font::new(12);
@@ -1531,18 +1512,18 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
         if x + 20.0 < KEYS_X || x > KEYS_X + KEYS_W {
             continue;
         }
-        let col = if k == root { accent(t, 0x225cc3) } else { t.s(0x6a6e74) };
-        ui.c.text(f, x.round() + 2.0, ty, col, &note_name(k));
+        ui.c.text(f, x.round() + 2.0, ty, keys::WHITE_LABEL, &note_name(k));
     }
     if zone {
         let xa = ox + edge_x(lo);
-        ui.c.text(f, xa.round() + 2.0, ty, t.s(0x2a2c30), &note_name(lo));
+        ui.c.text(f, xa.round() + 2.0, ty, keys::WHITE_LABEL, &note_name(lo));
         let xb = ox + edge_x(hi + 1);
-        ui.c.text_right(f, xb.round() - 2.0, ty, t.s(0x2a2c30), &note_name(hi));
+        ui.c.text_right(f, xb.round() - 2.0, ty, keys::WHITE_LABEL, &note_name(hi));
     }
     ui.hit(Rect::new(KEYS_X, lt, KEYS_W, kt - lt), Target::Ruler);
     ui.c.pop_clip();
-    // Scroll bar.
+
+    // Scroll controls follow the surrounding editor theme.
     let sb = Rect::new(KEYS_X, st_, KEYS_W, sb_ - st_);
     ui.c.fill_rect(sb, t.s(0x3f4042));
     let track = Rect::new(sb.x + 14.0, sb.y, sb.w - 28.0, sb.h);
@@ -1577,13 +1558,12 @@ fn edge_x(k: i32) -> f32 {
 
 /// Multi-touch keyboard: big keys, note names at the bottom, no ruler or scroll bar (wheel scrolls).
 fn hand_keyboard(ui: &mut Ui, root: i32) {
-    let t = ui.t;
     let (kt, bb, kb) = (y(365.0), y(400.0), y(454.0));
     let area = Rect::new(KEYS_X, kt, KEYS_W, kb - kt);
     let ox = KEYS_X - scroll_px(ui.st);
     let lit = |k: i32| ui.st.lit.contains(&k);
     ui.c.push_clip(area);
-    ui.c.fill_rect(area, t.s(0x9da1a8));
+    ui.c.fill_rect(area, keys::WHITE_EDGE);
     let f = Font::new(15);
     let lh = ui.c.line_height(f);
     for k in 0..KEY_COUNT {
@@ -1596,18 +1576,9 @@ fn hand_keyboard(ui: &mut Ui, root: i32) {
             continue;
         }
         let r = Rect::new(x + 1.0, kt, w - 1.0, kb - kt);
-        let (a, b) = if k == root {
-            (accent(t, 0x77a9e6), accent(t, 0x77a9e6))
-        } else if lit(k) {
-            (t.h(0xeca449), t.h(0xfeb65b))
-        } else if k.rem_euclid(12) == 0 {
-            (t.tx(0xb0b4bb), t.tx(0xb8bcc3))
-        } else {
-            white_face(t, 0xc4c8cf)
-        };
-        ui.c.fill_rect_gradient(r, a, b, 0.0);
-        let col = if k == root { accent(t, 0x235fc3) } else { t.s(0x6a6e74) };
-        ui.c.text_center(f, Rect::new(r.x, kb - 20.0 - lh / 2.0 + 6.0, r.w, lh), col, &note_name(k));
+        ui.c.fill_rect_gradient(r, keys::WHITE_LIGHT, keys::WHITE_SHADE, 0.0);
+        key_markers(ui.c, r, false, k == root, lit(k));
+        ui.c.text_center(f, Rect::new(r.x, kb - 20.0 - lh / 2.0 + 6.0, r.w, lh), keys::WHITE_LABEL, &note_name(k));
         ui.key_hit(r, area, k);
     }
     for k in 0..KEY_COUNT {
@@ -1620,21 +1591,14 @@ fn hand_keyboard(ui: &mut Ui, root: i32) {
             continue;
         }
         let r = Rect::new(x, kt, w, bb - kt);
-        let (edge, face) = if k == root {
-            (accent(t, 0x235fc3), accent(t, 0x5785d2))
-        } else if lit(k) {
-            (t.h(0xa86a20), t.h(0xeca449))
-        } else {
-            (t.s(0x1a1b1c), t.s(0x2f3031))
-        };
-        ui.c.fill_rect(r, edge);
+        ui.c.fill_rect(r, keys::BLACK_EDGE);
         ui.c.fill_rect_gradient(
             Rect::new(r.x + 2.0, r.y, r.w - 4.0, r.h - 4.0),
-            face.mix(Color::rgb(0x505152), 0.15),
-            face,
+            keys::BLACK_LIGHT,
+            keys::BLACK_SHADE,
             0.0,
         );
-        ui.c.fill_rect(Rect::new(r.x + 2.0, r.bottom() - 4.0, r.w - 4.0, 1.0), t.s(0x3c3d3e));
+        key_markers(ui.c, r, true, k == root, lit(k));
         ui.key_hit(r, area, k);
     }
     ui.c.pop_clip();
@@ -1809,6 +1773,9 @@ pub fn hint(t: &Target, m: &dyn Model, st: &ViewState, sv: &SampleView, x: f32, 
         },
     }
 }
+
+#[cfg(test)]
+mod keyboard_tests;
 
 #[cfg(test)]
 mod lfo_graph_tests {

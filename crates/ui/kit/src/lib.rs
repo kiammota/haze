@@ -13,6 +13,7 @@ mod draw;
 mod glyph;
 pub mod kit;
 pub mod gpu;
+pub mod piano_keys;
 pub mod tabler;
 pub mod typography;
 pub mod visualization;

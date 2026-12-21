@@ -100,109 +100,101 @@ pub(super) fn ruler(
     ui.c.pop_clip();
 }
 
-/// `root`: the pitch class whose keys carry the octave labels, C unless a scale is chosen (spec:
-/// ui/piano-scale-highlighting.md §4).
+/// Width of a black key in the piano roll keyboard.
+const BLACK_KEY_WIDTH: f32 = 45.0;
+
+/// A natural key extends halfway into each adjacent black-key row.
+fn white_key_span(g: &Geom, key: i32) -> (f32, f32) {
+    let y = g.y_of(key);
+    let top = y - if is_black(key + 1) { g.row / 2.0 } else { 0.0 };
+    let bottom = y + g.row + if is_black(key - 1) { g.row / 2.0 } else { 0.0 };
+    (top, bottom)
+}
+
+/// Mark root and sounding notes along the edge of the physical key.
+fn key_markers(ui: &mut Ui, face: Rect, black: bool, root: bool, sounding: bool) {
+    let (root_color, sounding_color) = ui::piano_keys::marks(black);
+    if !root && !sounding {
+        return;
+    }
+    let x = face.right() - 2.0;
+    if root && sounding {
+        let half = face.h / 2.0;
+        ui.c.fill_rect(Rect::new(x, face.y, 2.0, half), root_color);
+        ui.c.fill_rect(Rect::new(x, face.y + half, 2.0, half), sounding_color);
+    } else {
+        ui.c.fill_rect(Rect::new(x, face.y, 2.0, face.h), if root { root_color } else { sounding_color });
+    }
+}
+
+/// Horizontal shading with shared edges at every DPI scale.
+fn key_face(ui: &mut Ui, r: Rect, left: Color, right: Color, flat: bool) {
+    let bands = if flat { 1 } else { 6 };
+    for i in 0..bands {
+        let x0 = r.x + r.w * i as f32 / bands as f32;
+        let x1 = r.x + r.w * (i + 1) as f32 / bands as f32;
+        ui.c.fill_rect(Rect::new(x0, r.y, x1 - x0, r.h), if flat { right } else { left.mix(right, i as f32 / 5.0) });
+    }
+}
+
+/// The key labels use the same pitch names and row height as the note grid.
+fn key_label(ui: &mut Ui, r: Rect, cy: f32, font: Font, color: Color, name: &str) {
+    let w = ui.c.text_width(font, name);
+    if w + 5.0 > r.w {
+        return;
+    }
+    ui.c.push_clip(r);
+    ui.c.text_mid(font, r.right() - w - 4.0, cy, color, name);
+    ui.c.pop_clip();
+}
+
+/// Natural keys extend to the middle of adjacent black-key rows. Black keys overlay
+/// their shoulders, and the hit test follows the same boundaries.
 pub(super) fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], root: u8) {
-    let t = ui.t;
+    use ui::piano_keys as keys;
     let k = l.keys;
     ui.hit(k, Action::PianoKeys, "Keyboard");
     ui.c.push_clip(k);
-    // White keys: a stepped horizontal gradient (§4), with a dark right edge. Lemon: flat keys.
-    let lemon = super::super::lemon(ui);
-    let bands = if lemon { 1 } else { 6 };
-    for i in 0..bands {
-        let x = k.x + (k.w - 1.0) * i as f32 / bands as f32;
-        let w = (k.w - 1.0) / bands as f32 + 1.0;
-        let c = if lemon { t.key_white } else { t.key_white_left.mix(t.key_white, i as f32 / (bands - 1) as f32) };
-        ui.c.fill_rect(Rect::new(x, k.y, w, k.h), c);
-    }
-    ui.c.fill_rect(Rect::new(k.right() - 1.0, k.y, 1.0, k.h), ui.t.s(0x7e8289));
+    let flat = super::super::lemon(ui);
+    let scale = ui.c.scale();
+    let hair = 1.0 / scale;
+    let snap = |y: f32| (y * scale).round() / scale;
     let (lo, hi) = g.visible_keys();
-    // Lit white keys: the row plus half of each neighbouring black row (the white-key shape).
-    let (row, half) = (g.row, (g.row / 2.0).floor());
-    for &key in lit.iter().filter(|&&key| !is_black(key) && (lo..=hi).contains(&key)) {
-        let y = g.y_of(key);
-        let top = if is_black(key + 1) { y - half } else { y };
-        let bottom = if is_black(key - 1) { y + row - 1.0 + half } else { y + row - 1.0 };
-        for i in 0..bands {
-            let x = k.x + (k.w - 1.0) * i as f32 / bands as f32;
-            let w = (k.w - 1.0) / bands as f32 + 1.0;
-            let c = if lemon { t.key_lit } else { t.key_lit_left.mix(t.key_lit, i as f32 / (bands - 1) as f32) };
-            ui.c.fill_rect(Rect::new(x, top, w, bottom - top), c);
-        }
-        ui.c.fill_rect(Rect::new(k.right() - 1.0, top, 1.0, bottom - top), t.key_lit_edge);
-    }
-    let sep = t.key_white_left.shade(-0.12);
-    for key in lo..=hi {
-        let y = g.y_of(key);
-        match key.rem_euclid(12) {
-            0 => {
-                // C: darker key, extended half a row up on the right; octave label.
-                if !lit.contains(&key) && lemon {
-                    ui.c.fill_rect(Rect::new(k.x, y - half, k.w - 1.0, row - 1.0 + half), t.key_c);
-                } else if !lit.contains(&key) {
-                    let left = t.key_white_left.shade(-0.16);
-                    ui.c.fill_rect_gradient(Rect::new(k.x, y, 45.0, row - 1.0), left, left, 0.0);
-                    ui.c.fill_rect(Rect::new(k.x + 45.0, y - half, k.w - 46.0, row - 1.0 + half), t.key_c);
-                }
-                if row >= 10.0 && root == 0 {
-                    ui.c.text_right(
-                        Font::new(12),
-                        k.right() - 4.0,
-                        y + 1.0 + (row - ROW) / 2.0,
-                        t.key_label,
-                        &key_name(key),
-                    );
-                }
-                ui.c.fill_rect(Rect::new(k.x, y + row - 1.0, k.w - 1.0, 1.0), sep);
-            }
-            5 => ui.c.fill_rect(Rect::new(k.x, y + row - 1.0, k.w - 1.0, 1.0), sep),
-            _ => {}
-        }
-        // A scale's root (not C) on a white key: the label on a band of the C key's colour over its right end.
-        if root != 0 && row >= 10.0 && key.rem_euclid(12) == i32::from(root) && !is_black(key) {
-            if !lit.contains(&key) {
-                ui.c.fill_rect(Rect::new(k.x + 45.0, y, k.w - 46.0, row - 1.0), t.key_c);
-            }
-            ui.c.text_right(Font::new(12), k.right() - 4.0, y + 1.0 + (row - ROW) / 2.0, t.key_label, &key_name(key));
-        }
-    }
-    for key in lo..=hi {
+    let font = (g.row >= 10.0).then(|| Font::new((g.row - 3.0).floor().clamp(8.0, 14.0) as u16));
+    let name = |key| key_name(key);
+    for key in (lo - 1).max(0)..=(hi + 1).min(TOP_KEY) {
         if is_black(key) {
-            let y = g.y_of(key);
-            let (left, right) = if lit.contains(&key) {
-                (t.key_black_lit_left, t.key_black_lit)
-            } else {
-                (t.key_black_left, t.key_black)
-            };
-            if lemon {
-                // Rounded at the playing end; the left end runs under the clip.
-                ui.c.fill_rrect(Rect::new(k.x - 6.0, y, 51.0, row), 3.0f32.min(row / 2.0), right);
-                continue;
-            }
-            for i in 0..6 {
-                let c = left.mix(right, i as f32 / 5.0);
-                let x = k.x + if i == 0 { 0.0 } else { 10.0 + 8.0 * (i - 1) as f32 };
-                let w = if i == 0 {
-                    10.0
-                } else if i == 5 {
-                    3.0
-                } else {
-                    8.0
-                };
-                ui.c.fill_rect(Rect::new(x, y, w, row), c);
-            }
+            continue;
+        }
+        let (top, bottom) = white_key_span(g, key);
+        let (top, bottom) = (snap(top), snap(bottom));
+        let face = Rect::new(k.x, top, k.w - 1.0, (bottom - top).max(0.0));
+        let on = lit.contains(&key);
+        let root_key = key.rem_euclid(12) == i32::from(root);
+        key_face(ui, face, keys::WHITE_LIGHT, keys::WHITE_SHADE, flat);
+        ui.c.fill_rect(Rect::new(k.x, bottom - hair, k.w - 1.0, hair), keys::WHITE_EDGE);
+        key_markers(ui, face, false, root_key, on);
+        if let Some(font) = font.filter(|_| g.row >= 14.0 || root_key || key.rem_euclid(12) == 0) {
+            key_label(ui, face, g.y_of(key) + g.row / 2.0, font, keys::WHITE_LABEL, &name(key));
         }
     }
-    // A scale's root on a black key: light text on the key itself.
-    if root != 0 && is_black(i32::from(root)) && row >= 10.0 {
-        for key in (lo..=hi).filter(|k| k.rem_euclid(12) == i32::from(root)) {
-            let y = g.y_of(key);
-            ui.c.text_right(Font::new(12), k.x + 47.0, y + 1.0 + (row - ROW) / 2.0, t.key_white, &key_name(key));
+    for key in lo.max(0)..=hi.min(TOP_KEY) {
+        if !is_black(key) {
+            continue;
+        }
+        let top = snap(g.y_of(key));
+        let bottom = snap(g.y_of(key) + g.row);
+        let face = Rect::new(k.x, top, BLACK_KEY_WIDTH, (bottom - top).max(0.0));
+        let on = lit.contains(&key);
+        key_face(ui, face, keys::BLACK_LIGHT, keys::BLACK_SHADE, flat);
+        ui.c.fill_rect(Rect::new(face.right() - hair, top, hair, face.h), keys::BLACK_EDGE);
+        ui.c.fill_rect(Rect::new(k.x, bottom - hair, face.w, hair), keys::BLACK_EDGE);
+        key_markers(ui, face, true, key.rem_euclid(12) == i32::from(root), on);
+        if let Some(font) = font.filter(|_| g.row >= 14.0 || key.rem_euclid(12) == i32::from(root)) {
+            key_label(ui, face, g.y_of(key) + g.row / 2.0, font, keys::BLACK_LABEL, &name(key));
         }
     }
     ui.c.pop_clip();
-    // Divider between keyboard and grid.
     ui.c.fill_rect(Rect::new(k.right(), l.grid.y, 1.0, k.h), ui.t.s(0x131718));
     ui.c.fill_rect(Rect::new(k.right() + 1.0, l.grid.y, 1.0, k.h), ui.t.s(0x000000));
 }
