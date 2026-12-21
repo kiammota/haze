@@ -17,37 +17,56 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// One producer, one consumer ring of samples: the device's callback pushes, the writer thread pops; neither locks.
+/// A ring of samples. Device callbacks try to acquire the producer slot without
+/// waiting, and the writer thread consumes under `Capture::consumer`.
 pub struct Ring {
     buf: Box<[UnsafeCell<f32>]>,
+    producer: AtomicBool,
     /// Samples written and read so far (the slot is the count modulo the length).
     head: AtomicUsize,
     tail: AtomicUsize,
 }
 
-// Safety: a slot is written only by the producer before `head` moves past it, and read only by the consumer before
-// `tail` moves past it; the counts are published with release / acquire.
+// Safety: the producer guard serializes callback writes, and Capture serializes
+// consumer operations. Release/acquire publishes slots and their retirement.
 unsafe impl Sync for Ring {}
+
+struct ProducerGuard<'a>(&'a AtomicBool);
+
+impl Drop for ProducerGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
 
 impl Ring {
     pub(crate) fn new(len: usize) -> Ring {
+        let len = len.max(1);
+        // Wrapping counters retain the same slot after integer wraparound.
+        assert!(len.is_power_of_two());
         Ring {
-            buf: (0..len.max(1)).map(|_| UnsafeCell::new(0.0)).collect(),
+            buf: (0..len).map(|_| UnsafeCell::new(0.0)).collect(),
+            producer: AtomicBool::new(false),
             head: AtomicUsize::new(0),
             tail: AtomicUsize::new(0),
         }
     }
 
-    /// Pushes `n` samples, the `k`-th being `at(k)`, as far as there is room; returns how many went in. Producer only.
+    /// Pushes up to `n` samples. Concurrent device callbacks never wait for
+    /// each other. A contended callback reports its samples as dropped.
     pub(crate) fn push_with(&self, n: usize, mut at: impl FnMut(usize) -> f32) -> usize {
+        if self.producer.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
+            return 0;
+        }
+        let _producer = ProducerGuard(&self.producer);
         let head = self.head.load(Ordering::Relaxed);
-        let free = self.buf.len() - (head - self.tail.load(Ordering::Acquire));
+        let free = self.buf.len().saturating_sub(head.wrapping_sub(self.tail.load(Ordering::Acquire)));
         let n = n.min(free);
         for k in 0..n {
             // Safety: the slot is free (the consumer has read past it) and only this producer writes.
-            unsafe { *self.buf[(head + k) % self.buf.len()].get() = at(k) };
+            unsafe { *self.buf[head.wrapping_add(k) % self.buf.len()].get() = at(k) };
         }
-        self.head.store(head + n, Ordering::Release);
+        self.head.store(head.wrapping_add(n), Ordering::Release);
         n
     }
 
@@ -56,7 +75,8 @@ impl Ring {
         let tail = self.tail.load(Ordering::Relaxed);
         let head = self.head.load(Ordering::Acquire);
         // Safety: slots between tail and head were written and published by the producer.
-        out.extend((tail..head).map(|i| unsafe { *self.buf[i % self.buf.len()].get() }));
+        let count = head.wrapping_sub(tail).min(self.buf.len());
+        out.extend((0..count).map(|i| unsafe { *self.buf[tail.wrapping_add(i) % self.buf.len()].get() }));
         self.tail.store(head, Ordering::Release);
     }
 
@@ -542,6 +562,45 @@ fn int_header(w: &mut impl Write, rate: u32, bits: u16, frames: u64) -> std::io:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_callbacks_do_not_write_the_same_slots() {
+        let ring = Arc::new(Ring::new(8));
+        let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel(0);
+        let (resume_tx, resume_rx) = std::sync::mpsc::sync_channel(0);
+        let first = {
+            let ring = ring.clone();
+            std::thread::spawn(move || {
+                ring.push_with(4, |i| {
+                    if i == 0 {
+                        entered_tx.send(()).unwrap();
+                        resume_rx.recv().unwrap();
+                    }
+                    i as f32
+                })
+            })
+        };
+        entered_rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(ring.push_with(4, |_| 99.0), 0, "a second callback must never wait or overwrite");
+        resume_tx.send(()).unwrap();
+        assert_eq!(first.join().unwrap(), 4);
+        let mut out = Vec::new();
+        ring.pop_into(&mut out);
+        assert_eq!(out, [0.0, 1.0, 2.0, 3.0]);
+        assert_eq!(ring.push_with(2, |_| 7.0), 2, "the producer slot is released");
+    }
+
+    #[test]
+    fn ring_counters_can_wrap_without_losing_samples() {
+        let ring = Ring::new(8);
+        ring.head.store(usize::MAX - 1, Ordering::Relaxed);
+        ring.tail.store(usize::MAX - 1, Ordering::Relaxed);
+        assert_eq!(ring.push_with(4, |i| i as f32), 4);
+        let mut out = Vec::new();
+        ring.pop_into(&mut out);
+        assert_eq!(out, [0.0, 1.0, 2.0, 3.0]);
+        assert_eq!(ring.push_with(8, |_| 1.0), 8);
+    }
 
     #[test]
     fn the_ring_keeps_order_and_drops_what_has_no_room() {
