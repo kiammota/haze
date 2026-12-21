@@ -250,8 +250,7 @@ fn deleted_clips_fade_away() {
     crate::anim::set_clock(false);
 }
 
-/// A ripple shows from Polished up, as FL has none at its two lowest levels, with a luminous red outline
-/// (spec: ui/animations.md §4.10).
+/// A deletion flash outline shows at every active animation level (`Subtle`, `Polished`, `Playful`), skipping only `Off`.
 #[test]
 fn a_ripple_shows_from_polished_up_in_the_clips_look() {
     use crate::anim::{set_level, Level};
@@ -268,17 +267,17 @@ fn a_ripple_shows_from_polished_up_in_the_clips_look() {
         b.app.invalidate();
         b.step("the ripple");
     };
-    for level in [Level::Playful, Level::Polished] {
+    for level in [Level::Playful, Level::Polished, Level::Subtle] {
         delete(&mut b, level, false);
         assert!(b.app.animating() && b.shows(bx, by) > 30, "{level:?} ripples");
         let p = b.c.pixmap.pixel(bx as u32, by as u32).expect("in the canvas");
-        assert!(p.red() > p.blue() + 50, "the deletion outline is red: {p:?}");
+        assert!(p.red() > p.blue() + 50, "the deletion outline is red at {level:?}: {p:?}");
+        // Interior remains unfilled (no solid red fill).
+        assert_eq!(b.shows(r.cx(), r.cy()), 0, "interior of deleted clip has no fill at {level:?}");
     }
-    for level in [Level::Subtle, Level::Off] {
-        delete(&mut b, level, false);
-        assert!(!b.app.animating(), "{level:?} has no ripple");
-        b.assert_gone("the clip just goes");
-    }
+    delete(&mut b, Level::Off, false);
+    assert!(!b.app.animating(), "Off has no ripple");
+    b.assert_gone("the clip just goes");
     set_level(Level::Playful);
     crate::anim::set_clock(false);
 }

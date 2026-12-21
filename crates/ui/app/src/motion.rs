@@ -1023,9 +1023,10 @@ impl Motion {
 
     // ------------------------------------------------------------------------------------------------ clips
 
-    /// Keep only the deleted clip's bounds while its luminous outline fades. Playback uses the edited project immediately.
+    /// Keep only the deleted clip's bounds while its luminous outline fades.
+    /// Runs at every active animation level (`Subtle`, `Polished`, `Playful`), skipping only `Off` and clockless tests.
     pub fn ripple(&mut self, clip: Clip, _selected: bool, arrangement: Option<u16>) {
-        if glides() && self.ripples.len() < RIPPLE_MAX {
+        if !anim::instant() && self.ripples.len() < RIPPLE_MAX {
             self.ripples.push(Ripple { clip, arrangement, at: anim::now() });
         }
     }

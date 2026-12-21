@@ -63,16 +63,19 @@ pub(super) fn ripples(ui: &mut Ui, s: &State, g: &PGeom) {
             continue;
         }
         let (r, _) = g.clip_draw_rect(&d.clip);
-        let reach = r.outset(6.0).intersect(&g.grid);
+        let reach = r.outset(7.0).intersect(&g.grid);
         if reach.is_empty() || !ui.c.visible(reach) {
             continue;
         }
         s.motion.borrow_mut().live(reach);
         let a = d.alpha.clamp(0.0, 1.0);
-        // Layered outer glow + crisp luminous red core along the clip border.
-        ui.c.stroke_rrect(r.outset(2.5), 3.5, 3.0, Color::rgb(0xff3838).with_alpha((80.0 * a).round() as u8));
-        ui.c.stroke_rrect(r.outset(1.0), 2.5, 2.0, Color::rgb(0xff4444).with_alpha((150.0 * a).round() as u8));
-        ui.c.stroke_rrect(r, 1.5, 1.5, Color::rgb(0xff6b6b).with_alpha((245.0 * a).round() as u8));
+        // Layered outer glow + crisp luminous red core + inner hot rim along the deleted clip's border.
+        ui.c.stroke_rrect(r.outset(3.0), 4.0, 3.5, Color::rgb(0xff2a2a).with_alpha((95.0 * a).round() as u8));
+        ui.c.stroke_rrect(r.outset(1.2), 2.5, 2.5, Color::rgb(0xff3b3b).with_alpha((175.0 * a).round() as u8));
+        ui.c.stroke_rrect(r, 1.5, 2.0, Color::rgb(0xff6666).with_alpha((255.0 * a).round() as u8));
+        if r.w > 4.0 && r.h > 4.0 {
+            ui.c.stroke_rrect(r.inset(1.0), 1.0, 1.0, Color::rgb(0xff9999).with_alpha((130.0 * a).round() as u8));
+        }
     }
 }
 
