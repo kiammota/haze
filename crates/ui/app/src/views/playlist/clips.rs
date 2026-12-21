@@ -66,11 +66,14 @@ pub(super) fn ripples(ui: &mut Ui, s: &State, g: &PGeom) {
         if reach.is_empty() || !ui.c.visible(reach) {
             continue;
         }
+        let dw = r.w * (1.0 - d.scale) * 0.5;
+        let dh = r.h * (1.0 - d.scale) * 0.5;
+        let dr = Rect::new(r.x + dw, r.y + dh, (r.w - 2.0 * dw).max(1.0), (r.h - 2.0 * dh).max(1.0));
         s.motion.borrow_mut().live(reach);
         let layer = ui.c.begin_layer(reach, false);
         // This index cannot refer to a live clip or a hover handle.
         let selected = Some(if d.selected { HashSet::from([usize::MAX]) } else { HashSet::new() });
-        clip_paint(ui, s, g, usize::MAX, &d.clip, r, &selected);
+        clip_paint(ui, s, g, usize::MAX, &d.clip, dr, &selected);
         ui.c.end_layer(layer, d.alpha);
     }
 }

@@ -109,8 +109,8 @@ pub const TAG_MAX_W: f32 = 220.0;
 /// A cancelled drag's tag falls 48 px and fades out over 400 ms (FL's: about 47 px and 400 ms).
 const FALL: Duration = Duration::from_millis(400);
 const FALL_DROP: f32 = 48.0;
-/// Deleted clips retain their drawing for a short fade. The project no longer contains them.
-const RIPPLE_TIME: f64 = 0.180;
+/// Deleted clips retain their drawing for a short 150 ms fade and retraction. The project no longer contains them.
+const RIPPLE_TIME: f64 = 0.150;
 /// Limit temporary drawing records when many clips are removed at once.
 const RIPPLE_MAX: usize = 256;
 /// A clip the magnet moved is drawn on its way there with this time constant: the step is felt rather than seen
@@ -171,6 +171,7 @@ pub struct RippleDraw {
     pub selected: bool,
     pub arrangement: Option<u16>,
     pub alpha: f32,
+    pub scale: f32,
 }
 
 /// A clip on its way to where the magnet put it: how far from there its edges and its top were at `at` (px).
@@ -1042,13 +1043,16 @@ impl Motion {
         self.ripples
             .iter()
             .map(|r| {
-                let t = (since(now, r.at) / RIPPLE_TIME).clamp(0.0, 1.0) as f32;
-                let smooth = t * t * (3.0 - 2.0 * t);
+                let t = (since(now, r.at) / RIPPLE_TIME).clamp(0.0, 1.0);
+                let tf = t as f32;
+                let smooth = tf * tf * (3.0 - 2.0 * tf);
+                let ease = anim::ease_out(t) as f32;
                 RippleDraw {
                     clip: r.clip,
                     selected: r.selected,
                     arrangement: r.arrangement,
                     alpha: 0.85 * (1.0 - smooth),
+                    scale: 1.0 - 0.14 * ease,
                 }
             })
             .collect()
