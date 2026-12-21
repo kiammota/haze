@@ -570,7 +570,7 @@ fn tempo_tapper_flash_repaints_the_pad() {
             assert!(rects.iter().any(|r| r.intersect(&pad) == pad), "{what}: the pad is repainted ({rects:?})");
             frame_damage(&mut app, &mut a, d);
             frame(&mut app, &mut b, None);
-            assert_same(&a, &b, &format!("{design:?}: flash {what}"));
+            assert_same(&a, &b, &format!("flash {what}"));
         }
         assert!(!app.animating() && app.state.tapper.flash == 0.0);
     }

@@ -351,10 +351,14 @@ pub fn eq_graph_hint(s: &State, g: ui::Rect, x: f32) -> String {
     format!("{hz:.0}Hz  Tweak band {}", eq_band_at(s, g, x) + 1)
 }
 
-/// Dragging on the graph: band `band` of track `t` moves to the cursor, its frequency across and its gain up and down.
+/// Dragging on the graph: band `band` of track `t` moves to the cursor, its frequency across and its gain up and down,
+/// with a magnetic 0 dB detent near the horizontal center line.
 pub fn eq_graph_drag(s: &mut State, t: u16, band: u8, g: ui::Rect, (x, y): (f32, f32)) {
     s.set_knob(KnobId::Eq(t, band, 1), eq_graph_pos(g, x));
-    s.set_knob(KnobId::Eq(t, band, 0), (eq_graph_db(g, y) / 18.0 + 1.0) / 2.0);
+    let raw_gain = (eq_graph_db(g, y) / 18.0 + 1.0) / 2.0;
+    let half = (g.h / 2.0 - 4.0).max(1.0);
+    let gain = ui::magnetic_detent(0.5, raw_gain - 0.5, 0.5, 2.0 / half, 3.5 / half);
+    s.set_knob(KnobId::Eq(t, band, 0), gain);
 }
 
 /// Right click on a mixer control. Returns false when it is not handled here (knob menus).

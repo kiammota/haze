@@ -29,6 +29,8 @@ pub trait KnobUi {
     fn notch(self) -> f32;
     fn drag_rate(self) -> f32;
     fn default_value(self) -> f32;
+    /// Optional magnetic detent `(anchor, hold, edge)` in normalized `0..=1` units.
+    fn detent(self) -> Option<(f32, f32, f32)>;
 }
 
 impl KnobUi for KnobId {
@@ -84,6 +86,22 @@ impl KnobUi for KnobId {
             KnobId::MidiOut(_, k) => k.pos(&crate::lemon_midi_out::Settings::default()),
             KnobId::Eq(_, b, f) => eq_pos(f, model::EQ_DEFAULT[usize::from(b.min(2))][usize::from(f.min(2))]),
             _ => 0.5,
+        }
+    }
+
+    fn detent(self) -> Option<(f32, f32, f32)> {
+        let rate = self.drag_rate();
+        let px = |anchor: f32, hold_px: f32, edge_px: f32| Some((anchor, hold_px * rate, edge_px * rate));
+        match self {
+            // EQ gain faders: firm 0 dB center detent; freq/width knobs: gentler detent at default.
+            KnobId::Eq(_, _, 0) => px(0.5, 4.5, 7.5),
+            KnobId::Eq(..) => px(self.default_value(), 7.0, 12.0),
+            KnobId::MixPan(_) | KnobId::MixSep(_) | KnobId::ChanPan(_) => px(0.5, 7.0, 12.0),
+            KnobId::MasterVol | KnobId::Send(..) => px(0.8, 7.0, 12.0),
+            KnobId::ChanVol(_) => px(0.78125, 7.0, 12.0),
+            KnobId::NoteProp(_) if (self.default_value() - 0.5).abs() < 1e-6 => px(0.5, 7.0, 12.0),
+            KnobId::AutoLfo(_, LfoKnob::Tension | LfoKnob::Skew | LfoKnob::Pulse) => px(0.5, 7.0, 12.0),
+            _ => None,
         }
     }
 }

@@ -62,7 +62,6 @@ mod tests {
     use crate::app::{Action, App};
     use crate::prefs::{check, find_check, set_check, HIGH_VISIBILITY};
     use crate::views::settings::{self, SAct};
-    use theme::Design;
 
     /// The setting (spec: ui/settings-choices.md "Display: PPI ruler, Force refreshes, Thick lines, High
     /// visibility"): off by default, a program setting; its row on the Display page is live and toggles it at once.

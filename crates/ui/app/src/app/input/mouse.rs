@@ -130,11 +130,14 @@ impl App {
                 Drag::NotePaint { key, start, len } => self.paint_notes(key, start, len),
                 Drag::Marquee { anchor, base, .. } => {
                     if let Some(g) = self.piano_geom() {
-                        let selection = crate::timeline_selection::TimelineSelection::new(anchor, g.selection_point(x, y));
+                        let selection =
+                            crate::timeline_selection::TimelineSelection::new(anchor, g.selection_point(x, y));
                         let s = &mut self.state;
                         s.piano.overlay = Some(Overlay::Marquee(selection));
                         let mut sel = base.clone();
-                        sel.extend(piano::notes_in_selection(s, &g, selection).into_iter().filter(|i| !base.contains(i)));
+                        sel.extend(
+                            piano::notes_in_selection(s, &g, selection).into_iter().filter(|i| !base.contains(i)),
+                        );
                         if let Some(ch) = piano::channel(s) {
                             s.piano.select(s.pattern(), ch, sel);
                         }
@@ -458,6 +461,8 @@ impl App {
                     let delta = -(y - y0) * id.drag_rate();
                     let value = if id == crate::knobs::KnobId::MasterPitch {
                         0.5 + ui::magnetic_pitch((v0 - 0.5) * 2400.0, delta * 2400.0, 1200.0) / 2400.0
+                    } else if let Some((anchor, hold, edge)) = id.detent() {
+                        ui::magnetic_detent(v0, delta, anchor, hold, edge)
                     } else {
                         v0 + delta
                     };
