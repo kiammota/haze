@@ -82,7 +82,8 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         let hint = format!("FX slot {} options", i + 1);
         let ha = ui.hit(Rect::new(row.x, row.y, 19.0, row.h), Action::Mix(MHit::SlotArrow(k)), hint.clone());
         let hn = ui.hit(Rect::new(row.x + 19.0, row.y, row.w - 64.0, row.h), Action::Mix(MHit::SlotName(k)), hint);
-        let hov = ha || hn;
+        let grabbed = s.mixer.wheel_grab.is_some_and(|(gt, g, _)| gt == n && g == k);
+        let hov = ha || hn || grabbed;
         // The row lights by fading and its arrow brightens; an empty slot's arrow turns to point down, a filled slot's
         // name shifts a little from Polished up (spec: ui/animations.md §4.6).
         let lit = ui.hover_fade(crate::motion::key(("slot", n, k)), hov, row, crate::motion::SLOT_HOVER);
@@ -114,6 +115,9 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         } else {
             ui.c.fill_rect(row, ui.t.s(0x1f2224));
             ui.c.fill_rect(row.inset(1.0), face);
+        }
+        if grabbed {
+            ui.c.stroke_rrect(row.inset(0.5), 0.0, 1.0, t.accent.with_alpha(180));
         }
         let slot_active = track.is_none_or(|m| m.slot_on[i]);
         // Active processing bar: custom slot colour if set, otherwise theme accent while enabled.

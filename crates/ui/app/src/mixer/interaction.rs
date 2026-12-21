@@ -453,8 +453,9 @@ pub fn middle(app: &mut App, h: MHit) -> bool {
 }
 
 /// The wheel over effect slot `slot` of the current track (§7): what the slot holds, an effect or nothing, trades places
-/// with its neighbour, one slot per notch, up for `notches` > 0. While the mouse stays still, more notches move the
-/// same slot, which has left the cursor.
+/// with its neighbour, one slot per notch, up for `notches` > 0. Sets `app.warp` to keep the moved slot under the cursor
+/// (preserving horizontal position and relative vertical offset inside the row); on backends without cursor
+/// repositioning (Wayland), `wheel_grab` preserves both consecutive wheel steps and a visual highlight on the moved slot.
 pub fn slot_wheel(app: &mut App, slot: u8, notches: i32) {
     let at = app.mouse;
     let t = app.state.selected_mixer;
@@ -462,6 +463,7 @@ pub fn slot_wheel(app: &mut App, slot: u8, notches: i32) {
         Some((gt, g, m)) if gt == t && m == at => g,
         _ => slot,
     };
+    let start_slot = slot;
     let d: i8 = if notches > 0 { -1 } else { 1 };
     for _ in 0..notches.unsigned_abs() {
         let to = i32::from(slot) + i32::from(d);
@@ -472,6 +474,23 @@ pub fn slot_wheel(app: &mut App, slot: u8, notches: i32) {
         slot = to as u8;
     }
     app.state.mixer.wheel_grab = Some((t, slot, at));
+    if slot != start_slot {
+        let slot_rect = |k: u8| {
+            app.hits.iter().rev().find_map(|h| match h.action {
+                crate::app::Action::Mix(MHit::SlotName(s) | MHit::SlotArrow(s)) if s == k => Some(h.rect),
+                _ => None,
+            })
+        };
+        if let (Some(r_from), Some(r_to)) = (slot_rect(start_slot), slot_rect(slot)) {
+            let rel_y = (at.1 - r_from.y).clamp(0.0, r_to.h);
+            app.warp = Some((at.0, r_to.y + rel_y));
+        }
+        let hint = match slot_name(&app.state.session, t, slot) {
+            Some(name) => format!("FX slot {}  {name}", slot + 1),
+            None => format!("FX slot {} options", slot + 1),
+        };
+        app.hint = std::borrow::Cow::Owned(hint);
+    }
 }
 
 pub(super) fn start_rename(s: &mut State, n: u16, at: (f32, f32)) {

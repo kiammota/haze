@@ -5,6 +5,10 @@ impl App {
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
         let previous_mouse = self.mouse;
         self.mouse = (x, y);
+        if self.state.mixer.wheel_grab.is_some_and(|(_, _, m)| m != (x, y)) {
+            self.state.mixer.wheel_grab = None;
+            self.damage_win(Win::Mixer);
+        }
         let save_hover_changed = self.state.surface.is_none()
             && self
                 .project_save_cancel_rect()
