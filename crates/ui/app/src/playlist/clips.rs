@@ -395,6 +395,61 @@ pub fn snap_delta(s: &State, g: &PGeom, dt: f32, alt: bool) -> i64 {
     ((dt / u).round() * u) as i64
 }
 
+/// Place a clip of the current source at `(x, y)` using the active snap (fractional for audio clips).
+pub fn place_at(s: &mut State, g: &PGeom, x: f32, y: f32, alt: bool) -> Option<usize> {
+    let track = g.track_at(y);
+    let src = source_for(s, track);
+    if !crate::track_links::fits(&s.session, src, track) {
+        return None;
+    }
+    let tick = g.tick_at(x).max(0.0);
+    let start = snap_place(s, g, tick, alt);
+    let i = place(s, track, start);
+    if source_kind(&s.session, src) == PickKind::Audio {
+        let precise = snap_place_precise(s, g, g.tick_at64(x).max(0.0), alt);
+        let c = &mut arr_mut(&mut s.session).clips[i];
+        let (a, b) = c.precise_range();
+        c.set_precise_range(precise, precise + (b - a).max(1.0));
+    }
+    Some(i)
+}
+
+/// Place a clip during an active Paint gesture at `(x, y)`, preventing intra-gesture overlaps on the same track
+/// without scanning the full arrangement.
+pub fn paint_at(s: &mut State, g: &PGeom, x: f32, y: f32, alt: bool) -> Option<usize> {
+    const OVERLAP_EPS: f64 = 1e-4;
+    let track = g.track_at(y);
+    let src = source_for(s, track);
+    if !crate::track_links::fits(&s.session, src, track) {
+        return None;
+    }
+    let is_audio = source_kind(&s.session, src) == PickKind::Audio;
+    let pos = if is_audio {
+        snap_place_precise(s, g, g.tick_at64(x).max(0.0), alt)
+    } else {
+        f64::from(snap_place(s, g, g.tick_at(x).max(0.0), alt))
+    };
+    let dur = match brush(s) {
+        Some((b, false)) if b.source == src => {
+            let (ba, bb) = b.precise_range();
+            (bb - ba).max(1.0)
+        }
+        _ => f64::from(source_len(&s.session, src).max(1)),
+    };
+    let end = pos + dur;
+    if s.playlist
+        .paint_placed
+        .get(&track)
+        .is_some_and(|list| list.iter().any(|&(a, b)| pos < b - OVERLAP_EPS && end > a + OVERLAP_EPS))
+    {
+        return None;
+    }
+    let i = place_at(s, g, x, y, alt)?;
+    let (placed_a, placed_b) = clips(&s.session)[i].precise_range();
+    s.playlist.paint_placed.entry(track).or_default().push((placed_a, placed_b));
+    Some(i)
+}
+
 /// Place a clip of the current source on `track` at `tick`; returns its index. With a brush of that source the clip
 /// is a copy of it (§3): every property but its place, mute, group and selection.
 pub fn place(s: &mut State, track: u16, tick: u32) -> usize {
@@ -429,7 +484,9 @@ pub fn pick_source(s: &mut State, src: ClipSource) {
         s.set_pattern(n);
     }
     s.playlist.brush = match s.playlist.brush {
-        Some(b) if b.source == src => Some(Clip { window: b.window, ..fresh_clip(&s.session, src, b.length) }),
+        Some(b) if b.source == src => {
+            Some(Clip { window: b.window, subticks: b.subticks, ..fresh_clip(&s.session, src, b.length) })
+        }
         _ => None,
     };
 }

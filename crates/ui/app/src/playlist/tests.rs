@@ -756,3 +756,228 @@ fn window_menu_cpu_switches() {
     crate::history_ui::undo(&mut app.state);
     assert!(crate::edit::mixer::track(&app.state.session, t).unwrap().slot_cpu.iter().all(|c| c.threaded));
 }
+
+#[test]
+fn duplicate_multi_bar_selection_and_consecutive_steps() {
+    let mut app = app();
+    let s = &mut app.state;
+    let bar = ref_bar(&s.session);
+    let beat = bar / 4;
+    let step = beat / 4;
+    // Audio channel whose natural sample is longer than the cropped hi-hat clips.
+    let ch = s.session.project.channels[1].index;
+    s.session.project.project_mut_for_test().channels[1].kind = ChannelKind::AudioClip;
+    let hat = ClipSource::Channel(ch);
+    let mut orig = Vec::new();
+    for k in 0..8u32 {
+        let mut c = Clip {
+            window: Some((0.0, 250.0)),
+            ..Clip::new(k * beat, step, (k % 2) as u16, hat)
+        };
+        c.set_precise_range(f64::from(k * beat), f64::from(k * beat + step));
+        orig.push(c);
+    }
+    arr_mut(&mut s.session).clips = orig;
+    s.playlist.sel = (0..8).collect();
+    // With Step snap, 2 bars minus 3 steps (last clip ends at 7*beat + step) duplicates immediately at 7*beat + step.
+    s.playlist.snap = EditorSnap::Grid(Snap::Step);
+    run(&mut app, Cmd::Duplicate);
+    let all = clips(&app.state.session);
+    assert_eq!(all.len(), 16);
+    let first_end = 7 * beat + step;
+    assert_eq!(all[8].position, first_end);
+    assert_eq!(all[8].track, 0);
+    assert_eq!(all[9].position, first_end + beat);
+    assert_eq!(all[9].track, 1);
+    assert_eq!(all[15].position, first_end + 7 * beat);
+    assert_eq!(all[15].length, step);
+
+    // Consecutive Ctrl+B continues seamlessly from the duplicated selection.
+    run(&mut app, Cmd::Duplicate);
+    let all = clips(&app.state.session);
+    assert_eq!(all.len(), 24);
+    assert_eq!(all[16].position, 2 * first_end);
+
+    // With Bar snap, two full-bar-aligned bars duplicate at 2*bar and 4*bar even if subticks have tiny rounding.
+    arr_mut(&mut app.state.session).clips.truncate(8);
+    arr_mut(&mut app.state.session).clips[7].set_precise_range(f64::from(7 * beat), f64::from(2 * bar) + 0.00001);
+    app.state.playlist.sel = (0..8).collect();
+    app.state.playlist.snap = EditorSnap::Grid(Snap::Bar);
+    run(&mut app, Cmd::Duplicate);
+    assert_eq!(clips(&app.state.session)[8].position, 2 * bar);
+    run(&mut app, Cmd::Duplicate);
+    assert_eq!(clips(&app.state.session)[16].position, 4 * bar);
+
+    // Undo restores prior state cleanly.
+    crate::history_ui::undo(&mut app.state);
+    assert_eq!(clips(&app.state.session).len(), 16);
+}
+
+#[test]
+fn cropped_clip_placement_preserves_crop_and_differs_from_browser_import() {
+    let mut app = app();
+    let grid = Rect::new(0.0, 0.0, 1200.0, 500.0);
+    let wav = std::env::temp_dir().join(format!("haze-cropped-brush-{}.wav", std::process::id()));
+    let samples = vec![0.25_f32; 44100 * 4];
+    let mut w = std::io::BufWriter::new(std::fs::File::create(&wav).unwrap());
+    engine::wav::write_f32_stereo(&mut w, 44100, &samples).unwrap();
+    drop(w);
+    let wav_str = wav.to_string_lossy().into_owned();
+
+    let ci = add_audio_clip(&mut app.state, &wav_str, 0, 0).expect("audio clip added");
+    let full_len = clips(&app.state.session)[ci].length;
+    let src = clips(&app.state.session)[ci].source;
+    let bar = ref_bar(&app.state.session);
+    assert!(full_len > bar, "sample must be longer than the cropped clip");
+
+    // Edit gain, fades, and clip pitch/reverse, then slice the clip at 1 bar.
+    {
+        let c = &mut arr_mut(&mut app.state.session).clips[ci];
+        c.set_gain(0.75);
+        c.set_fade_in(Some((40.0, 0.0)));
+        c.set_fade_out(Some((60.0, -2.0)));
+        c.props.semitones = 3;
+        c.props.reverse = true;
+    }
+    app.state.playlist.source = Some(src);
+    app.state.playlist.overlay = Some(Overlay::Slice { tick: bar, t0: 0, t1: 0 });
+    drag_end(&mut app, PlDrag::Slice { y0: 0.0 }, grid);
+    assert_eq!(clips(&app.state.session).len(), 2);
+
+    // Placing a new instance via Draw click on empty grid preserves crop, offsets, fades, gain, and props.
+    app.state.playlist.tool = PlTool::Draw;
+    let g = PGeom::new(&app.state, grid);
+    app.mouse = (g.x_of((4 * bar) as f32) + 2.0, g.y_of(1) + 4.0);
+    press_grid(&mut app, grid, false);
+    if let Some(Drag::Pl(d)) = app.drag.take() {
+        drag_end(&mut app, d, grid);
+    }
+    let placed_idx = clips(&app.state.session).len() - 1;
+    let placed = clips(&app.state.session)[placed_idx];
+    let cropped = clips(&app.state.session)[ci];
+    assert_eq!(placed.source, src);
+    assert_eq!(placed.length, cropped.length);
+    assert_eq!(placed.window, cropped.window);
+    assert_eq!(placed.props, cropped.props);
+    assert_eq!(placed.gain(), cropped.gain());
+    assert_eq!(placed.fade_in(), cropped.fade_in());
+    assert_eq!(placed.fade_out(), cropped.fade_out());
+    assert_ne!(placed.id.0, cropped.id.0);
+
+    // Editing the new instance does not mutate the original cropped clip.
+    arr_mut(&mut app.state.session).clips[placed_idx].set_gain(0.4);
+    assert!((clips(&app.state.session)[ci].gain() - 0.75).abs() < 1e-4);
+
+    // Painting with Paint tool also preserves the cropped brush instead of inserting full-length Clip::new.
+    app.state.playlist.tool = PlTool::Paint;
+    let paint_x = g.x_of((6 * bar) as f32) + 2.0;
+    let paint_y = g.y_of(2) + 4.0;
+    app.mouse = (paint_x, paint_y);
+    press_grid(&mut app, grid, false);
+    if let Some(Drag::Pl(d)) = app.drag.take() {
+        let end_x = g.x_of((7 * bar) as f32) + 2.0;
+        app.mouse = (end_x, paint_y);
+        drag_move(&mut app, d.clone(), grid);
+        drag_end(&mut app, d, grid);
+    }
+    let painted: Vec<Clip> = clips(&app.state.session).iter().copied().filter(|c| c.track == 2).collect();
+    assert!(painted.len() >= 2, "painted multiple clips");
+    for c in painted {
+        assert_eq!(c.length, cropped.length);
+        assert_eq!(c.window, cropped.window);
+        assert_eq!(c.props, cropped.props);
+    }
+
+    // Importing the sample from the browser inserts the full original sample, independent of the cropped brush.
+    let imported_idx = add_audio_clip(&mut app.state, &wav_str, 3, 0).expect("browser import");
+    let imported = clips(&app.state.session)[imported_idx];
+    assert_eq!(imported.length, full_len);
+    assert_eq!(imported.window, None);
+    let _ = std::fs::remove_file(&wav);
+}
+
+#[test]
+fn paint_drag_supports_2d_tracks_prevents_gesture_overlaps_and_allows_explicit_reclick() {
+    let mut app = app();
+    let grid = Rect::new(0.0, 0.0, 1200.0, 500.0);
+    let wav = std::env::temp_dir().join(format!("haze-paint-2d-{}.wav", std::process::id()));
+    let samples = vec![0.25_f32; 44100 * 4];
+    let mut w = std::io::BufWriter::new(std::fs::File::create(&wav).unwrap());
+    engine::wav::write_f32_stereo(&mut w, 44100, &samples).unwrap();
+    drop(w);
+    let wav_str = wav.to_string_lossy().into_owned();
+
+    let ci = add_audio_clip(&mut app.state, &wav_str, 0, 0).expect("audio clip added");
+    let bar = ref_bar(&app.state.session);
+    let beat = bar / 4;
+    let src = clips(&app.state.session)[ci].source;
+    app.state.playlist.source = Some(src);
+    app.state.playlist.snap = EditorSnap::Grid(Snap::Beat);
+    app.state.playlist.tool = PlTool::Paint;
+
+    // Crop the clip to 1 beat so its effective duration is much shorter than the full sample.
+    app.state.playlist.overlay = Some(Overlay::Slice { tick: beat, t0: 0, t1: 0 });
+    drag_end(&mut app, PlDrag::Slice { y0: 0.0 }, grid);
+    arr_mut(&mut app.state.session).clips.retain(|c| c.position == 0);
+    assert_eq!(clips(&app.state.session).len(), 1);
+    let cropped = clips(&app.state.session)[0];
+
+    // Customize track layout (collapsed group strip + scroll) to verify Y hit-testing respects both.
+    arr_mut(&mut app.state.session).tracks[1].collapsed = true;
+    arr_mut(&mut app.state.session).tracks[2].grouped = true;
+    app.state.playlist_scroll = (10.0, 12.0);
+    let g = PGeom::new(&app.state, grid);
+    let center_of = |track: u16, tick: u32| (g.x_of(tick as f32) + 2.0, g.y_of(track) + g.rows.height(track) * 0.5);
+
+    // Press at (track 1, 2*bar), drag horizontally to 2*bar + 2*beat, vertically down to track 3,
+    // diagonally to (track 4, 3*bar), then return back to (track 1, 2*bar).
+    app.mouse = center_of(1, 2 * bar);
+    press_grid(&mut app, grid, false);
+    let move_to = |app: &mut App, pt: (f32, f32)| {
+        app.mouse = pt;
+        if let Some(Drag::Pl(d)) = app.drag.take() {
+            drag_move(app, d, grid);
+        }
+    };
+    move_to(&mut app, center_of(1, 2 * bar + 2 * beat));
+    move_to(&mut app, center_of(3, 2 * bar + 2 * beat));
+    move_to(&mut app, center_of(4, 3 * bar));
+    move_to(&mut app, center_of(1, 2 * bar));
+    if let Some(Drag::Pl(d)) = app.drag.take() {
+        drag_end(&mut app, d, grid);
+    }
+
+    let painted: Vec<Clip> = clips(&app.state.session)[1..].to_vec();
+    // Should have placed clips on tracks 1, 2, 3, 4 without any duplicates or intra-gesture overlaps.
+    for t in 1..=4u16 {
+        let mut on_t: Vec<Clip> = painted.iter().copied().filter(|c| c.track == t).collect();
+        assert!(!on_t.is_empty(), "expected clips on track {t}");
+        on_t.sort_by_key(|c| c.position);
+        for w in on_t.windows(2) {
+            assert!(w[0].precise_range().1 <= w[1].precise_range().0 + 1e-4, "no intra-gesture overlap on track {t}");
+        }
+        for c in on_t {
+            assert_eq!(c.length, cropped.length);
+            assert_eq!(c.window, cropped.window);
+        }
+    }
+    let count_after_drag = clips(&app.state.session).len();
+
+    // Entire continuous Paint drag must be a single undo step.
+    crate::history_ui::undo(&mut app.state);
+    assert_eq!(clips(&app.state.session).len(), 1);
+    crate::history_ui::redo(&mut app.state);
+    assert_eq!(clips(&app.state.session).len(), count_after_drag);
+
+    // After releasing, a new explicit click on empty grid near an existing clip allows intentional overlap.
+    app.state.playlist.snap = EditorSnap::Grid(Snap::Step);
+    let step = beat / 4;
+    app.mouse = (g.x_of((2 * bar - step) as f32), g.y_of(1) + g.rows.height(1) * 0.5);
+    press_grid(&mut app, grid, false);
+    if let Some(Drag::Pl(d)) = app.drag.take() {
+        drag_end(&mut app, d, grid);
+    }
+    assert_eq!(clips(&app.state.session).len(), count_after_drag + 1);
+    assert_eq!(clips(&app.state.session).last().unwrap().position, 2 * bar - step);
+    let _ = std::fs::remove_file(&wav);
+}

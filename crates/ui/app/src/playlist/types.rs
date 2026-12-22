@@ -676,9 +676,7 @@ pub enum PlDrag {
         on: bool,
     },
     Paint {
-        track: u16,
-        start: u32,
-        len: u32,
+        last: (f32, f32),
     },
     /// A box anchored in the arrangement: clips it touches join `base`, or with `toggle` change from how
     /// they are in `base`.
@@ -788,7 +786,7 @@ impl PlDrag {
             PlDrag::ResizeL { x0, .. } | PlDrag::ResizeR { x0, .. } | PlDrag::Slip { x0, .. } => {
                 *x0 -= dx;
             }
-            PlDrag::Erase { last } => {
+            PlDrag::Erase { last } | PlDrag::Paint { last } => {
                 last.0 -= dx;
                 last.1 -= dy;
             }

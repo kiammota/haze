@@ -177,32 +177,43 @@ pub fn glide_key(i: usize, count: usize) -> u64 {
     crate::motion::key(("clip glide", i, count))
 }
 
-/// Ctrl+B: duplicate the selection (or all clips) right after itself, or by the time selection's length.
+/// Ctrl+B: duplicate the selection (or all clips) right after its effective edited bounds snapped to the playlist grid,
+/// or shifted by the time selection's length.
 pub fn duplicate(s: &mut State) {
     let idx = targets(s);
     let cs: Vec<Clip> = idx.iter().filter_map(|&i| clips(&s.session).get(i).copied()).collect();
-    let (Some(a), Some(b)) = (cs.iter().map(|c| c.position).min(), cs.iter().map(Clip::end).max()) else { return };
+    if cs.is_empty() {
+        return;
+    }
+    let a = cs.iter().map(|c| c.precise_range().0).fold(f64::INFINITY, f64::min);
+    let b = cs.iter().map(|c| c.precise_range().1).fold(f64::NEG_INFINITY, f64::max);
     let span = match s.playlist.range {
-        Some((r0, r1)) if r1 > r0 => r1 - r0,
+        Some((r0, r1)) if r1 > r0 => f64::from(r1 - r0),
         _ => {
-            // Whole bars, as FL duplicates sections.
-            let bar = bar(&s.session);
-            (b - a).div_ceil(bar) * bar
+            let effective = (b - a).max(1.0);
+            let sn = grid_snap(s);
+            if sn == Snap::None {
+                effective
+            } else {
+                let unit = f64::from(snap_ticks_at(s, sn, s.playlist_bar_w, b.round() as u32).max(1));
+                const EPS: f64 = 1e-4;
+                ((effective - EPS).max(0.0) / unit).ceil().max(1.0) * unit
+            }
         }
     };
     let arr = arr_mut(&mut s.session);
     let first = arr.clips.len();
     for c in cs {
-        let mut n = c;
-        n.position += span;
-        n.set_id(0);
+        let (ca, _) = c.precise_range();
+        let n = crate::edit::playlist::shift_clip_to(crate::edit::playlist::clone_clip_instance(c), ca + span);
         arr.clips.push(n);
     }
     let n = arr.clips.len();
     regroup_copies(&mut s.session, first);
     s.playlist.sel = (first..n).collect();
     if let Some((r0, r1)) = s.playlist.range {
-        s.playlist.range = Some((r0 + span, r1 + span));
+        let step = span.round() as u32;
+        s.playlist.range = Some((r0 + step, r1 + step));
     }
     s.session.dirty = true;
 }

@@ -1424,6 +1424,26 @@ pub type Brush = (Clip, bool);
 /// Byte-19 bit FL sets on a clip selected when it saved (spec: flp/events/playlist.md).
 pub const CLIP_SELECTED: u8 = 0x80;
 
+/// Reset instance-only identity on a cloned clip while preserving its source, crop window, subticks, fades, gain, and props.
+pub fn clone_clip_instance(mut c: Clip) -> Clip {
+    c.id = model::Id::NONE;
+    c.set_id(0);
+    c
+}
+
+/// Position `c` at `start` on the timeline, preserving its effective edited duration (`precise_range()`).
+pub fn shift_clip_to(mut c: Clip, start: f64) -> Clip {
+    let (a, b) = c.precise_range();
+    let len = (b - a).max(1.0);
+    if c.subticks == [0; 2] && start.fract() == 0.0 && len.fract() == 0.0 {
+        c.position = start.max(0.0).round() as u32;
+        c.length = len.round() as u32;
+    } else {
+        c.set_precise_range(start, start + len);
+    }
+    c
+}
+
 /// `place` of source `src`. With a `brush` of that source the clip is a copy of it (§3): every property but its place,
 /// mute, group and selection.
 pub fn place_in(
@@ -1436,20 +1456,20 @@ pub fn place_in(
     let mut c = match brush {
         Some((b, whole)) if b.source == src => {
             let length = if whole { source_len(s, src) } else { b.length };
-            let mut c = Clip { length, muted: false, subticks: if whole { [0; 2] } else { b.subticks }, ..b };
-            c.id = model::Id::NONE;
-            c.set_id(0);
+            let mut c = clone_clip_instance(Clip {
+                length,
+                muted: false,
+                subticks: if whole { [0; 2] } else { b.subticks },
+                ..b
+            });
             c.set_group(0);
             c.raw[19] &= !CLIP_SELECTED;
             c
         }
         _ => fresh_clip(s, src, source_len(s, src)),
     };
-    let (a, b) = c.precise_range();
-    c.position = tick;
     c.track = track;
-    c.subticks = [0; 2];
-    c.set_precise_range(f64::from(tick), f64::from(tick) + b - a);
+    let c = shift_clip_to(c, f64::from(tick));
     arr_mut(s).clips.push(c);
     s.dirty = true;
     clips(s).len() - 1

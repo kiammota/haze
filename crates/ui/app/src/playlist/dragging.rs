@@ -132,24 +132,19 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             return erase_to(app, grid, last);
         }
         PlDrag::Mute { on } => return mute_at(app, grid, on),
-        PlDrag::Paint { track, start, len } => {
-            // Clips back to back along the track from the first, up to the mouse (either direction).
-            let t = g.tick_at(x).max(0.0) as i64;
-            let k = (t - i64::from(start)).div_euclid(i64::from(len));
-            let src = source_for(s, track);
-            for j in k.min(0)..=k.max(0) {
-                let pos = i64::from(start) + j * i64::from(len);
-                if pos < 0 {
-                    continue;
-                }
-                let pos = pos as u32;
-                let taken =
-                    clips(&s.session).iter().any(|c| c.track == track && c.position < pos + len && c.end() > pos);
-                if !taken {
-                    arr_mut(&mut s.session).clips.push(Clip::new(pos, len, track, src));
-                    s.session.dirty = true;
-                }
+        PlDrag::Paint { last } => {
+            let dx = x - last.0;
+            let dy = y - last.1;
+            let min_step_px = (f64::from(snap_unit(s, g.bar_w).max(1)) * f64::from(g.ppt)).clamp(4.0, 16.0) as f32;
+            let row_step_px = (s.playlist.row_h * 0.5).clamp(4.0, 16.0);
+            let steps = ((dx.abs() / min_step_px).ceil() as usize)
+                .max((dy.abs() / row_step_px).ceil() as usize)
+                .max(1);
+            for step in 1..=steps {
+                let frac = step as f32 / steps as f32;
+                paint_at(s, &g, last.0 + dx * frac, last.1 + dy * frac, alt);
             }
+            app.drag = Some(Drag::Pl(PlDrag::Paint { last: (x, y) }));
         }
         PlDrag::Marquee { anchor, base, toggle, .. } => {
             let selection = crate::timeline_selection::TimelineSelection::new(anchor, g.selection_point(x, y));
@@ -359,10 +354,15 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
     }
     let g = PGeom::new(s, grid);
     let overlay = s.playlist.overlay.take();
-    // A resized clip, as it is now, is the brush the next clips of its source copy.
-    if let PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } = &d
-        && let Some(&c) = orig.first().and_then(|&(i, _)| clips(&s.session).get(i))
-    {
+    // A resized, slipped, or handle-edited clip, as it is now, is the brush the next clips of its source copy.
+    let edited_clip = match &d {
+        PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } => orig.first().map(|&(i, _)| i),
+        PlDrag::Slip { i, .. } | PlDrag::Fade { clip: i, .. } | PlDrag::FadeTension { clip: i, .. } | PlDrag::Gain { clip: i, .. } => Some(*i),
+        _ => None,
+    };
+    if let Some(&c) = edited_clip.and_then(|i| clips(&s.session).get(i)) {
+        s.playlist.source = Some(c.source);
+        s.playlist.picker = source_kind(&s.session, c.source);
         set_brush(s, c);
     }
     // Audio clips that land on an audio track play through its mixer track (§6c), in the drag's step.
@@ -392,16 +392,37 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
     }
     arr_commit(s, extra);
     match d {
+        PlDrag::Paint { .. } => {
+            s.playlist.paint_placed.clear();
+        }
         PlDrag::Perform => {
             let now = app.state.session.transport.playing().then(|| app.state.session.transport.tick().max(0.0) as u32);
             crate::perform_ui::release(&mut app.state, now);
         }
         PlDrag::Slice { .. } => {
             // Nothing sliced: no step.
-            if let Some(Overlay::Slice { tick, t0, t1 }) = overlay
-                && arr_edit(s, ARRANGER_EDIT, |s| slice(&mut s.session, tick, t0, t1)) == 0
-            {
-                crate::history::unrecord(&mut s.session);
+            if let Some(Overlay::Slice { tick, t0, t1 }) = overlay {
+                let before_len = clips(&s.session).len();
+                if arr_edit(s, ARRANGER_EDIT, |s| slice(&mut s.session, tick, t0, t1)) == 0 {
+                    crate::history::unrecord(&mut s.session);
+                } else {
+                    let all = clips(&s.session);
+                    if let Some(&right) = all.get(before_len) {
+                        let preferred = all[before_len..]
+                            .iter()
+                            .copied()
+                            .find(|c| s.playlist.source == Some(c.source))
+                            .unwrap_or(right);
+                        let chosen = all[..before_len]
+                            .iter()
+                            .copied()
+                            .find(|c| c.track == preferred.track && c.source == preferred.source && c.end() == tick)
+                            .unwrap_or(preferred);
+                        s.playlist.source = Some(chosen.source);
+                        s.playlist.picker = source_kind(&s.session, chosen.source);
+                        set_brush(s, chosen);
+                    }
+                }
             }
         }
         PlDrag::ZoomBox { x0, y0 } => zoom_to(app, grid, x0, y0),

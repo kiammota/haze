@@ -64,6 +64,9 @@ pub struct PlaylistState {
     /// audio clip's channel's whole sample lasted when it started.
     pub stretch: bool,
     pub stretch_base: Vec<(u16, f64)>,
+    /// Track-indexed temporal intervals placed during the active Paint drag, preventing intra-gesture overlaps
+    /// without scanning the entire arrangement on every pointer move.
+    pub paint_placed: std::collections::HashMap<u16, Vec<(f64, f64)>>,
     /// The clip brush (spec: ui/playlist.md §3, issue #381): the last clip clicked or resized. New clips of its source
     /// are placed / painted as copies of it (length, window, fades, gain), not of its mute ([`place`]); picking its
     /// source in the picker keeps only its length and window ([`pick_source`]).
@@ -124,6 +127,7 @@ impl Default for PlaylistState {
             arr_added: None,
             stretch: false,
             stretch_base: Vec::new(),
+            paint_placed: std::collections::HashMap::new(),
             brush: None,
             brush_whole: false,
             row_h: ROW_H,

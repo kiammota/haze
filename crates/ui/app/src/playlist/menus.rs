@@ -35,8 +35,7 @@ pub fn add_audio_clips(s: &mut State, files: &[(&str, u16)], tick: u32) -> Vec<u
 /// `add_audio_clip_as` with no undo step of its own (the caller took one), its channel on mixer track `mixer` (`None`:
 /// the track after the highest any channel uses).
 pub fn add_audio_clip_in(s: &mut State, path: &str, track: u16, tick: u32, mixer: Option<u16>) -> Option<usize> {
-    let brush = brush(s);
-    crate::follow::around(s, |s| add_audio_clip_on(&mut s.session, path, track, tick, mixer, brush))
+    crate::follow::around(s, |s| add_audio_clip_on(&mut s.session, path, track, tick, mixer, None))
 }
 
 // ---------------------------------------------------------------------------------------------------------

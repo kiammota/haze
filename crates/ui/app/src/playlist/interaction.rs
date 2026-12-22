@@ -298,18 +298,12 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 // FL's name for placing the current source's clip (spec: ui/settings-choices.md "Undo history").
                 arr_begin(s, "Arranger fill paint clip");
                 s.playlist.sel.clear();
-                let start = snap_place(s, &g, tick, alt);
-                let i = place(s, track, start);
-                if source_kind(&s.session, source_for(s, track)) == PickKind::Audio {
-                    let precise = snap_place_precise(s, &g, g.tick_at64(x), alt);
-                    let c = &mut arr_mut(&mut s.session).clips[i];
-                    let (a, b) = c.precise_range();
-                    c.set_precise_range(precise, precise + b - a);
-                }
-                let c = clips(&s.session)[i];
                 if tool == PlTool::Paint {
-                    app.drag = Some(Drag::Pl(PlDrag::Paint { track, start, len: c.length.max(1) }));
-                } else {
+                    s.playlist.paint_placed.clear();
+                    paint_at(s, &g, x, y, alt);
+                    app.drag = Some(Drag::Pl(PlDrag::Paint { last: (x, y) }));
+                } else if let Some(i) = place_at(s, &g, x, y, alt) {
+                    let c = clips(&s.session)[i];
                     app.drag = Some(Drag::Pl(PlDrag::Move { x0: x, y0: y, orig: vec![(i, c)], fresh: true }));
                 }
             }
