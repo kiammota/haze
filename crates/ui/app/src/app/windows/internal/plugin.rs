@@ -559,7 +559,11 @@ impl crate::app::App {
                     if row < self.state.session.project.channels.len() {
                         crate::control_ui::settle_ids(&mut self.state);
                         let channel = self.state.session.project.channels[row].id.0;
-                        let cmd = crate::control::command::Command::LoadSample { channel, path: String::new() };
+                        let cmd = crate::control::command::Command::LoadSample {
+                            channel,
+                            path: String::new(),
+                            preserve_tuning: false,
+                        };
                         if let Err(err) =
                             crate::control_ui::command(&mut self.state, crate::history::LOAD_SAMPLE, None, vec![cmd])
                         {

@@ -410,7 +410,11 @@ pub fn crossfades_switched(s: &mut crate::session::Session) {
 /// the tempo, times the multiplier, over the channel pitch's rate where that moves the sample (`audio_speed`). 0 while
 /// the waveform is not loaded.
 pub fn audio_ticks(s: &crate::session::Session, ch: &model::Channel) -> f64 {
-    let secs = sample_secs(s, ch);
+    audio_ticks_for_secs(s, ch, sample_secs(s, ch))
+}
+
+/// Whole sample length in ticks for a known duration in seconds (`audio_ticks`).
+pub fn audio_ticks_for_secs(s: &crate::session::Session, ch: &model::Channel, secs: f64) -> f64 {
     if secs <= 0.0 {
         return 0.0;
     }
@@ -478,6 +482,27 @@ pub fn window(s: &crate::session::Session, c: &Clip) -> (f64, f64) {
         let (start, end) = c.precise_range();
         (0.0, to_src(s, c.source, end - start))
     })
+}
+
+/// Clamps an audio clip's source window (milliseconds) into `[0.0, new_ms]` when replacing a
+/// channel's sample with a shorter file. Returns `None` when the existing window already fits.
+pub fn clamp_window_to_duration((w0, w1): (f64, f64), new_ms: f64) -> Option<(f64, f64)> {
+    if !new_ms.is_finite() || new_ms <= 0.0 {
+        return None;
+    }
+    let lo = w0.max(0.0);
+    let hi = w1.max(lo);
+    if lo == w0 && hi <= new_ms {
+        return None;
+    }
+    let span = hi - lo;
+    let (new_lo, new_hi) = if lo >= new_ms {
+        // Start offset was past the end of the shorter replacement sample: keep edited span from 0.
+        (0.0, if span > 0.0 { span.min(new_ms) } else { new_ms })
+    } else {
+        (lo, hi.min(new_ms))
+    };
+    ((new_lo - w0).abs() > 1e-6 || (new_hi - w1).abs() > 1e-6).then_some((new_lo, new_hi))
 }
 
 /// Ticks to the source's unit.
@@ -1023,6 +1048,35 @@ impl Samples {
             .map(|s| Rc::new(dsp::tone::Tones::analyse_stereo(&s.left, &s.right, s.rate)));
         self.tones.borrow_mut().insert(path.to_string(), t.clone());
         t
+    }
+
+    /// Publishes an already-decoded waveform under each path alias and clears stale detail caches.
+    pub fn install_wave(&self, keys: &[&str], wave: Rc<Wave>) {
+        self.invalidate_paths(keys);
+        let mut waves = self.waves.borrow_mut();
+        for &key in keys {
+            if !key.is_empty() {
+                waves.insert(key.to_string(), Some(Rc::clone(&wave)));
+            }
+        }
+    }
+
+    /// Drops cached waveform, tone, and zoomed PCM entries for `keys` so updated files redraw cleanly.
+    pub fn invalidate_paths(&self, keys: &[&str]) {
+        if keys.iter().all(|k| k.is_empty()) {
+            return;
+        }
+        {
+            let mut waves = self.waves.borrow_mut();
+            let mut tones = self.tones.borrow_mut();
+            for &key in keys {
+                if !key.is_empty() {
+                    waves.remove(key);
+                    tones.remove(key);
+                }
+            }
+        }
+        self.display.borrow_mut().invalidate_paths(keys);
     }
 }
 

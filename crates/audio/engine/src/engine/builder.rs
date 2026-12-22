@@ -327,7 +327,7 @@ impl Engine {
                     Some((frames, r)) if frames > 0 => {
                         let at = |s: f64| s * f64::from(r) * state.from_scale;
                         let played = frames as f64 * if state.realtime.is_some() { state.from_scale } else { 1.0 };
-                        let from = at(n.from_s);
+                        let from = at(n.from_s).min(played);
                         if n.reverse {
                             // The window read from its end: places in the reversed sample.
                             let to = n.to_s.map_or(played, |s| at(s).min(played));
@@ -338,7 +338,11 @@ impl Engine {
                                 if from > 0.0 { ((played - from) / played).max(1e-9) as f32 } else { 0.0 },
                             )
                         } else {
-                            (from, (from / played) as f32, n.to_s.map_or(0.0, |s| (at(s) / played).max(1e-9) as f32))
+                            (
+                                from,
+                                (from / played) as f32,
+                                n.to_s.map_or(0.0, |s| (at(s).min(played) / played).max(1e-9) as f32),
+                            )
                         }
                     }
                     _ => (0.0, 0.0, 0.0),

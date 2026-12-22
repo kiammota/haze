@@ -131,6 +131,21 @@ impl Jobs {
         self.window_bytes += size;
         self.windows.push_front((name, start, sample));
     }
+
+    pub(super) fn invalidate_paths(&mut self, keys: &[&str]) {
+        let matches = |name: &str| keys.iter().any(|&k| !k.is_empty() && k == name);
+        for &key in keys {
+            if !key.is_empty() {
+                self.attempted.remove(key);
+            }
+        }
+        self.pcm.retain(|(name, _)| !matches(name));
+        self.bytes = self.pcm.iter().map(|(_, s)| (s.left.capacity() + s.right.capacity()) * size_of::<f32>()).sum();
+        self.windows.retain(|(name, _, _)| !matches(name));
+        self.window_bytes = self.windows.iter().map(|(_, _, s)| s.decoded_bytes()).sum();
+        self.failed_windows.retain(|(name, _)| !matches(name));
+        self.changed = true;
+    }
 }
 
 impl Samples {

@@ -235,6 +235,9 @@ pub enum Command {
     LoadSample {
         channel: u32,
         path: String,
+        /// When true (e.g. global replacement on a Playlist clip), keep existing pitch/stretch/root settings.
+        #[serde(default)]
+        preserve_tuning: bool,
     },
     /// Control `target`'s song start value (an automation target, as `add_channel` takes one) at `value` (0..=1, as the
     /// control's knob), or (no value) none. A control whose stored units aren't known (a plugin parameter) has none.
@@ -2790,7 +2793,7 @@ impl Command {
                 }
                 none
             }
-            Command::LoadSample { channel, path } => {
+            Command::LoadSample { channel, path, preserve_tuning } => {
                 let row = channel_row(&s.project, channel)?;
                 let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
                 if !ch.kind.is_sampler() {
@@ -2799,8 +2802,13 @@ impl Command {
                 if path.is_empty() {
                     ch.sample_path = None;
                 } else {
-                    crate::edit::rack::auto_name(&s.settings, ch, std::path::Path::new(&path));
-                    crate::edit::rack::read_tags(&s.settings, ch, std::path::Path::new(&path));
+                    let p = std::path::Path::new(&path);
+                    crate::edit::rack::auto_name(&s.settings, ch, p);
+                    if preserve_tuning {
+                        crate::keep_on_disk::keep_long(&s.settings, ch, p);
+                    } else {
+                        crate::edit::rack::read_tags(&s.settings, ch, p);
+                    }
                     ch.sample_path = Some(crate::haze_kits::reference(&path));
                 }
                 s.sample_loads.push((row, path));

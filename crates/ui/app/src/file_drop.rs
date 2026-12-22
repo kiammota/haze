@@ -30,6 +30,10 @@ pub(crate) enum Target {
         ppq: u16,
         tick: u32,
     },
+    /// Replace a Playlist audio clip channel's source sample globally across all linked instances.
+    PlaylistReplace {
+        channel: u32,
+    },
     /// Replace a sampler, or insert before a stable channel ID. No ID means append.
     Rack {
         channel: Option<u32>,
@@ -64,6 +68,8 @@ pub(crate) struct Preview {
     pub(crate) tick: u32,
     pub(crate) len_ticks: Option<u32>,
     pub(crate) wave: Option<std::rc::Rc<crate::playlist::Wave>>,
+    /// Existing clip index when hovering to replace a clip's linked sample globally.
+    pub(crate) replace_clip: Option<usize>,
 }
 
 impl PartialEq for Preview {
@@ -74,6 +80,7 @@ impl PartialEq for Preview {
             && self.tick == other.tick
             && self.len_ticks == other.len_ticks
             && self.wave.is_some() == other.wave.is_some()
+            && self.replace_clip == other.replace_clip
     }
 }
 
@@ -155,7 +162,9 @@ impl Imports {
                     let imported = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         let result = validate_audio(&job.path);
                         let wave = match (&result, job.target) {
-                            (Ok(sample), Target::Playlist { .. }) => Some(waveform(sample)),
+                            (Ok(sample), Target::Playlist { .. } | Target::PlaylistReplace { .. }) => {
+                                Some(waveform_shared(sample))
+                            }
                             _ => None,
                         };
                         (result, wave)
@@ -381,6 +390,7 @@ pub(crate) fn import_key(path: &Path, target: Target, generation: u64) -> Import
 
 /// Builds the same 64-frame min/max waveform summary used by `Samples::wave`, but on the import worker rather than the
 /// UI thread. This keeps dropping a long recording responsive all the way through clip creation.
+#[cfg(test)]
 pub(crate) fn waveform(sample: &engine::Sample) -> crate::playlist::Wave {
     crate::playlist::Wave::from_sample(sample)
 }

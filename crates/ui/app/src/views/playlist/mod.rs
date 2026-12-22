@@ -262,7 +262,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     stack_edges(ui, &g, grid, &visible_clips);
     if let Some(preview) = &f.external_drop_preview {
-        external_drop_preview(ui, &g, grid, preview);
+        external_drop_preview(ui, s, &g, grid, preview);
     }
     ripples(ui, s, &g);
     // Performance mode: the part of the zone the MIDI channel's notes reach (spec: ui/performance-mode.md §3).
@@ -345,8 +345,22 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     resize_zones(ui, s, Win::Playlist, outer);
 }
 
-/// External OS file drop preview delegates directly to the unified playlist drop preview used by Browser drags.
-fn external_drop_preview(ui: &mut Ui, g: &PGeom, grid: Rect, preview: &crate::file_drop::Preview) {
+/// External OS file drop preview delegates directly to the unified playlist drop preview used by Browser drags,
+/// or highlights the hovered audio clip when replacing its channel sample.
+fn external_drop_preview(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect, preview: &crate::file_drop::Preview) {
+    if let Some(clip_idx) = preview.replace_clip {
+        if let Some(clip) = pl::clips(&s.session).get(clip_idx) {
+            let r = g.clip_rect(clip).intersect(&grid);
+            if !r.is_empty() {
+                let c = ui.t.accent;
+                ui.c.push_clip(grid);
+                ui.c.fill_rect(r, c.with_alpha(32));
+                ui.c.stroke_rrect(r.inset(0.5), 1.5, 1.5, c.with_alpha(220));
+                ui.c.pop_clip();
+            }
+        }
+        return;
+    }
     if let Some(r) = crate::browser::playlist_drop_rect_geom(g, grid, preview.track, preview.tick, preview.len_ticks) {
         crate::views::browser::paint_playlist_drop_preview(ui, r, 1.0);
         if let Some(wave) = &preview.wave {

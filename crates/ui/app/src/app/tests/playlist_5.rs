@@ -591,3 +591,266 @@ fn playlist_key_markers() {
     pl::run(&mut app, Cmd::Undo);
     assert!(pl::markers(&app.state.session).is_empty());
 }
+
+#[test]
+fn playlist_sample_drop_highlights_hovered_clip_without_affecting_empty_grid() {
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Playlist];
+    frame(&mut app, &mut c, None);
+    let grid = app.pl_grid().expect("Playlist grid");
+    let pid = std::process::id();
+    let base = std::env::temp_dir().join(format!("haze-replace-hover-base-{pid}.wav"));
+    let repl = std::env::temp_dir().join(format!("haze-replace-hover-new-{pid}.wav"));
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&base).unwrap(), 48_000, &[0.25; 48_000]).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&repl).unwrap(), 48_000, &[0.5; 24_000]).unwrap();
+
+    let geom = crate::playlist::PGeom::new(&app.state, grid);
+    let clip_idx = crate::playlist::add_audio_clip(&mut app.state, base.to_str().unwrap(), 0, 96).unwrap();
+    let clip = crate::playlist::clips(&app.state.session)[clip_idx];
+    let rect = geom.clip_rect(&clip);
+    let on_clip = (rect.cx().clamp(grid.x + 1.0, grid.right() - 2.0), rect.cy());
+    let on_empty = (grid.x + 16.0, geom.y_of(4) + app.state.playlist.row_h * 0.5);
+
+    // Dragging an OS file over an existing audio clip enters clip-replace preview mode.
+    app.hover_file(repl.clone());
+    app.external_drop_move(on_clip.0, on_clip.1);
+    let preview = app.external_drop_preview.as_ref().expect("clip hover preview");
+    assert_eq!(preview.replace_clip, Some(clip_idx));
+    assert!(matches!(app.file_drop_target(), Some(crate::file_drop::Target::PlaylistReplace { .. })));
+    frame(&mut app, &mut c, None);
+
+    // Moving onto an empty region switches cleanly to normal new-clip insertion preview.
+    app.external_drop_move(on_empty.0, on_empty.1);
+    let empty_preview = app.external_drop_preview.as_ref().expect("empty grid preview");
+    assert_eq!(empty_preview.replace_clip, None);
+    assert!(matches!(app.file_drop_target(), Some(crate::file_drop::Target::Playlist { .. })));
+
+    // Moving via Browser single-sample drag targets the hovered clip just like OS drops.
+    app.cancel_hovered_file();
+    let item = views::browser::Item::Sample(repl.to_string_lossy().into_owned());
+    app.drag = Some(Drag::Transfer { item: item.clone(), label: "repl".into(), m0: on_clip, started: true });
+    app.mouse_move(on_clip.0, on_clip.1);
+    assert_eq!(
+        app.external_drop_preview.as_ref().and_then(|p| p.replace_clip),
+        Some(clip_idx),
+        "browser sample drag over clip must enter replace mode"
+    );
+    app.browser_cancel();
+
+    let _ = std::fs::remove_file(base);
+    let _ = std::fs::remove_file(repl);
+}
+
+#[test]
+fn playlist_global_sample_replacement_preserves_properties_and_undoes() {
+    use crate::history_ui::{ctrl_alt_z, ctrl_z};
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Playlist];
+    frame(&mut app, &mut c, None);
+
+    let pid = std::process::id();
+    let orig = std::env::temp_dir().join(format!("haze-repl-orig-{pid}.wav"));
+    let other = std::env::temp_dir().join(format!("haze-repl-other-{pid}.wav"));
+    let longer = std::env::temp_dir().join(format!("haze-repl-long-{pid}.wav"));
+    let shorter = std::env::temp_dir().join(format!("haze-repl-short-{pid}.wav"));
+    // 1.0s @ 48kHz, unrelated sample, 1.5s @ 44.1kHz, 0.15s @ 48kHz.
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&orig).unwrap(), 48_000, &[0.2; 96_000]).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&other).unwrap(), 48_000, &[0.3; 48_000]).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&longer).unwrap(), 44_100, &[0.4; 132_300]).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&shorter).unwrap(), 48_000, &[0.6; 14_400]).unwrap();
+
+    // Place primary sample twice (track 0 + track 1) and an unrelated sample sharing mixer track 2.
+    let i0 = crate::playlist::add_audio_clip_in(&mut app.state, orig.to_str().unwrap(), 0, 0, Some(2)).unwrap();
+    let other_i =
+        crate::playlist::add_audio_clip_in(&mut app.state, other.to_str().unwrap(), 2, 0, Some(2)).unwrap();
+    let ch_index = match crate::playlist::clips(&app.state.session)[i0].source {
+        model::ClipSource::Channel(idx) => idx,
+        _ => panic!("expected audio clip source"),
+    };
+    let row = app.state.session.project.channels.iter().position(|ch| ch.index == ch_index).unwrap();
+    crate::control_ui::settle_ids(&mut app.state);
+    let ch_id = app.state.session.project.channels[row].id.0;
+    let other_row = match crate::playlist::clips(&app.state.session)[other_i].source {
+        model::ClipSource::Channel(idx) => {
+            app.state.session.project.channels.iter().position(|ch| ch.index == idx).unwrap()
+        }
+        _ => panic!("expected unrelated channel"),
+    };
+
+    // Configure channel tuning/stretch, Piano Roll MIDI notes, mixer routing, effect, and automation.
+    {
+        let p = app.state.session.project.project_mut_for_test();
+        p.channels[row].pitch_cents = 250;
+        p.channels[row].sound.stretch = [0, 100, 10_000, model::stretch_mode::AUTO as u32];
+        p.channels[row].misc.root = 64;
+        if let Some(pat) = p.patterns.iter_mut().find(|pat| pat.number == 1) {
+            let mut note = model::Note::step(ch_index, 48);
+            note.length = 48;
+            note.key = 65;
+            note.velocity = 92;
+            pat.notes.push(note);
+        }
+        p.automations.push(model::Automation {
+            channel: ch_index,
+            targets: vec![u32::from(model::target::CHANNEL_PITCH) | (u32::from(ch_index) << 16)],
+            points: vec![
+                model::AutoPoint {
+                    beat: 0.0,
+                    value: 0.5,
+                    tension: 0.0,
+                    mode: model::AutoMode::Hold,
+                    flag: 0,
+                    id: model::Id::NONE,
+                },
+                model::AutoPoint {
+                    beat: 4.0,
+                    value: 0.8,
+                    tension: 0.0,
+                    mode: model::AutoMode::Single,
+                    flag: 0,
+                    id: model::Id::NONE,
+                },
+            ],
+            header: vec![0; 21],
+            tail: Vec::new(),
+            lfo: Default::default(),
+        });
+        let arr = p.arrangement_mut().unwrap();
+        // Customize clip 0 fades & gain.
+        arr.clips[i0].set_gain(0.65);
+        arr.clips[i0].set_fade_in(Some((25.0, 0.25)));
+        arr.clips[i0].set_fade_out(Some((30.0, -0.25)));
+        // Clip 1: cropped valid window (100..400ms) + clip pitch +3st/-15c.
+        let mut cropped = model::Clip::new(384, 58, 1, model::ClipSource::Channel(ch_index));
+        cropped.window = Some((100.0, 400.0));
+        cropped.set_pitch_semitones(3);
+        cropped.set_fine_cents(-15);
+        cropped.set_gain(0.8);
+        arr.clips.push(cropped);
+        // Clip 2: cropped past shorter replacement (500..700ms).
+        let mut tail_crop = model::Clip::new(576, 38, 1, model::ClipSource::Channel(ch_index));
+        tail_crop.window = Some((500.0, 700.0));
+        arr.clips.push(tail_crop);
+    }
+    let i1 = crate::playlist::clips(&app.state.session).len() - 2;
+    let i2 = crate::playlist::clips(&app.state.session).len() - 1;
+    crate::control_ui::settle_ids(&mut app.state);
+
+    let grid = app.pl_grid().expect("Playlist grid");
+    let geom = crate::playlist::PGeom::new(&app.state, grid);
+    let r0 = geom.clip_rect(&crate::playlist::clips(&app.state.session)[i0]);
+    let steps_before = app.state.session.history.len();
+
+    // Step 1: Drop a longer 44.1kHz sample over clip 0 -> all crops & properties remain intact.
+    app.mouse_move(r0.cx().clamp(grid.x + 1.0, grid.right() - 2.0), r0.cy());
+    app.drop_file(longer.clone());
+    assert_eq!(app.state.session.history.len(), steps_before + 1, "global replace is one undo step");
+    {
+        let p = &app.state.session.project;
+        assert_eq!(p.channels[row].id.0, ch_id);
+        assert_eq!(p.channels[row].sample_path.as_deref(), longer.to_str());
+        assert_eq!(p.channels[other_row].sample_path.as_deref(), other.to_str(), "shared mixer sibling untouched");
+        assert_eq!(p.channels[row].mixer_track, 2);
+        assert_eq!(p.channels[row].pitch_cents, 250);
+        assert_eq!(p.channels[row].sound.stretch[3], model::stretch_mode::AUTO as u32);
+        assert_eq!(p.channels[row].misc.root, 64);
+        assert_eq!(p.pattern(1).unwrap().notes.last().map(|n| (n.key, n.velocity)), Some((65, 92)));
+        assert_eq!(p.automations.len(), 1);
+        let clips = crate::playlist::clips(&app.state.session);
+        assert_eq!((clips[i0].position, clips[i0].track, clips[i0].gain()), (0, 0, 0.65));
+        assert_eq!(
+            (clips[i0].stored_fade_in(), clips[i0].stored_fade_out()),
+            (Some((25.0, 0.25)), Some((30.0, -0.25)))
+        );
+        assert_eq!(
+            (clips[i1].position, clips[i1].track, clips[i1].window, clips[i1].props.semitones, clips[i1].props.cents),
+            (384, 1, Some((100.0, 400.0)), 3, -15)
+        );
+        assert_eq!(clips[i2].window, Some((500.0, 700.0)));
+        let wave = app.state.session.samples.display_wave(&app.state.session.settings, longer.to_str().unwrap());
+        assert_eq!(wave.map(|w| w.rate), Some(44_100));
+    }
+
+    // Step 2: Drop a shorter 150ms sample over clip 1 -> invalid crop offsets clamp safely into [0, 150].
+    let r1 = geom.clip_rect(&crate::playlist::clips(&app.state.session)[i1]);
+    app.mouse_move(r1.cx().clamp(grid.x + 1.0, grid.right() - 2.0), r1.cy());
+    app.drop_file(shorter.clone());
+    assert_eq!(app.state.session.history.len(), steps_before + 2);
+    {
+        let clips = crate::playlist::clips(&app.state.session);
+        assert_eq!(clips[i1].window, Some((100.0, 150.0)), "start offset preserved, end clamped to EOF");
+        assert_eq!(clips[i2].window, Some((0.0, 150.0)), "out-of-bounds offset shifted cleanly to [0, duration]");
+        assert_eq!(app.state.session.project.channels[row].sample_path.as_deref(), shorter.to_str());
+    }
+
+    // Step 3: Single Undo restores both longer sample AND previous crop windows atomically.
+    assert!(ctrl_z(&mut app.state).is_some());
+    {
+        let clips = crate::playlist::clips(&app.state.session);
+        assert_eq!(app.state.session.project.channels[row].sample_path.as_deref(), longer.to_str());
+        assert_eq!(clips[i1].window, Some((100.0, 400.0)));
+        assert_eq!(clips[i2].window, Some((500.0, 700.0)));
+    }
+    assert!(ctrl_z(&mut app.state).is_some());
+    assert_eq!(app.state.session.project.channels[row].sample_path.as_deref(), orig.to_str());
+    assert!(ctrl_alt_z(&mut app.state).is_some());
+    assert_eq!(app.state.session.project.channels[row].sample_path.as_deref(), longer.to_str());
+
+    for path in [orig, other, longer, shorter] {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[test]
+fn playlist_consecutive_replacements_during_playback_and_failed_load_preserves_sample() {
+    let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Playlist];
+    frame(&mut app, &mut c, None);
+    let grid = app.pl_grid().expect("Playlist grid");
+    let geom = crate::playlist::PGeom::new(&app.state, grid);
+
+    let pid = std::process::id();
+    let wav1 = std::env::temp_dir().join(format!("haze-play-repl-1-{pid}.wav"));
+    let wav2 = std::env::temp_dir().join(format!("haze-play-repl-2-{pid}.wav"));
+    let wav3 = std::env::temp_dir().join(format!("haze-play-repl-3-{pid}.wav"));
+    let bad = std::env::temp_dir().join(format!("haze-play-repl-bad-{pid}.wav"));
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav1).unwrap(), 48_000, &[0.2; 48_000]).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav2).unwrap(), 44_100, &[0.3; 44_100]).unwrap();
+    engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav3).unwrap(), 48_000, &[0.4; 24_000]).unwrap();
+    std::fs::write(&bad, b"not a valid wave file payload").unwrap();
+
+    let clip_idx = crate::playlist::add_audio_clip(&mut app.state, wav1.to_str().unwrap(), 0, 0).unwrap();
+    let ch_index = match crate::playlist::clips(&app.state.session)[clip_idx].source {
+        model::ClipSource::Channel(idx) => idx,
+        _ => panic!("expected audio clip"),
+    };
+    let row = app.state.session.project.channels.iter().position(|ch| ch.index == ch_index).unwrap();
+    let clip_rect = geom.clip_rect(&crate::playlist::clips(&app.state.session)[clip_idx]);
+    let pt = (clip_rect.cx().clamp(grid.x + 1.0, grid.right() - 2.0), clip_rect.cy());
+
+    app.state.set_song_mode(true);
+    let _ = crate::rack::sync_playback(&mut app.state.session);
+
+    // Failed replacement preserves the existing sample completely.
+    let history_before = app.state.session.history.len();
+    app.mouse_move(pt.0, pt.1);
+    app.drop_file(bad.clone());
+    assert_eq!(app.state.session.project.channels[row].sample_path.as_deref(), wav1.to_str());
+    assert_eq!(app.state.session.history.len(), history_before);
+
+    // Consecutive valid replacements update channel & waveform cleanly without resetting clips.
+    for next in [&wav2, &wav3] {
+        app.mouse_move(pt.0, pt.1);
+        app.drop_file(next.clone());
+        assert_eq!(app.state.session.project.channels[row].sample_path.as_deref(), next.to_str());
+        assert!(app.state.session.samples.display_wave(&app.state.session.settings, next.to_str().unwrap()).is_some());
+    }
+    app.state.session.transport.stop();
+
+    for path in [wav1, wav2, wav3, bad] {
+        let _ = std::fs::remove_file(path);
+    }
+}

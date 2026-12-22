@@ -90,9 +90,36 @@ impl App {
         self.drag_pointer_at = None;
     }
 
+    fn is_multi_sample_transfer(&self) -> bool {
+        matches!(
+            self.drag,
+            Some(Drag::Transfer { item: views::browser::Item::Sample(ref path), started: true, .. })
+                if !crate::browser_pick::other_samples(&self.state, path).is_empty()
+        )
+    }
+
+    /// Returns `(clip_index, channel_id)` when the pointer is over an existing Playlist audio clip
+    /// eligible for global sample replacement.
+    pub(crate) fn playlist_replace_clip_target(&self) -> Option<(usize, u32)> {
+        if self.is_multi_sample_transfer() {
+            return None;
+        }
+        let (x, y) = self.mouse;
+        if self.top_hit(x, y).and_then(|hit| hit.win) != Some(Win::Playlist) {
+            return None;
+        }
+        let grid = self.pl_grid().filter(|grid| grid.contains(x, y))?;
+        let geom = crate::playlist::PGeom::new(&self.state, grid);
+        let clip_idx = crate::playlist::clip_at(&self.state.session, &geom, x, y)?;
+        let clip = crate::playlist::clips(&self.state.session).get(clip_idx)?;
+        let row = crate::playlist::audio_clip_row(&self.state.session, clip)?;
+        let channel = self.state.session.project.channels.get(row)?.id.0;
+        Some((clip_idx, channel))
+    }
+
     /// Prepare a Browser sample's duration and waveform on the existing preview worker.
     pub(crate) fn transfer_sample_preview(&mut self, path: &str) {
-        if self.audio_playlist_spot().is_some() {
+        if self.playlist_replace_clip_target().is_some() || self.audio_playlist_spot().is_some() {
             // A transfer carries one immutable source. Resolve it only upon entering the grid, as resolving
             // a factory path can inspect the filesystem.
             if self.external_file_hover.is_none() {
@@ -278,6 +305,21 @@ impl App {
             .map(|r| (Win::ChannelRack, r));
         let next = if over_rack {
             None
+        } else if let Some((clip_idx, _)) = self.playlist_replace_clip_target() {
+            let clip = &crate::playlist::clips(&self.state.session)[clip_idx];
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.to_string_lossy().into_owned());
+            Some(crate::file_drop::Preview {
+                path: path.clone(),
+                name,
+                track: clip.track,
+                tick: clip.position,
+                len_ticks: None,
+                wave: None,
+                replace_clip: Some(clip_idx),
+            })
         } else {
             self.audio_playlist_spot().map(|spot| {
                 let name = path
@@ -291,6 +333,7 @@ impl App {
                     tick: spot.tick,
                     len_ticks: details.map(|details| details.len_ticks),
                     wave: details.map(|details| details.wave.clone()),
+                    replace_clip: None,
                 }
             })
         };
@@ -400,7 +443,7 @@ impl App {
 
             if self.top_hit(x, y).and_then(|hit| hit.win) == Some(Win::Playlist)
                 && let Some(crate::file_drop::Target::Playlist { fallback_track, ppq, tick, .. }) =
-                    self.file_drop_target()
+                    self.playlist_insert_target()
             {
                 if usize::from(fallback_track) + paths.len() > usize::from(crate::playlist::TRACKS) {
                     self.state.message =
@@ -438,6 +481,36 @@ impl App {
         }
     }
 
+    fn playlist_insert_target(&mut self) -> Option<crate::file_drop::Target> {
+        let spot = self.audio_playlist_spot()?;
+        let fallback_track = spot.track;
+        // Playlist tracks have stable project IDs. Assign one before decoding so reordering tracks while a large
+        // file loads cannot redirect the clip to a different row.
+        let needs_ids = self
+            .state
+            .session
+            .project
+            .arrangement()
+            .and_then(|a| a.tracks.get(usize::from(fallback_track)))
+            .is_some_and(|t| t.id.is_none());
+        if needs_ids {
+            crate::control_ui::settle_ids(&mut self.state);
+        }
+        let track_id = self
+            .state
+            .session
+            .project
+            .arrangement()
+            .and_then(|a| a.tracks.get(usize::from(fallback_track)))
+            .map(|t| t.id.0);
+        Some(crate::file_drop::Target::Playlist {
+            track_id,
+            fallback_track,
+            ppq: self.state.session.project.ppq.max(4),
+            tick: spot.tick,
+        })
+    }
+
     /// Captures the destination under the release point. The result does not depend on where the pointer moves while a
     /// large file is being decoded.
     pub(crate) fn file_drop_target(&mut self) -> Option<crate::file_drop::Target> {
@@ -452,36 +525,12 @@ impl App {
                 Drop::Insert(row) => (None, channels.get(row).map(|c| c.id.0)),
             };
             Some(crate::file_drop::Target::Rack { channel, before })
-        } else if let Some(spot) = self.audio_playlist_spot() {
-            let fallback_track = spot.track;
-            // Playlist tracks have stable project IDs. Assign one before decoding so reordering tracks while a large
-            // file loads cannot redirect the clip to a different row.
-            let needs_ids = self
-                .state
-                .session
-                .project
-                .arrangement()
-                .and_then(|a| a.tracks.get(usize::from(fallback_track)))
-                .is_some_and(|t| t.id.is_none());
-            if needs_ids {
-                crate::control_ui::settle_ids(&mut self.state);
-            }
-            let track_id = self
-                .state
-                .session
-                .project
-                .arrangement()
-                .and_then(|a| a.tracks.get(usize::from(fallback_track)))
-                .map(|t| t.id.0);
-            let tick = spot.tick;
-            Some(crate::file_drop::Target::Playlist {
-                track_id,
-                fallback_track,
-                ppq: self.state.session.project.ppq.max(4),
-                tick,
-            })
+        } else if self.playlist_replace_clip_target().is_some() {
+            crate::control_ui::settle_ids(&mut self.state);
+            let (_, channel) = self.playlist_replace_clip_target()?;
+            Some(crate::file_drop::Target::PlaylistReplace { channel })
         } else {
-            None
+            self.playlist_insert_target()
         }
     }
 
@@ -502,9 +551,10 @@ impl App {
         {
             let result = crate::file_drop::validate_audio(&path);
             let wave = match (&result, target) {
-                (Ok(sample), crate::file_drop::Target::Playlist { .. }) => {
-                    Some(crate::file_drop::waveform_shared(sample))
-                }
+                (
+                    Ok(sample),
+                    crate::file_drop::Target::Playlist { .. } | crate::file_drop::Target::PlaylistReplace { .. },
+                ) => Some(crate::file_drop::waveform_shared(sample)),
                 _ => None,
             };
             let completed = crate::file_drop::Completed {
@@ -568,7 +618,8 @@ impl App {
                     return;
                 };
                 if let Some(wave) = completed.wave {
-                    self.state.session.samples.waves.borrow_mut().insert(path.clone(), Some(std::rc::Rc::new(wave)));
+                    let stored = session::haze_kits::reference(&path);
+                    self.state.session.samples.install_wave(&[&path, &stored], std::rc::Rc::new(wave));
                 }
                 let tick = model::rescale_tick(tick, ppq, self.state.session.project.ppq.max(4));
                 let added = crate::playlist::add_audio_clip(&mut self.state, &path, track, tick).is_some();
@@ -578,6 +629,9 @@ impl App {
                     format!("Could not create an audio clip from {name}; the file may have changed")
                 });
                 self.invalidate();
+            }
+            crate::file_drop::Target::PlaylistReplace { channel } => {
+                self.replace_playlist_clip_sample(channel, path, &name, &sample, completed.wave);
             }
             crate::file_drop::Target::Rack { channel, before } => {
                 let row = channel.and_then(|id| {
@@ -596,6 +650,92 @@ impl App {
             crate::file_drop::Target::Plugin { channel } => self.file_on_plugin_window_audio(channel, completed.path),
         }
         drop(sample);
+    }
+
+    /// Replaces the source sample of `channel` (an audio clip or sampler channel) across all linked
+    /// Playlist clips, Piano Roll notes, Channel Rack patterns, and project references in one Undo/Redo step,
+    /// preserving channel identity, mixer routing, pitch/stretch, fades, gains, and valid crop windows.
+    fn replace_playlist_clip_sample(
+        &mut self,
+        channel: u32,
+        path: String,
+        name: &str,
+        sample: &engine::Sample,
+        wave: Option<crate::playlist::Wave>,
+    ) {
+        let Some(row) = self
+            .state
+            .session
+            .project
+            .channels
+            .iter()
+            .position(|c| c.id.0 == channel && c.kind.is_sampler())
+        else {
+            self.state.message =
+                Some("The target clip's channel was removed or changed before the audio import finished".into());
+            self.invalidate();
+            return;
+        };
+        let adopted = crate::data_folder_ui::adopt(&mut self.state, &path);
+        let stored = session::haze_kits::reference(&adopted);
+        if let Some(wave) = wave {
+            self.state.session.samples.install_wave(&[&path, &adopted, &stored], std::rc::Rc::new(wave));
+        } else {
+            self.state.session.samples.invalidate_paths(&[&path, &adopted, &stored]);
+        }
+        crate::mixer::track_ids(&mut self.state);
+
+        let new_ms = sample.frames() as f64 / f64::from(sample.rate.max(1)) * 1000.0;
+        let (ch_index, new_ticks) = {
+            let s = &self.state.session;
+            let ch = &s.project.channels[row];
+            (ch.index, crate::playlist::audio_ticks_for_secs(s, ch, new_ms / 1000.0))
+        };
+        let needs_window_clamp = crate::playlist::clips(&self.state.session).iter().any(|c| {
+            c.source == model::ClipSource::Channel(ch_index)
+                && c.window.is_some_and(|w| crate::playlist::clamp_window_to_duration(w, new_ms).is_some())
+        });
+
+        use crate::control::command::{ClipIn, Command};
+        let mut cmds = vec![Command::LoadSample { channel, path: adopted, preserve_tuning: true }];
+        if needs_window_clamp {
+            crate::control_ui::settle_ids(&mut self.state);
+            let p = &self.state.session.project;
+            if let Some(arr) = p.arrangement() {
+                let clips: Vec<ClipIn> = arr
+                    .clips
+                    .iter()
+                    .map(|c| {
+                        let mut updated = *c;
+                        if updated.source == model::ClipSource::Channel(ch_index)
+                            && let Some(w) = updated.window
+                            && let Some(clamped) = crate::playlist::clamp_window_to_duration(w, new_ms)
+                        {
+                            updated.window = Some(clamped);
+                            if updated.subticks == [0; 2] && new_ms > 0.0 && new_ticks > 0.0 && new_ticks.is_finite() {
+                                let tick = |v: f64| (v * new_ticks / new_ms).round();
+                                updated.length = (tick(clamped.1) - tick(clamped.0)).max(1.0) as u32;
+                            }
+                        }
+                        ClipIn::of(&updated, p)
+                    })
+                    .collect();
+                cmds.push(Command::SetClips { clips });
+            }
+        }
+
+        match crate::control_ui::command(&mut self.state, crate::history::LOAD_SAMPLE, None, cmds) {
+            Ok(_) => {
+                crate::playlist::follow_audio(&mut self.state.session);
+                self.host(crate::control::host::sample_loads);
+                let _ = crate::rack::sync_playback(&mut self.state.session);
+                self.state.message = Some(format!("Replaced sample with {name}"));
+            }
+            Err(err) => {
+                self.state.message = Some(err);
+            }
+        }
+        self.invalidate();
     }
 
     /// A sample dropped on the channel rack at window y `y` (spec: ui/channel-rack.md, New project / drops): onto a
@@ -628,7 +768,7 @@ impl App {
                 s,
                 crate::history::LOAD_SAMPLE,
                 None,
-                vec![Command::LoadSample { channel, path }],
+                vec![Command::LoadSample { channel, path, preserve_tuning: false }],
             )
             .map(|_| r),
             // A new channel named after the file; undone, it goes.

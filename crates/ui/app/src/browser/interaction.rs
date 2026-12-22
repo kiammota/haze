@@ -177,7 +177,7 @@ pub(super) fn send_sample(s: &mut crate::app::State, path: &str, label: &str) ->
         s,
         crate::history::LOAD_SAMPLE,
         None,
-        vec![crate::control::command::Command::LoadSample { channel, path }],
+        vec![crate::control::command::Command::LoadSample { channel, path, preserve_tuning: false }],
     ) {
         return Some(e);
     }

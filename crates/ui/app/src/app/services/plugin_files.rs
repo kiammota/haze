@@ -83,7 +83,11 @@ impl App {
             if sampler && row < self.state.session.project.channels.len() {
                 crate::control_ui::settle_ids(&mut self.state);
                 let channel = self.state.session.project.channels[row].id.0;
-                let c = crate::control::command::Command::LoadSample { channel, path: path.to_string() };
+                let c = crate::control::command::Command::LoadSample {
+                    channel,
+                    path: path.to_string(),
+                    preserve_tuning: false,
+                };
                 match crate::control_ui::command(&mut self.state, crate::history::LOAD_SAMPLE, None, vec![c]) {
                     Ok(_) => {
                         // The plugin loaded the file itself: it takes what the load read alongside, not the file again.

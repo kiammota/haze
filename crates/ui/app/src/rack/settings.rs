@@ -206,7 +206,9 @@ pub fn sample_chosen(app: &mut App, r: usize, p: std::path::PathBuf) {
     let path = crate::data_folder_ui::adopt(s, &p.to_string_lossy());
     crate::mixer::track_ids(s);
     let Some(channel) = ch_id(s, r) else { return };
-    if let Some(e) = apply(s, crate::history::LOAD_SAMPLE, vec![Command::LoadSample { channel, path }]) {
+    if let Some(e) =
+        apply(s, crate::history::LOAD_SAMPLE, vec![Command::LoadSample { channel, path, preserve_tuning: false }])
+    {
         s.message = Some(e);
     }
 }
