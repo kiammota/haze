@@ -86,7 +86,7 @@ mod handles;
 use self::handles::*;
 pub use self::handles::{
     point_menu, paste_label, track_menu, MARKER_ACTIONS, lane_items, lane_menu, knob_menu, xfade_handle, XFADE_R,
-    fade_mid, gain_handle_x, gain_tooltip_rect, handle_at, handle_hint,
+    fade_mid, gain_handle_pos, gain_tooltip_rect, handle_at, handle_hint,
 };
 
 mod interaction;

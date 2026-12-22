@@ -27,7 +27,7 @@ fn gain_handle_hit_follows_visible_clip_after_scroll() {
         let g = PGeom::new(s, grid);
         let body = g.body(&c);
         let visible = body.intersect(&grid);
-        let x = gain_handle_x(body, grid);
+        let (x, _) = gain_handle_pos(body, grid).unwrap();
         assert!((x - visible.cx()).abs() < 0.01);
         assert_eq!(handle_at(s, &g, 0, x, body.bottom() - 2.0), Some(Handle::Gain));
     }

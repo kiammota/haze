@@ -168,11 +168,13 @@ pub fn fade_mid(body: Rect, x0: f32, x1: f32, tension: f32, _out: bool) -> (f32,
     ((x0 + x1) / 2.0, body.bottom() - v * body.h)
 }
 
-/// Center of the part of the clip visible in the Playlist.
-pub fn gain_handle_x(body: Rect, grid: Rect) -> f32 {
-    let left = body.x.max(grid.x);
-    let right = body.right().min(grid.right());
-    (left + right.max(left)) * 0.5
+/// Anchor of an audio clip's gain handle: the horizontal center of the part of `body` visible inside `grid`, on the
+/// body's bottom edge. `None` when no part of the clip is visible, so the handle is neither drawn nor hittable.
+/// Rendering and hit testing both use this, so the hitbox always matches the drawn handle.
+pub fn gain_handle_pos(body: Rect, grid: Rect) -> Option<(f32, f32)> {
+    let visible_left = body.x.max(grid.x);
+    let visible_right = body.right().min(grid.right());
+    (visible_right > visible_left).then(|| ((visible_left + visible_right) * 0.5, body.bottom()))
 }
 
 /// Place the gain readout beside the pointer, keeping it inside the Playlist grid.
@@ -221,7 +223,7 @@ pub fn handle_at(s: &State, g: &PGeom, i: usize, x: f32, y: f32) -> Option<Handl
     if near(fx_out - 3.0, body.y + 3.0, 5.0) {
         return Some(Handle::FadeOut);
     }
-    if near(gain_handle_x(body, g.grid), body.bottom() - 2.0, 6.0) {
+    if gain_handle_pos(body, g.grid).is_some_and(|(gx, gy)| near(gx, gy - 2.0, 6.0)) {
         return Some(Handle::Gain);
     }
     None

@@ -510,15 +510,16 @@ fn handles(
     ui.c.fill_polygon(&[(fx_in, body.y), (fx_in + k, body.y), (fx_in, body.y + k)], col(pl::Handle::FadeIn));
     ui.c.fill_polygon(&[(fx_out, body.y), (fx_out - k, body.y), (fx_out, body.y + k)], col(pl::Handle::FadeOut));
     // The gain handle: a half disc on the body's bottom edge (a shape, not a clipped circle: clips are costly).
-    let (gx, gy) = (pl::gain_handle_x(g.body(c), g.grid), body.bottom());
-    let r = if lit(pl::Handle::Gain) { 5.0 } else { 4.0 };
-    let half: Vec<(f32, f32)> = (0..=8)
-        .map(|k| {
-            let a = std::f32::consts::PI * k as f32 / 8.0;
-            (gx - r * a.cos(), gy - r * a.sin())
-        })
-        .collect();
-    ui.c.fill_polygon(&half, col(pl::Handle::Gain));
+    if let Some((gx, gy)) = pl::gain_handle_pos(g.body(c), g.grid) {
+        let r = if lit(pl::Handle::Gain) { 5.0 } else { 4.0 };
+        let half: Vec<(f32, f32)> = (0..=8)
+            .map(|k| {
+                let a = std::f32::consts::PI * k as f32 / 8.0;
+                (gx - r * a.cos(), gy - r * a.sin())
+            })
+            .collect();
+        ui.c.fill_polygon(&half, col(pl::Handle::Gain));
+    }
     // The crossfade's handle: a big filled circle at the later clip's gain in the middle, a small ring at the earlier
     // clip's (§9a); where they meet the ring shows inside the circle.
     if let Some(xf) = xf.filter(|xf| xf.x1 - xf.x0 > 10.0) {
@@ -670,7 +671,11 @@ mod waveform_tests {
     fn gain_handle_tracks_visible_clip() {
         let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
         for (x, width, expected) in [(-500.0, 1200.0, 300.0), (50.0, 150.0, 150.0), (400.0, 250.0, 450.0)] {
-            assert_eq!(crate::playlist::gain_handle_x(ui::Rect::new(x, 0.0, width, 40.0), grid), expected);
+            let pos = crate::playlist::gain_handle_pos(ui::Rect::new(x, 0.0, width, 40.0), grid);
+            assert_eq!(pos, Some((expected, 40.0)));
+        }
+        for x in [-300.0, 500.0, 900.0] {
+            assert_eq!(crate::playlist::gain_handle_pos(ui::Rect::new(x, 0.0, 200.0, 40.0), grid), None);
         }
     }
     #[test]
