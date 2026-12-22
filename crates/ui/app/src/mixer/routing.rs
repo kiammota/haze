@@ -261,14 +261,34 @@ pub fn insert_many(s: &mut State, n: u16, text: &str) -> Option<String> {
     Some(format!("Inserted {k} mixer track{}", if k == 1 { "" } else { "s" }))
 }
 
-/// Swaps track `n` with its neighbour (`d` = -1 left, +1 right), §6.1 Move left / right.
+/// Swaps the selected track(s) with their neighbour (`d` = -1 left, +1 right), §6.1 Move left / right, preserving
+/// relative order, effects, routing and selection in one undo step.
 pub(super) fn move_track(s: &mut State, n: u16, d: i32) -> Option<String> {
-    let o = i32::from(n) + d;
-    if n == 0 || o < 1 || o > i32::from(inserts(&s.session)) {
+    if d == 0 {
+        return None;
+    }
+    let mut tracks: Vec<u16> = targets(s, n).into_iter().filter(|&t| t > 0).collect();
+    tracks.sort_unstable();
+    tracks.dedup();
+    if tracks.is_empty() {
+        return None;
+    }
+    let last = inserts(&s.session);
+    if i32::from(tracks[0]) + d < 1 || i32::from(*tracks.last().unwrap()) + d > i32::from(last) {
         return None;
     }
     track_ids(s);
-    apply(s, "Move mixer track", vec![Command::MoveTrack { track: id_of(s, n)?, to: o as u16 }])
+    let mut cmds = Vec::with_capacity(tracks.len());
+    if d < 0 {
+        for &t in &tracks {
+            cmds.push(Command::MoveTrack { track: id_of(s, t)?, to: (i32::from(t) + d) as u16 });
+        }
+    } else {
+        for &t in tracks.iter().rev() {
+            cmds.push(Command::MoveTrack { track: id_of(s, t)?, to: (i32::from(t) + d) as u16 });
+        }
+    }
+    apply(s, "Move mixer track", cmds)
 }
 
 /// `k` new tracks inserted before track `at` (else after the last one in use), as one undo step. Returns the last new

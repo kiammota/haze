@@ -82,6 +82,16 @@ pub fn docks(s: &State) -> Docks {
     d
 }
 
+/// Horizontal center X of the "+" add-track button and the right edge of the middle strip area for `docks`.
+pub fn add_button_span(s: &State, docks: &Docks) -> (f32, f32) {
+    const PANEL_W: f32 = 221.0;
+    let r = s.win_rect(Win::Mixer);
+    let strips = Rect::new(r.x, r.y, (r.w - PANEL_W - 7.0).max(0.0), r.h);
+    let area = docks.area(strips);
+    let px = area.x + docks.widths[1] - s.mixer_scroll + 14.0;
+    (px, area.right())
+}
+
 /// How far a strip of width `w` moves Wide's controls right (centring them; 0 at Wide).
 pub fn inset(w: f32) -> f32 {
     (w - STRIP_W) / 2.0

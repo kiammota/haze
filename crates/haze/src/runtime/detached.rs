@@ -324,14 +324,29 @@ impl Runtime {
                         self.cursor.apply(&window, c);
                     }
                     (ElementState::Pressed, MouseButton::Left | MouseButton::Right | MouseButton::Middle) => {
-                        let mouse = self.app.on_surface(win, |a| {
+                        let (mouse, warp) = self.app.on_surface(win, |a| {
+                            let from = a.mouse;
                             match button {
                                 MouseButton::Left => a.mouse_down(),
                                 MouseButton::Right => a.mouse_down_right(),
                                 _ => a.mouse_down_middle(),
                             }
-                            a.mouse
+                            (from, a.warp.take())
                         });
+                        if let Some((x, y)) = warp {
+                            let delta = (f64::from(x - mouse.0) * k, f64::from(y - mouse.1) * k);
+                            if shell::input::reposition_cursor(
+                                &window,
+                                PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k),
+                                delta,
+                            ) {
+                                self.app.state.mixer.add_scroll_fallback = None;
+                                self.app.on_surface(win, |a| a.mouse_move(x, y));
+                            } else if let Some(dx) = self.app.state.mixer.add_scroll_fallback.take() {
+                                self.app.state.mixer_scroll = (self.app.state.mixer_scroll + dx).max(0.0);
+                                self.app.invalidate();
+                            }
+                        }
                         // A knob or a scroll-bar right-drag holds the cursor in this window, as in the main one.
                         if self.app.cursor_locked() && button != MouseButton::Middle {
                             self.lock_cursor(&window, (f64::from(mouse.0) * k, f64::from(mouse.1) * k), mouse);

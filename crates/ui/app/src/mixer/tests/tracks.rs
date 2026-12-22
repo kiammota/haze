@@ -133,6 +133,51 @@ fn add_move_delete_tracks() {
     );
 }
 
+#[test]
+fn add_button_warps_cursor_and_scrolls_to_keep_plus_under_pointer() {
+    use crate::views::mixer::STRIP_W;
+    let mut a = app();
+    let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    let ws = &mut a.state.wins[crate::app::Win::Mixer.slot().unwrap()];
+    (ws.maxed, ws.rect) = (false, ui::Rect::new(40.0, 40.0, 1200.0, 500.0));
+    a.state.z = vec![crate::app::Win::Mixer];
+    a.paint(&mut c, None);
+    let pb = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
+    let start = (pb.cx() - 2.0, pb.cy() + 1.0);
+    a.mouse_move(start.0, start.1);
+    a.mouse_down();
+    a.mouse_up();
+    let w1 = a.warp.take().expect("warp after first add");
+    assert_eq!(w1.1, start.1, "vertical coordinate preserved");
+    assert!((w1.0 - (start.0 + STRIP_W)).abs() < 0.01, "warped by exact strip width");
+
+    // Simulate OS cursor moving to w1 and clicking '+' again.
+    a.mouse_move(w1.0, w1.1);
+    a.paint(&mut c, None);
+    let pb2 = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
+    assert!(pb2.contains(w1.0, w1.1), "warped cursor lands inside '+'");
+    a.mouse_down();
+    a.mouse_up();
+    let w2 = a.warp.take().expect("warp after second add");
+    assert!((w2.0 - (w1.0 + STRIP_W)).abs() < 0.01);
+
+    // Narrow the mixer window so '+' hits the right edge: scroll adjusts to keep '+' visible.
+    a.state.wins[crate::app::Win::Mixer.slot().unwrap()].rect = ui::Rect::new(40.0, 40.0, 1145.0, 500.0);
+    a.paint(&mut c, None);
+    let pb3 = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
+    let scroll_before = a.state.mixer_scroll;
+    a.mouse_move(pb3.cx(), pb3.cy());
+    a.mouse_down();
+    a.mouse_up();
+    assert!(a.state.mixer_scroll > scroll_before, "scrolled right to keep '+' visible");
+    if let Some(w3) = a.warp.take() {
+        a.mouse_move(w3.0, w3.1);
+    }
+    a.paint(&mut c, None);
+    let pb4 = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
+    assert!(pb4.contains(a.mouse.0, a.mouse.1), "'+' remains under cursor after scroll");
+}
+
 // spec: ui/mixer-track-commands.md §4, §6
 #[test]
 fn trim_unused_tracks() {

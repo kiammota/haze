@@ -482,12 +482,13 @@ pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::c
     new_of
 }
 
-/// Back to a fresh track (name, colour, levels, slots kept out), routed to the master (§6.1 Reset).
+/// Back to a fresh track (name, colour, icon, levels, slots kept out), routed to the master (§6.1 Reset).
 pub fn reset_track(s: &mut crate::session::Session, n: u16) {
     if let Some(m) = track_mut(s, n) {
         let (id, slots, origin) = (m.id, m.slots.clone(), m.origin);
         *m = MixerTrack { id, slots, origin, ..MixerTrack::new(n) };
     }
+    crate::edit::playlist::put_icon(s, crate::edit::playlist::IconOwner::Track(n), None);
     changed(s);
 }
 

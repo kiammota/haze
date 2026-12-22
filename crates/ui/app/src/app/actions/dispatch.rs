@@ -281,7 +281,7 @@ impl App {
             Action::Mix(h) => {
                 let plain_strip = matches!(h, crate::mixer::MHit::Strip(_)) && !self.ctrl && !self.shift;
                 let sweep = match h {
-                    crate::mixer::MHit::Strip(n) if self.ctrl && self.shift => Some(n),
+                    crate::mixer::MHit::Strip(n) if self.shift => Some(n),
                     _ => None,
                 };
                 if let Some(m) = crate::mixer::hit(self, h) {

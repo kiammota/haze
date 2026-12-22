@@ -101,9 +101,6 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
     match h {
         MHit::Strip(n) => {
             select(s, n, ctrl);
-            if shift && !ctrl {
-                start_rename(s, n, at);
-            }
             None
         }
         MHit::Led(n) => selection::led_click(s, n, ctrl, shift, app.alt),
@@ -127,7 +124,28 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             apply(s, ROUTING, vec![c])
                 .or_else(|| Some(format!("{} no longer sends to {}", name(&s.session, cur), name(&s.session, dst))))
         }
-        MHit::Add => Some(insert_tracks(s, None, 1).map_or_else(|e| e, |n| format!("Added {}", name(&s.session, n)))),
+        MHit::Add => {
+            let old_docks = crate::views::mixer::docks(s);
+            let old_scroll = s.mixer_scroll;
+            let added = insert_tracks(s, None, 1);
+            if let Ok(n) = added {
+                let new_docks = crate::views::mixer::docks(s);
+                let (new_px, area_right) = crate::views::mixer::add_button_span(s, &new_docks);
+                if new_px + 9.0 > area_right && area_right > 0.0 {
+                    s.mixer_scroll = (s.mixer_scroll + new_px + 14.0 - area_right).max(0.0);
+                }
+                let width_delta = new_docks.widths[1] - old_docks.widths[1];
+                let scroll_delta = s.mixer_scroll - old_scroll;
+                let dx = width_delta - scroll_delta;
+                if dx.abs() > 0.01 {
+                    app.warp = Some((at.0 + dx, at.1));
+                    s.mixer.add_scroll_fallback = (dx > 0.0).then_some(dx);
+                }
+                Some(format!("Added {}", name(&s.session, n)))
+            } else {
+                added.err()
+            }
+        }
         MHit::AddAfter => Some(
             insert_tracks(s, Some(s.selected_mixer + 1), 1)
                 .map_or_else(|e| e, |n| format!("Added {}", name(&s.session, n))),

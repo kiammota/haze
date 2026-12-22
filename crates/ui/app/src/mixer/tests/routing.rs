@@ -83,6 +83,9 @@ fn select_mute_solo() {
     a.shift = true;
     hit(&mut a, MHit::Strip(7));
     a.shift = false;
+    assert_eq!(a.state.playlist.edit.as_ref().map(|e| e.target), None, "Shift+click does not open rename");
+    assert_eq!(a.state.selected_mixer, 7);
+    run(&mut a, MCmd::Rename(7));
     assert_eq!(a.state.playlist.edit.as_ref().map(|e| e.target), Some(EditTarget::MixerName(7)));
     a.state.playlist.edit.as_mut().unwrap().text = "Drums".into();
     crate::playlist::commit_edit(&mut a.state);
@@ -298,4 +301,103 @@ fn group_fader_lands_where_fl_does() {
     }
     assert_eq!(group_fader(0.5, 0.6, 0.0), 0.0, "the pressed one at -INF takes them there");
     assert_eq!(group_fader(0.5, 0.6, 0.6), 0.5, "back at the press point, exactly");
+}
+
+#[test]
+fn shift_drag_selection_collective_move_and_reset_to_default() {
+    let mut a = app();
+    a.hits = (0..=8u16)
+        .map(|n| crate::app::Hit {
+            rect: ui::Rect::new(f32::from(n) * 40.0, 0.0, 40.0, 200.0),
+            action: crate::app::Action::Mix(MHit::Strip(n)),
+            hint: std::borrow::Cow::Borrowed(""),
+            win: Some(crate::app::Win::Mixer),
+            menu: 0,
+            reveal: None,
+        })
+        .collect();
+
+    // Shift + click on track 4 selects it without opening rename, and starts MixSweep.
+    a.shift = true;
+    a.mouse = (4.0 * 40.0 + 10.0, 50.0);
+    a.act(crate::app::Action::Mix(MHit::Strip(4)));
+    assert_eq!(a.state.playlist.edit.as_ref().map(|e| e.target), None);
+    assert!(matches!(a.drag, Some(crate::app::Drag::MixSweep { from: 4 })));
+
+    // Sweep right to track 6, then sweep left to track 2 (both directions).
+    a.mouse_move(6.0 * 40.0 + 10.0, 50.0);
+    a.mouse_move(2.0 * 40.0 + 10.0, 50.0);
+    a.mouse_up();
+    a.shift = false;
+    let mut sel = selected(&a.state);
+    sel.sort_unstable();
+    assert_eq!(sel, vec![2, 3, 4, 5, 6], "selection preserved after release");
+
+    // Set up properties, routing, and channel links on tracks 2 and 3, then select [2, 3] and move them right via Shift+Right.
+    select(&mut a.state, 2, false);
+    select(&mut a.state, 3, true);
+    {
+        let m2 = track_mut(&mut a.state.session, 2).unwrap();
+        m2.name = Some("Kick".into());
+        m2.color = Some(Rgb::new(0xa0, 0x40, 0x40));
+        m2.volume = Some(0.5);
+        m2.pan = Some(-0.25);
+        m2.polarity = true;
+        m2.eq[0][0] = 300;
+        let m3 = track_mut(&mut a.state.session, 3).unwrap();
+        m3.name = Some("Snare".into());
+        m3.color = Some(Rgb::new(0x48, 0x6c, 0xa4));
+        m3.volume = Some(0.6);
+        m3.stereo_separation = Some(0.5);
+        m3.swap = true;
+        m3.routes = vec![0, 5];
+        a.state.session.project.project_mut_for_test().channels[0].mixer_track = 2;
+        crate::edit::playlist::put_icon(&mut a.state.session, crate::edit::playlist::IconOwner::Track(2), Some(crate::icon::Icon::Kick));
+    }
+
+    a.shift = true;
+    assert!(key(&mut a, &crate::keys::Key::Named(crate::keys::NamedKey::ArrowRight), false, false));
+    a.shift = false;
+    assert_eq!((name(&a.state.session, 3), name(&a.state.session, 4)), ("Kick".into(), "Snare".into()));
+    assert_eq!(a.state.session.project.channels[0].mixer_track, 3);
+    let mut moved_sel = selected(&a.state);
+    moved_sel.sort_unstable();
+    assert_eq!(moved_sel, vec![3, 4], "selection follows moved tracks");
+
+    // Undo collective move in one step.
+    crate::history_ui::undo(&mut a.state);
+    assert_eq!((name(&a.state.session, 2), name(&a.state.session, 3)), ("Kick".into(), "Snare".into()));
+    assert_eq!(a.state.session.project.channels[0].mixer_track, 2);
+
+    // Collective Reset selected track(s) to default on [2, 3].
+    select(&mut a.state, 2, false);
+    select(&mut a.state, 3, true);
+    let steps = a.state.session.history.at();
+    run(&mut a, MCmd::Reset(2));
+    assert_eq!(a.state.session.history.at(), steps + 1, "one undo step for collective reset");
+    for t in [2u16, 3u16] {
+        let m = track(&a.state.session, t).unwrap();
+        assert_eq!(m.name, None);
+        assert_eq!(m.color, None);
+        assert_eq!(m.volume, Some(0.8));
+        assert_eq!(m.pan, Some(0.0));
+        assert_eq!(m.stereo_separation, Some(0.0));
+        assert!(!m.polarity && !m.swap);
+        assert_eq!(m.routes, vec![0]);
+        assert_eq!(m.eq, model::EQ_DEFAULT);
+    }
+    assert!(!crate::playlist::icons(&a.state.session.project).contains_key(&crate::edit::playlist::IconOwner::Track(2)));
+    assert_eq!(a.state.session.project.channels[0].mixer_track, 2, "channel reference preserved");
+
+    // Undo restores both tracks in one step; Redo resets them again.
+    crate::history_ui::undo(&mut a.state);
+    assert_eq!((name(&a.state.session, 2), name(&a.state.session, 3)), ("Kick".into(), "Snare".into()));
+    crate::history_ui::redo(&mut a.state);
+    assert_eq!((track(&a.state.session, 2).unwrap().name.as_deref(), track(&a.state.session, 3).unwrap().name.as_deref()), (None, None));
+
+    // Single-track Reset to default.
+    track_mut(&mut a.state.session, 5).unwrap().name = Some("Vox".into());
+    select(&mut a.state, 5, false);
+    run(&mut a, MCmd::Reset(5));
+    assert_eq!(track(&a.state.session, 5).unwrap().name, None);
 }

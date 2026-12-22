@@ -3055,6 +3055,7 @@ impl Command {
             Command::ResetTrack { track } => {
                 let n = track_number(&s.project, track)?;
                 crate::edit::mixer::reset_track(s, n);
+                s.touched.tracks = true;
                 none
             }
             Command::SetAutoBypass { on } => {

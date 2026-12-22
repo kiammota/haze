@@ -597,9 +597,11 @@ impl ApplicationHandler for Runtime {
                         }
                         return;
                     }
+                    let from = self.app.mouse;
                     let double = self.last_click.elapsed() < Duration::from_millis(350);
                     self.last_click = Instant::now();
                     self.app.mouse_down();
+                    self.apply_pending_warp(&window, from);
                     if self.app.cursor_locked() {
                         let (mx, my) = self.app.mouse;
                         let anchor = (
@@ -679,14 +681,7 @@ impl ApplicationHandler for Runtime {
                 };
                 let from = self.app.mouse;
                 self.app.wheel(dx, dy, self.mods.shift_key(), ctrl(self.mods));
-                if let Some((x, y)) = self.app.warp.take() {
-                    let k = ui_scale(&window);
-                    let at = (f64::from(x) * k + f64::from(self.inset.0), f64::from(y) * k + f64::from(self.inset.1));
-                    let delta = (f64::from(x - from.0) * k, f64::from(y - from.1) * k);
-                    if shell::input::reposition_cursor(&window, winit::dpi::PhysicalPosition::new(at.0, at.1), delta) {
-                        self.app.mouse_move(x, y);
-                    }
-                }
+                self.apply_pending_warp(&window, from);
                 self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::KeyboardInput { event, .. } => self.handle_keyboard_input(&window, event),
@@ -779,6 +774,22 @@ impl ApplicationHandler for Runtime {
             }
             WindowEvent::RedrawRequested => self.render_main_window(el, &window, scale),
             _ => {}
+        }
+    }
+}
+
+impl Runtime {
+    fn apply_pending_warp(&mut self, window: &Window, from: (f32, f32)) {
+        let Some((x, y)) = self.app.warp.take() else { return };
+        let k = ui_scale(window);
+        let at = (f64::from(x) * k + f64::from(self.inset.0), f64::from(y) * k + f64::from(self.inset.1));
+        let delta = (f64::from(x - from.0) * k, f64::from(y - from.1) * k);
+        if shell::input::reposition_cursor(window, winit::dpi::PhysicalPosition::new(at.0, at.1), delta) {
+            self.app.state.mixer.add_scroll_fallback = None;
+            self.app.mouse_move(x, y);
+        } else if let Some(dx) = self.app.state.mixer.add_scroll_fallback.take() {
+            self.app.state.mixer_scroll = (self.app.state.mixer_scroll + dx).max(0.0);
+            self.app.invalidate();
         }
     }
 }

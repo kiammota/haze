@@ -37,6 +37,8 @@ pub struct MixerUi {
     pub move_grab: Option<(u16, (f32, f32))>,
     /// Create submix... waiting for its name box.
     pub submix: Option<Submix>,
+    /// Scroll offset to apply when the backend blocks cursor warping after clicking the "+" add-track button.
+    pub add_scroll_fallback: Option<f32>,
 }
 
 /// What drags on selected faders keep while the selection lasts (spec: ui/mixer.md §4): each selected track's level at
@@ -100,6 +102,7 @@ impl Default for MixerUi {
             faders: FaderGroup::default(),
             move_grab: None,
             submix: None,
+            add_scroll_fallback: None,
         }
     }
 }
