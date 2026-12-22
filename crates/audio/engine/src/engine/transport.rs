@@ -38,6 +38,7 @@ impl Engine {
             self.next_trigger = self.next_trigger.min(n);
         }
         self.spans = spans;
+        self.span_index = 0;
     }
 
     /// The marker playback has just come to hold on (a Marker pause), once: the transport shows it as paused.
@@ -433,11 +434,11 @@ impl Engine {
     /// Frames from where playback starts (`seek_tick`, `set_span`, `follow_markers`) to the song's end (voices may ring
     /// past it); a render that follows the markers counts the ticks it plays.
     pub fn frames_left(&self) -> u64 {
-        if self.spans.is_empty() {
+        let spans = self.spans.get(self.span_index..).unwrap_or(&[]);
+        if spans.is_empty() {
             return self.length().saturating_sub(self.frame);
         }
-        let ticks: u64 = self
-            .spans
+        let ticks: u64 = spans
             .iter()
             .enumerate()
             .map(|(i, &(a, b))| if i == 0 { b.saturating_sub(self.tick.max(a)) } else { b - a })
@@ -526,11 +527,13 @@ impl Engine {
             t.restore(true);
         }
         self.sync_controls(tick);
-        self.late = self.clips_under_way(tick);
+        let mut late = std::mem::take(&mut self.late);
+        late.clear();
+        self.fill_clips_under_way(&mut late, tick);
         if self.truncated_on_transport {
-            let notes = self.notes_under_way(tick);
-            self.late.extend(notes);
+            self.fill_notes_under_way(&mut late, tick);
         }
+        self.late = late;
         self.params.forget();
         self.out.clear();
         self.out_pos = 0;

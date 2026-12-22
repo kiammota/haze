@@ -2,8 +2,27 @@
 
 ## Overview
 
-The DSP crate provides reusable, allocation-free signal-processing routines for the audio engine and built-in plugins.
+`dsp` provides reusable, real-time-safe signal-processing primitives shared by `engine` and Haze's built-in stock plugins.
 
-## Responsibilities
-- Provide reusable filters, parametric EQ frequency/gain helpers, biquads, dynamics, saturation, and modulation math.
-- Keep shared routines allocation-free for use on the real-time audio thread.
+## Module Structure
+
+- **Smoothing & Gain**: `glide` (one-pole parameter smoothing), `level` (gain/pan laws), `num` (audio math & fixed-point helpers).
+- **Curves & Modulation**: `curve` (curve representation & coefficient fitting), `curve/walk` (envelope playback state machine), `curve/lfo` (LFO oscillator & waveform shaping), `curve/map` (mapping curve walker & table lookup), `articulator`.
+- **Filtering & EQ**: `channel_filter`, `mixer` (EQ bands, fader/pan/separation matrices, SVF), `parametric` + `parametric/linear` + `parametric/dynamics`.
+- **Spectral, Pitch & Time**: `fft`, `spectral`, `pitch`, `tone`, `transients`, `wavetable`, `oversample`, `resample`, `stretch` + `stretch/native` + `stretch/portable`.
+
+## Real-Time Invariants
+
+- Per-sample and per-block `process` routines must perform **zero heap allocations**, **zero locks**, and **zero I/O**.
+- Any lookup tables, delay buffers, or FFT scratch buffers are allocated once on construction or `prepare` / `reset` on the control thread.
+- Filter and smoother math must guard against NaN/Inf propagation and abrupt state discontinuities.
+
+## Features & Testing
+
+- Default feature `signalsmith-stretch` enables high-quality pitch/time stretching (requires `libclang` for `bindgen`).
+- All core DSP primitives build and test with `--no-default-features`.
+
+```bash
+cargo test -p dsp
+cargo test -p dsp --no-default-features
+```

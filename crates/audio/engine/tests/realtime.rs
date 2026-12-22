@@ -540,3 +540,54 @@ fn delay_compensation_after_seek_and_latency_change_is_allocation_free() {
         ("after seek", sought),
     ]);
 }
+
+#[test]
+fn live_seek_and_diagnostics_are_allocation_free() {
+    let project = project();
+    let mut engine = make_engine(&project);
+    let mut out = [0.0_f32; 512];
+    let (peak, playing) = measure(|| render(&mut engine, &mut out, 32));
+    let (_, seeking) = measure(|| {
+        engine.seek_tick(96);
+        render(&mut engine, &mut out, 32)
+    });
+    let (snap, reading) = measure(|| engine.diagnostics());
+    assert!(peak > 0.0, "fixture must produce audio");
+    assert!(snap.ticks > 0, "live rendering must record diagnostic ticks");
+    assert_realtime(&[
+        ("live playback with diagnostics", playing),
+        ("live seek and resume", seeking),
+        ("reading diagnostics snapshot", reading),
+    ]);
+}
+
+#[test]
+fn rt_primitives_and_saturation_are_allocation_free() {
+    let mut scratch = engine::FixedCopyVec::<u64>::with_capacity(4);
+    let ring = engine::RetireRing::<Vec<f32>>::new(2);
+    let a = vec![1.0_f32; 64];
+    let b = vec![2.0_f32; 64];
+    let c = vec![3.0_f32; 64];
+
+    let ((overflow_item, pushed_overflow), rt_ops) = measure(|| {
+        for i in 0..4 {
+            assert_eq!(scratch.try_push(i), Ok(()));
+        }
+        let pushed_overflow = scratch.try_push(99);
+        assert!(ring.try_retire(a).is_ok());
+        assert!(ring.try_retire(b).is_ok());
+        // Saturated ring must return `c` back to the caller without dropping it on the RT path.
+        let overflow_item = ring.try_retire(c);
+        (overflow_item, pushed_overflow)
+    });
+
+    assert_eq!(pushed_overflow, Err(99));
+    assert_eq!(scratch.overflows(), 1);
+    assert!(overflow_item.is_err());
+    assert_eq!(ring.overflows(), 1);
+    assert_realtime(&[("fixed scratch and retire ring saturation", rt_ops)]);
+
+    // Cleanup happens off the measured audio path.
+    drop(overflow_item);
+    assert_eq!(ring.drain_on_control(), 2);
+}

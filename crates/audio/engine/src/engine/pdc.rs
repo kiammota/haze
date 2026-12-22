@@ -521,6 +521,7 @@ impl Engine {
     /// Prepare delay lines on the control thread after constructing or changing the graph.
     /// The first audio tick still delivers its own automation before applying the definitive plan.
     pub(super) fn prepare_pdc(&mut self) {
+        crate::rt::assert_control_thread("Engine::prepare_pdc");
         let state = (self.pdc.first, self.pdc.fresh, self.pdc.due, self.pdc.switched, self.pdc.lag, self.pdc.head);
         let skips = self.pdc.cap_skip.clone();
         let until = self.busy_until;

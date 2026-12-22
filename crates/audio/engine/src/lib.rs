@@ -17,6 +17,8 @@
 //! - [`wav`]: writing renders to disk.
 
 pub mod chain;
+pub mod diagnostics;
+pub mod rt;
 pub mod clock;
 pub mod effects;
 pub mod engine;
@@ -31,6 +33,8 @@ pub mod voices;
 pub mod wav;
 
 pub use clock::Clock;
+pub use diagnostics::{AudioDiagnostics, DiagnosticsSnapshot};
+pub use rt::{ControlToken, DeferredDropQueue, FixedCopyVec, RetireRing};
 pub use engine::{
     input_channels, live_edits, scheduled_notes, DeviceInput, Engine, EngineReport, LiveEdit, LoadGate, PlayMode,
     RecordPoint, RecordTap,

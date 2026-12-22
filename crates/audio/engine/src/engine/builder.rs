@@ -511,6 +511,8 @@ impl Engine {
         let slide_scratch = Vec::with_capacity(triggers.iter().filter(|t| t.slide).count());
         let mut multicore = multicore::Multicore::new(crate::parallel::global());
         multicore.prepare(channels.len(), &tracks, &order, max_frames);
+        let late_cap = triggers.len().min(256);
+        let late_cap = triggers.len().min(256);
         let mut engine = Engine {
             instrument_playlist_tracks: vec![None; project.channels.len()],
             wave_frame: None,
@@ -545,7 +547,7 @@ impl Engine {
             has_audio_clips: triggers.iter().any(|t| t.cut.is_some()),
             triggers,
             next_trigger: 0,
-            late: Vec::new(),
+            late: Vec::with_capacity(late_cap),
             slide_scratch,
             relaunch_clips: false,
             truncated_on_transport: false,
@@ -577,6 +579,7 @@ impl Engine {
             pause_at: None,
             marker_paused: None,
             spans: Vec::new(),
+            span_index: 0,
             fade_out: 0,
             fade_in: 0,
             fade_len: 0,
@@ -595,15 +598,15 @@ impl Engine {
             out_len: 1,
             io: None,
             inst_offs: Vec::with_capacity(64),
-            inst_shapes: Vec::new(),
-            inst_shape_channels: Vec::new(),
+            inst_shapes: Vec::with_capacity(64),
+            inst_shape_channels: Vec::with_capacity(project.channels.len().max(16)),
             next_voice: 0,
             inst_live: Vec::with_capacity(64),
             keyboard_voices: Vec::with_capacity(16),
             keyboard_events: Vec::with_capacity(32),
             keyboard_rules: (0..project.channels.len()).map(|_| notes::Voices::default()).collect(),
             keyboard_notes: Vec::with_capacity(32),
-            inst_later: Vec::new(),
+            inst_later: Vec::with_capacity(64),
             inst_midi: Vec::with_capacity(64),
             mixer_midi: ArrayQueue::new(MIXER_MIDI_LIMIT),
             midi_order: Vec::with_capacity(MIXER_MIDI_LIMIT),
@@ -614,7 +617,7 @@ impl Engine {
             note_voices: (0..project.channels.len()).map(|_| notes::Voices::default()).collect(),
             note_rules: Vec::with_capacity(project.channels.len()),
             inst_owed: vec![0; project.channels.len()],
-            inst_missed: Vec::new(),
+            inst_missed: Vec::with_capacity(64),
             deferred_releases: Vec::with_capacity(project.channels.len().saturating_mul(256).max(64)),
             busy_until: None,
             busy_wait: BUSY_WAIT,
@@ -637,6 +640,9 @@ impl Engine {
             pdc,
             main_unity: main_volume == model::Project::MAIN_VOLUME_DEFAULT,
             multicore,
+            chase_last: crate::rt::FixedCopyVec::with_capacity(auto_capacity.max(16)),
+            diagnostics: crate::diagnostics::AudioDiagnostics::new(),
+            deferred_drops: crate::rt::DeferredDropQueue::default(),
             report,
         };
         engine.prepare_owned_effects();
