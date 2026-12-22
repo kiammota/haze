@@ -13,6 +13,7 @@ import re
 import wave
 from .bwb_catalog import CATEGORIES
 from .bwb_review import BROWSE_CATEGORIES
+from .bwb_layout import LAYOUT
 
 LICENSE = "unspecified (user-declared redistributable)"
 NAME = re.compile(r"^[A-Z0-9][^_\[\]]* \[(\d{3})\]\.wav$")
@@ -23,12 +24,16 @@ def validate(root, *, audio=True):
     version = manifest.get("version")
     if version not in (1, 2) or not isinstance(manifest.get("samples"), list):
         raise ValueError("Unsupported kit manifest")
+    layout = manifest.get("layout")
+    if layout not in (None, LAYOUT):
+        raise ValueError("Unsupported kit layout")
+    categories = BROWSE_CATEGORIES if layout == LAYOUT else CATEGORIES
     ids, paths, hashes, groups, aliases = set(), set(), set(), defaultdict(list), {}
     id_prefixes = {c.lower().replace(" ", "-") for c in CATEGORIES}
     for item in manifest["samples"]:
         category, relative = item["category"], item["path"]
         p = PurePosixPath(relative)
-        if (category not in CATEGORIES or p.is_absolute() or len(p.parts) != 2 or
+        if (category not in categories or p.is_absolute() or len(p.parts) != 2 or
                 p.parts[0] != category or "\\" in relative or ".." in p.parts):
             raise ValueError(f"Invalid path: {relative}")
         match = NAME.fullmatch(p.name)
@@ -50,13 +55,19 @@ def validate(root, *, audio=True):
                         not isinstance(item["classification"].get("browse_needs_review"), bool) or
                         not item["classification"].get("browse_rule")):
                     raise ValueError(f"Invalid browse metadata: {relative}")
+            if layout == LAYOUT:
+                source = item.get("layout_source")
+                if (not isinstance(source, dict) or set(source) != {"name", "category", "path", "aliases"}
+                        or item.get("browse_category") != category
+                        or (source["path"] != relative and source["path"] not in item["aliases"])):
+                    raise ValueError(f"Invalid layout provenance: {relative}")
             if "display_name" in item and (not isinstance(item["display_name"], str) or
                                            not item["display_name"].strip() or
                                            any(c in item["display_name"] for c in "/\\[]")):
                 raise ValueError(f"Invalid display name: {relative}")
             for alias in item["aliases"]:
                 ap = PurePosixPath(alias)
-                if (ap.is_absolute() or len(ap.parts) != 2 or ap.parts[0] not in CATEGORIES or
+                if (ap.is_absolute() or len(ap.parts) != 2 or ap.parts[0] not in BROWSE_CATEGORIES or
                         ".." in ap.parts or "\\" in alias or not NAME.fullmatch(ap.name)):
                     raise ValueError(f"Invalid alias: {alias}")
                 if alias.casefold() in aliases and aliases[alias.casefold()] != item["id"]:
@@ -92,8 +103,10 @@ def validate(root, *, audio=True):
         if version == 2 and aliases.get(relative.casefold(), item["id"]) != item["id"]:
             raise ValueError(f"Path conflicts with alias: {relative}")
         groups[category].append(number)
-    if set(groups) != set(CATEGORIES):
-        raise ValueError("Every category must contain samples")
+    expected = ({item["browse_category"] for item in manifest["samples"]}
+                if layout == LAYOUT else set(CATEGORIES))
+    if set(groups) != expected:
+        raise ValueError("Category folders do not match the catalog")
     for category, numbers in groups.items():
         if sorted(numbers) != list(range(1, len(numbers) + 1)):
             raise ValueError(f"Nonconsecutive numbering in {category}")

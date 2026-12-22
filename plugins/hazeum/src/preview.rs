@@ -71,9 +71,11 @@ impl PreviewRenderer {
         factor: Factor,
         context: RenderContext<'_>,
         settings: &SequenceSettings,
-        left: &mut [f32],
-        right: &mut [f32],
+        output: (&mut [f32], &mut [f32]),
+        direct: (&mut [f32], &mut [f32]),
     ) {
+        let (left, right) = output;
+        let (direct_left, direct_right) = direct;
         let desired = key.get();
         self.renderer.set_factor(factor);
         self.renderer.set_mode(context.settings.voice_mode, |_| {});
@@ -101,10 +103,22 @@ impl PreviewRenderer {
         if !self.active() {
             return;
         }
-        for (left, right) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)) {
-            let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
+        for (index, (left, right)) in left.chunks_mut(BLOCK).zip(right.chunks_mut(BLOCK)).enumerate() {
+            let (mut l, mut r, mut dl, mut dr) = ([0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK], [0.0; BLOCK]);
             let n = left.len();
-            self.sequence.render(&mut self.renderer, context, settings, &mut l[..n], &mut r[..n], |_, _| {});
+            self.sequence.render_routed(
+                &mut self.renderer,
+                context,
+                settings,
+                (&mut l[..n], &mut r[..n]),
+                (&mut dl[..n], &mut dr[..n]),
+                |_, _| {},
+            );
+            let offset = index * BLOCK;
+            for i in 0..n {
+                direct_left[offset + i] += dl[i];
+                direct_right[offset + i] += dr[i];
+            }
             for (dst, sample) in left.iter_mut().zip(&l[..n]) {
                 *dst += sample;
             }

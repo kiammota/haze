@@ -10,6 +10,7 @@ use std::mem::size_of;
 use std::sync::Arc;
 
 mod codec;
+pub mod slicing;
 mod wav;
 
 #[cfg(test)]

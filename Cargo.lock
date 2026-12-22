@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "app"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "citrus",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "citrus"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "dsp",
  "engine",
@@ -757,7 +757,7 @@ dependencies = [
 
 [[package]]
 name = "clap"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "citrus",
  "clap-sys 0.5.0 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -772,7 +772,6 @@ dependencies = [
  "lemon-sampler",
  "lemon-small-fx",
  "libloading 0.8.9",
- "memmap2",
  "model",
  "windows-sys 0.61.2",
 ]
@@ -1339,7 +1338,7 @@ dependencies = [
 
 [[package]]
 name = "dsp"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "signalsmith-stretch",
 ]
@@ -1364,7 +1363,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "crossbeam-queue",
  "dsp",
@@ -1513,7 +1512,7 @@ dependencies = [
 
 [[package]]
 name = "flp"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "model",
@@ -1522,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "flp-dump"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "flp",
  "model",
@@ -1891,7 +1890,7 @@ checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 
 [[package]]
 name = "haze"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "app",
  "block2 0.6.2",
@@ -1924,6 +1923,7 @@ dependencies = [
  "theme",
  "tiny-skia",
  "ui",
+ "vst2",
  "vst3",
  "wgpu",
  "windows-sys 0.61.2",
@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "haze-clip"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "lemon-small-fx",
  "nih_plug",
@@ -1942,7 +1942,7 @@ dependencies = [
 
 [[package]]
 name = "haze-comp"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "engine",
  "hostlink",
@@ -1957,7 +1957,7 @@ dependencies = [
 
 [[package]]
 name = "haze-eq"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "engine",
  "hostlink",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "haze-filter"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "lemon-small-fx",
  "nih_plug",
@@ -1981,7 +1981,7 @@ dependencies = [
 
 [[package]]
 name = "haze-lay"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "engine",
  "hostlink",
@@ -1996,7 +1996,7 @@ dependencies = [
 
 [[package]]
 name = "haze-native-probe"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "engine",
  "host",
@@ -2006,7 +2006,7 @@ dependencies = [
 
 [[package]]
 name = "haze-peak"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "engine",
  "lemon-small-fx",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "haze-play"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "clap",
  "cpal",
@@ -2028,7 +2028,7 @@ dependencies = [
 
 [[package]]
 name = "haze-q2"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "crossbeam-queue",
  "dsp",
@@ -2042,7 +2042,7 @@ dependencies = [
 
 [[package]]
 name = "haze-render"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "clap",
  "engine",
@@ -2054,7 +2054,7 @@ dependencies = [
 
 [[package]]
 name = "haze-saturate"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "dsp",
  "hostlink",
@@ -2067,7 +2067,7 @@ dependencies = [
 
 [[package]]
 name = "haze-tune"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "hostlink",
  "nih_plug",
@@ -2080,7 +2080,7 @@ dependencies = [
 
 [[package]]
 name = "haze-verb"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "engine",
  "hostlink",
@@ -2095,7 +2095,7 @@ dependencies = [
 
 [[package]]
 name = "haze-wave"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "dsp",
  "engine",
@@ -2113,7 +2113,7 @@ dependencies = [
 
 [[package]]
 name = "hazelog"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "crossbeam-queue",
  "paths",
@@ -2121,7 +2121,7 @@ dependencies = [
 
 [[package]]
 name = "hazeum"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "blake3",
  "crossbeam-queue",
@@ -2184,19 +2184,21 @@ checksum = "dfa686283ad6dd069f105e5ab091b04c62850d3e4cf5d67debad1933f55023df"
 
 [[package]]
 name = "host"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "cc",
  "crossbeam-queue",
  "engine",
+ "hazelog",
  "libc",
  "libloading 0.8.9",
+ "memmap2",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "hostlink"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -2225,7 +2227,7 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
 name = "hz"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "flacenc",
  "hound",
@@ -2571,7 +2573,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lemon-3x-osc"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "engine",
  "hostlink",
@@ -2588,7 +2590,7 @@ dependencies = [
 
 [[package]]
 name = "lemon-drum-sampler"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "dsp",
  "engine",
@@ -2606,7 +2608,7 @@ dependencies = [
 
 [[package]]
 name = "lemon-sampler"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "dsp",
  "engine",
@@ -2624,7 +2626,7 @@ dependencies = [
 
 [[package]]
 name = "lemon-slicer"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "dsp",
  "engine",
@@ -2641,7 +2643,7 @@ dependencies = [
 
 [[package]]
 name = "lemon-small-fx"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "dsp",
  "engine",
@@ -2657,7 +2659,7 @@ dependencies = [
 
 [[package]]
 name = "lemon-soundfont"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "engine",
  "hostlink",
@@ -2897,7 +2899,7 @@ dependencies = [
 
 [[package]]
 name = "model"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 
 [[package]]
 name = "mp3lame-encoder"
@@ -2944,7 +2946,7 @@ dependencies = [
 
 [[package]]
 name = "native"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "dsp",
  "engine",
@@ -3601,7 +3603,7 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "paths"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 
 [[package]]
 name = "percent-encoding"
@@ -3671,7 +3673,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "plugkit"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "block2 0.6.2",
  "hostlink",
@@ -4239,7 +4241,7 @@ dependencies = [
 
 [[package]]
 name = "session"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "asio-sys",
  "chrono",
@@ -4307,7 +4309,7 @@ dependencies = [
 
 [[package]]
 name = "shell"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "arboard",
  "guth-wayland-dnd",
@@ -4320,6 +4322,9 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "percent-encoding",
  "softbuffer",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
  "windows-sys 0.61.2",
  "winit",
  "wl-clipboard-rs",
@@ -4414,11 +4419,11 @@ checksum = "f9395f0f0eee849a9b707b2f06bb92a6a422090e2123bb2ef8e87a0e61892a8e"
 
 [[package]]
 name = "smf"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 
 [[package]]
 name = "smith"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "citrus",
  "dsp",
@@ -4806,7 +4811,7 @@ dependencies = [
 
 [[package]]
 name = "theme"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 
 [[package]]
 name = "thiserror"
@@ -5050,7 +5055,7 @@ dependencies = [
 
 [[package]]
 name = "ui"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "bytemuck",
  "dsp",
@@ -5107,7 +5112,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "updater"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "minisign-verify",
@@ -5214,7 +5219,7 @@ dependencies = [
 
 [[package]]
 name = "vst2"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "crossbeam-queue",
  "engine",
@@ -5226,7 +5231,7 @@ dependencies = [
 
 [[package]]
 name = "vst2-bridge"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "engine",
  "host",
@@ -5237,7 +5242,7 @@ dependencies = [
 
 [[package]]
 name = "vst3"
-version = "1.0.0-rc.1"
+version = "0.1.0"
 dependencies = [
  "crossbeam-queue",
  "engine",

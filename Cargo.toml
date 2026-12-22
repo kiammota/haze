@@ -11,7 +11,7 @@ guth-wayland-dnd = { path = "crates/ui/vendor/guth-wayland-dnd" }
 vst3-com = { path = "crates/audioplugins/vendor/vst3-com" }
 
 [workspace.package]
-version = "1.0.0-rc.1"
+version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 

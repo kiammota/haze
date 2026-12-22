@@ -296,7 +296,21 @@ enum UiEvent {
 
 enum JobResult {
     Audio,
-    Sources { slot: usize, count: usize },
+    Sources {
+        slot: usize,
+        count: usize,
+    },
+    SlicesAnalyzed {
+        slot: usize,
+        zone: usize,
+        revision: u64,
+        sensitivity: f32,
+        preview: crate::sources::sample::slicing::SlicePreview,
+    },
+    SlicesApplied {
+        slot: usize,
+        zone: usize,
+    },
     TableEdited,
     Preview(crate::library::ImportPreview),
     InstallFailed(crate::library::ImportPreview, String),
@@ -716,6 +730,11 @@ impl View {
         self.wave_slot = None;
         self.route_drag = None;
         self.shape_at_drag = None;
+        if let Some(ids) = self.modulation.envelope_up() {
+            for id in ids.into_iter().flatten() {
+                self.end(id);
+            }
+        }
         self.modulation.cancel();
         self.menu = None;
         self.text_edit = None;
@@ -875,6 +894,12 @@ impl View {
             (Ok(()), Some(Ok(JobResult::Audio))) => {
                 self.edited();
                 self.status = "Wavetable imported".into();
+            }
+            (Ok(()), Some(Ok(JobResult::SlicesAnalyzed { slot, zone, revision, sensitivity, preview }))) => {
+                self.accept_slices(slot, zone, revision, sensitivity, preview);
+            }
+            (Ok(()), Some(Ok(JobResult::SlicesApplied { slot, zone }))) => {
+                self.slices_applied(slot, zone);
             }
             (Ok(()), Some(Ok(JobResult::Sources { slot, count }))) => {
                 if slot == self.source_page.oscillator() {
@@ -1165,6 +1190,10 @@ impl View {
             return;
         }
         if right {
+            if self.page == Page::Browser && self.browser.search_at(x, y, self.body()) {
+                self.request_text("browser-search", x, y);
+                return;
+            }
             if self.page == Page::Matrix
                 && self.modulation.remove_point(x, y, self.body(), &self.state.params.shapes, &self.vals)
             {
@@ -1257,6 +1286,12 @@ impl View {
                 if self.modulation.click(x, y, self.body()) {
                     return;
                 }
+                if let Some(ids) = self.modulation.envelope_down(x, y, self.body(), &self.vals) {
+                    for id in ids.into_iter().flatten() {
+                        self.begin(id);
+                    }
+                    return;
+                }
                 if self.modulation.pointer_down(x, y, self.body(), &self.state.params.shapes, &self.vals) {
                     self.shape_at_drag = Some(self.state.params.shapes.snapshot());
                     return;
@@ -1333,6 +1368,12 @@ impl View {
             self.wave_action(action);
             return;
         }
+        if let Some(edits) = self.modulation.envelope_move(x, y, self.body(), &self.vals) {
+            for (id, value) in edits.into_iter().flatten() {
+                self.set_value(id, value);
+            }
+            return;
+        }
         if self.modulation.capturing() {
             self.modulation.pointer_move(x, y, self.body());
             return;
@@ -1370,6 +1411,11 @@ impl View {
             }
         }
         self.shape_at_drag = None;
+        if let Some(ids) = self.modulation.envelope_up() {
+            for id in ids.into_iter().flatten() {
+                self.end(id);
+            }
+        }
         if let Some(drag) = self.drag.take() {
             self.end(drag.id);
         }
@@ -2054,6 +2100,18 @@ mod tests {
         assert!(!InlineEditor::animating(&view));
         assert!(InlineEditor::text_input_active(&view));
         assert_eq!(view.browser.query(), "b");
+    }
+
+    #[test]
+    fn hosted_search_can_open_the_host_text_editor() {
+        let mut view = view();
+        view.set_page(Page::Browser);
+        wait_for_job(&mut view);
+        let out = click(&mut view, BODY.x + BODY.w * 0.1, BODY.y + BODY.h * 0.13, Button::Right);
+        assert!(matches!(&out[..], [Output::TypeIn { id, .. }, Output::Repaint] if id == "browser-search"));
+        InlineEditor::input(&mut view, Input::TextNamed { id: "browser-search".into(), value: "Baß 🎹".into() });
+        assert_eq!(view.browser.query(), "Baß 🎹");
+        assert!(InlineEditor::animating(&view));
     }
 
     #[test]
