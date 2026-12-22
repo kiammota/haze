@@ -162,7 +162,7 @@ fn prepare_inner(
         ));
     }
     if let Some(name) =
-        preset.sections.keys().find(|name| !matches!(name.as_str(), "wavetables" | "lfo_shapes" | "sample_banks"))
+        preset.sections.keys().find(|name| !matches!(name.as_str(), "wavetables" | "lfo_shapes" | "sample_banks" | "factory_tables" | "factory_acoustic"))
     {
         return Err(ValidationIssue::rejected(
             format!("sections.{name}"),
@@ -223,7 +223,83 @@ fn prepare_inner(
             }
         }
     }
+    if let Some(section) = preset.sections.get("factory_tables") {
+        let Value::Map(section) = section else {
+            return Err(ValidationIssue::rejected("sections.factory_tables", "section", "Expected a map"));
+        };
+        if !matches!(section.get("version"), Some(Value::UInt(1))) {
+            return Err(ValidationIssue::rejected(
+                "sections.factory_tables",
+                "section_version",
+                "Unsupported factory_tables section version",
+            ));
+        }
+        let Some(Value::Map(slots)) = section.get("slots") else {
+            return Err(ValidationIssue::rejected("sections.factory_tables.slots", "section", "Expected a map"));
+        };
+        for (name, value) in slots {
+            let slot = OscillatorSlot::from_name(name).ok_or_else(|| {
+                ValidationIssue::rejected("sections.factory_tables.slots", "slot", "Unknown oscillator slot")
+            })?;
+            let Value::String(shape_name) = value else {
+                return Err(ValidationIssue::rejected(
+                    "sections.factory_tables.slots",
+                    "shape",
+                    "Expected a factory table shape name",
+                ));
+            };
+            let shape = crate::presets::TableShape::from_name(shape_name).ok_or_else(|| {
+                ValidationIssue::rejected("sections.factory_tables.slots", "shape", "Unknown factory table shape")
+            })?;
+            if build && !tables.contains_key(&slot) {
+                tables.insert(slot, shape.cached());
+            }
+        }
+    }
     let shapes = preset.sections.get("lfo_shapes").map(shapes::decode_shapes).transpose()?;
-    let sources = super::sources::prepare(preset.sections.get("sample_banks"), &referenced, resources)?;
+    let mut sources = super::sources::prepare(preset.sections.get("sample_banks"), &referenced, resources)?;
+    if let Some(section) = preset.sections.get("factory_acoustic") {
+        let Value::Map(section) = section else {
+            return Err(ValidationIssue::rejected("sections.factory_acoustic", "section", "Expected a map"));
+        };
+        if !matches!(section.get("version"), Some(Value::UInt(1))) {
+            return Err(ValidationIssue::rejected(
+                "sections.factory_acoustic",
+                "section_version",
+                "Unsupported factory_acoustic section version",
+            ));
+        }
+        let Some(Value::Map(slots)) = section.get("slots") else {
+            return Err(ValidationIssue::rejected("sections.factory_acoustic.slots", "section", "Expected a map"));
+        };
+        for (name, value) in slots {
+            let slot = OscillatorSlot::from_name(name).ok_or_else(|| {
+                ValidationIssue::rejected("sections.factory_acoustic.slots", "slot", "Unknown oscillator slot")
+            })?;
+            let Value::String(inst_name) = value else {
+                return Err(ValidationIssue::rejected(
+                    "sections.factory_acoustic.slots",
+                    "instrument",
+                    "Expected a factory acoustic instrument name",
+                ));
+            };
+            let inst = crate::sources::acoustic::AcousticInstrument::from_name(inst_name).ok_or_else(|| {
+                ValidationIssue::rejected(
+                    "sections.factory_acoustic.slots",
+                    "instrument",
+                    "Unknown factory acoustic instrument",
+                )
+            })?;
+            let osc_idx = match slot {
+                OscillatorSlot::A => 0,
+                OscillatorSlot::B => 1,
+                OscillatorSlot::C => 2,
+                OscillatorSlot::Legacy => continue,
+            };
+            if build && sources[osc_idx].zones().is_empty() {
+                sources[osc_idx] = inst.cached_bank();
+            }
+        }
+    }
     Ok(PreparedPreset { params, tables, shapes, sources })
 }

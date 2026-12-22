@@ -409,6 +409,8 @@ pub enum Source {
     Macro2,
     Macro3,
     Macro4,
+    Aftertouch,
+    Random,
 }
 
 impl Source {
@@ -435,12 +437,14 @@ impl Source {
             12 => Self::Macro2,
             13 => Self::Macro3,
             14 => Self::Macro4,
+            15 => Self::Aftertouch,
+            16 => Self::Random,
             _ => Self::from_index(i),
         }
     }
 
     fn bipolar(self) -> bool {
-        matches!(self, Self::Lfo1 | Self::Lfo2 | Self::Lfo3 | Self::Lfo4 | Self::Key)
+        matches!(self, Self::Lfo1 | Self::Lfo2 | Self::Lfo3 | Self::Lfo4 | Self::Key | Self::Random)
     }
 }
 
@@ -631,6 +635,8 @@ pub struct SourceFrame {
     pub velocity: f32,
     pub key: u8,
     pub wheel: f32,
+    pub aftertouch: f32,
+    pub random: f32,
     pub envelopes: [f32; 3],
     pub tempo_bpm: f64,
     pub free_phases: [f64; 4],
@@ -638,7 +644,7 @@ pub struct SourceFrame {
 
 impl Default for SourceFrame {
     fn default() -> Self {
-        Self { velocity: 0.0, key: 60, wheel: 0.0, envelopes: [0.0; 3], tempo_bpm: 120.0, free_phases: [0.0; 4] }
+        Self { velocity: 0.0, key: 60, wheel: 0.0, aftertouch: 0.0, random: 0.0, envelopes: [0.0; 3], tempo_bpm: 120.0, free_phases: [0.0; 4] }
     }
 }
 
@@ -866,6 +872,8 @@ impl Matrix {
                 Source::Macro2 => bounded(settings.macros[1], 0.0, 1.0, 0.0),
                 Source::Macro3 => bounded(settings.macros[2], 0.0, 1.0, 0.0),
                 Source::Macro4 => bounded(settings.macros[3], 0.0, 1.0, 0.0),
+                Source::Aftertouch => bounded(sources.aftertouch, 0.0, 1.0, 0.0),
+                Source::Random => bounded(sources.random, -1.0, 1.0, 0.0),
             };
             let value = route.polarity.convert(value, route.source.bipolar());
             let depth = match route.source {
@@ -1053,5 +1061,29 @@ mod tests {
         let values = settle(&mut matrix, &settings, SourceFrame { velocity: f32::NAN, ..SourceFrame::default() });
         assert_eq!(values, Values::default());
         assert!(!matrix.active(&Settings::default()));
+    }
+
+    #[test]
+    fn aftertouch_and_random_sources_modulate_targets_cleanly() {
+        let mut settings = Settings::default();
+        settings.routes[0] = Route {
+            source: Source::Aftertouch,
+            target: Target::Cutoff,
+            amount: 0.5,
+            polarity: Polarity::Native,
+        };
+        settings.routes[1] = Route {
+            source: Source::Random,
+            target: Target::Pan,
+            amount: 0.4,
+            polarity: Polarity::Native,
+        };
+        let mut matrix = Matrix::default();
+        let frame = SourceFrame { aftertouch: 0.8, random: -0.5, ..SourceFrame::default() };
+        let values = settle(&mut matrix, &settings, frame);
+        assert!((values.filters[0].cutoff - 0.4).abs() < 1e-4);
+        assert!((values.voice.pan - (-0.2)).abs() < 1e-4);
+        assert_eq!(Source::from_v2_index(15), Source::Aftertouch);
+        assert_eq!(Source::from_v2_index(16), Source::Random);
     }
 }

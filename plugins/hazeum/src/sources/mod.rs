@@ -4,6 +4,7 @@
 
 //! Immutable sound sources and their bounded, non-blocking publication to voices.
 
+pub mod acoustic;
 pub mod sample;
 pub mod granular;
 pub mod spectral;

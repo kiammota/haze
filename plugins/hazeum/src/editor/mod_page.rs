@@ -35,6 +35,8 @@ const LEGACY_SOURCES: &[&str] = &[
     "Macro 2",
     "Macro 3",
     "Macro 4",
+    "Aftertouch",
+    "Random",
 ];
 const LEGACY_TARGETS: &[&str] = &[
     "Legacy",

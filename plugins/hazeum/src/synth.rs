@@ -115,6 +115,9 @@ struct Voice {
     serial: u64,
     velocity: f32,
     target_velocity: f32,
+    random: f32,
+    poly_pressure: f32,
+    sustained: bool,
     pitch: f64,
     glide_remaining: f64,
     oscillators: [OscState; 3],
@@ -132,8 +135,18 @@ struct VoiceContext<'a> {
     render: RenderContext<'a>,
     bend: f64,
     wheel: f32,
+    pressure: f32,
     clock: LfoClock,
     filters: PreparedBank,
+}
+
+fn note_random(serial: u64) -> f32 {
+    let mut z = serial.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    let unit = (z >> 40) as f32 * (1.0 / ((1u32 << 24) as f32));
+    (unit * 2.0 - 1.0).clamp(-1.0, 1.0)
 }
 
 impl Voice {
@@ -149,6 +162,9 @@ impl Voice {
             serial,
             velocity: finite_clamp(velocity, 0.0, 1.0, 0.0),
             target_velocity: finite_clamp(velocity, 0.0, 1.0, 0.0),
+            random: note_random(serial),
+            poly_pressure: 0.0,
+            sustained: false,
             pitch: f64::from(note.key),
             oscillators: std::array::from_fn(|i| OscState::start(controls[i], domain, serial, i)),
             sub_phase: f64::from(finite_clamp(s.sub_settings.phase, 0.0, 1.0, 0.0)).rem_euclid(1.0),
@@ -214,6 +230,8 @@ impl Voice {
             velocity: self.velocity,
             key: note.key,
             wheel: context.wheel,
+            aftertouch: context.pressure.max(self.poly_pressure),
+            random: self.random,
             envelopes: envs.map(|env| env.level()),
             tempo_bpm,
             free_phases: clock.phases(),
@@ -390,6 +408,8 @@ pub struct Synth {
     serial: u64,
     bends: [f64; 16],
     wheels: [f32; 16],
+    pressures: [f32; 16],
+    sustain: [bool; 16],
     clock: LfoClock,
 }
 
@@ -403,6 +423,8 @@ impl Default for Synth {
             serial: 0,
             bends: [0.0; 16],
             wheels: [0.0; 16],
+            pressures: [0.0; 16],
+            sustain: [false; 16],
             clock: LfoClock::default(),
         }
     }
@@ -417,6 +439,8 @@ impl Synth {
         self.serial = 0;
         self.bends.fill(0.0);
         self.wheels.fill(0.0);
+        self.pressures.fill(0.0);
+        self.sustain.fill(false);
         self.clock = LfoClock::default();
     }
 
@@ -429,6 +453,8 @@ impl Synth {
         self.serial = other.serial;
         self.bends = other.bends;
         self.wheels = other.wheels;
+        self.pressures = other.pressures;
+        self.sustain = other.sustain;
         self.clock = other.clock;
     }
 
@@ -443,6 +469,42 @@ impl Synth {
     pub fn wheel(&mut self, channel: u8, value: f32) {
         if let Some(wheel) = self.wheels.get_mut(usize::from(channel)) {
             *wheel = finite_clamp(value, 0.0, 1.0, 0.0);
+        }
+    }
+
+    /// MIDI channel aftertouch (channel pressure), normalized to [0, 1].
+    pub fn aftertouch(&mut self, channel: u8, value: f32) {
+        if let Some(pressure) = self.pressures.get_mut(usize::from(channel)) {
+            *pressure = finite_clamp(value, 0.0, 1.0, 0.0);
+        }
+    }
+
+    /// MIDI polyphonic key pressure for a specific note, normalized to [0, 1].
+    pub fn poly_aftertouch(&mut self, channel: u8, key: u8, value: f32) {
+        let value = finite_clamp(value, 0.0, 1.0, 0.0);
+        for voice in &mut self.voices {
+            if voice.note.is_some_and(|n| n.channel == channel && n.key == key) {
+                voice.poly_pressure = value;
+            }
+        }
+    }
+
+    /// MIDI CC64 sustain pedal. Releasing the pedal releases all sustained voices on the channel.
+    pub fn sustain(&mut self, channel: u8, down: bool) {
+        let Some(pedal) = self.sustain.get_mut(usize::from(channel)) else {
+            return;
+        };
+        if *pedal == down {
+            return;
+        }
+        *pedal = down;
+        if !down {
+            for voice in &mut self.voices {
+                if voice.sustained && voice.note.is_some_and(|n| n.channel == channel) {
+                    voice.sustained = false;
+                    voice.release();
+                }
+            }
         }
     }
 
@@ -563,7 +625,28 @@ impl Synth {
             .voices
             .iter()
             .position(|v| v.note.is_none())
-            .unwrap_or_else(|| self.voices.iter().enumerate().min_by_key(|(_, v)| v.serial).unwrap().0);
+            .unwrap_or_else(|| {
+                self.voices
+                    .iter()
+                    .enumerate()
+                    .min_by(|(_, a), (_, b)| {
+                        let a_rel = a.envelopes[0].is_releasing_or_done();
+                        let b_rel = b.envelopes[0].is_releasing_or_done();
+                        // Prefer stealing releasing voices first, then quietest releasing, then oldest.
+                        b_rel
+                            .cmp(&a_rel)
+                            .then_with(|| {
+                                if a_rel {
+                                    a.envelopes[0].level().total_cmp(&b.envelopes[0].level())
+                                } else {
+                                    std::cmp::Ordering::Equal
+                                }
+                            })
+                            .then_with(|| a.serial.cmp(&b.serial))
+                    })
+                    .unwrap()
+                    .0
+            });
         if let Some(stolen) = self.voices[index].note {
             ended(stolen);
         }
@@ -596,11 +679,16 @@ impl Synth {
             }
             return;
         }
+        let pedal = self.sustain.get(usize::from(note.channel)).copied().unwrap_or(false);
         for voice in &mut self.voices {
             if voice.note.is_some_and(|n| n.matches(note)) {
                 if choke {
+                    voice.sustained = false;
                     voice.choke();
+                } else if pedal {
+                    voice.sustained = true;
                 } else {
+                    voice.sustained = false;
                     voice.release();
                 }
             }
@@ -608,6 +696,9 @@ impl Synth {
     }
 
     pub fn all_off(&mut self, channel: u8, choke: bool, s: &Settings, mut ended: impl FnMut(Note)) {
+        if let Some(pedal) = self.sustain.get_mut(usize::from(channel)) {
+            *pedal = false;
+        }
         if self.mode != VoiceMode::Poly {
             let held = self.held;
             for h in held.into_iter().flatten().filter(|h| h.note.channel == channel) {
@@ -675,6 +766,7 @@ impl Synth {
                         render,
                         bend: self.bends.get(usize::from(note.channel)).copied().unwrap_or(0.0),
                         wheel: self.wheels.get(usize::from(note.channel)).copied().unwrap_or(0.0),
+                        pressure: self.pressures.get(usize::from(note.channel)).copied().unwrap_or(0.0),
                         clock: self.clock,
                         filters,
                     },

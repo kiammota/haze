@@ -208,6 +208,16 @@ impl ImportPreview {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BankScope {
+    #[default]
+    All,
+    Factory,
+    User,
+}
+
+const USER_BANK_ID: &str = "c7f4d180-5d90-4a8e-9b1c-000000000001";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ConflictPolicy {
     #[default]
     Reject,
@@ -507,6 +517,165 @@ impl Library {
         hzum::write_atomic(path, &subset).map_err(|e| format!("{e:?}"))
     }
 
+
+    pub fn is_factory(&self, key: &PresetKey) -> bool {
+        key.container_id == self.factory.id || crate::presets::is_factory_bank_id(&key.container_id)
+    }
+
+    pub fn entries_filtered(
+        &self,
+        query: &str,
+        favorites_only: bool,
+        category: Option<&str>,
+        tag: Option<&str>,
+        scope: BankScope,
+    ) -> Vec<&LibraryEntry> {
+        let query = query.to_lowercase();
+        let tag_low = tag.map(str::to_lowercase);
+        self.order
+            .iter()
+            .map(|key| self.entries[key].as_ref())
+            .filter(|entry| {
+                let scope_ok = match scope {
+                    BankScope::All => true,
+                    BankScope::Factory => self.is_factory(entry.key()),
+                    BankScope::User => !self.is_factory(entry.key()),
+                };
+                scope_ok
+                    && (!favorites_only || self.is_favorite(entry.key()))
+                    && category.is_none_or(|c| entry.category() == c)
+                    && tag_low.as_ref().is_none_or(|t| entry.tags().iter().any(|et| et.eq_ignore_ascii_case(t)))
+                    && entry.matches(&query)
+            })
+            .collect()
+    }
+
+    pub fn all_tags(&self) -> Vec<String> {
+        let mut tags = BTreeSet::new();
+        for entry in self.entries.values() {
+            for tag in entry.tags() {
+                if !tag.trim().is_empty() {
+                    tags.insert(tag.to_lowercase());
+                }
+            }
+        }
+        tags.into_iter().collect()
+    }
+
+    pub fn adjacent(
+        &self,
+        current: Option<&PresetKey>,
+        delta: isize,
+        query: &str,
+        favorites_only: bool,
+        category: Option<&str>,
+        tag: Option<&str>,
+        scope: BankScope,
+    ) -> Option<PresetKey> {
+        let list = self.entries_filtered(query, favorites_only, category, tag, scope);
+        if list.is_empty() {
+            return None;
+        }
+        let pos = current
+            .and_then(|key| list.iter().position(|e| e.key() == key))
+            .unwrap_or(0);
+        let next = (pos as isize + delta).rem_euclid(list.len() as isize) as usize;
+        Some(list[next].key().clone())
+    }
+
+    /// Duplicate any factory or user preset into the User bank with a fresh UUID.
+    pub fn duplicate_preset(&mut self, key: &PresetKey) -> Result<PresetKey, String> {
+        let source = self.get(key).ok_or("Preset not found")?.clone();
+        self.transaction(|staged| {
+            let new_id = hzum::new_id();
+            let mut copy = source.preset().clone();
+            copy.id = new_id.clone();
+            copy.origin = hzum::Origin {
+                container_id: USER_BANK_ID.into(),
+                preset_id: new_id.clone(),
+                unknown: hzum::Map::new(),
+            };
+            copy.meta.name = format!("{} (Copy)", copy.meta.name);
+            copy.category_id = None;
+            copy.content_hash = copy.computed_hash().map_err(|e| e.to_string())?;
+            let bank = staged.banks.entry(USER_BANK_ID.into()).or_insert_with(|| {
+                Arc::new(Container::new(
+                    USER_BANK_ID.into(),
+                    hzum::ContainerMeta {
+                        name: "User Presets".into(),
+                        author: "User".into(),
+                        description: "User-created and duplicated presets".into(),
+                        app_version: env!("CARGO_PKG_VERSION").into(),
+                        ..Default::default()
+                    },
+                ))
+            });
+            let bank = Arc::make_mut(bank);
+            for hash in &copy.resources {
+                if let Some(res) = source.resources().get(hash) {
+                    hzum::Resource::insert_shared(&mut bank.resources, hash.clone(), res.clone())
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            bank.presets.push(copy);
+            staged.reindex();
+            Ok(PresetKey { container_id: USER_BANK_ID.into(), preset_id: new_id })
+        })
+    }
+
+    /// Rename a user preset atomically. Immutable factory presets cannot be renamed.
+    pub fn rename_preset(&mut self, key: &PresetKey, new_name: String) -> Result<(), String> {
+        let trimmed = new_name.trim().to_string();
+        if trimmed.is_empty() {
+            return Err("Preset name cannot be empty".into());
+        }
+        if self.is_factory(key) {
+            return Err("Factory presets cannot be renamed; duplicate it first".into());
+        }
+        self.transaction(|staged| {
+            let bank = staged.banks.get_mut(&key.container_id).ok_or("User bank not found")?;
+            let bank = Arc::make_mut(bank);
+            let preset = bank.presets.iter_mut().find(|p| p.id == key.preset_id).ok_or("Preset not found")?;
+            preset.meta.name = trimmed;
+            preset.revision = preset.revision.saturating_add(1);
+            preset.content_hash = preset.computed_hash().map_err(|e| e.to_string())?;
+            staged.reindex();
+            Ok(())
+        })
+    }
+
+    /// Delete a user preset atomically and prune unreferenced resources.
+    pub fn delete_preset(&mut self, key: &PresetKey) -> Result<(), String> {
+        if self.is_factory(key) {
+            return Err("Factory presets cannot be deleted".into());
+        }
+        self.transaction(|staged| {
+            let bank = staged.banks.get_mut(&key.container_id).ok_or("User bank not found")?;
+            let bank = Arc::make_mut(bank);
+            let before = bank.presets.len();
+            bank.presets.retain(|p| p.id != key.preset_id);
+            if bank.presets.len() == before {
+                return Err("Preset not found".into());
+            }
+            let used: BTreeSet<_> = bank.presets.iter().flat_map(|p| p.resources.iter().cloned()).collect();
+            bank.resources.retain(|hash, _| used.contains(hash));
+            staged.banks.retain(|_, b| !b.presets.is_empty());
+            staged.favorites.remove(key);
+            staged.reindex();
+            Ok(())
+        })
+    }
+
+    /// Export an entire bank (factory or user) to a standalone `.hzum` file.
+    pub fn export_bank(&self, path: &Path, bank_id: &str) -> Result<(), String> {
+        let bank = if bank_id == self.factory.id {
+            &self.factory
+        } else {
+            self.banks.get(bank_id).ok_or("Bank not found")?
+        };
+        hzum::write_atomic(path, bank).map_err(|e| format!("{e:?}"))
+    }
+
     fn transaction<T>(&mut self, change: impl FnOnce(&mut Self) -> Result<T, String>) -> Result<T, String> {
         if self.path.is_none() && !self.allow_memory {
             return Err("The user settings folder is unavailable".into());
@@ -673,13 +842,18 @@ mod tests {
         }
         let first = source.presets[0].id.clone();
         let second = source.presets[1].id.clone();
-        let hash = source.presets[0].resources[0].clone();
-        let preset = &mut source.presets[1];
-        let Some(Value::Map(section)) = preset.sections.get_mut("wavetables") else { panic!("missing fixture") };
-        let Some(Value::Map(slots)) = section.get_mut("slots") else { panic!("missing fixture") };
-        slots.insert("A".into(), Value::String(hash.clone()));
-        if !preset.resources.contains(&hash) {
-            preset.resources.push(hash.clone());
+        let (hash, resource) = hzum::Resource::wavetable(&crate::presets::TableShape::AnalogSaw.cached()).unwrap();
+        source.resources.insert(hash.clone(), resource);
+        for preset in &mut source.presets {
+            let mut slots = std::collections::BTreeMap::new();
+            slots.insert("A".into(), Value::String(hash.clone()));
+            let mut section = std::collections::BTreeMap::new();
+            section.insert("version".into(), Value::UInt(1));
+            section.insert("slots".into(), Value::Map(slots));
+            preset.sections.insert("wavetables".into(), Value::Map(section));
+            if !preset.resources.contains(&hash) {
+                preset.resources.push(hash.clone());
+            }
         }
 
         let mut sample_bank = source.clone();

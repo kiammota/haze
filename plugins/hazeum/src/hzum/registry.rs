@@ -17,11 +17,11 @@ struct Choices {
 }
 
 const ON_OFF: &[&str] = &["Off", "On"];
-const FILTER: &[&str] = &["Bypass", "Low pass", "Band pass", "High pass", "Notch"];
+const FILTER: &[&str] = crate::filter::MODE_NAMES;
 const WAVE: &[&str] = &["Sine", "Triangle", "Ramp", "Square"];
 const OLD_SOURCE: &[&str] = &["Off", "LFO 1", "LFO 2", "Velocity", "Key"];
 const OLD_TARGET: &[&str] = &["Off", "Frame", "Pitch", "Level", "Pan", "Cutoff", "FM depth", "Warp"];
-const WARP: &[&str] = &["Off", "Bend", "Asymmetric", "Fold"];
+const WARP: &[&str] = crate::modulation::WARP_NAMES;
 const TABLE: &[&str] = &["Legacy", "Table 1", "Table 2", "Table 3"];
 const ROUTING: &[&str] = &["Filter 1", "Filter 2", "Direct", "Both"];
 
@@ -33,6 +33,8 @@ fn choice(id: &str) -> Option<Choices> {
         "warp-mode" | "warp2-mode" => WARP,
         "voice-mode" => &["Poly", "Mono", "Legato"],
         "fx_delay-mode" => &["Stereo", "Ping-pong"],
+        "fx_ext-route" => &["Post", "Pre"],
+        "fx_filter-mode" => &["Low pass", "Band pass", "High pass", "Notch"],
         "oa_table" | "ob_table" | "oc_table" => TABLE,
         "srca_mode" | "srcb_mode" | "srcc_mode" => crate::sources::MODES,
         "sub_shape" => &["Sine", "Triangle", "Saw", "Square"],
@@ -72,6 +74,7 @@ fn choice(id: &str) -> Option<Choices> {
 }
 
 const EFFECTS: [&str; 7] = ["Distortion", "Chorus", "Phaser", "Delay", "Reverb", "EQ", "Compressor"];
+const EXT_EFFECTS: [&str; 5] = ["Flanger", "Bitcrusher", "Stereo", "Multiband", "Filter"];
 
 fn effect_name(index: i32) -> String {
     crate::effects::order_from_index(index).iter().map(|kind| EFFECTS[*kind as usize]).collect::<Vec<_>>().join(">")
@@ -92,6 +95,30 @@ fn effect_index(name: &str) -> Option<i32> {
         *slot = crate::effects::Kind::ALL[index];
     }
     Some(crate::effects::order_index(order))
+}
+fn ext_effect_name(index: i32) -> String {
+    crate::effects::ext_order_from_index(index)
+        .iter()
+        .map(|kind| EXT_EFFECTS[*kind as usize])
+        .collect::<Vec<_>>()
+        .join(">")
+}
+fn ext_effect_index(name: &str) -> Option<i32> {
+    let parts: Vec<_> = name.split('>').collect();
+    if parts.len() != EXT_EFFECTS.len() {
+        return None;
+    }
+    let mut order = crate::effects::ExtKind::ALL;
+    let mut seen = [false; 5];
+    for (slot, part) in order.iter_mut().zip(parts) {
+        let index = EXT_EFFECTS.iter().position(|name| *name == part)?;
+        if seen[index] {
+            return None;
+        }
+        seen[index] = true;
+        *slot = crate::effects::ExtKind::ALL[index];
+    }
+    Some(crate::effects::ext_order_index(order))
 }
 
 /// Pointers remain valid while the borrowed parameter object is alive.
@@ -117,6 +144,9 @@ impl<'a> WaveRegistry<'a> {
         let index = unsafe { p.preview_plain(norm) }.round() as i32;
         if id == "fx_order" {
             return Ok(ParamValue::Enum(effect_name(index)));
+        }
+        if id == "fx_ext-order" {
+            return Ok(ParamValue::Enum(ext_effect_name(index)));
         }
         if let Some(c) = choice(id) {
             let name = if c.legacy && index == 0 {
@@ -160,6 +190,12 @@ impl ParameterRegistry for WaveRegistry<'_> {
                 _ => None,
             }
             .ok_or_else(|| format!("Invalid effect order for {id}"))? as f32
+        } else if id == "fx_ext-order" {
+            match value {
+                ParamValue::Enum(s) => ext_effect_index(s),
+                _ => None,
+            }
+            .ok_or_else(|| format!("Invalid extended effect order for {id}"))? as f32
         } else if let Some(c) = choice(id) {
             let ParamValue::Enum(name) = value else {
                 return Err(format!("Expected a named choice for {id}"));

@@ -230,7 +230,7 @@ impl Dialog {
             FileRequest::Audio { .. } => Kind::Audio,
             FileRequest::Source { .. } => Kind::Sample,
             FileRequest::PresetOpen => Kind::OpenPreset,
-            FileRequest::PresetSave => Kind::SavePreset,
+            FileRequest::PresetSave | FileRequest::PresetExport(_) => Kind::SavePreset,
         };
         let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
         let current = std::env::current_dir().ok();

@@ -48,7 +48,7 @@ impl View {
                     extensions: AUDIO_EXTENSIONS.iter().map(|ext| (*ext).to_owned()).collect(),
                 }),
                 FileRequest::PresetOpen => outputs.push(Output::OpenFile { id, extensions: vec!["hzum".into()] }),
-                FileRequest::PresetSave => outputs.push(Output::SaveFile {
+                FileRequest::PresetSave | FileRequest::PresetExport(_) => outputs.push(Output::SaveFile {
                     id,
                     extensions: vec!["hzum".into()],
                     name: "Hazeum Preset.hzum".into(),

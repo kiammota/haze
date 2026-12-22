@@ -12,6 +12,8 @@ mod common;
 mod effects;
 #[path = "integration/legacy.rs"]
 mod legacy;
+#[path = "integration/phase2.rs"]
+mod phase2;
 #[path = "integration/presets.rs"]
 mod presets;
 #[path = "integration/routing.rs"]

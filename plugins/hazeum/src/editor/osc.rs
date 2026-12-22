@@ -13,7 +13,7 @@ use super::{Control, ControlKind};
 use crate::filter::{magnitude, Mode};
 
 const TABLES: &[&str] = &["Legacy", "Table 1", "Table 2", "Table 3"];
-const FILTER_MODES: &[&str] = &["Bypass", "Low pass", "Band pass", "High pass", "Notch"];
+const FILTER_MODES: &[&str] = crate::filter::MODE_NAMES;
 const FILTER_ROUTING: &[&str] = &["Serial", "Parallel"];
 const SOURCE_ROUTING: &[&str] = &["Filter 1", "Filter 2", "Direct", "Both"];
 

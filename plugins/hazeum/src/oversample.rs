@@ -228,6 +228,18 @@ impl Renderer {
         self.each_synth(|synth, _| synth.wheel(channel, value));
     }
 
+    pub fn aftertouch(&mut self, channel: u8, value: f32) {
+        self.each_synth(|synth, _| synth.aftertouch(channel, value));
+    }
+
+    pub fn poly_aftertouch(&mut self, channel: u8, key: u8, value: f32) {
+        self.each_synth(|synth, _| synth.poly_aftertouch(channel, key, value));
+    }
+
+    pub fn sustain(&mut self, channel: u8, down: bool) {
+        self.each_synth(|synth, _| synth.sustain(channel, down));
+    }
+
     pub fn active(&self) -> bool {
         self.paths[self.current].synth.active() || self.paths[self.current].tail != 0 || self.remaining != 0
     }

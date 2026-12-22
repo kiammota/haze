@@ -145,11 +145,16 @@ fn legacy_banks_are_migrated_before_install_without_changing_the_source() {
     use hazeum::hzum::{Map, Value};
     let mut source = bank();
     source.version.minor = 0;
+    let (hash, res) = hzum::Resource::wavetable(&hazeum::presets::TableShape::AnalogSaw.cached()).unwrap();
+    source.resources.insert(hash.clone(), res);
     let preset = &mut source.presets[0];
     let legacy_id = preset.id.clone();
-    let Value::Map(section) = preset.sections.remove("wavetables").unwrap() else { panic!("invalid fixture") };
-    let Value::Map(slots) = &section["slots"] else { panic!("invalid fixture") };
-    let resource = slots["A"].clone();
+    preset.sections.remove("factory_tables");
+    preset.sections.remove("wavetables");
+    if !preset.resources.contains(&hash) {
+        preset.resources.push(hash.clone());
+    }
+    let resource = Value::String(hash);
     preset.sections.insert(
         "wavetable".into(),
         Value::Map(Map::from([("version".into(), Value::UInt(1)), ("resource".into(), resource.clone())])),

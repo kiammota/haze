@@ -22,7 +22,7 @@ pub use prepare::{
     ParameterRegistry, PreparedPreset, ValidatedResources,
 };
 pub use registry::{capture, capture_preset, capture_preset_with, WaveRegistry};
-pub use io::{inspect, read, write_atomic, write_atomic_new};
+pub use io::{inspect, inspect_bank, read, write_atomic, write_atomic_new, BankIndex, BankPresetSummary};
 pub use wire::{decode, encode};
 
 pub const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;

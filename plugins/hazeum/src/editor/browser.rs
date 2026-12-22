@@ -12,7 +12,7 @@ use theme::Palette;
 use ui::{Canvas, Font, Rect};
 
 use crate::hzum::PresetKey;
-use crate::library::{ConflictPolicy, ImportPreview, Library, LibraryEntry};
+use crate::library::{BankScope, ConflictPolicy, ImportPreview, Library, LibraryEntry};
 
 mod categories;
 mod debounce;
@@ -30,6 +30,10 @@ pub enum BrowserAction {
     Load(PresetKey),
     Favorite(PresetKey),
     Import(Vec<PresetKey>),
+    Export(PresetKey),
+    Duplicate(PresetKey),
+    Prev,
+    Next,
 }
 
 #[derive(Default)]
@@ -37,6 +41,8 @@ pub struct Browser {
     search: SearchField,
     filter: SearchFilter,
     favorites_only: bool,
+    scope: BankScope,
+    tag: Option<String>,
     category: Option<String>,
     category_menu: Option<CategoryMenu>,
     offset: usize,
@@ -158,7 +164,37 @@ impl Browser {
     }
 
     fn visible<'a>(&'a self, library: &'a Library) -> Vec<&'a LibraryEntry> {
-        self.all(library).into_iter().filter(|e| self.category.as_ref().is_none_or(|c| e.category() == c)).collect()
+        if self.preview.is_some() {
+            self.all(library)
+                .into_iter()
+                .filter(|e| self.category.as_ref().is_none_or(|c| e.category() == c))
+                .collect()
+        } else {
+            library.entries_filtered(
+                self.filter.query(),
+                self.favorites_only,
+                self.category.as_deref(),
+                self.tag.as_deref(),
+                self.scope,
+            )
+        }
+    }
+
+    pub fn focused_key(&self, library: &Library) -> Option<PresetKey> {
+        let entries = self.visible(library);
+        entries.get(self.focus.min(entries.len().saturating_sub(1))).map(|e| e.key().clone())
+    }
+
+    pub fn adjacent_in_view(&self, library: &Library, current: Option<&PresetKey>, delta: isize) -> Option<PresetKey> {
+        library.adjacent(
+            current,
+            delta,
+            self.filter.query(),
+            self.favorites_only,
+            self.category.as_deref(),
+            self.tag.as_deref(),
+            self.scope,
+        )
     }
 
     fn open_categories(&mut self, library: &Library) {
@@ -270,7 +306,34 @@ impl Browser {
                 return self.activate(key);
             }
         }
-        if rect(bounds, 0.035, 0.88, 0.26, 0.075).contains(x, y) {
+        if !self.is_importing() && rect(bounds, 0.42, 0.175, 0.15, 0.055).contains(x, y) {
+            self.scope = match self.scope {
+                BankScope::All => BankScope::Factory,
+                BankScope::Factory => BankScope::User,
+                BankScope::User => BankScope::All,
+            };
+            self.offset = 0;
+            self.focus = 0;
+            return BrowserAction::None;
+        }
+        if !self.is_importing() && rect(bounds, 0.585, 0.175, 0.19, 0.055).contains(x, y) {
+            let tags = library.all_tags();
+            self.tag = match (&self.tag, tags.is_empty()) {
+                (_, true) => None,
+                (None, false) => tags.first().cloned(),
+                (Some(cur), false) => tags.iter().position(|t| t == cur).and_then(|i| tags.get(i + 1).cloned()),
+            };
+            self.offset = 0;
+            self.focus = 0;
+            return BrowserAction::None;
+        }
+        if !self.is_importing() && rect(bounds, 0.79, 0.175, 0.08, 0.055).contains(x, y) {
+            return BrowserAction::Prev;
+        }
+        if !self.is_importing() && rect(bounds, 0.885, 0.175, 0.08, 0.055).contains(x, y) {
+            return BrowserAction::Next;
+        }
+        if rect(bounds, 0.035, 0.88, 0.21, 0.075).contains(x, y) {
             return if self.is_importing() {
                 self.take_import();
                 BrowserAction::None
@@ -278,8 +341,18 @@ impl Browser {
                 BrowserAction::Open
             };
         }
-        if rect(bounds, 0.32, 0.88, 0.26, 0.075).contains(x, y) && !self.is_importing() {
+        if rect(bounds, 0.265, 0.88, 0.21, 0.075).contains(x, y) && !self.is_importing() {
             return BrowserAction::Save;
+        }
+        if rect(bounds, 0.495, 0.88, 0.21, 0.075).contains(x, y) && !self.is_importing() {
+            if let Some(key) = self.focused_key(library) {
+                return BrowserAction::Duplicate(key);
+            }
+        }
+        if rect(bounds, 0.725, 0.88, 0.24, 0.075).contains(x, y) && !self.is_importing() {
+            if let Some(key) = self.focused_key(library) {
+                return BrowserAction::Export(key);
+            }
         }
         if rect(bounds, 0.64, 0.88, 0.325, 0.075).contains(x, y) && self.is_importing() && !self.selected.is_empty() {
             return BrowserAction::Import(self.selected.iter().cloned().collect());
@@ -358,6 +431,8 @@ impl Browser {
                 }
                 BrowserAction::None
             }
+            EditorKey::Left if !self.is_importing() => BrowserAction::Prev,
+            EditorKey::Right if !self.is_importing() => BrowserAction::Next,
             _ => BrowserAction::None,
         }
     }
@@ -412,6 +487,16 @@ impl Browser {
                 t.text_dim,
                 "PRESETS  /  CATEGORY",
             );
+            let scope_label = match self.scope {
+                BankScope::All => "Bank: All",
+                BankScope::Factory => "Bank: Factory",
+                BankScope::User => "Bank: User",
+            };
+            button(c, rect(bounds, 0.42, 0.175, 0.15, 0.055), scope_label, self.scope != BankScope::All);
+            let tag_label = self.tag.as_ref().map_or_else(|| "Tag: All".into(), |tag| format!("#{tag}"));
+            button(c, rect(bounds, 0.585, 0.175, 0.19, 0.055), &tag_label, self.tag.is_some());
+            button(c, rect(bounds, 0.79, 0.175, 0.08, 0.055), "< Prev", false);
+            button(c, rect(bounds, 0.885, 0.175, 0.08, 0.055), "Next >", false);
         }
         let entries = self.visible(library);
         let start = self.offset.min(entries.len().saturating_sub(ROWS));
@@ -445,8 +530,10 @@ impl Browser {
                 !self.selected.is_empty(),
             );
         } else {
-            button(c, rect(bounds, 0.035, 0.88, 0.26, 0.075), "Open HZUM", false);
-            button(c, rect(bounds, 0.32, 0.88, 0.26, 0.075), "Save preset", false);
+            button(c, rect(bounds, 0.035, 0.88, 0.21, 0.075), "Open HZUM", false);
+            button(c, rect(bounds, 0.265, 0.88, 0.21, 0.075), "Save preset", false);
+            button(c, rect(bounds, 0.495, 0.88, 0.21, 0.075), "Duplicate", false);
+            button(c, rect(bounds, 0.725, 0.88, 0.24, 0.075), "Export HZUM", false);
         }
         if let Some(menu) = &self.category_menu {
             menu.paint(c, t, bounds);

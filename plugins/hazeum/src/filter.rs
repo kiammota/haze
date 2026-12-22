@@ -2,11 +2,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Per-voice stereo topology-preserving state-variable filters and source routing.
+//! Per-voice stereo topology-preserving state-variable, 24 dB analog-inspired ladder,
+//! tuned comb, and 3-band vowel formant filters with smooth source routing.
 //! Coefficients are prepared outside the sample loop and smoothed over 5 ms.
 
 /// Source order is oscillator A, B, C, sub, and noise.
 pub const SOURCE_COUNT: usize = 5;
+
+/// Number of filter modes, including Bypass.
+pub const MODE_COUNT: usize = 9;
+
+/// Human-readable mode labels shared by parameters, HZUM registry, and editor.
+pub const MODE_NAMES: &[&str] = &[
+    "Bypass",
+    "Low pass",
+    "Band pass",
+    "High pass",
+    "Notch",
+    "Ladder 24dB",
+    "Comb",
+    "Formant",
+    "Analog LP",
+];
+
+const COMB_LEN: usize = 128;
+
+// Five classic vowel formant triplets (F1, F2, F3 in Hz) for A, E, I, O, U.
+const VOWELS: [[f64; 3]; 5] = [
+    [730.0, 1090.0, 2440.0], // A
+    [530.0, 1840.0, 2480.0], // E
+    [270.0, 2290.0, 3010.0], // I
+    [570.0, 840.0, 2410.0],  // O
+    [300.0, 870.0, 2240.0],  // U
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(i32)]
@@ -96,6 +124,10 @@ pub enum Mode {
     BandPass,
     HighPass,
     Notch,
+    Ladder,
+    Comb,
+    Formant,
+    AnalogLp,
 }
 
 impl Mode {
@@ -105,46 +137,181 @@ impl Mode {
             2 => Self::BandPass,
             3 => Self::HighPass,
             4 => Self::Notch,
+            5 => Self::Ladder,
+            6 => Self::Comb,
+            7 => Self::Formant,
+            8 => Self::AnalogLp,
             _ => Self::Bypass,
         }
     }
 
-    fn weights(self) -> [f64; 5] {
+    fn weights(self) -> [f64; MODE_COUNT] {
         let index = match self {
             Self::Bypass => 0,
             Self::LowPass => 1,
             Self::BandPass => 2,
             Self::HighPass => 3,
             Self::Notch => 4,
+            Self::Ladder => 5,
+            Self::Comb => 6,
+            Self::Formant => 7,
+            Self::AnalogLp => 8,
         };
         std::array::from_fn(|i| f64::from(i == index))
     }
 }
 
-#[derive(Clone, Copy, Default)]
+fn vowel_frequencies(cutoff: f64, rate: f64) -> [f64; 3] {
+    // Map log cutoff (20..20000 Hz) across the five vowel centers A -> E -> I -> O -> U.
+    let norm = ((cutoff.clamp(20.0, 20000.0) / 20.0).ln() / (1000.0_f64).ln()).clamp(0.0, 1.0);
+    let pos = norm * (VOWELS.len() - 1) as f64;
+    let i = (pos.floor() as usize).min(VOWELS.len() - 2);
+    let frac = pos - i as f64;
+    let limit = rate * 0.44;
+    std::array::from_fn(|band| {
+        let f = VOWELS[i][band] + (VOWELS[i + 1][band] - VOWELS[i][band]) * frac;
+        f.clamp(80.0, limit)
+    })
+}
+
+fn svf_coeffs(hz: f64, q: f64, rate: f64) -> [f64; 4] {
+    let g = (std::f64::consts::PI * hz.clamp(10.0, rate * 0.45) / rate).tan();
+    let k = 1.0 / q.clamp(0.5, 20.0);
+    let a1 = 1.0 / (1.0 + g * (g + k));
+    let a2 = g * a1;
+    [a1, a2, g * a2, k]
+}
+
+#[derive(Clone, Copy)]
 struct State {
     integrator_1: f64,
     integrator_2: f64,
+    ladder: [f64; 4],
+    comb_buf: [f32; COMB_LEN],
+    comb_pos: usize,
+    comb_lp: f64,
+    formant: [[f64; 2]; 3],
+    analog_1: f64,
+    analog_2: f64,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            integrator_1: 0.0,
+            integrator_2: 0.0,
+            ladder: [0.0; 4],
+            comb_buf: [0.0; COMB_LEN],
+            comb_pos: 0,
+            comb_lp: 0.0,
+            formant: [[0.0; 2]; 3],
+            analog_1: 0.0,
+            analog_2: 0.0,
+        }
+    }
 }
 
 impl State {
-    fn process(&mut self, x: f64, coefficients: [f64; 4], weights: [f64; 5]) -> f64 {
-        let [a1, a2, a3, k] = coefficients;
-        let v3 = x - self.integrator_2;
-        let band = a1 * self.integrator_1 + a2 * v3;
-        let low = self.integrator_2 + a2 * self.integrator_1 + a3 * v3;
-        self.integrator_1 = 2.0 * band - self.integrator_1;
-        self.integrator_2 = 2.0 * low - self.integrator_2;
-        let high = x - k * band - low;
-        let outputs = [x, low, band, high, low + high];
-        outputs.iter().zip(weights).map(|(sample, weight)| sample * weight).sum()
+    #[inline]
+    fn process(&mut self, x: f64, shape: &Shape) -> f64 {
+        let w = shape.weights;
+        let mut out = x * w[0];
+
+        // Core 2-pole TPT SVF (Bypass / LP / BP / HP / Notch).
+        if w[1] + w[2] + w[3] + w[4] > 0.0 {
+            let [a1, a2, a3, k] = shape.coefficients;
+            let v3 = x - self.integrator_2;
+            let band = a1 * self.integrator_1 + a2 * v3;
+            let low = self.integrator_2 + a2 * self.integrator_1 + a3 * v3;
+            self.integrator_1 = 2.0 * band - self.integrator_1;
+            self.integrator_2 = 2.0 * low - self.integrator_2;
+            let high = x - k * band - low;
+            out += low * w[1] + band * w[2] + high * w[3] + (low + high) * w[4];
+        }
+
+        // 4-pole 24 dB/oct zero-delay-feedback transistor ladder with soft tanh saturation.
+        if w[5] > 0.0 {
+            let g = shape.ladder_g;
+            let k = shape.ladder_k;
+            let big_g = g / (1.0 + g);
+            let inv = 1.0 / (1.0 + g);
+            let g2 = big_g * big_g;
+            let g3 = g2 * big_g;
+            let g4 = g2 * g2;
+            let s = (g3 * self.ladder[0] + g2 * self.ladder[1] + big_g * self.ladder[2] + self.ladder[3]) * inv;
+            // Soft drive and feedback saturation with unity small-signal gain.
+            let sat = |v: f64| (v * 0.5).tanh() * 2.0;
+            let u = (sat(x) - k * sat(s)) / (1.0 + k * g4);
+            let mut sig = u;
+            for stage in &mut self.ladder {
+                let v = (sig - *stage) * big_g;
+                let y = v + *stage;
+                *stage = (y + v).clamp(-6.0, 6.0);
+                sig = y;
+            }
+            // Compensate passband attenuation under high resonance.
+            out += sat(sig * (1.0 + 0.5 * k)) * w[5];
+        }
+
+        // Tuned damped comb resonator with linear fractional delay.
+        if w[6] > 0.0 {
+            let delay = shape.comb_delay.clamp(2.0, (COMB_LEN - 2) as f64);
+            let whole = delay.floor() as usize;
+            let frac = delay - whole as f64;
+            let idx0 = (self.comb_pos + COMB_LEN - whole) % COMB_LEN;
+            let idx1 = (idx0 + COMB_LEN - 1) % COMB_LEN;
+            let delayed =
+                f64::from(self.comb_buf[idx0]) + (f64::from(self.comb_buf[idx1]) - f64::from(self.comb_buf[idx0])) * frac;
+            // Gentle one-pole high-frequency damping in the feedback loop.
+            self.comb_lp += 0.35 * (delayed - self.comb_lp);
+            let fb = (x + shape.comb_fb * self.comb_lp).tanh();
+            self.comb_buf[self.comb_pos] = fb as f32;
+            self.comb_pos = (self.comb_pos + 1) % COMB_LEN;
+            out += fb * w[6];
+        }
+
+        // 3-band parallel vocal formant filter bank (A-E-I-O-U).
+        if w[7] > 0.0 {
+            let gains = [0.75, 0.55, 0.35];
+            let mut sum = 0.0;
+            for band in 0..3 {
+                let [a1, a2, a3, _k] = shape.formant[band];
+                let st = &mut self.formant[band];
+                let v3 = x - st[1];
+                let bp = a1 * st[0] + a2 * v3;
+                let lp = st[1] + a2 * st[0] + a3 * v3;
+                st[0] = (2.0 * bp - st[0]).clamp(-8.0, 8.0);
+                st[1] = (2.0 * lp - st[1]).clamp(-8.0, 8.0);
+                sum += bp * gains[band];
+            }
+            out += sum.tanh() * w[7];
+        }
+
+        // Analog-inspired warm 2-pole low-pass with input saturation and resonance soft-clip.
+        if w[8] > 0.0 {
+            let [a1, a2, a3, _k] = shape.coefficients;
+            let driven = (x * 1.35).tanh();
+            let v3 = driven - self.analog_2;
+            let band = (a1 * self.analog_1 + a2 * v3).tanh();
+            let low = self.analog_2 + a2 * self.analog_1 + a3 * v3;
+            self.analog_1 = (2.0 * band - self.analog_1).clamp(-4.0, 4.0);
+            self.analog_2 = (2.0 * low - self.analog_2).clamp(-4.0, 4.0);
+            out += (low * 0.9).tanh() * w[8];
+        }
+
+        if out.is_finite() { out } else { 0.0 }
     }
 }
 
 #[derive(Clone, Copy, Default)]
 struct Shape {
     coefficients: [f64; 4],
-    weights: [f64; 5],
+    weights: [f64; MODE_COUNT],
+    ladder_g: f64,
+    ladder_k: f64,
+    comb_delay: f64,
+    comb_fb: f64,
+    formant: [[f64; 4]; 3],
 }
 
 impl Shape {
@@ -152,15 +319,29 @@ impl Shape {
         let rate = if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 };
         let hz = if hz.is_finite() { f64::from(hz).clamp(10.0, rate * 0.45) } else { 1000.0 };
         let q = if q.is_finite() { f64::from(q).clamp(0.5, 20.0) } else { 0.707 };
-        let g = (std::f64::consts::PI * hz / rate).tan();
-        let k = 1.0 / q;
-        let a1 = 1.0 / (1.0 + g * (g + k));
-        let a2 = g * a1;
-        Self { coefficients: [a1, a2, g * a2, k], weights: mode.weights() }
+        let coefficients = svf_coeffs(hz, q, rate);
+        let ladder_g = (std::f64::consts::PI * hz / rate).tan().clamp(1e-4, 4.0);
+        // Map Q (0.5..20.0) smoothly onto ladder feedback k (0.0..3.65, just below runaway).
+        let q_norm = ((q - 0.5) / 19.5).clamp(0.0, 1.0);
+        let ladder_k = 3.65 * q_norm.powf(0.65);
+        let comb_delay = (rate / hz).clamp(2.0, (COMB_LEN - 2) as f64);
+        let comb_fb = (0.25 + 0.68 * q_norm.powf(0.55)).clamp(0.0, 0.93);
+        let vf = vowel_frequencies(hz, rate);
+        let formant_q = (3.0 + q_norm * 10.0).clamp(3.0, 13.0);
+        let formant = std::array::from_fn(|b| svf_coeffs(vf[b], formant_q, rate));
+        Self {
+            coefficients,
+            weights: mode.weights(),
+            ladder_g,
+            ladder_k,
+            comb_delay,
+            comb_fb,
+            formant,
+        }
     }
 }
 
-/// Steady-state magnitude of the same bilinear filter used by the voice renderer.
+/// Steady-state magnitude of the filter used by the voice renderer.
 pub fn magnitude(mode: Mode, cutoff: f32, q: f32, rate: f64, frequency: f64) -> f64 {
     let rate = if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 };
     let cutoff = if cutoff.is_finite() { f64::from(cutoff).clamp(10.0, rate * 0.45) } else { 1000.0 };
@@ -168,18 +349,57 @@ pub fn magnitude(mode: Mode, cutoff: f32, q: f32, rate: f64, frequency: f64) -> 
     if mode == Mode::Bypass {
         return 1.0;
     }
-    let g = (std::f64::consts::PI * cutoff / rate).tan();
-    let r = (std::f64::consts::PI * frequency.clamp(0.0, rate * 0.499) / rate).tan() / g;
-    let real = 1.0 - r * r;
-    let imaginary = r / q;
-    let numerator = match mode {
-        Mode::Bypass => return 1.0,
-        Mode::LowPass => 1.0,
-        Mode::BandPass => r,
-        Mode::HighPass => r * r,
-        Mode::Notch => real.abs(),
-    };
-    numerator / real.hypot(imaginary).max(1e-12)
+    let freq = frequency.clamp(0.0, rate * 0.499);
+    match mode {
+        Mode::Bypass => 1.0,
+        Mode::LowPass | Mode::BandPass | Mode::HighPass | Mode::Notch | Mode::AnalogLp => {
+            let g = (std::f64::consts::PI * cutoff / rate).tan();
+            let r = (std::f64::consts::PI * freq / rate).tan() / g;
+            let real = 1.0 - r * r;
+            let imaginary = r / q;
+            let numerator = match mode {
+                Mode::LowPass | Mode::AnalogLp => 1.0,
+                Mode::BandPass => r,
+                Mode::HighPass => r * r,
+                Mode::Notch => real.abs(),
+                _ => 1.0,
+            };
+            numerator / real.hypot(imaginary).max(1e-12)
+        }
+        Mode::Ladder => {
+            let g = (std::f64::consts::PI * cutoff / rate).tan();
+            let r = (std::f64::consts::PI * freq / rate).tan() / g;
+            let q_norm = ((q - 0.5) / 19.5).clamp(0.0, 1.0);
+            let k = 3.65 * q_norm.powf(0.65);
+            // (1 + j*r)^4 = (1 - 6r^2 + r^4) + j*(4r - 4r^3)
+            let real = 1.0 - 6.0 * r * r + r.powi(4) + k;
+            let imag = 4.0 * r - 4.0 * r.powi(3);
+            (1.0 + 0.35 * k) / real.hypot(imag).max(1e-12)
+        }
+        Mode::Comb => {
+            let delay = (rate / cutoff).clamp(2.0, (COMB_LEN - 2) as f64);
+            let q_norm = ((q - 0.5) / 19.5).clamp(0.0, 1.0);
+            let fb = (0.25 + 0.68 * q_norm.powf(0.55)).clamp(0.0, 0.93);
+            let angle = std::f64::consts::TAU * freq * delay / rate;
+            let denom = (1.0 - fb * angle.cos()).hypot(fb * angle.sin()).max(1e-6);
+            (1.0 / denom).min(6.0)
+        }
+        Mode::Formant => {
+            let vf = vowel_frequencies(cutoff, rate);
+            let q_norm = ((q - 0.5) / 19.5).clamp(0.0, 1.0);
+            let fq = (3.0 + q_norm * 10.0).clamp(3.0, 13.0);
+            let gains = [0.75, 0.55, 0.35];
+            let mut total = 0.0;
+            for band in 0..3 {
+                let g = (std::f64::consts::PI * vf[band] / rate).tan();
+                let r = (std::f64::consts::PI * freq / rate).tan() / g;
+                let real = 1.0 - r * r;
+                let imag = r / fq;
+                total += gains[band] * r / real.hypot(imag).max(1e-12);
+            }
+            total
+        }
+    }
 }
 
 /// Coefficients shared by all voices for a render segment.
@@ -222,21 +442,35 @@ impl Filter {
         if self.current.weights == Mode::Bypass.weights() && self.target.weights[0] == 1.0 {
             return input;
         }
+        fn smooth_val(v: &mut f64, t: f64, k: f64) {
+            *v = if (t - *v).abs() < 1e-7 { t } else { *v + (t - *v) * k };
+        }
         fn smooth(current: &mut [f64], target: &[f64], k: f64) {
             for (v, &t) in current.iter_mut().zip(target) {
-                *v = if (t - *v).abs() < 1e-7 { t } else { *v + (t - *v) * k };
+                smooth_val(v, t, k);
             }
         }
         smooth(&mut self.current.coefficients, &self.target.coefficients, self.smoothing);
         smooth(&mut self.current.weights, &self.target.weights, self.smoothing);
+        if self.current.weights[5] > 0.0 || self.target.weights[5] > 0.0 {
+            smooth_val(&mut self.current.ladder_g, self.target.ladder_g, self.smoothing);
+            smooth_val(&mut self.current.ladder_k, self.target.ladder_k, self.smoothing);
+        }
+        if self.current.weights[6] > 0.0 || self.target.weights[6] > 0.0 {
+            smooth_val(&mut self.current.comb_delay, self.target.comb_delay, self.smoothing);
+            smooth_val(&mut self.current.comb_fb, self.target.comb_fb, self.smoothing);
+        }
+        if self.current.weights[7] > 0.0 || self.target.weights[7] > 0.0 {
+            for b in 0..3 {
+                smooth(&mut self.current.formant[b], &self.target.formant[b], self.smoothing);
+            }
+        }
         if self.current.weights == Mode::Bypass.weights() {
             // A later transition out of bypass must not revive an old tail.
             self.channels = [State::default(); 2];
             return input;
         }
-        std::array::from_fn(|ch| {
-            self.channels[ch].process(f64::from(input[ch]), self.current.coefficients, self.current.weights) as f32
-        })
+        std::array::from_fn(|ch| self.channels[ch].process(f64::from(input[ch]), &self.current) as f32)
     }
 }
 
@@ -486,7 +720,7 @@ mod tests {
             for i in 0..10000 {
                 if i % 97 == 0 {
                     settings.filters[0] = FilterSettings {
-                        mode: Mode::from_index(i % 5),
+                        mode: Mode::from_index(i % MODE_COUNT as i32),
                         cutoff: if i % 2 == 0 { f32::NAN } else { 25000.0 },
                         resonance: if i % 3 == 0 { f32::INFINITY } else { 20.0 },
                     };
@@ -527,6 +761,15 @@ mod tests {
         assert!(rms(Mode::HighPass, 10000.0) > 0.65);
         assert!(rms(Mode::Notch, 1000.0) < 0.001);
         assert!(rms(Mode::BandPass, 1000.0) > 0.45);
+        // 24 dB/oct ladder attenuates highs much more steeply than 12 dB/oct SVF.
+        assert!(rms(Mode::Ladder, 100.0) > 0.5);
+        assert!(rms(Mode::Ladder, 10000.0) < 0.005);
+        // Analog LP preserves low end while cutting highs cleanly.
+        assert!(rms(Mode::AnalogLp, 100.0) > 0.5);
+        assert!(rms(Mode::AnalogLp, 10000.0) < 0.03);
+        // Comb and Formant stay finite and audible.
+        assert!(rms(Mode::Comb, 1000.0) > 0.2);
+        assert!(rms(Mode::Formant, 1000.0) > 0.05);
     }
 
     #[test]
@@ -548,7 +791,7 @@ mod tests {
         f.set(Prepared::new(Mode::LowPass, f32::NAN, f32::INFINITY, 48000.0));
         for i in 0..10000 {
             if i % 71 == 0 {
-                f.set(Prepared::new(Mode::from_index(i % 5), (i % 25000) as f32, 20.0, 48000.0));
+                f.set(Prepared::new(Mode::from_index(i % MODE_COUNT as i32), (i % 25000) as f32, 20.0, 48000.0));
             }
             let [left, right] = f.process([0.5, 0.0]);
             assert!(left.is_finite());

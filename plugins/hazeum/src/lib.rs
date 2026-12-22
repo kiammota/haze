@@ -306,8 +306,18 @@ impl Plugin for Hazeum {
                     self.synth.bend(channel, f64::from(value * 2.0 - 1.0) * 2.0)
                 }
                 NoteEvent::MidiCC { channel, cc: 1, value, .. } => self.synth.wheel(channel, value),
+                NoteEvent::MidiCC { channel, cc: 64, value, .. } => self.synth.sustain(channel, value >= 0.5),
+                NoteEvent::MidiChannelPressure { channel, pressure, .. } => {
+                    self.synth.aftertouch(channel, pressure)
+                }
+                NoteEvent::PolyPressure { channel, note, pressure, .. } => {
+                    self.synth.poly_aftertouch(channel, note, pressure)
+                }
                 NoteEvent::MidiCC { channel, cc: cc @ (120 | 123), .. } => {
-                    self.sequence.all_off(channel, cc == 120, &mut apply);
+                    self.synth.sustain(channel, false);
+                    self.sequence.all_off(channel, cc == 120, &mut |action| {
+                        sequencer::dispatch(&mut self.synth, &settings, action, |note| end(ctx, t as u32, note));
+                    });
                 }
                 _ => {}
             }

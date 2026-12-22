@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-use hazeum::effects::{order_from_index, order_index, Effects, Kind, Settings, ORDER_COUNT};
+use hazeum::effects::{
+    ext_order_from_index, ext_order_index, order_from_index, order_index, Effects, ExtKind, Kind, Settings,
+    EXT_ORDER_COUNT, ORDER_COUNT,
+};
 
 fn input(frame: usize) -> [f32; 2] {
     let t = frame as f64 / 48000.0;
@@ -46,6 +49,47 @@ fn each_effect_changes_the_signal_and_bypass_is_exact() {
 }
 
 #[test]
+fn each_extended_effect_changes_signal_and_order_is_bijective() {
+    for index in 0..EXT_ORDER_COUNT {
+        assert_eq!(ext_order_index(ext_order_from_index(index)), index);
+    }
+    let dry = render(Settings::default());
+    let cases = [
+        (ExtKind::Flanger, Settings { flanger_mix: 0.8, flanger_depth: 0.9, ..Default::default() }),
+        (ExtKind::Bitcrusher, Settings { crusher_mix: 1.0, crusher_bits: 5.0, crusher_downsample: 6.0, ..Default::default() }),
+        (ExtKind::StereoEnhancer, Settings { stereo_mix: 1.0, stereo_width: 1.8, stereo_haas: 0.008, ..Default::default() }),
+        (ExtKind::MultibandCompressor, Settings { mbcomp_mix: 1.0, mbcomp_amount: 0.85, ..Default::default() }),
+        (ExtKind::FxFilter, Settings { fx_filter_mix: 1.0, fx_filter_mode: 1, fx_filter_cutoff: 380.0, ..Default::default() }),
+    ];
+    for (kind, settings) in cases {
+        let wet = render(settings);
+        assert!(wet.iter().flatten().all(|x| x.is_finite()), "{kind:?}");
+        let difference: f64 =
+            wet.iter().zip(&dry).flat_map(|(a, b)| a.iter().zip(b).map(|(a, b)| f64::from(*a - *b).powi(2))).sum();
+        assert!(difference > 0.01, "{kind:?} does not affect audio: {difference}");
+    }
+    let pre = render(Settings {
+        ext_pre: true,
+        crusher_mix: 0.9,
+        crusher_bits: 6.0,
+        distortion_mix: 1.0,
+        distortion_drive: 10.0,
+        ..Default::default()
+    });
+    let post = render(Settings {
+        ext_pre: false,
+        crusher_mix: 0.9,
+        crusher_bits: 6.0,
+        distortion_mix: 1.0,
+        distortion_drive: 10.0,
+        ..Default::default()
+    });
+    let route_diff: f64 =
+        pre.iter().zip(&post).flat_map(|(a, b)| a.iter().zip(b).map(|(a, b)| f64::from(*a - *b).powi(2))).sum();
+    assert!(route_diff > 0.01, "Pre vs Post extended FX routing should be audible");
+}
+
+#[test]
 fn effect_order_is_reproducible_and_audible() {
     for index in 0..ORDER_COUNT {
         assert_eq!(order_index(order_from_index(index)), index);
@@ -63,7 +107,7 @@ fn effect_order_is_reproducible_and_audible() {
     let a = render(common);
     let b = render(Settings { order: order_index(reversed) as u16, ..common });
     let difference: f64 =
-        a.iter().zip(b).flat_map(|(a, b)| a.iter().zip(b).map(|(a, b)| f64::from(*a - b).powi(2))).sum();
+        a.iter().zip(&b).flat_map(|(a, b)| a.iter().zip(b).map(|(a, b)| f64::from(*a - *b).powi(2))).sum();
     assert!(difference > 0.01, "reordering is inaudible: {difference}");
 }
 

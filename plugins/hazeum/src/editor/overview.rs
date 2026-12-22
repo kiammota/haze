@@ -21,7 +21,7 @@ const FX: Rect = Rect::new(708.0, 389.0, 354.0, 207.0);
 const MACROS: Rect = Rect::new(18.0, 604.0, 516.0, 74.0);
 const VOICE: Rect = Rect::new(542.0, 604.0, 520.0, 74.0);
 const TABLES: &[&str] = &["Legacy", "Table 1", "Table 2", "Table 3"];
-const FILTER_MODES: &[&str] = &["Bypass", "Low pass", "Band pass", "High pass", "Notch"];
+const FILTER_MODES: &[&str] = crate::filter::MODE_NAMES;
 const WAVES: &[&str] = &["Sine", "Triangle", "Ramp", "Square"];
 
 #[derive(Clone, Copy)]

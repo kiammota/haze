@@ -85,6 +85,8 @@ pub const SOURCE_V2: &[&str] = &[
     "Macro 2",
     "Macro 3",
     "Macro 4",
+    "Aftertouch",
+    "Random",
 ];
 pub const TARGET_V2: &[&str] = &[
     "Off",
@@ -414,6 +416,8 @@ pub struct WaveParams {
     pub source_c: crate::sources::SourceParams,
     #[persist = "sample-banks"]
     pub sources: crate::sources::SourceStore,
+    #[nested(id_prefix = "fx", group = "Effects extended")]
+    pub effects_extended: ExtendedEffectParams,
 }
 
 #[derive(Params)]
@@ -519,7 +523,7 @@ pub struct FilterParams {
 impl Default for FilterParams {
     fn default() -> Self {
         Self {
-            mode: choice("Filter mode", &["Bypass", "Low pass", "Band pass", "High pass", "Notch"]),
+            mode: choice("Filter mode", crate::filter::MODE_NAMES),
             cutoff: FloatParam::new(
                 "Filter cutoff",
                 12000.0,
@@ -844,6 +848,100 @@ impl Default for EffectExtras {
     }
 }
 
+
+#[derive(Params)]
+pub struct ExtendedEffectParams {
+    #[id = "ext-order"]
+    pub ext_order: IntParam,
+    #[id = "ext-route"]
+    pub ext_route: IntParam,
+    #[id = "flanger-mix"]
+    pub flanger_mix: FloatParam,
+    #[id = "flanger-rate"]
+    pub flanger_rate: FloatParam,
+    #[id = "flanger-depth"]
+    pub flanger_depth: FloatParam,
+    #[id = "flanger-feedback"]
+    pub flanger_feedback: FloatParam,
+    #[id = "crusher-mix"]
+    pub crusher_mix: FloatParam,
+    #[id = "crusher-bits"]
+    pub crusher_bits: FloatParam,
+    #[id = "crusher-downsample"]
+    pub crusher_downsample: FloatParam,
+    #[id = "crusher-drive"]
+    pub crusher_drive: FloatParam,
+    #[id = "stereo-mix"]
+    pub stereo_mix: FloatParam,
+    #[id = "stereo-width"]
+    pub stereo_width: FloatParam,
+    #[id = "stereo-haas"]
+    pub stereo_haas: FloatParam,
+    #[id = "stereo-mono-bass"]
+    pub stereo_mono_bass: FloatParam,
+    #[id = "mbcomp-mix"]
+    pub mbcomp_mix: FloatParam,
+    #[id = "mbcomp-amount"]
+    pub mbcomp_amount: FloatParam,
+    #[id = "mbcomp-low"]
+    pub mbcomp_low: FloatParam,
+    #[id = "mbcomp-mid"]
+    pub mbcomp_mid: FloatParam,
+    #[id = "mbcomp-high"]
+    pub mbcomp_high: FloatParam,
+    #[id = "filter-mix"]
+    pub fx_filter_mix: FloatParam,
+    #[id = "filter-mode"]
+    pub fx_filter_mode: IntParam,
+    #[id = "filter-cutoff"]
+    pub fx_filter_cutoff: FloatParam,
+    #[id = "filter-resonance"]
+    pub fx_filter_resonance: FloatParam,
+    #[id = "filter-drive"]
+    pub fx_filter_drive: FloatParam,
+}
+
+impl Default for ExtendedEffectParams {
+    fn default() -> Self {
+        Self {
+            ext_order: IntParam::new("Extended effect order", 0, IntRange::Linear { min: 0, max: 119 }),
+            ext_route: choice("Extended effect routing", &["Post", "Pre"]),
+            flanger_mix: fraction("Flanger mix", 0.0),
+            flanger_rate: linear("Flanger rate", 0.35, 0.05, 8.0).with_unit(" Hz"),
+            flanger_depth: fraction("Flanger depth", 0.6),
+            flanger_feedback: linear("Flanger feedback", 0.45, -0.85, 0.85),
+            crusher_mix: fraction("Bitcrusher mix", 0.0),
+            crusher_bits: linear("Bitcrusher bits", 8.0, 2.0, 16.0).with_unit(" bit"),
+            crusher_downsample: linear("Bitcrusher downsample", 2.0, 1.0, 32.0).with_unit(" x"),
+            crusher_drive: linear("Bitcrusher drive", 1.5, 1.0, 12.0),
+            stereo_mix: fraction("Stereo enhancer mix", 0.0),
+            stereo_width: linear("Stereo width", 1.35, 0.0, 2.0),
+            stereo_haas: linear("Stereo Haas", 0.0, 0.0, 20.0).with_unit(" ms"),
+            stereo_mono_bass: fraction("Stereo mono bass", 0.85),
+            mbcomp_mix: fraction("Multiband comp mix", 0.0),
+            mbcomp_amount: fraction("Multiband comp amount", 0.5),
+            mbcomp_low: linear("Multiband low gain", 0.0, -12.0, 12.0).with_unit(" dB"),
+            mbcomp_mid: linear("Multiband mid gain", 0.0, -12.0, 12.0).with_unit(" dB"),
+            mbcomp_high: linear("Multiband high gain", 0.0, -12.0, 12.0).with_unit(" dB"),
+            fx_filter_mix: fraction("FX filter mix", 0.0),
+            fx_filter_mode: choice("FX filter mode", &["Low pass", "Band pass", "High pass", "Notch"]),
+            fx_filter_cutoff: FloatParam::new(
+                "FX filter cutoff",
+                6000.0,
+                FloatRange::Skewed { min: 20.0, max: 20000.0, factor: FloatRange::skew_factor(-2.5) },
+            )
+            .with_unit(" Hz"),
+            fx_filter_resonance: FloatParam::new(
+                "FX filter resonance",
+                0.8,
+                FloatRange::Skewed { min: 0.5, max: 16.0, factor: FloatRange::skew_factor(-2.0) },
+            )
+            .with_unit(" Q"),
+            fx_filter_drive: linear("FX filter drive", 1.0, 1.0, 8.0),
+        }
+    }
+}
+
 impl Default for WaveParams {
     fn default() -> Self {
         let table = crate::table::TableStore::default();
@@ -893,16 +991,7 @@ impl Default for WaveParams {
             sustain: fraction("Sustain", 0.75),
             release: seconds("Release", 0.22),
             level: fraction("Output level", 0.2),
-            filter_mode: IntParam::new("Filter mode", 0, IntRange::Linear { min: 0, max: 4 })
-                .with_value_to_string(Arc::new(|v| {
-                    ["Bypass", "Low pass", "Band pass", "High pass", "Notch"][v.clamp(0, 4) as usize].into()
-                }))
-                .with_string_to_value(Arc::new(|s| {
-                    ["Bypass", "Low pass", "Band pass", "High pass", "Notch"]
-                        .iter()
-                        .position(|v| v.eq_ignore_ascii_case(s.trim()))
-                        .map(|i| i as i32)
-                })),
+            filter_mode: choice("Filter mode", crate::filter::MODE_NAMES),
             cutoff: FloatParam::new(
                 "Filter cutoff",
                 12000.0,
@@ -923,7 +1012,7 @@ impl Default for WaveParams {
             )
             .with_unit(" x"),
             mod_depth: fraction("Modulation depth", 0.0),
-            warp_mode: choice("Phase warp", &["Off", "Bend", "Asymmetric", "Fold"]),
+            warp_mode: choice("Phase warp", crate::modulation::WARP_NAMES),
             warp_amount: fraction("Warp amount", 0.0),
             voice_mode: choice("Voice mode", &["Poly", "Mono", "Legato"]),
             glide: FloatParam::new(
@@ -950,7 +1039,7 @@ impl Default for WaveParams {
             osc_b_options: Default::default(),
             osc_c: OscillatorBParams { enabled: BoolParam::new("Oscillator C enabled", false), ..Default::default() },
             osc_c_options: Default::default(),
-            warp2_mode: choice("Second phase warp", &["Off", "Bend", "Asymmetric", "Fold"]),
+            warp2_mode: choice("Second phase warp", crate::modulation::WARP_NAMES),
             warp2_amount: fraction("Second warp amount", 0.0),
             sub_options: Default::default(),
             noise_pan: bipolar("Noise pan", 0.0),
@@ -992,6 +1081,7 @@ impl Default for WaveParams {
             source_b: Default::default(),
             source_c: Default::default(),
             sources: Default::default(),
+            effects_extended: Default::default(),
         }
     }
 }
@@ -1086,6 +1176,30 @@ impl WaveParams {
             compressor_ratio: value!(effects_extra.compressor_ratio),
             compressor_attack: value!(effects_extra.compressor_attack),
             compressor_release: value!(effects_extra.compressor_release),
+            ext_order: value!(effects_extended.ext_order).clamp(0, 119) as u8,
+            ext_pre: value!(effects_extended.ext_route) != 0,
+            flanger_mix: value!(effects_extended.flanger_mix),
+            flanger_rate: value!(effects_extended.flanger_rate),
+            flanger_depth: value!(effects_extended.flanger_depth),
+            flanger_feedback: value!(effects_extended.flanger_feedback),
+            crusher_mix: value!(effects_extended.crusher_mix),
+            crusher_bits: value!(effects_extended.crusher_bits),
+            crusher_downsample: value!(effects_extended.crusher_downsample),
+            crusher_drive: value!(effects_extended.crusher_drive),
+            stereo_mix: value!(effects_extended.stereo_mix),
+            stereo_width: value!(effects_extended.stereo_width),
+            stereo_haas: value!(effects_extended.stereo_haas),
+            stereo_mono_bass: value!(effects_extended.stereo_mono_bass),
+            mbcomp_mix: value!(effects_extended.mbcomp_mix),
+            mbcomp_amount: value!(effects_extended.mbcomp_amount),
+            mbcomp_low: value!(effects_extended.mbcomp_low),
+            mbcomp_mid: value!(effects_extended.mbcomp_mid),
+            mbcomp_high: value!(effects_extended.mbcomp_high),
+            fx_filter_mix: value!(effects_extended.fx_filter_mix),
+            fx_filter_mode: value!(effects_extended.fx_filter_mode),
+            fx_filter_cutoff: value!(effects_extended.fx_filter_cutoff),
+            fx_filter_resonance: value!(effects_extended.fx_filter_resonance),
+            fx_filter_drive: value!(effects_extended.fx_filter_drive),
         }
     }
 
@@ -1433,7 +1547,7 @@ mod tests {
 
     #[test]
     fn modulation_choice_labels_cover_the_frozen_ordinals() {
-        assert_eq!(SOURCE_V2.len(), 15);
+        assert_eq!(SOURCE_V2.len(), 17);
         assert_eq!(TARGET_V2.len(), 40);
         assert_eq!(DIVISIONS.len(), 15);
         let sources: HashSet<_> =

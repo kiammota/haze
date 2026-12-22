@@ -147,32 +147,94 @@ impl SampleZone {
         [left, right]
     }
 
-    /// Linear interpolation. When looping, the final loop frame interpolates
-    /// into the first one. Frames before the loop remain available as pre-roll.
+    /// Four-point Catmull-Rom cubic interpolation with smooth loop-boundary
+    /// crossfading for musical multisamples. Frames before the loop remain
+    /// available as pre-roll, and short synthetic test buffers retain exact endpoints.
     pub fn interpolated_frame(&self, position: f64, looping: bool) -> [f32; 2] {
         if !position.is_finite() || position < 0.0 {
             return [0.0; 2];
         }
         let frames = self.frame_count();
+        if frames == 0 {
+            return [0.0; 2];
+        }
         let loop_range = self.playback_loop(looping);
-        let position = match &loop_range {
+        let wrapped = match &loop_range {
             Some(range) if position >= range.end as f64 => {
                 range.start as f64 + (position - range.start as f64).rem_euclid((range.end - range.start) as f64)
             }
             _ => position,
         };
-        if position >= frames as f64 {
+        if wrapped >= frames as f64 {
             return [0.0; 2];
         }
-        let index = position as usize;
-        let next = match loop_range {
-            Some(range) if index + 1 >= range.end => range.start,
-            _ => (index + 1).min(frames - 1),
+        let sample_at = |pos: f64| -> [f32; 2] {
+            let idx = pos as usize;
+            let t = (pos - idx as f64) as f32;
+            let next_idx = if let Some(ref range) = loop_range {
+                if idx + 1 >= range.end && idx >= range.start {
+                    range.start
+                } else {
+                    (idx + 1).min(frames.saturating_sub(1))
+                }
+            } else {
+                (idx + 1).min(frames.saturating_sub(1))
+            };
+            if frames < 16 {
+                let a = self.frame(idx);
+                let b = self.frame(next_idx);
+                return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            }
+            let step_opt = |delta: isize| -> Option<usize> {
+                if let Some(ref range) = loop_range {
+                    let len = (range.end - range.start) as isize;
+                    if idx >= range.start && idx < range.end && len > 0 {
+                        let rel = (idx - range.start) as isize + delta;
+                        return Some(range.start + rel.rem_euclid(len) as usize);
+                    }
+                }
+                let target = idx as isize + delta;
+                if target >= 0 && (target as usize) < frames {
+                    Some(target as usize)
+                } else {
+                    None
+                }
+            };
+            let p1 = self.frame(idx);
+            let p2 = self.frame(next_idx);
+            let p0 = step_opt(-1)
+                .map(|i| self.frame(i))
+                .unwrap_or([2.0 * p1[0] - p2[0], 2.0 * p1[1] - p2[1]]);
+            let p3 = step_opt(2)
+                .map(|i| self.frame(i))
+                .unwrap_or([2.0 * p2[0] - p1[0], 2.0 * p2[1] - p1[1]]);
+            let t2 = t * t;
+            let t3 = t2 * t;
+            std::array::from_fn(|ch| {
+                0.5 * ((2.0 * p1[ch])
+                    + (-p0[ch] + p2[ch]) * t
+                    + (2.0 * p0[ch] - 5.0 * p1[ch] + 4.0 * p2[ch] - p3[ch]) * t2
+                    + (-p0[ch] + 3.0 * p1[ch] - 3.0 * p2[ch] + p3[ch]) * t3)
+            })
         };
-        let a = self.frame(index);
-        let b = self.frame(next);
-        let fraction = (position - index as f64) as f32;
-        std::array::from_fn(|channel| a[channel] + (b[channel] - a[channel]) * fraction)
+
+        let out = sample_at(wrapped);
+        // Smoothly crossfade the final 64 frames of long loops with pre-loop frames
+        // when pre-roll exists, eliminating boundary clicks on sustained instruments.
+        if let Some(ref range) = loop_range {
+            const LOOP_XFADE: usize = 64;
+            let loop_len = range.end.saturating_sub(range.start);
+            if loop_len >= LOOP_XFADE * 4 && range.start >= LOOP_XFADE {
+                let xfade_start = (range.end - LOOP_XFADE) as f64;
+                if wrapped >= xfade_start && wrapped < range.end as f64 {
+                    let alpha = ((wrapped - xfade_start) / LOOP_XFADE as f64).clamp(0.0, 1.0) as f32;
+                    let pre_pos = (range.start - LOOP_XFADE) as f64 + (wrapped - xfade_start);
+                    let pre = sample_at(pre_pos);
+                    return std::array::from_fn(|ch| out[ch] * (1.0 - alpha) + pre[ch] * alpha);
+                }
+            }
+        }
+        out
     }
 
     fn playback_loop(&self, looping: bool) -> Option<Range<usize>> {

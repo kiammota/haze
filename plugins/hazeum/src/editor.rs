@@ -62,6 +62,83 @@ pub(super) struct Control {
     pub kind: ControlKind,
 }
 
+fn target_modulation_depth(vals: &Vals, control_id: &str) -> f32 {
+    // Map control parameter IDs to TARGET_V2 ordinals (1..=39) for visual modulation indicators.
+    let target_idx: i32 = match control_id {
+        "position" => 1,
+        "level" => 3,
+        "cutoff" => 5,
+        "mod-depth" => 6,
+        "warp-amount" => 7,
+        "oa_fine" => 9,
+        "oa_lvl" => 10,
+        "oa_pan" => 11,
+        "detune" => 12,
+        "spread" => 13,
+        "oa_blend" => 14,
+        "ob_pos" => 15,
+        "ob_fine" => 17,
+        "ob_lvl" => 18,
+        "ob_pan" => 19,
+        "ob_det" => 20,
+        "ob_spr" => 21,
+        "ob_blend" => 22,
+        "oc_pos" => 23,
+        "oc_fine" => 25,
+        "oc_lvl" => 26,
+        "oc_pan" => 27,
+        "oc_det" => 28,
+        "oc_spr" => 29,
+        "oc_blend" => 30,
+        "mod-ratio" => 31,
+        "warp2-amount" => 32,
+        "resonance" => 33,
+        "f2_cutoff" => 34,
+        "f2_resonance" => 35,
+        "sub" => 36,
+        "sub_pan" => 37,
+        "noise" => 38,
+        "noise_pan" => 39,
+        _ => return 0.0,
+    };
+    let mut sum = 0.0_f32;
+    const LEGACY_ROUTES: [(&str, &str, &str, &str, &str); 4] = [
+        ("route1_source", "route1_target", "route1_source-v2", "route1_target-v2", "route1_amount"),
+        ("route2_source", "route2_target", "route2_source-v2", "route2_target-v2", "route2_amount"),
+        ("route3_source", "route3_target", "route3_source-v2", "route3_target-v2", "route3_amount"),
+        ("route4_source", "route4_target", "route4_source-v2", "route4_target-v2", "route4_amount"),
+    ];
+    for (src1, tgt1, src2, tgt2, amt) in LEGACY_ROUTES {
+        let s2 = vals.plain(src2).round() as i32;
+        let t2 = vals.plain(tgt2).round() as i32;
+        let s = if s2 == 0 { vals.plain(src1).round() as i32 } else { s2 - 1 };
+        let t = if t2 == 0 { vals.plain(tgt1).round() as i32 } else { t2 - 1 };
+        if s > 0 && t == target_idx {
+            sum += vals.plain(amt);
+        }
+    }
+    const EXT_ROUTES: [(&str, &str, &str); 12] = [
+        ("route5_source", "route5_target", "route5_amount"),
+        ("route6_source", "route6_target", "route6_amount"),
+        ("route7_source", "route7_target", "route7_amount"),
+        ("route8_source", "route8_target", "route8_amount"),
+        ("route9_source", "route9_target", "route9_amount"),
+        ("route10_source", "route10_target", "route10_amount"),
+        ("route11_source", "route11_target", "route11_amount"),
+        ("route12_source", "route12_target", "route12_amount"),
+        ("route13_source", "route13_target", "route13_amount"),
+        ("route14_source", "route14_target", "route14_amount"),
+        ("route15_source", "route15_target", "route15_amount"),
+        ("route16_source", "route16_target", "route16_amount"),
+    ];
+    for (src, tgt, amt) in EXT_ROUTES {
+        if vals.plain(src).round() as i32 > 0 && vals.plain(tgt).round() as i32 == target_idx {
+            sum += vals.plain(amt);
+        }
+    }
+    sum.clamp(-1.0, 1.0)
+}
+
 fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]) {
     let label = Font::new(11).bold();
     let value = Font::new(10);
@@ -74,15 +151,29 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
         match control.kind {
             ControlKind::Knob => {
                 let radius = (r.h * 0.22).min(r.w * 0.24).clamp(11.0, 23.0);
+                let norm = vals.norm(control.id);
                 ui::kit::eq::arc_knob(
                     c,
                     r.cx(),
                     r.y + radius + 5.0,
                     radius,
-                    vals.norm(control.id),
+                    norm,
                     t.accent,
                     ui::kit::State::default(),
                 );
+                let mod_depth = target_modulation_depth(vals, control.id);
+                if mod_depth.abs() > 0.005 {
+                    let bar_w = (r.w - 14.0).max(8.0);
+                    let bar_x = r.x + 7.0;
+                    let bar_y = r.y + 3.0;
+                    c.fill_rrect(Rect::new(bar_x, bar_y, bar_w, 3.0), 1.5, t.window_body);
+                    let start = (norm * bar_w).clamp(0.0, bar_w);
+                    let end = ((norm + mod_depth).clamp(0.0, 1.0) * bar_w).clamp(0.0, bar_w);
+                    let (lo, hi) = if start <= end { (start, end) } else { (end, start) };
+                    let color = if mod_depth >= 0.0 { t.accent } else { t.text_dim };
+                    c.fill_rrect(Rect::new(bar_x + lo, bar_y, (hi - lo).max(2.0), 3.0), 1.5, color);
+                    c.fill_rrect(Rect::new(bar_x + start - 1.0, bar_y - 0.5, 2.0, 4.0), 1.0, t.text);
+                }
                 c.text_center(label, Rect::new(r.x, r.bottom() - 34.0, r.w, 15.0), t.text, control.label);
                 c.text_center(
                     value,
@@ -272,6 +363,7 @@ enum FileRequest {
     Source { slot: usize, revision: u64, append: bool },
     PresetOpen,
     PresetSave,
+    PresetExport(crate::hzum::PresetKey),
 }
 
 impl FileRequest {
@@ -281,6 +373,7 @@ impl FileRequest {
             Self::Source { .. } => 4,
             Self::PresetOpen => 2,
             Self::PresetSave => 3,
+            Self::PresetExport(_) => 5,
         }
     }
 }
@@ -360,6 +453,7 @@ pub struct View {
     browser: browser::Browser,
     library: crate::library::Library,
     library_loaded: bool,
+    current_preset: Option<crate::hzum::PresetKey>,
     table_hash: Cell<((u64, u64), u64)>,
     ui_revision: u64,
     inline: bool,
@@ -404,7 +498,7 @@ impl View {
         if initial
             && state.params.preset_identity.lock().expect("preset lock poisoned").is_none()
             && let Some(entry) =
-                library.entries("", false).into_iter().find(|e| e.key().preset_id == crate::presets::FACTORY[0].id)
+                library.entries("", false).into_iter().find(|e| e.key().preset_id == crate::presets::INIT_PRESET_ID)
         {
             let identity = (
                 entry.key().container_id.clone(),
@@ -433,6 +527,7 @@ impl View {
             browser: Default::default(),
             library,
             library_loaded: false,
+            current_preset: None,
             table_hash: Cell::new(((u64::MAX, u64::MAX), 0)),
             ui_revision: 0,
             inline,
@@ -563,9 +658,9 @@ impl View {
                 ("mod-mode", "Modulation", Choice(&["Off", "Frequency", "Phase", "Ring"])),
                 ("mod-ratio", "Mod ratio", Knob),
                 ("mod-depth", "Mod depth", Knob),
-                ("warp-mode", "Warp 1", Choice(&["Off", "Bend", "Asymmetric", "Fold"])),
+                ("warp-mode", "Warp 1", Choice(crate::modulation::WARP_NAMES)),
                 ("warp-amount", "Warp 1 amount", Knob),
-                ("warp2-mode", "Warp 2", Choice(&["Off", "Bend", "Asymmetric", "Fold"])),
+                ("warp2-mode", "Warp 2", Choice(crate::modulation::WARP_NAMES)),
                 ("warp2-amount", "Warp 2 amount", Knob),
             ],
         }
@@ -849,6 +944,13 @@ impl View {
                 crate::library::ImportPreview::read(&path).map(JobResult::Preview)
             }),
             FileRequest::PresetSave => self.save_preset(path, replace),
+            FileRequest::PresetExport(key) => {
+                let library = self.library.clone();
+                self.spawn_job("Exporting preset...", move || {
+                    library.export(&path, &[key])?;
+                    Ok(JobResult::Saved(path.display().to_string()))
+                });
+            }
         }
     }
 
@@ -1078,7 +1180,37 @@ impl View {
             BrowserAction::Close => self.set_page(Page::Osc),
             BrowserAction::Open => self.request_file(FileRequest::PresetOpen),
             BrowserAction::Save => self.request_file(FileRequest::PresetSave),
-            BrowserAction::Load(key) => self.load_preset(key),
+            BrowserAction::Load(key) => {
+                self.current_preset = Some(key.clone());
+                self.load_preset(key);
+            }
+            BrowserAction::Export(key) => self.request_file(FileRequest::PresetExport(key)),
+            BrowserAction::Duplicate(key) => {
+                if !self.library_loaded {
+                    self.status = "Preset library is not ready".into();
+                    if self.import.is_none() {
+                        self.load_library();
+                    }
+                    return;
+                }
+                let mut library = self.library.clone();
+                self.spawn_job("Duplicating preset...", move || {
+                    library.duplicate_preset(&key)?;
+                    Ok(JobResult::Library(library, "Preset duplicated to User bank".into()))
+                });
+            }
+            BrowserAction::Prev => {
+                if let Some(key) = self.browser.adjacent_in_view(&self.library, self.current_preset.as_ref(), -1) {
+                    self.current_preset = Some(key.clone());
+                    self.load_preset(key);
+                }
+            }
+            BrowserAction::Next => {
+                if let Some(key) = self.browser.adjacent_in_view(&self.library, self.current_preset.as_ref(), 1) {
+                    self.current_preset = Some(key.clone());
+                    self.load_preset(key);
+                }
+            }
             BrowserAction::Favorite(key) => {
                 if !self.library_loaded {
                     self.status = "Preset library is not ready".into();
@@ -2019,7 +2151,7 @@ mod tests {
         view.set_page(Page::Mix);
         let r = control(&view, "filter-mode").rect;
         let out = click(&mut view, r.cx(), r.cy(), Button::Left);
-        assert!(matches!(&out[..], [Output::Menu { items, .. }, Output::Repaint] if items.len() == 5));
+        assert!(matches!(&out[..], [Output::Menu { items, .. }, Output::Repaint] if items.len() == crate::filter::MODE_NAMES.len()));
         let out = InlineEditor::input(&mut view, Input::MenuPick(3));
         assert!(matches!(&out[..], [
             Output::Gesture { phase: Gesture::Begin, .. }, Output::Param { id, .. },

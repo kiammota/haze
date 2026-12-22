@@ -15,11 +15,23 @@ pub fn context<'a>(settings: &'a Settings, tables: [&'a Wavetable; 3], rate: f64
 
 /// Render a fresh instance so that differences cannot be caused by voice history.
 pub fn render(settings: &Settings, tables: [&Wavetable; 3], rate: f64, factor: Factor, frames: usize) -> Vec<[f32; 2]> {
+    render_with_sources(settings, tables, None, rate, factor, frames)
+}
+
+/// Render a fresh instance with an optional sample bank snapshot for acoustic/multisample presets.
+pub fn render_with_sources(
+    settings: &Settings,
+    tables: [&Wavetable; 3],
+    sources: Option<&hazeum::sources::SourceSnapshot>,
+    rate: f64,
+    factor: Factor,
+    frames: usize,
+) -> Vec<[f32; 2]> {
     let mut renderer = Renderer::new(factor);
     renderer.set_mode(settings.voice_mode, |_| {});
     renderer.note_on(NOTE, 1.0, settings, |_| {});
     let (mut left, mut right) = (vec![0.0; frames], vec![0.0; frames]);
-    renderer.render(context(settings, tables, rate), (&mut left, &mut right), |_| {});
+    renderer.render(RenderContext { sources, ..context(settings, tables, rate) }, (&mut left, &mut right), |_| {});
     left.into_iter().zip(right).map(|(l, r)| [l, r]).collect()
 }
 

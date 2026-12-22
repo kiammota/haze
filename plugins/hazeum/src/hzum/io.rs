@@ -113,3 +113,87 @@ fn write_atomic_impl(path: &Path, container: &super::Container, replace: bool) -
     }
     Ok(())
 }
+
+
+/// Lightweight metadata-only summary of a single preset inside an `.hzum` bank.
+/// Indexed without decoding or materializing wavetable or multisample blobs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BankPresetSummary {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub tags: Vec<String>,
+    pub content_hash: String,
+}
+
+/// Lightweight metadata-only index of an `.hzum` bank container.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BankIndex {
+    pub id: String,
+    pub name: String,
+    pub categories: Vec<String>,
+    pub presets: Vec<BankPresetSummary>,
+}
+
+/// Indexes container and preset metadata from an `.hzum` byte slice without
+/// decoding the `presets` payloads or `resources` binary blobs.
+pub fn inspect_bank(bytes: &[u8]) -> Result<BankIndex, ValidationIssue> {
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err(ValidationIssue::fatal("$", "file_limit", "HZUM exceeds 256 MiB"));
+    }
+    let header = wire::header(bytes)?;
+    if header.version.major != 1 || header.flags != 0 {
+        return Err(ValidationIssue::fatal("schema_version", "unsupported", "Unsupported HZUM header"));
+    }
+    let body = value::decode(&bytes[HEADER_BYTES..], true)?;
+    let Value::Map(body) = body else {
+        return Err(ValidationIssue::fatal("$", "field_type", "Expected a map"));
+    };
+    let id = match body.get("id") {
+        Some(Value::String(s)) => s.clone(),
+        _ => return Err(ValidationIssue::fatal("id", "missing_field", "Missing container id")),
+    };
+    let name = match body.get("meta") {
+        Some(Value::Map(meta)) => match meta.get("name") {
+            Some(Value::String(s)) => s.clone(),
+            _ => return Err(ValidationIssue::fatal("meta.name", "missing_field", "Missing container name")),
+        },
+        _ => return Err(ValidationIssue::fatal("meta", "missing_field", "Missing container meta")),
+    };
+    let mut cat_map = std::collections::BTreeMap::<String, String>::new();
+    let mut categories = Vec::new();
+    if let Some(Value::Array(cats)) = body.get("categories") {
+        for cat in cats {
+            if let Value::Map(m) = cat
+                && let (Some(Value::String(cid)), Some(Value::String(cname))) = (m.get("id"), m.get("name"))
+            {
+                cat_map.insert(cid.clone(), cname.clone());
+                categories.push(cname.clone());
+            }
+        }
+    }
+    let mut presets = Vec::new();
+    if let Some(Value::Array(entries)) = body.get("index") {
+        for entry in entries {
+            let Value::Map(m) = entry else { continue };
+            let (Some(Value::String(pid)), Some(Value::String(pname)), Some(Value::String(hash))) =
+                (m.get("preset_id"), m.get("name"), m.get("content_hash"))
+            else {
+                continue;
+            };
+            let category = match m.get("category_id") {
+                Some(Value::String(cid)) => cat_map.get(cid).cloned().unwrap_or_else(|| "Uncategorized".into()),
+                _ => "Uncategorized".into(),
+            };
+            let tags = match m.get("tags") {
+                Some(Value::Array(items)) => items
+                    .iter()
+                    .filter_map(|v| if let Value::String(s) = v { Some(s.clone()) } else { None })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            presets.push(BankPresetSummary { id: pid.clone(), name: pname.clone(), category, tags, content_hash: hash.clone() });
+        }
+    }
+    Ok(BankIndex { id, name, categories, presets })
+}
