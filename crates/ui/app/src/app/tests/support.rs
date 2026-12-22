@@ -541,7 +541,9 @@ mod piano_keys {
         named(&mut app, NamedKey::ArrowRight, ALT, 2);
         assert_eq!(spans(&app), moved(2, 0));
         named(&mut app, NamedKey::ArrowUp, ALT, 1);
-        assert_eq!(spans(&app), moved(2, 0), "Alt+Up does nothing");
+        assert_eq!(spans(&app), moved(2, 12), "Alt+Up transposes an octave up");
+        named(&mut app, NamedKey::ArrowDown, ALT, 1);
+        assert_eq!(spans(&app), moved(2, 0), "Alt+Down transposes an octave down");
         named(&mut app, NamedKey::ArrowLeft, ALT, 3);
         assert_eq!(spans(&app), moved(0, 0), "Alt+Left stops at 0");
         named(&mut app, NamedKey::ArrowUp, CTRL | SHIFT, 1);

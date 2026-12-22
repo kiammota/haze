@@ -73,6 +73,21 @@ impl Geom {
         (at, end.max(at.saturating_add(1)), beat.max(1))
     }
 
+    /// 0-based bar index of `tick` on the pattern's bar grid.
+    pub fn bar_index(&self, tick: u32) -> u32 {
+        let mut count = 0u32;
+        for (i, &(start, bar, _)) in self.bars.iter().enumerate() {
+            let bar = bar.max(1);
+            let next = self.bars.get(i + 1).map_or(u32::MAX, |r| r.0);
+            if tick < next {
+                return count + tick.saturating_sub(start) / bar;
+            }
+            let span = next.saturating_sub(start);
+            count = count.saturating_add(span.div_ceil(bar));
+        }
+        count
+    }
+
     /// The bar lines before `end` ticks, with their bar numbers from 1.
     pub fn bar_lines(&self, end: f32) -> Vec<(u32, u32)> {
         let mut out = Vec::new();

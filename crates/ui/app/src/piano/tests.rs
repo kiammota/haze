@@ -548,3 +548,92 @@ fn auto_zoom_in_piano_roll() {
     }
     set_check(&AUTO_ZOOM_PIANO, false);
 }
+
+/// Checkered Piano Roll grid: natural vs sharp row differentiation, subtle beat alternation,
+/// line hierarchy, alignment with notes/ruler/keys across zooms, and partial-damage parity.
+#[test]
+fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
+    use crate::app::{App, Win};
+    use crate::playlist::Snap;
+    use crate::snap::EditorSnap;
+
+    let mut app = App::new(None);
+    app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+    app.state.z = vec![Win::PianoRoll];
+    app.state.selected_channel = 0;
+    app.state.piano.snap = EditorSnap::Grid(Snap::Line);
+    let ch = channel(&app.state).unwrap();
+    let note = Note { length: 96, key: 60, ..Note::step(ch, 96) };
+    pattern_mut(&mut app.state.session).notes = vec![note];
+
+    let mut canvas = ui::Canvas::new(1920, 1080, 1.0).expect("canvas");
+    app.paint(&mut canvas, None);
+    let grid = app.piano_grid.expect("piano grid");
+    center_keys(&mut app.state, grid.h);
+
+    let px_at = |c: &ui::Canvas, x: f32, y: f32| {
+        let p = c.pixmap.pixel(x.round() as u32, y.round() as u32).unwrap();
+        (p.red(), p.green(), p.blue())
+    };
+    let lum = |(r, g, b): (u8, u8, u8)| u16::from(r) + u16::from(g) + u16::from(b);
+
+    // Default zoom (96 px/beat): 4 distinct checkerboard tones + bar > beat > step line hierarchy.
+    app.state.piano.px_per_beat = 96.0;
+    app.paint(&mut canvas, None);
+    let g = app.piano_geom().unwrap();
+    let y_nat = g.y_of(62) + g.row / 2.0; // D5 (natural, no note)
+    let y_sharp = g.y_of(61) + g.row / 2.0; // C#5 (sharp, no note)
+    let nat_even = px_at(&canvas, g.x_of(36.0), y_nat);
+    let nat_odd = px_at(&canvas, g.x_of(132.0), y_nat);
+    let sharp_even = px_at(&canvas, g.x_of(36.0), y_sharp);
+    let sharp_odd = px_at(&canvas, g.x_of(132.0), y_sharp);
+    assert_ne!(nat_even, nat_odd, "even and odd beats differ on natural rows");
+    assert_ne!(sharp_even, sharp_odd, "even and odd beats differ on sharp rows");
+    assert!(lum(nat_even) > lum(sharp_even) && lum(nat_odd) > lum(sharp_odd), "natural rows stay lighter than sharps");
+    assert!(lum(nat_even) > lum(sharp_odd), "odd sharp beat stays darker than even natural beat");
+
+    // Visual line hierarchy on natural row: bar < beat < step division < cell fill.
+    let bar2_x = g.x_of(384.0).floor();
+    let beat2_x = g.x_of(96.0).floor();
+    let step1_x = g.x_of(24.0).floor();
+    let (p_bar, p_beat, p_step) = (px_at(&canvas, bar2_x, y_nat), px_at(&canvas, beat2_x, y_nat), px_at(&canvas, step1_x, y_nat));
+    assert!(lum(p_bar) < lum(p_beat), "bar {p_bar:?} < beat {p_beat:?}");
+    assert!(lum(p_beat) < lum(p_step), "beat {p_beat:?} < step {p_step:?}");
+    assert!(lum(p_step) < lum(nat_even), "step {p_step:?} (at x={step1_x}) < cell {nat_even:?}");
+
+    // Alignment across zooms: note rect edges align to the beat line and key row, and zoom preserves ticks.
+    for zoom in [12.0_f32, 48.0, 96.0, 192.0] {
+        app.state.piano.px_per_beat = zoom;
+        app.paint(&mut canvas, None);
+        let geom = app.piano_geom().unwrap();
+        let nr = geom.note_rect(&note).expect("note rect");
+        assert!((nr.x - geom.x_of(96.0)).abs() < 1e-4, "note x aligned at zoom {zoom}");
+        assert!((nr.y - geom.y_of(60)).abs() < 1e-4, "note y aligned at zoom {zoom}");
+        assert_eq!(notes(&app.state.session)[0], note, "zoom {zoom} preserves note ticks");
+    }
+
+    // Zoomed way out (12 px/beat): beat lines are omitted, checkerboard switches cleanly to bars.
+    app.state.piano.px_per_beat = 12.0;
+    app.paint(&mut canvas, None);
+    let g_low = app.piano_geom().unwrap();
+    let y_nat_low = g_low.y_of(62) + g_low.row / 2.0;
+    let bar1_beat1 = px_at(&canvas, g_low.x_of(48.0), y_nat_low);
+    let bar1_beat2 = px_at(&canvas, g_low.x_of(144.0), y_nat_low);
+    let bar2_beat1 = px_at(&canvas, g_low.x_of(384.0 + 48.0), y_nat_low);
+    assert_eq!(bar1_beat1, bar1_beat2, "beat lines/checkerboard hidden at very low zoom");
+    assert_ne!(bar1_beat1, bar2_beat1, "bar-level checkerboard alternates between bar 1 and bar 2");
+
+    // Localized damage repaint matches full repaint pixel-for-pixel with the checkered grid.
+    app.state.piano.px_per_beat = 96.0;
+    app.paint(&mut canvas, None);
+    let _ = app.take_damage();
+    let sub_rect = Rect::new(g.x_of(90.0), g.y_of(63), 120.0, g.row * 4.0);
+    app.damage_rect(sub_rect);
+    let damage = app.take_damage();
+    let Some(Some(rects)) = damage else { panic!("expected localized note damage") };
+    app.paint_region(&mut canvas, Some(&rects));
+    let mut full = ui::Canvas::new(1920, 1080, 1.0).expect("full canvas");
+    app.invalidate();
+    app.paint(&mut full, None);
+    assert_eq!(canvas.pixmap.data(), full.pixmap.data(), "localized repaint matches full checkered grid");
+}

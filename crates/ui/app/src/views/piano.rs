@@ -37,6 +37,11 @@ fn sub(t: &theme::Palette, c: Color, d: u8) -> Color {
     Color { r: c.r.saturating_sub(d), g: c.g.saturating_sub(d), b: c.b.saturating_sub(d), a: c.a }
 }
 
+/// Subtle alternate beat/bar column fill for the checkerboard pattern, derived from the row's fill colour.
+fn checker_alt(c: Color) -> Color {
+    if c.hsl().2 > 0.5 { c.shade(-0.025) } else { c.shade(0.015) }
+}
+
 /// The bar line colour at the theme's grid line strength (spec: ui/flstheme.md §3, PRGridContrast).
 fn bar_line(t: &theme::Palette) -> Color {
     t.pr_line(t.pr_bar)

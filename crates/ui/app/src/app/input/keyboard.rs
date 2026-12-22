@@ -247,13 +247,10 @@ impl App {
 
     /// Arrow keys in the piano roll (§9): Left/Right scroll; Shift+arrows move the selection (or
     /// every note) one snap unit (a tick without one, spec: ui/piano-snap.md §6) / semitone; Ctrl+Up/Down
-    /// move it an octave.
-    /// The arrows in the piano roll (spec: ui/piano-roll.md §11, ui/piano-keys.md §2 "Moving notes", §4 rules 8 and 9):
-    /// Shift moves the targets a key or a snap unit, Ctrl an octave, Alt a tick, Ctrl+Shift+Left / Right rotates them;
-    /// Left / Right alone scroll a bar.
+    /// and Alt+Up/Down transpose an octave (±12 semitones); Alt+Left/Right move a tick; Ctrl+Shift+Left/Right
+    /// rotate them; Left/Right alone scroll a bar.
     pub(in crate::app) fn piano_arrow(&mut self, k: crate::keys::NamedKey, ctrl: bool, alt: bool) {
         use crate::keys::NamedKey::*;
-        let Some(g) = self.piano_geom() else { return };
         let step = i64::from(crate::piano_snap::unit(&self.state).unwrap_or(1));
         let left = k == ArrowLeft;
         let (dt, dk) = match (k, ctrl, self.shift, alt) {
@@ -265,6 +262,8 @@ impl App {
                 return;
             }
             (ArrowLeft | ArrowRight, false, false, true) => (if left { -1 } else { 1 }, 0),
+            (ArrowUp, false, false, true) => (0, 12),
+            (ArrowDown, false, false, true) => (0, -12),
             (_, _, _, true) | (ArrowUp | ArrowDown, true, true, _) | (ArrowLeft | ArrowRight, true, false, _) => return,
             (ArrowUp, true, false, _) => (0, 12),
             (ArrowDown, true, false, _) => (0, -12),
@@ -273,6 +272,7 @@ impl App {
             (ArrowUp, false, true, _) => (0, 1),
             (ArrowDown, false, true, _) => (0, -1),
             (ArrowLeft | ArrowRight, false, false, _) => {
+                let Some(g) = self.piano_geom() else { return };
                 let d = if left { -1.0 } else { 1.0 };
                 let s = &mut self.state;
                 s.piano.scroll_x = (s.piano.scroll_x + d * g.bar as f32).max(0.0);
@@ -286,17 +286,19 @@ impl App {
         }
     }
 
-    /// The piano roll gets the editing keys: it is shown, no menu, Settings or playlist text box is open, and neither
-    /// the channel rack, the mixer nor the playlist is in front of it (`App::key` asks those first).
+    /// The piano roll gets the editing keys: it is shown, no menu, popup, Settings or playlist text box is open,
+    /// and (unless its own detached surface has focus) neither the channel rack, mixer, events editor nor playlist
+    /// is in front of it (`App::key` asks those first).
     pub(in crate::app) fn piano_keys(&self) -> bool {
         let s = &self.state;
         s.shown(Win::PianoRoll)
             && s.menu_open.is_none()
             && !s.settings.open
             && s.playlist.edit.is_none()
+            && s.playlist.popup.is_none()
             && s.rack.fill.is_none()
-            && !matches!(s.z.last(), Some(Win::ChannelRack | Win::Mixer))
-            && !self.pl_focus()
+            && (s.surface == Some(Win::PianoRoll)
+                || (!matches!(s.z.last(), Some(Win::ChannelRack | Win::Mixer | Win::Events)) && !self.pl_focus()))
     }
 }
 

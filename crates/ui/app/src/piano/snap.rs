@@ -75,6 +75,11 @@ fn grid_position(s: &State, g: &Geom, tick: f32, floor: bool) -> u32 {
     if !cell && f64::from(end) - f64::from(t) < (at - f64::from(t)).abs() { end } else { at as u32 }
 }
 
+/// Minimum logical pixel spacing between visual bar, beat, and subdivision lines.
+const MIN_BAR_PX: f64 = 14.0;
+const MIN_BEAT_PX: f64 = 16.0;
+const MIN_DIV_PX: f64 = 14.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GridLine {
     Bar,
@@ -82,39 +87,127 @@ pub enum GridLine {
     Division,
 }
 
-/// Visible grid lines, using the same bar-local intervals as note placement.
-/// Lines closer than four physical pixels are skipped by whole intervals.
-pub fn lines(s: &State, g: &Geom, left: f32, right: f32, scale: f32) -> Vec<(u32, GridLine)> {
-    let lo = g.tick_at(left).max(0.0) as u32;
+fn bar_stride(g: &Geom) -> u32 {
+    let bar_px = f64::from(g.bar.max(1)) * f64::from(g.ppt);
+    let mut stride = 1u32;
+    while bar_px * f64::from(stride) < MIN_BAR_PX {
+        let next = stride.saturating_mul(2);
+        if next == stride {
+            break;
+        }
+        stride = next;
+    }
+    stride
+}
+
+fn show_beats(g: &Geom, beat: u32, stride: u32) -> bool {
+    stride == 1 && f64::from(beat) * f64::from(g.ppt) >= MIN_BEAT_PX
+}
+
+/// Visual subdivision spacing in ticks for a bar, coarsened by powers of two until at least
+/// `MIN_DIV_PX` apart. Returns `None` when subdivisions would be denser than `MIN_DIV_PX` or do
+/// not evenly divide the beat.
+fn division_step(unit: f64, beat: u32, ppt: f64) -> Option<f64> {
+    if unit <= 0.0 || ppt <= 0.0 {
+        return None;
+    }
+    let beat_f = f64::from(beat.max(1));
+    let mut step = unit;
+    while step * ppt < MIN_DIV_PX {
+        step *= 2.0;
+        if step >= beat_f - 1e-6 {
+            return None;
+        }
+    }
+    if step >= beat_f - 1e-6 {
+        return None;
+    }
+    let ratio = beat_f / step;
+    ((ratio - ratio.round()).abs() < 1e-4).then_some(step)
+}
+
+/// Alternating beat (or bar-group, when zoomed out) tick intervals `[start, end)` overlapping `[left, right]`.
+pub fn checker_spans(g: &Geom, left: f32, right: f32) -> Vec<(u32, u32)> {
+    let lo = g.tick_at(left - 1.0).max(0.0) as u32;
     let hi = g.tick_at(right).max(0.0).ceil() as u32;
     let mut at = g.bar_at(lo).0;
+    let stride = bar_stride(g);
     let mut out = Vec::new();
-    let px = f64::from(g.ppt) * f64::from(scale.max(1.0));
     while at <= hi {
         let (_, end, beat) = g.bar_at(at);
-        if at >= lo {
-            out.push((at, GridLine::Bar));
-        }
-        let mut add = |unit: f64, kind| {
-            let stride = (4.0 / (unit * px)).ceil().max(1.0);
-            let step = unit * stride;
-            let first = ((f64::from(lo.saturating_sub(at)) / step).ceil() * step).max(step);
-            let mut rel = first;
-            while f64::from(at) + rel < f64::from(end) && f64::from(at) + rel <= f64::from(hi) + 0.5 {
-                let tick = (f64::from(at) + rel).round() as u32;
-                if tick > at && tick >= lo && (kind == GridLine::Beat || !(tick - at).is_multiple_of(beat)) {
-                    out.push((tick, kind));
+        let idx = g.bar_index(at);
+        if show_beats(g, beat, stride) {
+            let mut b = at.saturating_add(beat);
+            let step = beat.saturating_mul(2);
+            while b < end && b <= hi {
+                let b_end = b.saturating_add(beat).min(end);
+                if b_end > lo {
+                    out.push((b, b_end));
                 }
-                let next = rel + step;
-                if next <= rel {
+                if step == 0 {
                     break;
                 }
-                rel = next;
+                b = b.saturating_add(step);
             }
-        };
-        add(f64::from(beat), GridLine::Beat);
-        if let Some(unit) = interval(s, g, at) {
-            add(unit, GridLine::Division);
+        } else if (idx / stride.max(1)) % 2 == 1 && end > lo {
+            out.push((at, end));
+        }
+        if end <= at {
+            break;
+        }
+        at = end;
+    }
+    out
+}
+
+/// Whether `tick` falls inside an alternating checkerboard column.
+pub fn is_alt_tick(g: &Geom, tick: u32) -> bool {
+    let (at, _, beat) = g.bar_at(tick);
+    let stride = bar_stride(g);
+    if show_beats(g, beat, stride) {
+        (tick.saturating_sub(at) / beat.max(1)) % 2 == 1
+    } else {
+        (g.bar_index(at) / stride.max(1)) % 2 == 1
+    }
+}
+
+/// Visible grid lines, using the same bar-local intervals as note placement.
+/// Lines that would overcrowd at the current zoom are coarsened or hidden cleanly.
+pub fn lines(s: &State, g: &Geom, left: f32, right: f32, _scale: f32) -> Vec<(u32, GridLine)> {
+    let lo = g.tick_at(left - 1.0).max(0.0) as u32;
+    let hi = g.tick_at(right).max(0.0).ceil() as u32;
+    let mut at = g.bar_at(lo).0;
+    let stride = bar_stride(g);
+    let mut out = Vec::new();
+    while at <= hi {
+        let (_, end, beat) = g.bar_at(at);
+        let idx = g.bar_index(at);
+        if idx.is_multiple_of(stride) && at >= lo {
+            out.push((at, GridLine::Bar));
+        }
+        if show_beats(g, beat, stride) {
+            let mut b = at.saturating_add(beat);
+            while b < end && b <= hi {
+                if b >= lo {
+                    out.push((b, GridLine::Beat));
+                }
+                b = b.saturating_add(beat);
+            }
+            if let Some(step) = interval(s, g, at).and_then(|u| division_step(u, beat, f64::from(g.ppt))) {
+                let first = ((f64::from(lo.saturating_sub(at)) / step).ceil() * step).max(step);
+                let mut rel = first;
+                while f64::from(at) + rel < f64::from(end) && f64::from(at) + rel <= f64::from(hi) + 0.5 {
+                    let tick = (f64::from(at) + rel).round() as u32;
+                    if tick > at && tick >= lo && !(tick - at).is_multiple_of(beat) {
+                        out.push((tick, GridLine::Division));
+                    }
+                    let next = rel + step;
+                    if next <= rel {
+                        break;
+                    }
+                    rel = next;
+                }
+            }
         }
         if end <= at {
             break;
@@ -409,5 +502,66 @@ mod tests {
             l,
             "Stock note lengths,1/6 step,1/4 step,1/3 step,1/2 step,Step,1/6 beat,1/4 beat,1/3 beat,1/2 beat,Beat,Bar"
         );
+    }
+
+    #[test]
+    fn grid_lines_and_checker_adapt_to_zoom_without_overcrowding() {
+        let mut app = crate::app::App::new(None);
+        let s = &mut app.state;
+        s.session.project.project_mut_for_test().ppq = 96;
+        let ch = piano::channel(s).unwrap();
+        let placed = [
+            model::Note { length: 37, key: 60, ..model::Note::step(ch, 53) },
+            model::Note { length: 71, key: 64, ..model::Note::step(ch, 199) },
+        ];
+        piano::pattern_mut(&mut s.session).notes = placed.to_vec();
+        let rect = ui::Rect::new(0.0, 0.0, 1200.0, 400.0);
+
+        for snap in [Snap::Line, Snap::Step, Snap::SixthStep, Snap::QuarterStep, Snap::ThirdBeat, Snap::HalfBeat] {
+            s.piano.snap = EditorSnap::Grid(snap);
+            for zoom in [6.0, 12.0, 16.0, 24.0, 48.0, 96.0, 192.0, 384.0, 768.0] {
+                s.piano.px_per_beat = zoom;
+                let g = Geom::new(s, rect);
+                let out = lines(s, &g, rect.x, rect.right(), 1.0);
+                // Consecutive lines of any kind never crowd below the minimum logical spacing.
+                let mut sorted = out.clone();
+                sorted.sort_by_key(|&(t, _)| t);
+                for w in sorted.windows(2) {
+                    let dx = (w[1].0 - w[0].0) as f64 * f64::from(g.ppt);
+                    let min_gap = match (w[0].1, w[1].1) {
+                        (GridLine::Bar, GridLine::Bar) => MIN_BAR_PX,
+                        (GridLine::Beat | GridLine::Bar, GridLine::Beat | GridLine::Bar) => MIN_BEAT_PX,
+                        _ => MIN_DIV_PX,
+                    };
+                    assert!(
+                        dx + 1e-3 >= min_gap,
+                        "{snap:?} at zoom {zoom}: lines {:?} and {:?} only {dx:.2}px apart (< {min_gap})",
+                        w[0],
+                        w[1]
+                    );
+                }
+                if zoom < 16.0 {
+                    assert!(
+                        out.iter().all(|&(_, k)| k == GridLine::Bar),
+                        "{snap:?} at zoom {zoom}: beat/division lines must be hidden"
+                    );
+                } else {
+                    assert!(out.iter().any(|&(_, k)| k == GridLine::Beat), "{snap:?} at zoom {zoom}: beats visible");
+                }
+                // Checkerboard columns stay aligned to bars (low zoom) or beats (normal/high zoom).
+                let spans = checker_spans(&g, rect.x, rect.right());
+                assert!(!spans.is_empty(), "checkerboard spans present at zoom {zoom}");
+                for (a, b) in spans {
+                    if zoom < 16.0 {
+                        assert_eq!(a % g.bar, 0, "bar-level checker start at {zoom}");
+                    } else {
+                        assert_eq!(a % g.beat, 0, "beat-level checker start at {zoom}");
+                        assert_eq!(b - a, g.beat, "beat-level checker width at {zoom}");
+                    }
+                }
+                // Zoom never changes internal note positions or lengths.
+                assert_eq!(piano::notes(&s.session), &placed);
+            }
+        }
     }
 }

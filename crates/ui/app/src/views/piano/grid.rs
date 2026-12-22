@@ -188,19 +188,53 @@ pub(super) fn keyboard(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, lit: &[i32]
     ui.c.fill_rect(Rect::new(k.right() + 1.0, l.grid.y, 1.0, k.h), ui.t.s(0x000000));
 }
 
+/// Shade amount for a subdivision tick: half-beats stand out over steps, which stand out over finer lines.
+fn division_shade(g: &Geom, tick: u32) -> u8 {
+    let (bar_start, _, beat) = g.bar_at(tick);
+    let rel = tick.saturating_sub(bar_start);
+    if beat >= 2 && (rel * 2).is_multiple_of(beat) {
+        0x0e
+    } else if beat >= 4 && (rel * 4).is_multiple_of(beat) {
+        0x0a
+    } else {
+        0x06
+    }
+}
+
 /// Vertical step / beat / bar lines over `area`, in `line(fill)` colors per horizontal band.
-pub(super) fn columns(ui: &mut Ui, s: &State, g: &Geom, area: Rect, bands: &[(f32, f32, Color)], bar: Color) {
+pub(super) fn columns(
+    ui: &mut Ui,
+    s: &State,
+    g: &Geom,
+    area: Rect,
+    bands: &[(f32, f32, Color)],
+    bar: Color,
+    base_row: Color,
+    checker: bool,
+) {
+    let soft_bar = bar.mix(base_row, 0.18).with_alpha(bar.a);
     for (tick, kind) in crate::piano_snap::lines(s, g, area.x, area.right(), ui.c.scale()) {
         let x = g.x_of(tick as f32).floor();
-        if x < area.x || x >= area.right() {
+        if x + 1.0 <= area.x || x >= area.right() {
             continue;
         }
-        if kind == crate::piano_snap::GridLine::Bar {
-            ui.c.fill_rect(Rect::new(x, area.y, 1.0, area.h), bar);
-        } else {
-            let shade = if kind == crate::piano_snap::GridLine::Beat { 0x12 } else { 0x0a };
-            for &(y, h, c) in bands {
-                ui.c.fill_rect(Rect::new(x, y, 1.0, h), sub(ui.t, c, shade));
+        match kind {
+            crate::piano_snap::GridLine::Bar => {
+                let col = if g.bar_index(tick).is_multiple_of(4) { bar } else { soft_bar };
+                ui.c.fill_rect(Rect::new(x, area.y, 1.0, area.h), col);
+            }
+            crate::piano_snap::GridLine::Beat => {
+                for &(y, h, c) in bands {
+                    ui.c.fill_rect(Rect::new(x, y, 1.0, h), sub(ui.t, c, 0x14));
+                }
+            }
+            crate::piano_snap::GridLine::Division => {
+                let shade = division_shade(g, tick);
+                let alt = checker && crate::piano_snap::is_alt_tick(g, tick);
+                for &(y, h, c) in bands {
+                    let base = if alt { checker_alt(c) } else { c };
+                    ui.c.fill_rect(Rect::new(x, y, 1.0, h), sub(ui.t, base, shade));
+                }
             }
         }
     }
@@ -227,7 +261,7 @@ pub(super) fn grid(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, view: GridPaint
 
 /// The note-grid rows and columns, clipped to `clip` (`selecting` = the red time-selection tint). Rows of the pitch
 /// classes light in `spans` from each tick on take the light row colour, the others the dark one (spec:
-/// ui/piano-scale-highlighting.md §3).
+/// ui/piano-scale-highlighting.md §3). Alternating beat/bar columns add FL Studio's subtle checkerboard contrast.
 pub(super) fn grid_rows(
     ui: &mut Ui,
     s: &State,
@@ -253,23 +287,37 @@ pub(super) fn grid_rows(
         }
         ui.c.push_clip(part);
         let mut bands = Vec::with_capacity((hi - lo + 1).max(0) as usize);
+        let mut seps = Vec::with_capacity((hi - lo + 1).max(0) as usize);
         for key in lo..=hi {
             let y = snap(g.y_of(key));
             let bottom = snap(g.y_of(key) + g.row);
+            let h = (bottom - y - pixel).max(0.0);
             let pc = key.rem_euclid(12);
             let base = if light & 1 << pc != 0 { white } else { black };
             let fill = if view.lit.contains(&key) { base.mix(t.key_lit, 0.16) } else { base };
-            ui.c.fill_rect(Rect::new(gr.x, y, gr.w, bottom - y - pixel), fill);
-            // The line under B (the octave) is a little darker, more so with Note grid highlights off (§3).
+            ui.c.fill_rect(Rect::new(part.x, y, part.w, h), fill);
+            // The line under B (the octave boundary) is darker, more so with Note grid highlights off (§3).
             let d = match (pc, view.highlights) {
-                (11, true) => 0x0c,
-                (11, false) => 0x12,
+                (11, true) => 0x10,
+                (11, false) => 0x14,
                 _ => 0x0a,
             };
-            ui.c.fill_rect(Rect::new(gr.x, bottom - pixel, gr.w, pixel), sub(t, fill, d));
-            bands.push((y, bottom - y - pixel, fill));
+            bands.push((y, h, fill));
+            seps.push((bottom - pixel, sub(t, fill, d)));
         }
-        columns(ui, s, g, part, &bands, bar);
+        for (a, b) in crate::piano_snap::checker_spans(g, part.x, part.right()) {
+            let cx0 = g.x_of(a as f32).floor().max(part.x);
+            let cx1 = g.x_of(b as f32).floor().min(part.right());
+            if cx1 > cx0 {
+                for &(y, h, fill) in &bands {
+                    ui.c.fill_rect(Rect::new(cx0, y, cx1 - cx0, h), checker_alt(fill));
+                }
+            }
+        }
+        for (sy, col) in seps {
+            ui.c.fill_rect(Rect::new(part.x, sy, part.w, pixel), col);
+        }
+        columns(ui, s, g, part, &bands, bar, white, true);
         ui.c.pop_clip();
     }
 }

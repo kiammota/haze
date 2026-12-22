@@ -189,9 +189,11 @@ impl App {
             }
             return self.undo_key(alt);
         }
+        let detached_piano = self.state.surface == Some(Win::PianoRoll);
         // The event editor's keys while it is in front (spec: ui/event-editor.md §4).
         let s = &self.state;
-        if s.z.last() == Some(&Win::Events)
+        if !detached_piano
+            && s.z.last() == Some(&Win::Events)
             && s.menu_open.is_none()
             && !s.settings.open
             && s.playlist.edit.is_none()
@@ -202,7 +204,8 @@ impl App {
         }
         // The channel rack's keys while it is in front (spec: ui/channel-rack.md §20).
         let s = &self.state;
-        if (s.z.last() == Some(&Win::ChannelRack) || s.rack.fill.is_some())
+        if !detached_piano
+            && (s.z.last() == Some(&Win::ChannelRack) || s.rack.fill.is_some())
             && s.menu_open.is_none()
             && !s.settings.open
             && s.playlist.edit.is_none()
@@ -213,7 +216,8 @@ impl App {
         }
         // The mixer's keys while it is in front (spec: ui/mixer.md §2).
         let s = &self.state;
-        if s.z.last() == Some(&Win::Mixer)
+        if !detached_piano
+            && s.z.last() == Some(&Win::Mixer)
             && s.menu_open.is_none()
             && !s.settings.open
             && s.playlist.edit.is_none()
@@ -223,7 +227,7 @@ impl App {
             return;
         }
         // The playlist's editing keys when it is in front (spec: ui/playlist.md §5).
-        if self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
+        if !detached_piano && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
             return;
         }
         if let Some(cmd) = pattern_shortcut(key, ctrl, self.shift) {
@@ -356,7 +360,7 @@ impl App {
                 self.state.session.dirty = true;
             }
             Key::Named(k @ (NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::ArrowUp | NamedKey::ArrowDown))
-                if self.state.shown(Win::PianoRoll) =>
+                if self.piano_keys() =>
             {
                 self.piano_arrow(*k, ctrl, alt);
             }

@@ -682,3 +682,118 @@ fn piano_selection_ghosts_and_snap_grid_visual_fixture() {
     assert!(adaptive[1] < adaptive[0], "adaptive snap refines with zoom");
     assert_eq!(adaptive[2], f64::from(u32::from(app.state.session.project.ppq)) / 2.0);
 }
+
+/// Regression: Alt+Up / Alt+Down octave transposition for single/multiple selection, property
+/// preservation, MIDI/key bounds without interval deformation, Undo/Redo, and focus isolation.
+#[test]
+fn alt_arrow_octave_transposition_selection_bounds_undo_and_conflicts() {
+    use crate::keys::{Key, NamedKey};
+
+    let mut app = App::new(None);
+    app.state.session.project = crate::locked::Locked::new(test_project());
+    app.state.z = vec![Win::PianoRoll];
+    app.state.selected_channel = 0;
+    let ch = piano::channel(&app.state).unwrap();
+    let other = app.state.session.project.channels[1].index;
+
+    let mut custom = Note {
+        length: 72,
+        key: 60,
+        velocity: 87,
+        pan: 41,
+        release: 93,
+        mod_x: 150,
+        mod_y: 44,
+        fine_pitch: 112,
+        repeat: 2,
+        ..Note::step(ch, 48)
+    };
+    custom.set_slide(true);
+    let chord_e = Note { length: 36, key: 64, velocity: 105, ..Note::step(ch, 48) };
+    let chord_g = Note { length: 48, key: 67, velocity: 99, ..Note::step(ch, 96) };
+    let unselected = Note { length: 24, key: 55, velocity: 70, ..Note::step(ch, 192) };
+    let other_ch = Note { length: 48, key: 60, ..Note::step(other, 240) };
+    piano::pattern_mut(&mut app.state.session).notes = vec![custom, chord_e, chord_g, unselected, other_ch];
+
+    // Single selected note: preserves all properties and stays selected across consecutive calls.
+    app.state.piano.select(app.state.pattern(), ch, vec![0]);
+    app.key(&Key::Named(NamedKey::ArrowUp), false, true);
+    let notes = piano::notes(&app.state.session);
+    assert_eq!(notes[0], Note { key: 72, ..custom });
+    assert_eq!(notes[1..], [chord_e, chord_g, unselected, other_ch]);
+    assert_eq!(app.state.piano.selection(app.state.pattern(), Some(ch)), [0]);
+
+    app.key(&Key::Named(NamedKey::ArrowDown), false, true);
+    assert_eq!(piano::notes(&app.state.session)[0], custom);
+
+    // Multi-note selection: preserves harmonic intervals, consecutive repeats, and Undo/Redo.
+    app.state.piano.select(app.state.pattern(), ch, vec![0, 1, 2]);
+    let steps_before = app.state.session.history.len();
+    app.key(&Key::Named(NamedKey::ArrowUp), false, true);
+    app.key(&Key::Named(NamedKey::ArrowUp), false, true);
+    assert_eq!(app.state.session.history.len(), steps_before + 2);
+    let keys_of = |a: &App, idxs: &[usize]| -> Vec<u16> {
+        let ns = piano::notes(&a.state.session);
+        idxs.iter().map(|&i| ns[i].key).collect()
+    };
+    assert_eq!(keys_of(&app, &[0, 1, 2]), [84, 88, 91]);
+    assert_eq!(piano::notes(&app.state.session)[3], unselected);
+    assert_eq!(piano::notes(&app.state.session)[4], other_ch);
+    assert_eq!(app.state.piano.selection(app.state.pattern(), Some(ch)), [0, 1, 2]);
+
+    // Undo / Redo via Ctrl+Z / Ctrl+Shift+Z.
+    app.key(&Key::Character("z".into()), true, false);
+    assert_eq!(keys_of(&app, &[0, 1, 2]), [72, 76, 79]);
+    app.shift = true;
+    app.key(&Key::Character("z".into()), true, false);
+    app.shift = false;
+    assert_eq!(keys_of(&app, &[0, 1, 2]), [84, 88, 91]);
+    assert!(crate::history_ui::undo(&mut app.state).is_some());
+    assert!(crate::history_ui::undo(&mut app.state).is_some());
+    assert_eq!(keys_of(&app, &[0, 1, 2]), [60, 64, 67]);
+
+    // Bounds check: refused when any note in the selection would leave 0..=TOP_KEY, keeping intervals intact.
+    piano::pattern_mut(&mut app.state.session).notes = vec![
+        Note { length: 24, key: 60, ..Note::step(ch, 0) },
+        Note { length: 24, key: (piano::TOP_KEY - 5) as u16, ..Note::step(ch, 48) },
+    ];
+    app.state.piano.select(app.state.pattern(), ch, vec![0, 1]);
+    let hist_top = app.state.session.history.len();
+    app.key(&Key::Named(NamedKey::ArrowUp), false, true);
+    assert_eq!(keys_of(&app, &[0, 1]), [60, (piano::TOP_KEY - 5) as u16], "intervals preserved at top bound");
+    assert_eq!(app.state.session.history.len(), hist_top, "refused move adds no undo step");
+
+    piano::pattern_mut(&mut app.state.session).notes = vec![
+        Note { length: 24, key: 5, ..Note::step(ch, 0) },
+        Note { length: 24, key: 60, ..Note::step(ch, 48) },
+    ];
+    app.state.piano.select(app.state.pattern(), ch, vec![0, 1]);
+    let hist_bot = app.state.session.history.len();
+    app.key(&Key::Named(NamedKey::ArrowDown), false, true);
+    assert_eq!(keys_of(&app, &[0, 1]), [5, 60], "intervals preserved at bottom bound");
+    assert_eq!(app.state.session.history.len(), hist_bot, "refused move adds no undo step");
+
+    // Focus / handler conflict checks: ChannelRack, Mixer, Playlist, and open menus must not transpose PianoRoll.
+    piano::pattern_mut(&mut app.state.session).notes = vec![Note { length: 24, key: 60, ..Note::step(ch, 0) }];
+    app.state.piano.select(app.state.pattern(), ch, vec![0]);
+    for z in [
+        vec![Win::PianoRoll, Win::ChannelRack],
+        vec![Win::PianoRoll, Win::Mixer],
+        vec![Win::PianoRoll, Win::Playlist],
+    ] {
+        app.state.z = z.clone();
+        app.key(&Key::Named(NamedKey::ArrowUp), false, true);
+        assert_eq!(piano::notes(&app.state.session)[0].key, 60, "blocked when {z:?} is in front");
+    }
+    app.state.z = vec![Win::PianoRoll];
+    app.state.menu_open = Some(0);
+    app.key(&Key::Named(NamedKey::ArrowUp), false, true);
+    assert_eq!(piano::notes(&app.state.session)[0].key, 60, "blocked when menu bar is open");
+    app.state.menu_open = None;
+
+    // Works when PianoRoll is back in front, even with typing keyboard enabled.
+    app.toggle_typing();
+    app.key(&Key::Named(NamedKey::ArrowUp), false, true);
+    assert_eq!(piano::notes(&app.state.session)[0].key, 72);
+    app.toggle_typing();
+}
