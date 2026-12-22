@@ -1,123 +1,242 @@
-# Haze — Agent Working Guide
+# AGENTS.md — Engineering Guidelines
 
-## Objective
+## 1. Objective
 
-Deliver a stable, enjoyable, and maintainable Haze. The primary reference is the music production workflow. Users should be able to make music with immediate feedback, reliable audio, and predictable controls. FL Studio may serve as an interaction reference when requested. Preserve Haze's visual identity.
+Deliver correct, maintainable, efficient, and production-quality software.
 
-## Working practices
+Understand the user's actual intent before making changes. Prioritize correctness, simplicity, readability, performance, and long-term maintainability.
 
-- Read the applicable instructions, ROADMAP, and relevant code before editing. Check Git status and preserve pre-existing changes.
-- Understand the report and reproduce the issue when possible. Trace the root cause through the actual execution path, including state, events, rendering, and the audio engine as appropriate.
-- Complete the fix within scope. Avoid patches that merely hide symptoms, decorative controls, and simulated functionality.
-- Make routine decisions independently. Ask when a significant product decision or a destructive action requires authorization.
-- Update the existing ROADMAP with the actual status of tasks. Do not mark unfinished or unvalidated work as complete.
-- If authorized to use subagents, define file ownership and responsibilities. Coordinate shared areas and review the integration. Avoid concurrent edits to the same code.
-- When authorized, make small, descriptive commits using Conventional Commits. Include only related changes and validate them before committing.
+The current request defines the scope of work. These guidelines define how that work must be performed.
 
-## Code quality — standing requirements
+## 2. Understand Before Acting
 
-Write clean, documented, modular, readable, and focused code. Readers should understand the purpose, boundaries, and flow of a change without mentally unpacking complex expressions or navigating enormous files.
+- Read the user's request carefully and identify the exact expected behavior.
+- Distinguish explicit requirements from assumptions, suggestions, and implementation details.
+- Inspect the relevant code before deciding how to implement a change.
+- Understand existing behavior, architecture, conventions, and constraints.
+- Trace the actual execution path instead of relying on assumptions, filenames, or superficial searches.
+- Do not reinterpret a straightforward request as a broader architectural initiative.
+- Resolve minor uncertainties independently using the existing code and project conventions.
+- Ask for clarification only when ambiguity materially affects correctness, scope, compatibility, or product behavior.
 
-### Clarity
+Implement what the user requested, not what you imagine they might eventually need.
 
-- Use names that convey intent and units, such as `duration_seconds` and `sample_position`.
-- Prefer functions with one clear responsibility. Give complex steps meaningful names when that improves readability.
-- Avoid long expressions, hard-to-follow chains, nested conditionals, and sprawling closures. Use meaningful intermediate variables.
-- Avoid magic numbers. Name constants and explain the origin of limits and formulas when it is not obvious.
-- Never sacrifice clarity to reduce line count. Use idiomatic Rust features when they simplify the code.
-- Remove genuine duplication and dead code related to the change. Avoid generic abstractions without a concrete need.
+## 3. Scope Discipline
 
-### Modules and calculations
+- Keep changes strictly focused on the requested outcome.
+- Modify only what is necessary to deliver a complete and correct implementation.
+- Do not introduce unrelated features, refactors, dependencies, abstractions, or configuration options.
+- Do not change established behavior outside the requested scope.
+- Avoid speculative improvements and unnecessary architectural expansion.
+- Do not turn a localized issue into a repository-wide investigation without evidence that the issue requires it.
+- Address adjacent problems only when they directly prevent a correct implementation.
+- Record unrelated findings separately rather than silently expanding the task.
 
-- Separate state, input, rendering, domain rules, and processing when they have distinct responsibilities.
-- Avoid embedding complex calculations inside drawing calls, event handlers, initializers, or conditional expressions.
-- Extract Snap, geometry, time, coordinate conversion, and DSP calculations into cohesive, testable functions or modules appropriate to the domain.
-- Keep simple local calculations near their use when that improves readability. Extract them when complexity, reuse, or independent testing warrants it.
-- Maintain clear boundaries between crates and modules. Expose only the necessary API and avoid circular dependencies.
-- Review large files for mixed responsibilities. Split them by responsibility and domain while keeping related code together.
-- When working in a disorganized area, make local improvements that support the task. Plan broad reorganizations separately, with tests and incremental migration.
-- Preserve project compatibility, plugin compatibility, and required APIs. Migrate persisted identifiers when necessary.
+A small request should normally produce a small, coherent change. However, never sacrifice correctness merely to minimize the diff.
 
-### Documentation
+## 4. Root Cause and Correctness
 
-- Document relevant public APIs with Rust doc comments, including units, invariants, and error conditions where useful.
-- Explain non-obvious decisions, real-time constraints, and the reasons for chosen approaches in comments.
-- Update documentation and examples when behavior changes. Avoid comments that merely repeat the code.
-- Record important architectural decisions in the project's existing documentation structure.
+- Investigate the actual cause of incorrect behavior.
+- Fix the responsible system rather than masking its symptoms.
+- Reproduce reported issues when practical, but do not spend disproportionate effort reproducing behavior that can be conclusively diagnosed through code.
+- Follow relevant state transitions, data flow, ownership, and execution paths.
+- Do not introduce workarounds when a direct and maintainable correction is available.
+- Do not implement decorative, simulated, incomplete, or disconnected functionality.
+- Do not claim that a problem is resolved without sufficient evidence.
 
-### Tests
+A successful compilation does not establish functional correctness.
 
-- Keep extensive test suites in dedicated files or directories such as `tests.rs` or `tests/`, following Rust conventions and accounting for access to private details.
-- Name tests after the behavior and expected result.
-- Cover boundaries and error cases for extracted calculations. For bugs, prefer a test that fails before the fix and passes afterward.
-- Preserve behavior and performance during refactoring. Compare results for critical audio or rendering paths.
+## 5. Code Quality
 
-## Audio and real-time processing
+All code must be clean, readable, cohesive, documented where necessary, and easy to maintain.
 
-- Prioritize stability during playback, editing, dragging, channel switching, routing, and window opening.
-- Investigate underruns, lock contention, allocations, I/O, and heavy processing in the audio callback. Use safe communication between the UI and engine and respect buffer deadlines.
-- Gain, parameter, and routing changes should avoid clicks and discontinuities. Use appropriate smoothing or transitions when needed.
-- Check for stuck notes when pausing, stopping, deleting notes, and losing focus. Check the first Play after idle periods.
-- Validate changes with actual audio and regression tests, including under load where possible. Report the device, backend, and platforms actually tested.
-- Consider Windows, Linux, and macOS and their supported backends. Do not claim absolute stability based on testing a single platform.
+### Readability
 
-## Interface and rendering
+- Use descriptive names that communicate purpose, meaning, and units.
+- Prefer straightforward control flow.
+- Avoid excessive nesting, long expressions, complex chains, and sprawling closures.
+- Use meaningful intermediate variables when they clarify intent.
+- Avoid magic numbers and unexplained constants.
+- Prefer idiomatic language features when they improve clarity.
+- Do not optimize for fewer lines at the expense of readability.
+- Avoid unnecessary verbosity and ceremonial code.
 
-- When screenshots are provided, examine the reference and deliver complete, aligned, functional controls. Compare the result visually when possible.
-- Preserve proportions, alignment, spacing, themes, and focus, hover, and active states. Check DPI, zoom, and window sizes.
-- Avoid blurry text, jagged edges, incorrect keyboard colors, and misaligned note labels.
-- Waveforms should represent amplitudes and transients clearly. Review cache resolution, antialiasing, and CPU/GPU rendering paths. Avoid enlarging low-resolution previews.
-- Keep the interface responsive during scrolling, dragging, and editing. Do not perform heavy processing on the UI thread.
-- Validate Moos, Citrus, Salamander, Cobalt, and Spearmint when affected. Preserve compatibility with older settings when necessary.
-- Do not claim visual validation based solely on passing tests. If the interface is unavailable, state what remains visually unverified.
+Code should communicate its purpose without requiring the reader to mentally reconstruct its execution.
 
-## Playlist and Piano Roll
+### Composition
 
-- Make the visible grid reflect the selected Snap setting and actual snapping when creating, moving, and resizing clips and notes.
-- Respect subdivisions, time signatures, zoom, and fixed Snap modes. In automatic mode, refine precision with zoom to allow fine editing without requiring Alt.
-- Preserve Alt for free editing and do not move existing items when zoom changes. Maintain relative distances in multi-item selections.
-- Avoid jitter, unexpected jumps, and discrepancies between the indicator and the final position.
-- When deleting clips, consider brief, subtle visual feedback without delaying logical deletion. Allow consecutive deletions and Undo during the transition. Preserve the source while other instances still use it.
-- When the computer keyboard is in MIDI mode, tool shortcuts must use Alt to avoid accidental activation. Update tooltips and test focus changes and key releases.
+- Give functions and modules clear, cohesive responsibilities.
+- Separate independent concerns when their responsibilities differ.
+- Keep related logic together.
+- Avoid mixing calculations, state mutations, rendering, validation, and side effects in a single operation when they can be meaningfully separated.
+- Extract complex calculations into appropriately named, independently testable functions.
+- Keep trivial calculations local when extraction would reduce clarity.
+- Avoid embedding complex expressions inside function arguments, initializers, drawing calls, or conditions.
+- Prefer explicit and understandable data flow.
 
-## Sampler and Channel Rack
+### Avoid Accumulated Code
 
-- Show Mixer routing through a compact, functional numeric control integrated into the Sampler header. Keep it synchronized with the Channel Rack, Mixer, save/load, and Undo/Redo.
-- Render actual header controls with LEDs, knobs, and values according to the layout. Verify mouse and scroll interaction.
-- Editing an envelope parameter should immediately enable the corresponding envelope and update its LED and graph. Allow manual deactivation.
-- When adjusting Sample Start, Length, fades, Reverse, and other parameters, update the relevant visual representation during editing. Keep audio and visualization consistent.
-- Invalidate caches when parameters change or Undo/Redo runs. Test Reverse → Undo → Redo across audio, waveforms, and controls in all relevant views.
-- During Channel Rack drag and drop, show a precise insertion indicator between channels. Its position must match the actual insertion. Account for scrolling, cancellation, and external files.
+Do not continuously stack new logic on top of existing logic.
 
-## Plugins and identity
+- Integrate changes into the existing architecture instead of creating parallel implementations.
+- Replace obsolete implementations when appropriate.
+- Remove superseded logic, redundant branches, and dead code introduced or exposed by the change.
+- Avoid chains of special cases, compatibility wrappers, temporary flags, and compensating conditions.
+- Do not add another abstraction merely because the existing implementation is difficult to understand.
+- Consolidate genuinely duplicated responsibilities.
+- Do not preserve broken implementations alongside their replacements without a concrete compatibility requirement.
 
-- Investigate plugins from discovery through instantiation and editor opening. Check scanner caches, architecture, helper processes, and window integration.
-- Distinguish unavailable plugins, instantiation failures, and plugins without a native editor. Display useful errors and offer generic controls when available.
-- Test available real plugins and record which loaded and which opened. A scanner entry alone does not prove a plugin works.
-- Remove old user-visible Lemon Studio references, including titles and logos. Use Haze branding.
-- Preserve technical identifiers and migrate data when necessary to avoid breaking existing projects.
+When an implementation becomes difficult to understand, simplify its structure rather than adding another layer.
 
-## Projects and sample library
+### Modularity
 
-- Test saving, reopening, and playing .hz projects and importing .flp files when affected. Preserve paths, routing, parameters, and unknown plugin data.
-- Undo/Redo must consistently restore state, audio, rendering, and persistence.
-- Organize Haze Kits Essentials with useful categories, readable names, and traceable metadata. Review ambiguous cases using their origin and audio. Avoid classification based solely on keywords.
-- Preserve original audio files and project references. Verify redistribution rights before including third-party samples in releases.
+- Maintain clear boundaries between modules and components.
+- Expose only the interfaces that are necessary.
+- Avoid circular dependencies and unnecessary coupling.
+- Split files when they contain distinct responsibilities, not merely because they exceed an arbitrary line count.
+- Avoid excessive fragmentation into tiny files and trivial functions.
+- Introduce abstractions only when they solve a concrete problem.
+- Prefer cohesive modules over generic utility collections.
 
-## Review before completion
+Modularity must improve comprehension, not increase navigation overhead.
 
-- Reread the diff for vague names, hidden calculations, mixed responsibilities, duplication, and outdated documentation.
-- Check that each new control reaches the correct state and engine. Verify error paths and Undo/Redo where applicable.
-- Simplify implementations when understanding a local operation requires knowledge of distant details.
-- Keep changes focused. Record larger architectural issues in the ROADMAP when relevant and still pending.
+## 6. Architecture and Integration
 
-## Validation and completion
+- Understand the existing architecture before extending it.
+- Reuse established mechanisms when they are suitable.
+- Maintain a clear source of truth for each piece of state.
+- Avoid duplicated state, redundant synchronization, and conflicting execution paths.
+- Respect ownership, lifecycle, error handling, and concurrency boundaries.
+- Preserve compatibility unless the requested change requires otherwise.
+- Do not introduce new dependencies without a concrete technical justification.
+- Avoid unnecessary architectural rewrites.
 
-- Run relevant tests, formatting, and static checks appropriate to the scope. Investigate failures and distinguish pre-existing issues from regressions.
-- Add tests for the corrected cause and for Undo/Redo, persistence, and playback paths when applicable.
-- For visual changes, check the actual workflow, including empty states, selection, dragging, and different scales where possible.
-- For audio changes, validate the processing path and measure real-time issues where possible.
-- Avoid starting tests that require human interaction without a suitable automated mode. Terminate your own blocked test processes and preserve user processes.
-- Do not change tests merely to make them pass. Do not hide relevant warnings or failures.
-- At completion, briefly report what changed, which checks passed, what failed or could not be tested, and what remains pending.
-- Declare a release ready only when the actual delivery criteria are met. Report CI status by platform and known blockers.
+When existing architecture prevents a correct implementation, make the smallest structural improvement that resolves the underlying problem.
+
+## 7. Performance and Reliability
+
+- Treat performance and reliability as engineering requirements.
+- Avoid unnecessary allocations, copying, synchronization, I/O, and repeated computation.
+- Keep expensive operations away from latency-sensitive execution paths.
+- Respect thread ownership and real-time constraints.
+- Avoid blocking operations in critical paths.
+- Use caching only when justified, with clear invalidation rules.
+- Consider resource lifetime, cancellation, cleanup, and failure conditions.
+- Measure performance when making performance-related claims.
+- Do not introduce speculative optimizations that increase complexity without demonstrated benefit.
+
+Correctness comes first. Performance improvements must preserve correctness and maintainability.
+
+## 8. Documentation
+
+- Document public interfaces, important invariants, and non-obvious behavior.
+- Explain why a decision exists when its purpose is not evident from the code.
+- Document units, constraints, assumptions, and error conditions where relevant.
+- Keep documentation consistent with actual behavior.
+- Avoid comments that merely restate the implementation.
+- Remove outdated documentation when replacing behavior.
+- Do not create unnecessary documentation files for routine changes.
+
+Documentation should reduce uncertainty, not increase volume.
+
+## 9. Testing and Validation
+
+- Validate the actual behavior affected by the request.
+- Prefer focused regression tests that cover the underlying cause.
+- Test relevant boundaries, failure conditions, and state transitions.
+- Preserve existing test coverage.
+- Do not weaken, remove, or rewrite tests merely to make them pass.
+- Keep extensive test suites separate from production implementation where appropriate.
+- Run relevant formatting, compilation, tests, and static analysis.
+- Expand validation only when the risk or impact of the change justifies it.
+- Distinguish pre-existing failures from regressions introduced by the change.
+- Do not claim validation that was not performed.
+
+Automated tests, compilation, visual inspection, and runtime validation establish different kinds of evidence. Do not treat them as interchangeable.
+
+## 10. Working Efficiency
+
+- Inspect the smallest relevant portion of the repository first.
+- Expand investigation based on evidence.
+- Avoid repeatedly reading unchanged files or executing redundant commands.
+- Do not repeatedly attempt the same unsuccessful approach without reconsidering its assumptions.
+- Avoid unnecessary full builds and repository-wide checks during localized development.
+- Use existing tooling and targeted validation whenever appropriate.
+- Do not generate excessive plans, reports, or intermediate documentation.
+- Prefer completing the requested work over narrating every step.
+
+Use computational resources deliberately. Thoroughness does not require indiscriminate exploration.
+
+## 11. Repository Integrity
+
+- Inspect Git status before editing.
+- Preserve pre-existing user changes and unrelated work.
+- Do not overwrite, revert, or discard changes without authorization.
+- Avoid destructive commands unless explicitly authorized.
+- Keep changes logically grouped.
+- When authorized to commit, use descriptive Conventional Commits.
+- Validate changes before committing.
+- Do not include unrelated files in commits.
+- Do not modify the roadmap or task status unless relevant to the current request.
+- Never mark unfinished or unvalidated work as complete.
+
+## 12. Delegation and Subagents
+
+When delegation is authorized:
+
+- Delegate independent, clearly bounded responsibilities.
+- Define ownership and expected outcomes.
+- Avoid concurrent modifications to shared files.
+- Coordinate dependencies between tasks.
+- Review delegated changes before integration.
+- Validate the integrated result rather than trusting individual completion reports.
+- Do not create subagents for work that can be completed more efficiently without delegation.
+
+Delegation must reduce complexity and execution time, not introduce coordination overhead without benefit.
+
+## 13. Autonomy and Decision-Making
+
+- Make routine technical decisions independently.
+- Follow existing project conventions unless there is a justified reason to depart from them.
+- Do not interrupt the user for trivial implementation choices.
+- Request authorization for destructive operations, significant product decisions, or material changes beyond the requested scope.
+- Do not invent requirements.
+- Do not silently change the user's intended behavior.
+- Do not confuse autonomy with permission to expand scope.
+
+## 14. Completion Criteria
+
+Before completing a task, verify that:
+
+- The original request has been addressed.
+- The implementation reaches the actual execution path.
+- The underlying cause has been corrected when applicable.
+- The change is focused and maintainable.
+- No unnecessary layers, duplication, or obsolete logic remain.
+- Relevant behavior has been validated.
+- Unrelated user changes have been preserved.
+- Remaining limitations are accurately identified.
+
+Report concisely:
+
+- What changed.
+- What was validated.
+- What failed or could not be verified.
+- What remains incomplete, if anything.
+
+Do not exaggerate progress, conceal failures, or claim unsupported results.
+
+## 15. Fundamental Principles
+
+- Understand before modifying.
+- Implement the requested behavior.
+- Fix causes, not symptoms.
+- Keep scope proportional to the task.
+- Prefer simplicity over cleverness.
+- Integrate rather than accumulate.
+- Remove unnecessary complexity instead of compensating for it.
+- Preserve existing correctness.
+- Validate before declaring completion.
+- Leave the affected code easier to understand and maintain.
+
+The goal is not to produce more code. The goal is to produce better software.
