@@ -151,6 +151,17 @@ impl App {
                     self.damage_win(win);
                 }
             }
+            if let Some(ref mut ghost) = self.state.browser_drag
+                && ghost.wave.is_none()
+                && let Some(path) = ghost.wave_path.clone()
+            {
+                let wave = self.state.session.samples.display_wave(&self.state.session.settings, &path);
+                ghost.attach_wave(wave.as_ref());
+                if ghost.wave.is_some() {
+                    let bounds = crate::views::drag_preview::ghost_bounds(ghost, self.state.screen);
+                    self.damage_rect(bounds);
+                }
+            }
         }
         let mut completed = self.drop_imports.drain();
         if self.modal_open() {

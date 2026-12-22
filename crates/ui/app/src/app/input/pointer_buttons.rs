@@ -719,6 +719,9 @@ impl App {
                 self.state.browser_drag = None;
                 self.state.drag_on = None;
                 self.state.drop_on = None;
+                self.state.drop_status = Default::default();
+                self.state.drop_track = None;
+                self.state.motion.get_mut().end_drag();
                 return self.invalidate();
             }
             return self.browser_drop(item, started);
@@ -727,6 +730,8 @@ impl App {
             self.drag.take_if(|d| matches!(d, Drag::RackChannel { .. }))
         {
             self.state.drop_on = None;
+            self.state.drop_status = Default::default();
+            self.state.drop_track = None;
             if started {
                 let (x, y) = self.mouse;
                 if self.top_hit(x, y).and_then(|h| h.win) == Some(Win::ChannelRack)

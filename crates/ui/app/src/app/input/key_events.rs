@@ -84,6 +84,8 @@ impl App {
             self.drag = None;
             self.stop_playlist_drag_scroll();
             self.state.drop_on = None;
+            self.state.drop_status = Default::default();
+            self.state.drop_track = None;
             self.pressed = None;
             return;
         }

@@ -11,6 +11,7 @@ pub mod channel_win;
 pub mod container;
 pub mod data_folder;
 pub mod factory_folder;
+pub mod drag_preview;
 pub mod dialog;
 pub mod menus;
 pub mod midi_form;

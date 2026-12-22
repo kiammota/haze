@@ -66,6 +66,7 @@ pub(crate) struct Preview {
     pub(crate) name: String,
     pub(crate) track: u16,
     pub(crate) tick: u32,
+    pub(crate) precise_tick: f64,
     pub(crate) len_ticks: Option<u32>,
     pub(crate) wave: Option<std::rc::Rc<crate::playlist::Wave>>,
     /// Existing clip index when hovering to replace a clip's linked sample globally.
@@ -78,6 +79,7 @@ impl PartialEq for Preview {
             && self.name == other.name
             && self.track == other.track
             && self.tick == other.tick
+            && self.precise_tick == other.precise_tick
             && self.len_ticks == other.len_ticks
             && self.wave.is_some() == other.wave.is_some()
             && self.replace_clip == other.replace_clip

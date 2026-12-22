@@ -184,13 +184,13 @@ pub(super) fn send_sample(s: &mut crate::app::State, path: &str, label: &str) ->
     Some(format!("Sent {label} to the selected channel"))
 }
 
-/// Minimum and maximum logical pixel width for the unified playlist drop placement preview.
-/// Even a multi-minute song stays capped at `DROP_PREVIEW_MAX_W` (matching FL Studio).
+/// Minimum sliver width for short one-shot cues and fallback placeholder width before async decode finishes.
 pub const DROP_PREVIEW_MIN_W: f32 = 8.0;
 pub const DROP_PREVIEW_MAX_W: f32 = 160.0;
 
 /// Unified geometry for the playlist drop placement preview, shared by internal Browser drags
-/// and external OS file drops. When `len_ticks` is `None` (before decoding), uses `DROP_PREVIEW_MAX_W`.
+/// and external OS file drops. When `len_ticks` is known, preserves true clip duration (clipped to grid);
+/// when `None` (before decoding completes), falls back to `DROP_PREVIEW_MAX_W`.
 pub fn playlist_drop_rect_geom(
     g: &pl::PGeom,
     grid: Rect,
@@ -218,11 +218,14 @@ pub fn playlist_drop_rect_precise(
     if bottom <= top || available < 1.0 {
         return None;
     }
-    let raw_w = match len_ticks {
-        Some(n) => (g.x64(tick + f64::from(n.max(1))) as f32 - x0).max(0.0),
-        None => DROP_PREVIEW_MAX_W,
+    let min_w = DROP_PREVIEW_MIN_W.min(available);
+    let w = match len_ticks {
+        Some(n) => {
+            let raw_w = (g.x64(tick + f64::from(n.max(1))) as f32 - x0).max(0.0);
+            raw_w.max(min_w).min(available)
+        }
+        None => DROP_PREVIEW_MAX_W.max(min_w).min(available),
     };
-    let w = raw_w.clamp(DROP_PREVIEW_MIN_W, DROP_PREVIEW_MAX_W).min(available);
     (w > 0.0).then(|| Rect::new(x0, top + 1.0, w, (bottom - top - 2.0).max(0.0)))
 }
 

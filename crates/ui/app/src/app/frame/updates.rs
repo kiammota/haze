@@ -99,27 +99,17 @@ impl App {
         crate::clip_colors_ui::of(&self.state.fl_theme())
     }
 
-    /// The mixer's cables swing until still: step them and repaint where they were and are.
-    /// The interface's motions (`crate::motion`): what last paint drew moving is painted again, the drag tag swings
-    /// after the mouse, and closed menus open afresh next time.
+    /// The mixer's cables and active UI transitions (`crate::motion`): what last paint drew moving is painted again,
+    /// and closed menus open afresh next time.
     pub(in crate::app) fn motion_tick(&mut self) {
         let s = &mut self.state;
-        let drag = s.browser_drag.as_ref().map(|(_, x, y)| (*x, *y));
         s.note_closed_menus();
-        let tag = s.motion.get_mut().tag_tick(drag);
         let live_len = self.state.motion.get_mut().damage().len();
         for i in 0..live_len {
             let l = self.state.motion.get_mut().damage()[i];
             match l.win {
                 None => self.damage_rect(l.r),
                 w => self.mark_detached(w),
-            }
-        }
-        if let Some(r) = tag {
-            match self.state.drag_on.filter(|&w| self.state.is_detached(w)) {
-                // The drag tag over a detached window swings there.
-                Some(w) => self.mark_detached(Some(w)),
-                None => self.damage_rect(r),
             }
         }
     }

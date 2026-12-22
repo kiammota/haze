@@ -62,15 +62,15 @@ fn a_browser_drag_lights_where_it_would_drop() {
     let frames = settle(&mut app, &mut c, &mut whole, "the preview fading in", |c| {
         seen += usize::from(c.pixmap.pixel(spot_x, spot_y) != before)
     });
-    assert!(frames >= 7, "it fades in: {frames} frames");
-    assert!(seen > 3, "the preview shows: {seen}");
+    assert!(frames >= 3, "it fades in crisply: {frames} frames");
+    assert!(seen > 1, "the preview shows: {seen}");
     let on = c.pixmap.pixel(spot_x, spot_y);
     assert_ne!(on, before, "the preview glows");
     // Off the playlist, nothing takes it: it fades out.
     app.mouse_move(src.cx() + 30.0, src.cy() + 10.0);
     assert!(app.state.drop_on.is_none());
     let frames = settle(&mut app, &mut c, &mut whole, "the preview fading out", |_| {});
-    assert!(frames >= 12, "it fades out: {frames} frames");
+    assert!(frames >= 4, "it fades out crisply: {frames} frames");
     assert_eq!(c.pixmap.pixel(spot_x, spot_y), before, "and leaves nothing");
     // Released over the playlist, it goes too.
     app.mouse_move(drop_x, grid.y + 8.0);
@@ -434,8 +434,8 @@ fn a_detached_windows_fade_goes_on_past_its_paints() {
 #[test]
 fn nothing_of_the_drag_tag_shows_above_its_card() {
     use crate::anim::Level;
-    use crate::motion::TAG_PIN;
     use crate::views::browser::{rows, Item};
+    use crate::views::drag_preview::CARD_PIN;
     let mut c = Canvas::new(1600, 900, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -450,13 +450,12 @@ fn nothing_of_the_drag_tag_shows_above_its_card() {
     let pi = rows(&app.state).iter().position(|r| r.item == Item::Pattern(1)).expect("pattern row");
     let src = hit_rect(&app, &Action::BrowserRow(pi));
     let grid = app.pl_grid().expect("grid");
-    // At Off it hangs straight, with no shadow.
     crate::anim::set_level(Level::Off);
     app.mouse_move(src.cx(), src.cy());
     app.mouse_down();
     app.mouse_move(src.cx() + 30.0, src.cy());
     let (x, y) = (grid.x + 200.0, grid.y + 40.0);
-    let top = (y + TAG_PIN.1).round() as u32 - 1;
+    let top = (y + CARD_PIN.1).round() as u32 - 1;
     let above = |c: &Canvas| {
         (x as u32 - 60..x as u32 + 60)
             .map(|x| c.pixmap.pixel(x, top).map(|p| (p.red(), p.green(), p.blue())))

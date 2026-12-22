@@ -171,7 +171,7 @@ pub struct App {
     /// Invalidates preview decodes when a drag changes path or leaves the window.
     pub(in crate::app) external_preview_generation: u64,
     /// Decoded duration and peaks for the active external audio drag.
-    pub(in crate::app) external_preview_data: Option<crate::file_drop::PreviewData>,
+    pub(crate) external_preview_data: Option<crate::file_drop::PreviewData>,
     /// Snapped Playlist destination painted as a non-committing audio-clip ghost.
     pub(in crate::app) external_drop_preview: Option<crate::file_drop::Preview>,
     /// Last edge-scroll update during a Channel Rack drag.

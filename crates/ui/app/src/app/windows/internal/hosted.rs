@@ -426,6 +426,14 @@ fn button(btn: sampler::Btn) -> api::Button {
 }
 
 impl crate::app::App {
+    /// Whether the inline hosted editor for `row` accepts dropped audio files.
+    pub(crate) fn hosted_accepts_file_drop(&self, row: usize) -> bool {
+        let Some(editor) = self.state.editor_host.inline(row) else { return false };
+        let editor = editor.borrow();
+        let InlineEditor::Plugin(plugin) = &*editor else { return false };
+        plugin.view.accepts_file_drop()
+    }
+
     /// Deliver a dropped file to an editor under the pointer if it accepts files.
     pub(crate) fn hosted_drop_file(&mut self, path: &std::path::Path) -> bool {
         let Some(crate::app::Win::Hosted(row)) = self.top_hit(self.mouse.0, self.mouse.1).and_then(|h| h.win) else {

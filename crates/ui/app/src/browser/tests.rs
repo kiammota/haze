@@ -540,18 +540,19 @@ fn search_hit_testing_and_word_bounds() {
 }
 
 #[test]
-fn playlist_drop_preview_is_capped_and_unified() {
+fn playlist_drop_preview_reflects_real_duration_and_snapping() {
     let app = App::new(None);
     let grid = Rect::new(100.0, 50.0, 900.0, 400.0);
     let g = pl::PGeom::new(&app.state, grid);
-    // A 3-minute track at 130 BPM must be capped to DROP_PREVIEW_MAX_W.
     let ppq = u32::from(app.state.session.project.ppq.max(1));
-    let three_min_ticks = (180.0 * 130.0 / 60.0 * f64::from(ppq)) as u32;
-    let long_r = playlist_drop_rect_geom(&g, grid, 1, 0, Some(three_min_ticks)).expect("long preview");
-    assert_eq!(long_r.w, DROP_PREVIEW_MAX_W);
-    // Unknown length (external OS drag before decoding) produces the exact same rect.
+    // A multi-bar sample (4 bars at current zoom) renders at its exact clip width, not clipped to 160 px.
+    let four_bars = ppq * 4 * 4;
+    let four_bar_r = playlist_drop_rect_geom(&g, grid, 1, 0, Some(four_bars)).expect("4-bar preview");
+    let expected_w = (g.x64(f64::from(four_bars)) as f32 - g.x64(0.0) as f32).min(grid.w);
+    assert!((four_bar_r.w - expected_w).abs() < 0.01 && four_bar_r.w > DROP_PREVIEW_MAX_W);
+    // Unknown length before async decode uses the placeholder width.
     let ext_r = playlist_drop_rect_geom(&g, grid, 1, 0, None).expect("external preview");
-    assert_eq!(ext_r, long_r);
+    assert_eq!(ext_r.w, DROP_PREVIEW_MAX_W);
     // Very short one-shot still respects DROP_PREVIEW_MIN_W.
     let short_r = playlist_drop_rect_geom(&g, grid, 1, 0, Some(1)).expect("short preview");
     assert!(short_r.w >= DROP_PREVIEW_MIN_W && short_r.w <= DROP_PREVIEW_MAX_W);

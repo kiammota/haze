@@ -279,19 +279,24 @@ impl App {
         self.invalidate();
     }
 
-    /// Mouse moved while an item is pressed: start the drag, move the label.
+    /// Mouse moved while an item is pressed: start the drag, track cursor 1:1, and update target feedback.
     pub fn browser_drag_move(&mut self, label: String, m0: (f32, f32), started: bool, item: Item) {
+        use crate::views::drag_preview::{ghost_bounds, DragGhost, DragKind};
         let (x, y) = self.mouse;
         if !started && (x - m0.0).hypot(y - m0.1) < DRAG_START {
             return;
         }
+        let first_frame = !started || self.state.browser_drag.is_none();
         if !started {
             self.drag = Some(Drag::Transfer { item: item.clone(), label: label.clone(), m0, started: true });
+        }
+        if first_frame {
+            self.state.motion.get_mut().begin_drag_appear();
         }
         if let Item::Sample(path) = &item {
             self.transfer_sample_preview(path);
         }
-        let target = self.drop_target(&item);
+        let (target, status, track) = self.drop_target_info(&item);
         if target != self.state.drop_on {
             for (w, r) in [self.state.drop_on, target].into_iter().flatten() {
                 if self.state.is_detached(w) {
@@ -302,11 +307,47 @@ impl App {
             }
             self.state.drop_on = target;
         }
-        if let Some((_, ox, oy)) = self.state.browser_drag {
-            self.damage_rect(view::ghost_rect(ox, oy));
+        if track != self.state.drop_track || (track.is_some() && status != self.state.drop_status) {
+            if self.state.is_detached(Win::Playlist) {
+                self.mark_detached(Some(Win::Playlist));
+            } else {
+                self.damage_win(Win::Playlist);
+            }
         }
-        self.state.browser_drag = Some((label, x, y));
-        self.damage_rect(view::ghost_rect(x, y));
+        self.state.drop_status = status;
+        self.state.drop_track = track;
+
+        let wave_path = match &item {
+            Item::Sample(path) => Some(path.clone()),
+            Item::Channel(row) => self
+                .state
+                .session
+                .project
+                .channels
+                .get(*row)
+                .and_then(|c| c.sample_path.clone()),
+            _ => None,
+        };
+        let mut ghost = if let Some(mut existing) = self.state.browser_drag.take() {
+            self.damage_rect(ghost_bounds(&existing, self.state.screen));
+            existing.label = label;
+            existing.x = x;
+            existing.y = y;
+            existing.status = status;
+            existing
+        } else {
+            DragGhost::new(label, x, y, DragKind::from_item(&item), wave_path.clone())
+        };
+        if ghost.wave.is_none() {
+            if let Some(preview_wave) = self.external_preview_data.as_ref().map(|d| &d.wave) {
+                ghost.attach_wave(Some(preview_wave));
+            } else if let Some(ref wp) = wave_path {
+                let wave = self.state.session.samples.display_wave(&self.state.session.settings, wp);
+                ghost.attach_wave(wave.as_ref());
+            }
+        }
+        self.damage_rect(ghost_bounds(&ghost, self.state.screen));
+        self.state.browser_drag = Some(ghost);
         self.update_playlist_drag_scroll();
     }
 
@@ -321,11 +362,15 @@ impl App {
         self.stop_playlist_drag_scroll();
         let s = &mut self.state;
         let on = s.drag_on.filter(|&w| s.is_detached(w));
-        if let Some((label, x, y)) = s.browser_drag.take() {
-            s.motion.get_mut().tag_fall(label, x, y, on);
+        if let Some(ghost) = s.browser_drag.take() {
+            s.motion.get_mut().begin_drag_cancel(ghost, on);
+        } else {
+            s.motion.get_mut().end_drag();
         }
         s.drag_on = None;
         s.drop_on = None;
+        s.drop_status = Default::default();
+        s.drop_track = None;
         self.mark_detached(on);
         self.invalidate();
         true

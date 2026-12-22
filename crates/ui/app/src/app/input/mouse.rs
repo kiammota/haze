@@ -352,6 +352,11 @@ impl App {
                         .map(|r| (Win::ChannelRack, r));
                     if self.state.drop_on != next {
                         self.state.drop_on = next;
+                        self.state.drop_status = if next.is_some() {
+                            crate::views::drag_preview::DropStatus::Valid
+                        } else {
+                            Default::default()
+                        };
                         self.damage_win(Win::ChannelRack);
                     }
                 }

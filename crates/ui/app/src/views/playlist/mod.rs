@@ -211,6 +211,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
         ui.c.fill_rect(pixel_rect(grid_x, grid.right(), gy, bottom, scale), t.pl_line(t.grid_gap));
     }
+    super::drag_preview::paint_playlist_track_row_highlight(ui, s, &g, grid);
     // Time selection (§7).
     if let Some((a, b)) = s.playlist.range {
         let (x0, x1) = (g.x_of(a as f32), g.x_of(b as f32));
@@ -345,47 +346,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     resize_zones(ui, s, Win::Playlist, outer);
 }
 
-/// External OS file drop preview delegates directly to the unified playlist drop preview used by Browser drags,
-/// or highlights the hovered audio clip when replacing its channel sample.
+/// External OS file and Browser sample drop preview delegates to `drag_preview::paint_playlist_sample_preview`.
 fn external_drop_preview(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect, preview: &crate::file_drop::Preview) {
-    if let Some(clip_idx) = preview.replace_clip {
-        if let Some(clip) = pl::clips(&s.session).get(clip_idx) {
-            let r = g.clip_rect(clip).intersect(&grid);
-            if !r.is_empty() {
-                let c = ui.t.accent;
-                ui.c.push_clip(grid);
-                ui.c.fill_rect(r, c.with_alpha(32));
-                ui.c.stroke_rrect(r.inset(0.5), 1.5, 1.5, c.with_alpha(220));
-                ui.c.pop_clip();
-            }
-        }
-        return;
-    }
-    if let Some(r) = crate::browser::playlist_drop_rect_geom(g, grid, preview.track, preview.tick, preview.len_ticks) {
-        crate::views::browser::paint_playlist_drop_preview(ui, r, 1.0);
-        if let Some(wave) = &preview.wave {
-            let width = r.w.ceil().max(1.0) as usize;
-            let middle = r.y + r.h * 0.5;
-            let amplitude = (r.h * 0.42).max(1.0);
-            let colour = ui.t.glyph.with_alpha(190);
-            ui.c.push_clip(r.intersect(&grid));
-            for column in 0..width {
-                let start = column * wave.peaks.len() / width;
-                let end = ((column + 1) * wave.peaks.len() / width).max(start + 1).min(wave.peaks.len());
-                let Some((low, high)) = wave.range(start, end) else { continue };
-                let x = r.x + column as f32 + 0.5;
-                ui.c.line(
-                    x,
-                    middle - high.clamp(-1.0, 1.0) * amplitude,
-                    x,
-                    middle - low.clamp(-1.0, 1.0) * amplitude,
-                    1.0,
-                    colour,
-                );
-            }
-            ui.c.pop_clip();
-        }
-    }
+    super::drag_preview::paint_playlist_sample_preview(ui, s, g, grid, preview);
 }
 
 mod geometry;

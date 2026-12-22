@@ -18,9 +18,10 @@ use std::time::{Duration, Instant};
 use model::Clip;
 use ui::{Canvas, Layer, Rect, Sprite};
 
-use crate::anim::{self, Level, Pendulum, Spring, Tween};
+use crate::anim::{self, Level, Spring, Tween};
 use crate::app::Win;
 use crate::plugin_palette::Row;
+use crate::views::drag_preview::{self, DragGhost};
 
 /// What can be open at once and appears and goes the same way: a popup menu, its submenu, a menu bar dropdown and the
 /// plugin palette.
@@ -68,6 +69,9 @@ const GLIDE_HZ: f64 = 15.5;
 /// Hover helpers fade in over 120 ms and out over 200 ms (§4.6).
 const HOVER_IN: f64 = 0.120;
 const HOVER_OUT: f64 = 0.200;
+/// Drag drop-target highlights respond quickly so fast pointer movement never lags behind.
+const DROP_GLOW_IN: f64 = 0.055;
+const DROP_GLOW_OUT: f64 = 0.075;
 /// A menu behind its open submenu shows at this opacity (General ▸ Display ▸ Transparent menus, spec: ui/animations.md
 /// §4.2), going there and back in this time.
 const MENU_BEHIND: f32 = 0.7;
@@ -103,13 +107,9 @@ const FLASH_PEAK: f32 = 0.22;
 const FLASH_ATTACK: f64 = 0.12;
 /// A loading sweep crosses a clip every 1.2 s (§4.8).
 pub const SWEEP: Duration = Duration::from_millis(1200);
-/// The drag tag: where it hangs from (below and right of the mouse), its height, and how wide it may grow (§4.1).
-pub const TAG_PIN: (f32, f32) = (12.0, 14.0);
-pub const TAG_H: f32 = 24.0;
-pub const TAG_MAX_W: f32 = 220.0;
-/// A cancelled drag's tag falls 48 px and fades out over 400 ms (FL's: about 47 px and 400 ms).
-const FALL: Duration = Duration::from_millis(400);
-const FALL_DROP: f32 = 48.0;
+/// Drag card opacity transitions: brief in-place fades that never affect cursor tracking.
+const DRAG_APPEAR: Duration = Duration::from_millis(65);
+const DRAG_CANCEL: Duration = Duration::from_millis(80);
 /// Deleted clips show a brief luminous red outline for 250 ms. The project no longer contains them.
 const RIPPLE_TIME: f64 = 0.250;
 /// Limit temporary drawing records when many clips are removed at once.
@@ -145,9 +145,10 @@ pub struct Motion {
     glows: Vec<Glow>,
     /// The palette's list as last painted and its rows on their way.
     list: PaletteList,
-    tag: Option<Tag>,
-    /// The tag of a cancelled drag, falling away.
-    fall: Option<Fall>,
+    /// Brief initial opacity fade-in when a drag starts (position always follows cursor 1:1).
+    drag_appear: Option<Instant>,
+    /// Brief in-place opacity fade-out after cancelling a drag.
+    drag_cancel: Option<DragCancel>,
     hovers: Vec<Hover>,
     flash: Option<Flash>,
     /// When loading sweeps started (they all go in step).
@@ -303,20 +304,9 @@ struct Glide {
     last: Instant,
 }
 
-/// The drag tag's swing.
-struct Tag {
-    pend: Pendulum,
-    level: Level,
-    last: Instant,
-}
-
-/// A cancelled drag's tag: its name, the mouse it hung from, its angle then, its window (None: the main one) and
-/// when it was let go.
-struct Fall {
-    label: String,
-    x: f32,
-    y: f32,
-    angle: f32,
+/// In-place opacity fade-out of a cancelled drag preview card.
+struct DragCancel {
+    ghost: DragGhost,
     win: Option<Win>,
     at: Instant,
 }
@@ -411,7 +401,7 @@ impl Motion {
     pub fn over_frame(&self, win: Option<Win>) -> bool {
         self.takes.iter().any(|t| t.win == win)
             || self.ghosts.iter().any(|g| g.win == win)
-            || self.fall.as_ref().is_some_and(|f| f.win == win)
+            || self.drag_cancel.as_ref().is_some_and(|c| c.win == win)
             || (win.is_none() && !self.glows.is_empty())
             || !self.ripples.is_empty()
             || !self.clip_glides.is_empty()
@@ -419,7 +409,7 @@ impl Motion {
 
     /// Whether anything still moves: the shell keeps ticking at animation rate.
     pub fn moving(&self) -> bool {
-        !self.live.is_empty() || !self.ripples.is_empty() || self.tag.as_ref().is_some_and(|t| t.pend.moving())
+        !self.live.is_empty() || !self.ripples.is_empty()
     }
 
     // ------------------------------------------------------------------------------------------------ menus
@@ -810,63 +800,62 @@ impl Motion {
         Some(Rect::new(x, y, w, h))
     }
 
-    // ------------------------------------------------------------------------------------------------ drag tag
+    // ------------------------------------------------------------------------------------------------ drag preview
 
-    /// The tick: the drag tag follows the mouse at (`x`, `y`) (None: nothing is dragged). It swings from Polished up
-    /// (spec: ui/animations.md §4.1); below, it hangs rigid. Returns where to paint again when it moved.
-    pub fn tag_tick(&mut self, at: Option<(f32, f32)>) -> Option<Rect> {
-        let level = anim::level();
-        let Some((x, y)) = at.filter(|_| !anim::instant() && level >= Level::Polished) else {
-            self.tag = None;
-            return None;
-        };
-        let now = anim::now();
-        let t = match &mut self.tag {
-            Some(t) if t.level == level => t,
-            t => t.insert(Tag { pend: Pendulum::new(level), level, last: now }),
-        };
-        let dt = since(now, t.last);
-        t.last = now;
-        let was = t.pend.moving();
-        t.pend.update(f64::from(x), dt);
-        // The frame it comes to rest on is painted too.
-        (was || t.pend.moving()).then(|| tag_reach(x, y))
+    /// Starts the brief initial opacity fade-in for a newly picked up drag card.
+    pub fn begin_drag_appear(&mut self) {
+        self.drag_cancel = None;
+        self.drag_appear = (!anim::instant()).then(anim::now);
     }
 
-    /// The drag tag's angle (radians, clockwise on screen): 0 hanging straight down.
-    pub fn tag_angle(&self) -> f32 {
-        // The pendulum's angle is positive with the card's bottom to the right, which is a turn the other way.
-        self.tag.as_ref().map_or(0.0, |t| -(t.pend.theta as f32))
+    /// Ends drag fade state cleanly on drop or reset.
+    pub fn end_drag(&mut self) {
+        self.drag_appear = None;
+        self.drag_cancel = None;
     }
 
-    /// A browser drag was cancelled with the tag `label` hanging from the mouse at (`x`, `y`) of window `win` (None:
-    /// the main one): from Subtle up it falls away, fading out, at the angle it had (spec: ui/animations.md §4.1). At
-    /// Off it is gone at once.
-    pub fn tag_fall(&mut self, label: String, x: f32, y: f32, win: Option<Win>) {
-        let angle = self.tag_angle();
-        self.tag = None;
-        self.fall = (!anim::instant()).then(|| Fall { label, x, y, angle, win, at: anim::now() });
-    }
-
-    /// The falling tag, if one falls in window `win` this frame: its name, where it hangs from now, its angle and
-    /// opacity. Where it falls is painted again until it is gone.
-    pub fn falling(&mut self, win: Option<Win>) -> Option<(String, f32, f32, f32, f32)> {
-        let f = self.fall.as_ref().filter(|f| f.win == win)?;
-        let u = since(anim::now(), f.at) / anim::level().dur(FALL).as_secs_f64();
-        let area = tag_reach(f.x, f.y);
-        let area = Rect::new(area.x, area.y, area.w, area.h + FALL_DROP);
+    /// Current opacity multiplier [0.45..=1.0] for the active drag card (never alters position).
+    pub fn drag_appear_alpha(&mut self, area: Rect) -> f32 {
+        let Some(at) = self.drag_appear else { return 1.0 };
+        let dur = anim::level().dur(DRAG_APPEAR).as_secs_f64();
+        if dur <= 0.0 || anim::instant() {
+            self.drag_appear = None;
+            return 1.0;
+        }
+        let u = (since(anim::now(), at) / dur).clamp(0.0, 1.0);
         if u >= 1.0 {
-            // One more frame clears it.
-            self.fall = None;
+            self.drag_appear = None;
+            return 1.0;
+        }
+        self.live(area);
+        0.45 + 0.55 * anim::ease_out(u) as f32
+    }
+
+    /// Begins a short in-place opacity fade-out when a drag is cancelled (no drop, no rotation).
+    pub fn begin_drag_cancel(&mut self, ghost: DragGhost, win: Option<Win>) {
+        self.drag_appear = None;
+        self.drag_cancel = (!anim::instant()).then(|| DragCancel { ghost, win, at: anim::now() });
+    }
+
+    /// Active in-place cancel fade for window `win`, requesting damage until finished.
+    pub fn drag_cancel_frame(&mut self, win: Option<Win>, screen: (f32, f32)) -> Option<(DragGhost, f32)> {
+        let Some(cancel) = self.drag_cancel.as_ref().filter(|c| c.win == win) else { return None };
+        let area = drag_preview::ghost_bounds(&cancel.ghost, screen);
+        let dur = anim::level().dur(DRAG_CANCEL).as_secs_f64();
+        if dur <= 0.0 || anim::instant() {
+            self.drag_cancel = None;
+            self.live(area);
             return None;
         }
-        // It sets off slowly and eases in, as a critically damped spring let go; it fades faster than it falls.
-        let k = 5.6 * u;
-        let drop = FALL_DROP as f64 * (1.0 - (1.0 + k) * (-k).exp());
-        let alpha = (1.0 - u) * (1.0 - u);
-        let out = (f.label.clone(), f.x, f.y + drop as f32, f.angle, alpha as f32);
+        let u = since(anim::now(), cancel.at) / dur;
+        if u >= 1.0 {
+            self.drag_cancel = None;
+            return None;
+        }
+        let ghost = cancel.ghost.clone();
+        let alpha = (1.0 - anim::ease_out(u)) as f32;
         self.live(area);
-        Some(out)
+        Some((ghost, alpha))
     }
 
     // ------------------------------------------------------------------------------------------------ hover fades
@@ -979,7 +968,7 @@ impl Motion {
             }
             let dt = since(now, g.last);
             g.last = now;
-            g.val = if on { (g.val + dt / HOVER_IN).min(1.0) } else { (g.val - dt / HOVER_OUT).max(0.0) };
+            g.val = if on { (g.val + dt / DROP_GLOW_IN).min(1.0) } else { (g.val - dt / DROP_GLOW_OUT).max(0.0) };
             if (on && g.val < 1.0) || (!on && g.val > 0.0) {
                 live.push(Live { win: surface, r: g.r.outset(1.0), at: now });
             }
@@ -1111,14 +1100,6 @@ impl Motion {
         self.live(area);
         Some((since(now, start) / SWEEP.as_secs_f64()).fract() as f32)
     }
-}
-
-/// Everything the drag tag hanging from the mouse at (`x`, `y`) can cover, whichever way it swings: turned, a wide
-/// card's top corner rises above its pin.
-pub fn tag_reach(x: f32, y: f32) -> Rect {
-    let r = (TAG_MAX_W / 2.0 + 6.0).hypot(TAG_H + 8.0) + 2.0;
-    let (px, py) = (x + TAG_PIN.0, y + TAG_PIN.1);
-    Rect::new(px - r, py - r, 2.0 * r, 2.0 * r)
 }
 
 #[cfg(test)]
@@ -1263,28 +1244,29 @@ mod tests {
     }
 
     #[test]
-    fn tag_swings_from_polished() {
+    fn drag_appear_and_cancel_fade_in_place() {
+        use crate::views::drag_preview::{DragGhost, DragKind};
         anim::set_clock(true);
-        let mut m = Motion::default();
-        assert!(m.tag_tick(Some((100.0, 100.0))).is_none(), "it hangs still at first");
-        let mut x = 100.0;
-        for _ in 0..20 {
-            anim::advance(16);
-            x += 16.0;
-            assert!(m.tag_tick(Some((x, 100.0))).is_some());
-        }
-        assert!(m.tag_angle() > 0.2, "moving right, its bottom trails left: a clockwise turn ({})", m.tag_angle());
-        let mut n = 0;
-        while m.tag_tick(Some((x, 100.0))).is_some() {
-            anim::advance(16);
-            n += 1;
-            assert!(n < 400, "it comes to rest");
-        }
-        assert!(m.tag_angle().abs() < 0.01);
-        assert!(m.tag_tick(None).is_none() && m.tag.is_none(), "dropped");
-        anim::set_level(Level::Subtle);
-        assert!(m.tag_tick(Some((0.0, 0.0))).is_none() && m.tag.is_none(), "rigid below Polished");
         anim::set_level(Level::Playful);
+        let mut m = Motion::default();
+        let area = Rect::new(100.0, 100.0, 200.0, 50.0);
+        m.begin_drag_appear();
+        let a0 = m.drag_appear_alpha(area);
+        assert!(a0 >= 0.45 && a0 < 1.0);
+        anim::advance(70);
+        assert_eq!(m.drag_appear_alpha(area), 1.0);
+
+        let ghost = DragGhost::new("Kick.wav".into(), 200.0, 300.0, DragKind::Sample, None);
+        m.begin_drag_cancel(ghost.clone(), None);
+        let (drawn0, c0) = m.drag_cancel_frame(None, (1920.0, 1080.0)).expect("fading out");
+        assert_eq!((drawn0.x, drawn0.y), (200.0, 300.0), "does not drop/fall from pointer position");
+        assert!((c0 - 1.0).abs() < 1e-4);
+        anim::advance(40);
+        let (drawn1, c1) = m.drag_cancel_frame(None, (1920.0, 1080.0)).expect("still fading");
+        assert_eq!((drawn1.x, drawn1.y), (200.0, 300.0));
+        assert!(c1 > 0.0 && c1 < c0);
+        anim::advance(50);
+        assert!(m.drag_cancel_frame(None, (1920.0, 1080.0)).is_none(), "fade ends cleanly");
         anim::set_clock(false);
     }
 }

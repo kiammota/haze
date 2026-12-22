@@ -117,17 +117,11 @@ impl App {
         Some((clip_idx, channel))
     }
 
-    /// Prepare a Browser sample's duration and waveform on the existing preview worker.
+    /// Prepare a Browser sample's duration and waveform on the existing preview worker as soon as a sample drag begins.
     pub(crate) fn transfer_sample_preview(&mut self, path: &str) {
-        if self.playlist_replace_clip_target().is_some() || self.audio_playlist_spot().is_some() {
-            // A transfer carries one immutable source. Resolve it only upon entering the grid, as resolving
-            // a factory path can inspect the filesystem.
-            if self.external_file_hover.is_none() {
-                let path = PathBuf::from(crate::plugins::resolve_sample(&self.state.session.settings, path));
-                self.hover_file(path);
-            }
-        } else if self.external_file_hover.is_some() {
-            self.cancel_hovered_file();
+        if self.external_file_hover.is_none() {
+            let resolved = PathBuf::from(crate::plugins::resolve_sample(&self.state.session.settings, path));
+            self.hover_file(resolved);
         }
     }
 
@@ -269,26 +263,38 @@ impl App {
         self.external_file_hover = None;
         self.external_preview_generation = self.external_preview_generation.wrapping_add(1).max(1);
         self.external_preview_data = None;
-        if had_preview {
+        if had_preview || self.state.drop_track.is_some() {
+            self.state.drop_track = None;
             self.damage_win(Win::Playlist);
         }
         if self.state.drop_on.is_some_and(|(w, _)| w == Win::ChannelRack) {
             self.state.drop_on = None;
             self.damage_win(Win::ChannelRack);
         }
+        if self.drag.is_none() {
+            self.state.drop_status = Default::default();
+        }
     }
 
     /// Resolve exactly the same snapped row and tick as `file_drop_target`, but without settling IDs or mutating the
-    /// project. The preview width is a visual placeholder until the decoder supplies the real sample duration.
+    /// project. When the sample waveform is already cached in `Samples` or decoded by `preview_data`, uses its real duration.
     pub(in crate::app) fn refresh_external_drop_preview(&mut self) {
-        let Some(path) = self.external_file_hover.as_ref() else { return };
+        use crate::views::drag_preview::DropStatus;
+        let Some(path) = self.external_file_hover.clone() else { return };
+        let path_str = path.to_string_lossy();
         let details = self
             .external_preview_data
             .as_ref()
-            .filter(|details| details.path == *path && details.generation == self.external_preview_generation);
-        if !crate::file_drop::has_audio_extension(path) && details.is_none() {
+            .filter(|details| details.path == path && details.generation == self.external_preview_generation);
+        let cached_wave = if details.is_none() {
+            self.state.session.samples.display_wave(&self.state.session.settings, &path_str)
+        } else {
+            None
+        };
+        if !crate::file_drop::has_audio_extension(&path) && details.is_none() && cached_wave.is_none() {
             self.playlist_drag_scroll_at = None;
-            if self.external_drop_preview.take().is_some() {
+            if self.external_drop_preview.take().is_some() || self.state.drop_track.is_some() {
+                self.state.drop_track = None;
                 self.damage_win(Win::Playlist);
             }
             if self.state.drop_on.is_some_and(|(w, _)| w == Win::ChannelRack) {
@@ -297,13 +303,35 @@ impl App {
             }
             return;
         }
-        let over_rack = self.top_hit(self.mouse.0, self.mouse.1).and_then(|hit| hit.win) == Some(Win::ChannelRack);
-        let rack = over_rack
+        let cached_len_ticks = details.map(|d| d.len_ticks).or_else(|| {
+            let w = cached_wave.as_ref()?;
+            let ms_per_tick = crate::playlist::fade_ms_per_tick(&self.state.session);
+            if w.frames == 0 || w.rate == 0 || !ms_per_tick.is_finite() || ms_per_tick <= 0.0 {
+                return None;
+            }
+            Some(
+                (w.frames as f64 / f64::from(w.rate.max(1)) * 1000.0 / ms_per_tick)
+                    .round()
+                    .clamp(1.0, f64::from(u32::MAX)) as u32,
+            )
+        });
+        let preview_wave = details.map(|d| d.wave.clone()).or(cached_wave);
+        let hit_win = self.top_hit(self.mouse.0, self.mouse.1).and_then(|hit| hit.win);
+        let over_rack = hit_win == Some(Win::ChannelRack);
+        let rack_drop = over_rack
             .then(|| views::rack::insertion::at(&self.state, self.mouse.0, self.mouse.1, true))
-            .flatten()
+            .flatten();
+        let rack = rack_drop
             .and_then(|target| views::rack::insertion::indicator(&self.state, target))
             .map(|r| (Win::ChannelRack, r));
+        let mut next_status = DropStatus::Neutral;
+        let mut next_track = None;
         let next = if over_rack {
+            next_status = match rack_drop {
+                Some(views::rack::insertion::Drop::Replace(_)) => DropStatus::Replace,
+                Some(views::rack::insertion::Drop::Insert(_)) => DropStatus::Valid,
+                None => DropStatus::Invalid,
+            };
             None
         } else if let Some((clip_idx, _)) = self.playlist_replace_clip_target() {
             let clip = &crate::playlist::clips(&self.state.session)[clip_idx];
@@ -311,36 +339,58 @@ impl App {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| path.to_string_lossy().into_owned());
+            next_status = DropStatus::Replace;
+            next_track = Some(clip.track);
             Some(crate::file_drop::Preview {
                 path: path.clone(),
                 name,
                 track: clip.track,
                 tick: clip.position,
+                precise_tick: f64::from(clip.position),
                 len_ticks: None,
                 wave: None,
                 replace_clip: Some(clip_idx),
             })
-        } else {
-            self.audio_playlist_spot().map(|spot| {
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.to_string_lossy().into_owned());
-                crate::file_drop::Preview {
-                    path: path.clone(),
-                    name,
-                    track: spot.track,
-                    tick: spot.tick,
-                    len_ticks: details.map(|details| details.len_ticks),
-                    wave: details.map(|details| details.wave.clone()),
-                    replace_clip: None,
-                }
+        } else if let Some(spot) = self.audio_playlist_spot() {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.to_string_lossy().into_owned());
+            next_status = DropStatus::Valid;
+            next_track = Some(spot.track);
+            Some(crate::file_drop::Preview {
+                path: path.clone(),
+                name,
+                track: spot.track,
+                tick: spot.tick,
+                precise_tick: spot.precise_tick,
+                len_ticks: cached_len_ticks,
+                wave: preview_wave,
+                replace_clip: None,
             })
+        } else {
+            if hit_win == Some(Win::Playlist)
+                && let Some(grid) = self.pl_grid().filter(|g| g.contains(self.mouse.0, self.mouse.1))
+            {
+                let tr = crate::playlist::PGeom::new(&self.state, grid).track_at(self.mouse.1);
+                if tr < crate::playlist::TRACKS {
+                    next_track = Some(tr);
+                    next_status = DropStatus::Invalid;
+                }
+            }
+            None
         };
         let old_rack = self.state.drop_on.filter(|(w, _)| *w == Win::ChannelRack);
         if old_rack != rack {
             self.state.drop_on = rack;
             self.damage_win(Win::ChannelRack);
+        }
+        if self.drag.is_none() {
+            self.state.drop_status = next_status;
+            if self.state.drop_track != next_track {
+                self.state.drop_track = next_track;
+                self.damage_win(Win::Playlist);
+            }
         }
         if self.external_drop_preview != next {
             self.external_drop_preview = next;

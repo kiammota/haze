@@ -4,27 +4,44 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 impl App {
-    /// Where `item` would drop if released now, as `browser_drop` goes on to decide: a snapped clip placement
-    /// preview on the playlist for clips, the playlist for what becomes a channel, the channel rack's rows, a mixer
-    /// slot (the one under the mouse, else the current track's first free one). None: nowhere.
-    pub(super) fn drop_target(&self, item: &Item) -> Option<(Win, Rect)> {
+    /// Resolves drop destination rect, semantic status (`Valid`/`Replace`/`Invalid`/`Neutral`), and
+    /// target Playlist track row for `item` at the current pointer coordinates.
+    pub(crate) fn drop_target_info(
+        &self,
+        item: &Item,
+    ) -> (Option<(Win, Rect)>, crate::views::drag_preview::DropStatus, Option<u16>) {
+        use crate::views::drag_preview::DropStatus;
         let (x, y) = self.mouse;
-        let hit = self.top_hit(x, y)?;
-        let win = hit.win?;
+        let Some(hit) = self.top_hit(x, y) else {
+            return (None, DropStatus::Neutral, None);
+        };
+        let Some(win) = hit.win else {
+            return (None, DropStatus::Neutral, None);
+        };
         let s = &self.state;
         let clip_preview = |track: u16, tick: f64, len_ticks: u32| -> Option<Rect> {
             let grid = self.pl_grid()?;
             let g = pl::PGeom::new(s, grid);
             playlist_drop_rect_precise(&g, grid, track, tick, Some(len_ticks))
         };
-        let rack = || {
+        let hovered_pl_track = || {
+            let grid = self.pl_grid().filter(|grid| grid.contains(x, y))?;
+            let track = pl::PGeom::new(s, grid).track_at(y);
+            (track < pl::TRACKS).then_some(track)
+        };
+        let rack_target = || -> Option<(Rect, DropStatus)> {
             if win != Win::ChannelRack || !matches!(item, Item::Sample(_) | Item::Channel(_)) {
                 return None;
             }
             let target = crate::views::rack::insertion::at(s, x, y, matches!(item, Item::Sample(_)))?;
-            crate::views::rack::insertion::indicator(s, target)
+            let rect = crate::views::rack::insertion::indicator(s, target)?;
+            let status = match target {
+                crate::views::rack::insertion::Drop::Replace(_) => DropStatus::Replace,
+                crate::views::rack::insertion::Drop::Insert(_) => DropStatus::Valid,
+            };
+            Some((rect, status))
         };
-        let slot = || {
+        let mixer_slot = || -> Option<(Rect, DropStatus)> {
             let k = match hit.action {
                 Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k)) => k,
                 _ => (0..10).find(|&k| crate::edit::mixer::slot_name(&s.session, s.selected_mixer, k).is_none())?,
@@ -32,33 +49,173 @@ impl App {
             let part = |a: Action| self.hits.iter().rev().find(|h| h.action == a).map(|h| h.rect);
             let name = part(Action::Mix(crate::mixer::MHit::SlotName(k)))?;
             let arrow = part(Action::Mix(crate::mixer::MHit::SlotArrow(k)))?;
-            Some(arrow.union(&name))
+            let occupied = crate::edit::mixer::slot_name(&s.session, s.selected_mixer, k).is_some();
+            let status = if occupied { DropStatus::Replace } else { DropStatus::Valid };
+            Some((arrow.union(&name), status))
         };
-        let r = match item {
-            Item::Pattern(_) => self
-                .playlist_transfer_target(item)
-                .and_then(|t| clip_preview(t.track, t.precise_tick, t.len_ticks))
-                .or_else(rack),
-            // The asynchronous sample preview draws the Playlist ghost, including its waveform. Rack insertion
-            // still uses the regular drop indicator.
-            Item::Sample(_) => rack(),
-            Item::Channel(_) => self
-                .playlist_transfer_target(item)
-                .and_then(|t| clip_preview(t.track, t.precise_tick, t.len_ticks))
-                .or_else(rack),
-            Item::Generator(_) => self.playlist_spot().and_then(|_| self.pl_grid()),
-            Item::Param(key, index) => {
-                crate::params_ui::automation(s, *key, *index)?;
-                self.playlist_spot().and_then(|t| clip_preview(t.track, f64::from(t.tick), pl::parameter_drop_len(s)))
+        let mixer_strip = || -> Option<Rect> {
+            let n = crate::mixer::slot_drag::strip_at(self, x, y)?;
+            self.hits.iter().rev().find_map(|h| match h.action {
+                Action::Mix(crate::mixer::MHit::Strip(idx)) if idx == n => Some(h.rect),
+                _ => None,
+            })
+        };
+        let hosted_accepts = |row: usize| -> bool { self.hosted_accepts_file_drop(row) };
+
+        if win == Win::Browser {
+            return (None, DropStatus::Neutral, None);
+        }
+
+        match item {
+            Item::Pattern(_) => {
+                if win == Win::Playlist {
+                    if let Some(t) = self.playlist_transfer_target(item)
+                        && let Some(r) = clip_preview(t.track, t.precise_tick, t.len_ticks)
+                    {
+                        return (Some((win, r)), DropStatus::Valid, Some(t.track));
+                    }
+                    let track = hovered_pl_track();
+                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    return (None, status, track);
+                }
+                if win == Win::PianoRoll {
+                    return (Some((win, s.win_rect(win))), DropStatus::Valid, None);
+                }
+                if win == Win::ChannelRack {
+                    return (Some((win, crate::views::rack::panel(crate::views::rack::rect(s)))), DropStatus::Valid, None);
+                }
+                (None, DropStatus::Invalid, None)
             }
-            Item::Effect(_) => (win == Win::Mixer).then(slot).flatten(),
+            Item::Sample(_) => {
+                if win == Win::Playlist {
+                    if let Some((clip_idx, _)) = self.playlist_replace_clip_target() {
+                        let track = pl::clips(&s.session).get(clip_idx).map(|c| c.track);
+                        return (None, DropStatus::Replace, track);
+                    }
+                    if let Some(spot) = self.audio_playlist_spot() {
+                        return (None, DropStatus::Valid, Some(spot.track));
+                    }
+                    let track = hovered_pl_track();
+                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    return (None, status, track);
+                }
+                if win == Win::ChannelRack {
+                    if let Some((r, status)) = rack_target() {
+                        return (Some((win, r)), status, None);
+                    }
+                    return (None, DropStatus::Invalid, None);
+                }
+                if win == Win::Mixer {
+                    if let Some(r) = mixer_strip() {
+                        return (Some((win, r)), DropStatus::Valid, None);
+                    }
+                    return (None, DropStatus::Invalid, None);
+                }
+                if let Win::Hosted(row) = win {
+                    if hosted_accepts(row) {
+                        return (Some((win, s.win_area(win))), DropStatus::Replace, None);
+                    }
+                    return (None, DropStatus::Invalid, None);
+                }
+                (None, DropStatus::Invalid, None)
+            }
+            Item::Channel(_) => {
+                if win == Win::Playlist {
+                    if let Some(t) = self.playlist_transfer_target(item)
+                        && let Some(r) = clip_preview(t.track, t.precise_tick, t.len_ticks)
+                    {
+                        return (Some((win, r)), DropStatus::Valid, Some(t.track));
+                    }
+                    let track = hovered_pl_track();
+                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    return (None, status, track);
+                }
+                if win == Win::ChannelRack {
+                    if let Some((r, status)) = rack_target() {
+                        return (Some((win, r)), status, None);
+                    }
+                    return (None, DropStatus::Invalid, None);
+                }
+                if win == Win::PianoRoll {
+                    return (Some((win, s.win_rect(win))), DropStatus::Valid, None);
+                }
+                (None, DropStatus::Invalid, None)
+            }
+            Item::Generator(_) => {
+                if win == Win::Playlist {
+                    if let Some(spot) = self.playlist_spot()
+                        && let Some(grid) = self.pl_grid()
+                    {
+                        return (Some((win, grid)), DropStatus::Valid, Some(spot.track));
+                    }
+                    let track = hovered_pl_track();
+                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    return (None, status, track);
+                }
+                if win == Win::ChannelRack {
+                    return (Some((win, crate::views::rack::panel(crate::views::rack::rect(s)))), DropStatus::Valid, None);
+                }
+                (None, DropStatus::Invalid, None)
+            }
+            Item::Param(key, index) => {
+                if win == Win::Playlist {
+                    if crate::params_ui::automation(s, *key, *index).is_some()
+                        && let Some(t) = self.playlist_spot()
+                        && let Some(r) = clip_preview(t.track, f64::from(t.tick), pl::parameter_drop_len(s))
+                    {
+                        return (Some((win, r)), DropStatus::Valid, Some(t.track));
+                    }
+                    let track = hovered_pl_track();
+                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    return (None, status, track);
+                }
+                (None, DropStatus::Invalid, None)
+            }
+            Item::Effect(_) => {
+                if win == Win::Mixer {
+                    if let Some((r, status)) = mixer_slot() {
+                        return (Some((win, r)), status, None);
+                    }
+                    return (None, DropStatus::Invalid, None);
+                }
+                (None, DropStatus::Invalid, None)
+            }
             Item::Container => match win {
-                Win::Mixer => slot(),
-                _ => self.playlist_spot().and_then(|_| self.pl_grid()),
+                Win::Mixer => {
+                    if let Some((r, status)) = mixer_slot() {
+                        let status = if self.shift && status == DropStatus::Replace {
+                            DropStatus::Replace
+                        } else {
+                            status
+                        };
+                        return (Some((win, r)), status, None);
+                    }
+                    (None, DropStatus::Invalid, None)
+                }
+                Win::ChannelRack => {
+                    (Some((win, crate::views::rack::panel(crate::views::rack::rect(s)))), DropStatus::Valid, None)
+                }
+                Win::Playlist => {
+                    if let Some(spot) = self.playlist_spot()
+                        && let Some(grid) = self.pl_grid()
+                    {
+                        return (Some((win, grid)), DropStatus::Valid, Some(spot.track));
+                    }
+                    let track = hovered_pl_track();
+                    let status = if track.is_some() { DropStatus::Invalid } else { DropStatus::Neutral };
+                    (None, status, track)
+                }
+                _ => (None, DropStatus::Invalid, None),
             },
-            Item::None | Item::File(_) | Item::History(_) | Item::Preset(_) => None,
-        }?;
-        Some((win, r))
+            Item::Preset(_) => {
+                if matches!(win, Win::ChannelRack | Win::Mixer | Win::Hosted(_)) {
+                    (None, DropStatus::Replace, None)
+                } else {
+                    (None, DropStatus::Invalid, None)
+                }
+            }
+            Item::None | Item::File(_) | Item::History(_) => (None, DropStatus::Neutral, None),
+        }
     }
 
     /// Release: drop the dragged item on whatever is under the mouse (spec §3).
@@ -74,6 +231,9 @@ impl App {
         self.state.browser_drag = None;
         self.state.drag_on = None;
         self.state.drop_on = None;
+        self.state.drop_status = Default::default();
+        self.state.drop_track = None;
+        self.state.motion.get_mut().end_drag();
         self.invalidate();
         if !started {
             return;

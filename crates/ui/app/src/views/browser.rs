@@ -607,116 +607,29 @@ fn search_box(ui: &mut Ui, s: &State, r: Rect) {
     );
 }
 
-/// Everything the drag tag can cover with the mouse at (x, y), however it swings.
-pub fn ghost_rect(x: f32, y: f32) -> Rect {
-    crate::motion::tag_reach(x, y)
+/// Conservative dirty rect for a drag card at `(x, y)` inside `screen`.
+pub fn ghost_rect(x: f32, y: f32, has_waveform: bool, screen: (f32, f32)) -> Rect {
+    super::drag_preview::damage_bounds(x, y, has_waveform, screen)
 }
 
-/// The tag that follows the cursor during a browser drag (spec §3): a card with the item's name hanging by its top
-/// centre just below and right of the mouse, slightly see-through, with a soft shadow. From Animations ▸ Polished up
-/// it swings after the mouse like a sign on a nail (spec: ui/animations.md §4.1, `crate::motion`); below, it hangs
-/// rigid.
+/// Paints the active drag preview card beside the pointer.
 pub fn paint_ghost(ui: &mut Ui, s: &State) {
-    if let Some((label, x, y)) = &s.browser_drag {
-        let angle = s.motion.borrow().tag_angle();
-        paint_tag(ui, label, *x, *y, angle, 0.9);
-    }
+    super::drag_preview::paint_cursor(ui, s);
 }
 
-/// Unified FL Studio-style placement preview bar for the Playlist, shared by internal Browser drags
-/// and external OS file drops. Uses 1 px columns with smoothstep easing for a seamless fade-out tail.
+/// Unified FL Studio-style placement preview bar for the Playlist.
 pub fn paint_playlist_drop_preview(ui: &mut Ui, r: Rect, alpha: f32) {
-    if r.w < 1.0 || r.h < 1.0 || alpha <= 0.0 {
-        return;
-    }
-    let base = ui.t.tx(0xd8dee2);
-    let peak_alpha = (alpha * 68.0).clamp(0.0, 255.0);
-    let fade_w = (r.w * 0.24).clamp(0.0, 36.0).min(r.w);
-    let solid_w = (r.w - fade_w).max(0.0);
-    if solid_w > 0.0 {
-        ui.c.fill_rect(Rect::new(r.x, r.y, solid_w, r.h), base.with_alpha(peak_alpha.round() as u8));
-    }
-    let cols = fade_w.ceil() as usize;
-    if cols > 0 {
-        let inv = 1.0 / cols as f32;
-        for i in 0..cols {
-            let u = (i as f32 + 0.5) * inv;
-            let ease = 1.0 - u * u * (3.0 - 2.0 * u);
-            let col_x = r.x + solid_w + i as f32;
-            let col_w = (r.right() - col_x).min(1.0);
-            if col_w <= 0.0 {
-                break;
-            }
-            let a = (peak_alpha * ease).round() as u8;
-            if a > 0 {
-                ui.c.fill_rect(Rect::new(col_x, r.y, col_w, r.h), base.with_alpha(a));
-            }
-        }
-    }
-    ui.c.fill_rect(Rect::new(r.x, r.y, 1.0, r.h), ui.t.tx(0xeaf0f4).with_alpha((alpha * 120.0).round() as u8));
+    super::drag_preview::paint_playlist_clip_cue(ui, r, alpha, None);
 }
 
-/// The preview/glow on where a browser drag would drop in window `win`:
-/// - on the Playlist, delegates to `paint_playlist_drop_preview` (same renderer as OS file drops);
-/// - on the Mixer or Channel Rack, keeps a faint accent wash with an outline.
+/// The drop target outline/cue on window `win`.
 pub fn paint_drop_glows(ui: &mut Ui, s: &State, win: crate::app::Win) {
-    if win == crate::app::Win::ChannelRack {
-        // Rack insertion is immediate and never leaves a fading full-panel glow behind.
-        if let Some((_, r)) = s.drop_on.filter(|(w, _)| *w == win) {
-            if r.h <= 3.0 {
-                ui.c.fill_rect(r, ui.t.accent);
-            } else {
-                ui.c.stroke_rrect(r.inset(1.0), 2.0, 2.0, ui.t.accent);
-            }
-        }
-        return;
-    }
-    let glows = s.motion.borrow_mut().drop_glows(s.drop_on, win);
-    for (r, a) in glows {
-        if win == crate::app::Win::Playlist {
-            paint_playlist_drop_preview(ui, r, a);
-        } else {
-            let c = ui.t.accent;
-            ui.c.fill_rect(r, c.with_alpha((a * 26.0) as u8));
-            ui.c.stroke_rrect(r.inset(0.75), 2.0, 1.5, c.with_alpha((a * 200.0) as u8));
-        }
-    }
+    super::drag_preview::paint_drop_targets(ui, s, win);
 }
 
-/// The tag of a cancelled drag in window `win` (None: the main one), falling away (spec: ui/animations.md §4.1).
+/// In-place opacity fade-out for a cancelled drag in window `win`.
 pub fn paint_fall(ui: &mut Ui, s: &State, win: Option<crate::app::Win>) {
-    let fall = s.motion.borrow_mut().falling(win);
-    if let Some((label, x, y, angle, alpha)) = fall {
-        paint_tag(ui, &label, x, y, angle, 0.9 * alpha);
-    }
-}
-
-/// The drag tag `label` hanging from the mouse at (`x`, `y`), turned by `angle` (radians, clockwise), at opacity
-/// `alpha`.
-fn paint_tag(ui: &mut Ui, label: &str, x: f32, y: f32, angle: f32, alpha: f32) {
-    use crate::motion::{TAG_H, TAG_MAX_W, TAG_PIN};
-    let t = ui.t;
-    let f = ui::Font::new(15);
-    let w = (ui.c.text_width(f, label) + 18.0).clamp(40.0, TAG_MAX_W).round();
-    let (px, py) = ((x + TAG_PIN.0).round(), (y + TAG_PIN.1).round());
-    let card = Rect::new((px - w / 2.0).round(), py, w, TAG_H);
-    let layer = ui.c.begin_layer(Rect::new(card.x - 6.0, card.y - 2.0, card.w + 12.0, card.h + 10.0), true);
-    // A soft shadow, from Subtle up (at Off the tag is the plain card).
-    if crate::anim::level() > crate::anim::Level::Off {
-        for (grow, alpha) in [(3.0, 28), (1.5, 42)] {
-            let sh = Rect::new(card.x - grow, card.y + 2.0 - grow / 2.0, card.w + 2.0 * grow, card.h + grow);
-            ui.c.fill_rrect(sh, 4.0 + grow, Color::rgb(0).with_alpha(alpha));
-        }
-    }
-    ui.c.fill_rrect(card, 4.0, t.browser_row_hi.shade(0.08));
-    ui.c.stroke_rrect(card, 4.0, 1.0, t.browser_tab_outline);
-    // Text writes every pixel around it too: on the card, or it would leave a black line on the cleared layer.
-    ui.c.push_clip(card.inset(1.0));
-    ui.c.text_clip(f, card.x + 9.0, card.y + 3.0, card.w - 14.0, t.glyph, label);
-    ui.c.pop_clip();
-    if let Some(tag) = ui.c.take_layer(layer) {
-        ui.c.sprite(&tag, px, py, angle, 1.0, 0.0, 0.0, alpha);
-    }
+    super::drag_preview::paint_cancel(ui, s, win);
 }
 
 #[cfg(test)]

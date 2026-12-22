@@ -125,6 +125,7 @@ pub(super) fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, h
     let (top, bottom) = (base.shade(0.035), base.shade(-0.03));
     let (top, bottom) = (apply_track_opacity(top, opacity), apply_track_opacity(bottom, opacity));
     ui.c.fill_rect_gradient(hr, top, bottom, 0.0);
+    crate::views::drag_preview::paint_playlist_track_header_highlight(ui, s, row, hr);
     paint_activity(ui.c, activity_rect(hr), if on { audio_level.sqrt() } else { 0.0 }, base, t.led(0xe9d4a3));
     ui.hit_in(heads, hr, Action::PlHeader(row), "Track (double-click: rename, right-click: menu, Shift+wheel: move)");
     if strip {

@@ -9,7 +9,7 @@
 //!   tells the user what they just did: shown at every level, at once at Off) or *decoration* (hidden below its own
 //!   lowest level). The level is global and applies at once: painting reads it every frame.
 //! - **Time, not frames.** Every motion is a function of the time since it began (`Tween`) or is stepped by the real
-//!   time since the last frame (`follow`, `Spring`, `Pendulum`), so Animation refresh rate changes only how many
+//!   time since the last frame (`follow`, `Spring`), so Animation refresh rate changes only how many
 //!   frames are seen, never how long anything takes (`smooth::frame_cap`).
 //! - **Idle when still.** Each animation says whether it still moves; the shell ticks at animation rate only while
 //!   one does (`App::animating`).
@@ -70,11 +70,6 @@ impl Level {
     /// A timed animation of `full` at this level.
     pub fn dur(self, full: Duration) -> Duration {
         full.mul_f64(self.time_scale())
-    }
-
-    /// The damping of springs that may overshoot: Playful sways, Polished settles without overshoot.
-    pub fn zeta(self, playful: f32) -> f32 {
-        if self == Level::Playful { playful } else { 1.0 }
     }
 }
 
@@ -225,85 +220,6 @@ impl Spring {
     }
 }
 
-/// The drag tag: a card hanging from a pivot that follows the mouse, swinging like a damped pendulum driven by the
-/// mouse's sideways motion (spec: ui/animations.md §4.1). `theta` is the card's angle from hanging straight down,
-/// positive with its bottom to the right.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Pendulum {
-    pub theta: f64,
-    pub omega: f64,
-    /// The mouse's sideways velocity and acceleration, low-passed (px/s, px/s²).
-    vx: f64,
-    ax: f64,
-    last_x: Option<f64>,
-    /// Swings a second, damping ratio, pivot to centre (px), how far a steady move leans it (1/s), and how much a
-    /// change of speed kicks it (a share of the mouse's acceleration).
-    pub hz: f64,
-    pub zeta: f64,
-    pub len: f64,
-    pub lean: f64,
-    pub kick: f64,
-}
-
-/// The tag never swings further than this from straight down.
-pub const MAX_SWING: f64 = 40.0 * std::f64::consts::PI / 180.0;
-
-impl Pendulum {
-    /// A still tag at `level`. Playful: 1.6 swings a second, damping 0.2 and a small kick from the mouse's changes of
-    /// speed, so a stop swings it past straight down and it sways out. Polished: critically damped and no kick, so it
-    /// leans while the mouse moves and comes back without swinging past.
-    pub fn new(level: Level) -> Pendulum {
-        let playful = level == Level::Playful;
-        Pendulum {
-            theta: 0.0,
-            omega: 0.0,
-            vx: 0.0,
-            ax: 0.0,
-            last_x: None,
-            hz: 1.6,
-            zeta: f64::from(level.zeta(0.2)),
-            len: 34.0,
-            lean: 1.25,
-            kick: if playful { 0.05 } else { 0.0 },
-        }
-    }
-
-    /// The mouse is at `x` after `dt` seconds.
-    pub fn update(&mut self, x: f64, dt: f64) {
-        if dt <= 0.0 {
-            self.last_x.get_or_insert(x);
-            return;
-        }
-        // A long stall (a slow frame, the window in the background) would kick the tag: step at most 50 ms.
-        let dt = dt.min(0.05);
-        let raw = self.last_x.map_or(0.0, |l| (x - l) / dt);
-        self.last_x = Some(x);
-        // 30 ms low-pass on the velocity and on the acceleration taken from it.
-        let k = 1.0 - (-dt / 0.03).exp();
-        let v = self.vx + (raw - self.vx) * k;
-        self.ax += ((v - self.vx) / dt - self.ax) * k;
-        self.vx = v;
-        let w = std::f64::consts::TAU * self.hz;
-        let n = (dt / 0.004).ceil().max(1.0) as usize;
-        let h = dt / n as f64;
-        for _ in 0..n {
-            let drive = (self.kick * self.ax + self.lean * self.vx) / self.len;
-            let acc = -w * w * self.theta.sin() - 2.0 * self.zeta * w * self.omega - drive * self.theta.cos();
-            self.omega += acc * h;
-            self.theta += self.omega * h;
-        }
-        if self.theta.abs() > MAX_SWING {
-            self.theta = MAX_SWING.copysign(self.theta);
-            self.omega *= -0.3;
-        }
-    }
-
-    /// Whether it still moves (the mouse has stopped and the tag hangs still: no more frames are needed).
-    pub fn moving(&self) -> bool {
-        self.theta.abs() > 0.005 || self.omega.abs() > 0.02 || self.vx.abs() > 1.0
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,59 +289,5 @@ mod tests {
         }
         assert!(max > 130.0, "overshoots: {max}");
         assert!(settled.is_some() && !s.moving());
-    }
-
-    /// Mouse right at a steady 1000 px/s: the tag leans left (its bottom trails) by about 20 degrees; stopped, it swings
-    /// past straight down and sways out in a few swings at Playful, and comes back without crossing at Polished.
-    #[test]
-    fn pendulum_leans_then_sways() {
-        let dt = 1.0 / 120.0;
-        let run = |level: Level| {
-            let mut p = Pendulum::new(level);
-            let mut x = 0.0;
-            p.update(x, 0.0);
-            for _ in 0..60 {
-                x += 1000.0 * dt;
-                p.update(x, dt);
-            }
-            let lean = p.theta.to_degrees();
-            // Visible swings: past straight down by more than 2 degrees.
-            let mut crossings = 0;
-            let mut sign = p.theta.signum();
-            let mut max_after: f64 = 0.0;
-            let mut still_at = None;
-            for i in 0..600 {
-                p.update(x, dt);
-                if p.theta.signum() != sign && p.theta.abs() > 2f64.to_radians() {
-                    crossings += 1;
-                    sign = p.theta.signum();
-                }
-                if p.theta > 0.0 {
-                    max_after = max_after.max(p.theta.to_degrees());
-                }
-                if still_at.is_none() && !p.moving() {
-                    still_at = Some(i as f64 * dt);
-                }
-            }
-            (lean, crossings, max_after, still_at)
-        };
-        let (lean, crossings, past, still) = run(Level::Playful);
-        assert!((-30.0..=-15.0).contains(&lean), "leans left: {lean}");
-        assert!((2..=8).contains(&crossings), "sways: {crossings} crossings");
-        assert!(past > 5.0, "swings past straight down: {past}");
-        assert!(still.is_some_and(|t| t < 3.0), "comes to rest: {still:?}");
-        let (lean, crossings, past, _) = run(Level::Polished);
-        assert!(lean < -10.0, "leans: {lean}");
-        assert!(crossings == 0 && past < 2.0, "no sway: {crossings}, {past}");
-    }
-
-    #[test]
-    fn pendulum_is_clamped_and_survives_stalls() {
-        let mut p = Pendulum::new(Level::Playful);
-        p.update(0.0, 0.0);
-        p.update(5000.0, 0.008);
-        p.update(10000.0, 0.008);
-        p.update(10000.0, 3.0);
-        assert!(p.theta.abs() <= MAX_SWING + 1e-9 && p.theta.is_finite());
     }
 }

@@ -133,7 +133,7 @@ pub struct State {
     pub browser_sel: Option<String>,
     /// The other selected rows, Shift's anchor, the last click (`crate::browser_pick`).
     pub browser_pick: crate::browser_pick::Pick,
-    pub browser_drag: Option<(String, f32, f32)>,
+    pub browser_drag: Option<crate::views::drag_preview::DragGhost>,
     /// Search text and whether the search box has keyboard focus (spec: ui/browser.md §5).
     pub browser_search: String,
     pub browser_search_focus: bool,
@@ -228,9 +228,12 @@ pub struct State {
     pub overlay_on: Option<Win>,
     /// The surface a drag between windows is over (`App::cross_drag`): its ghost is drawn there and it drops there.
     pub drag_on: Option<Win>,
-    /// Where a browser drag would drop now: a window and a part of it (window px), which glows (spec: ui/animations.md
-    /// §4.6).
+    /// Where a browser drag would drop now: a window and a part of it (window px).
     pub drop_on: Option<(Win, Rect)>,
+    /// Semantic drop feedback (neutral, valid, replace, invalid) for cursor card and targets.
+    pub drop_status: crate::views::drag_preview::DropStatus,
+    /// Target or hovered Playlist track row during an active drag.
+    pub drop_track: Option<u16>,
 }
 
 impl State {

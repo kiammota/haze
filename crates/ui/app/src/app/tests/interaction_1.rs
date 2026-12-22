@@ -312,10 +312,10 @@ fn popup_menus_appear_by_time() {
     crate::anim::set_level(crate::anim::Level::Playful);
 }
 
-/// The browser's drag tag swings as the mouse moves and sways to rest when it stops (spec: ui/animations.md Â§4.1);
-/// each frame of it repaints as a whole frame would.
+/// The browser drag card follows the cursor 1:1 immediately without pendulum swing, overshoot, or post-stop
+/// animation frames; each partial repaint matches a whole frame.
 #[test]
-fn the_drag_tag_swings_and_settles() {
+fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
     use crate::views::browser::{rows, Item};
     let size = (1600, 900);
     let (mut c, mut whole) = (
@@ -345,28 +345,28 @@ fn the_drag_tag_swings_and_settles() {
     let (mut x, y) = (src.cx() + 30.0, src.cy() + 200.0);
     app.mouse_move(x, y);
     step(&mut app, &mut c, &mut whole, "picked up");
-    for _ in 0..12 {
-        x += 14.0;
+    // Rapid pointer sweeps update ghost coordinates 1:1 with zero lag or rotation.
+    for dx in [14.0, 95.0, -60.0, 140.0, 28.0] {
+        x += dx;
         app.mouse_move(x, y);
-        step(&mut app, &mut c, &mut whole, "a frame of the swing");
+        let ghost = app.state.browser_drag.as_ref().expect("active drag card");
+        assert_eq!((ghost.x, ghost.y), (x, y), "cursor tracking must be immediate and 1:1");
+        step(&mut app, &mut c, &mut whole, "rapid move frame");
     }
-    let lean = app.state.motion.borrow().tag_angle();
-    assert!(lean > 0.15, "dragged right, it leans clockwise: {lean}");
+    // Once appear fade (65 ms) finishes, stopping the mouse requires zero trailing pendulum frames.
     let mut frames = 0;
     while app.animating() {
-        step(&mut app, &mut c, &mut whole, "a frame of the sway");
+        step(&mut app, &mut c, &mut whole, "fade settle");
         frames += 1;
-        assert!(frames < 200, "it comes to rest");
+        assert!(frames <= 8, "brief opacity appear only, no trailing swing frames ({frames})");
     }
-    assert!(frames > 20, "it sways for a while: {frames} frames");
-    assert!(app.state.motion.borrow().tag_angle().abs() < 0.01);
     app.mouse_up();
+    assert!(app.state.browser_drag.is_none());
     crate::anim::set_clock(false);
 }
 
-/// Esc during a browser drag cancels it: the release drops nothing, and the tag falls away, fading out over
-/// 400 ms; at Off it is gone at once (spec: ui/browser.md Â§3, ui/animations.md Â§4.1). Each frame of the fall
-/// repaints as a whole frame would.
+/// Esc during a browser drag cancels it: the release drops nothing, and the card fades out cleanly in place
+/// over ~80 ms without falling (instant at Level::Off). Each partial frame matches a full repaint.
 #[test]
 fn escape_cancels_a_browser_drag() {
     use crate::anim::Level;
@@ -400,7 +400,7 @@ fn escape_cancels_a_browser_drag() {
         frame(app, whole, None);
         assert_same(c, whole, what);
     };
-    for (level, falls) in [(Level::Playful, 24..=28), (Level::Off, 1..=1)] {
+    for (level, fades) in [(Level::Playful, 4..=10), (Level::Off, 1..=1)] {
         crate::anim::set_level(level);
         app.mouse_move(src.cx(), src.cy());
         app.mouse_down();
@@ -415,14 +415,14 @@ fn escape_cancels_a_browser_drag() {
         let mut frames = 0;
         loop {
             app.mouse_move(grid.x + 300.0, grid.y + 60.0);
-            step(&mut app, &mut c, &mut whole, "a frame of the fall");
+            step(&mut app, &mut c, &mut whole, "a frame of the cancel fade");
             frames += 1;
             if !app.animating() {
                 break;
             }
-            assert!(frames < 100, "it ends");
+            assert!(frames < 30, "cancel fade ends promptly");
         }
-        assert!(falls.contains(&frames), "{level:?}: the tag falls for {frames} frames");
+        assert!(fades.contains(&frames), "{level:?}: cancel fades cleanly in {frames} frames");
         app.mouse_up();
         assert_eq!(crate::edit::playlist::clips(&app.state.session).len(), n0, "{level:?}: nothing dropped");
     }

@@ -136,6 +136,8 @@ impl App {
                 overlay_on: None,
                 drag_on: None,
                 drop_on: None,
+                drop_status: Default::default(),
+                drop_track: None,
             },
             theme: load_theme(),
             opening: None,
