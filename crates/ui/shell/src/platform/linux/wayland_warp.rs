@@ -83,8 +83,11 @@ impl Dispatch<WlPointer, ()> for WarpState {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_pointer::Event::Enter { serial, .. } = event {
-            state.enter_serial = Some(serial);
+        match event {
+            wl_pointer::Event::Enter { serial, .. } | wl_pointer::Event::Button { serial, .. } => {
+                state.enter_serial = Some(serial);
+            }
+            _ => {}
         }
     }
 }

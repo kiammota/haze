@@ -5,7 +5,7 @@
 use super::*;
 
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
-    let panel_w = 221.0;
+    let panel_w = PANEL_W;
     window_body(ui, r);
     let outer = r;
     let inner = crate::views::float_frame(ui, s, Win::Mixer, r);
@@ -121,9 +121,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         strip(ui, s, n, left, docks.w, bottom, f, &ly);
     }
     // "+" after the last strip, at the fader handle's height (spec: ui/mixer.md §1).
-    let (px, _) = add_button_span(s, &docks);
-    let pb = Rect::new(px - 9.0, ly.y(HANDLE_0DB) - 9.0, 18.0, 18.0);
-    if px < area.right() + 10.0 {
+    let (pb, area_right) = add_button_rect(s, &docks);
+    if pb.cx() < area_right + 10.0 {
         let hov = ui.hit(pb, Action::Mix(MHit::Add), "Add more tracks");
         if hov {
             ui.c.stroke_rrect(pb, 3.0, 1.0, ui.t.h(0xf09a28));

@@ -281,6 +281,25 @@ impl Runtime {
     }
 
     /// An event of detached window `i`'s native window (its keys go through the main window's handling).
+    fn apply_detached_warp(
+        &mut self,
+        window: &Window,
+        win: ::app::app::Win,
+        k: f64,
+        from: (f32, f32),
+        warp: Option<(f32, f32)>,
+    ) {
+        let Some((x, y)) = warp else { return };
+        let delta = (f64::from(x - from.0) * k, f64::from(y - from.1) * k);
+        if shell::input::reposition_cursor(window, PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k), delta) {
+            self.app.state.mixer.add_scroll_fallback = None;
+            self.app.on_surface(win, |a| a.mouse_move(x, y));
+        } else if let Some(dx) = self.app.state.mixer.add_scroll_fallback.take() {
+            self.app.state.mixer_scroll = (self.app.state.mixer_scroll + dx).max(0.0);
+            self.app.invalidate();
+        }
+    }
+
     pub(crate) fn detached_event(&mut self, i: usize, event: WindowEvent) {
         let (win, window) = (self.detached[i].win, self.detached[i].window.clone());
         let k = ui_scale(&window);
@@ -319,7 +338,12 @@ impl Runtime {
                     (ElementState::Released, MouseButton::Left | MouseButton::Right | MouseButton::Middle) => {
                         self.unlock_cursor();
                         self.app.right_down &= button != MouseButton::Right;
-                        self.app.mouse_up_from(Some(win));
+                        let (from, warp) = self.app.on_surface(win, |a| {
+                            let from = a.mouse;
+                            a.mouse_up_from(Some(win));
+                            (from, a.warp.take())
+                        });
+                        self.apply_detached_warp(&window, win, k, from, warp);
                         let c = self.app.on_surface(win, |a| a.cursor());
                         self.cursor.apply(&window, c);
                     }
@@ -333,20 +357,7 @@ impl Runtime {
                             }
                             (from, a.warp.take())
                         });
-                        if let Some((x, y)) = warp {
-                            let delta = (f64::from(x - mouse.0) * k, f64::from(y - mouse.1) * k);
-                            if shell::input::reposition_cursor(
-                                &window,
-                                PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k),
-                                delta,
-                            ) {
-                                self.app.state.mixer.add_scroll_fallback = None;
-                                self.app.on_surface(win, |a| a.mouse_move(x, y));
-                            } else if let Some(dx) = self.app.state.mixer.add_scroll_fallback.take() {
-                                self.app.state.mixer_scroll = (self.app.state.mixer_scroll + dx).max(0.0);
-                                self.app.invalidate();
-                            }
-                        }
+                        self.apply_detached_warp(&window, win, k, mouse, warp);
                         // A knob or a scroll-bar right-drag holds the cursor in this window, as in the main one.
                         if self.app.cursor_locked() && button != MouseButton::Middle {
                             self.lock_cursor(&window, (f64::from(mouse.0) * k, f64::from(mouse.1) * k), mouse);
@@ -371,18 +382,7 @@ impl Runtime {
                     a.wheel(dx, dy, shift, c);
                     (from, a.warp.take())
                 });
-                if let Some((x, y)) = warp {
-                    let delta = (f64::from(x - from.0) * k, f64::from(y - from.1) * k);
-                    if shell::input::reposition_cursor(
-                        &window,
-                        PhysicalPosition::new(f64::from(x) * k, f64::from(y) * k),
-                        delta,
-                    ) {
-                        self.app.on_surface(win, |a| {
-                            a.mouse_move(x, y);
-                        });
-                    }
-                }
+                self.apply_detached_warp(&window, win, k, from, warp);
             }
             WindowEvent::HoveredFile(path) => {
                 if let Some((x, y)) = detached_drop_position(&window, k) {

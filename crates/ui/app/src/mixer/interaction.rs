@@ -126,17 +126,22 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
         }
         MHit::Add => {
             let old_docks = crate::views::mixer::docks(s);
-            let old_scroll = s.mixer_scroll;
+            let old_pb = app
+                .hits
+                .iter()
+                .rev()
+                .find(|h| h.action == crate::app::Action::Mix(MHit::Add))
+                .map(|h| h.rect)
+                .unwrap_or_else(|| crate::views::mixer::add_button_rect(s, &old_docks).0);
             let added = insert_tracks(s, None, 1);
             if let Ok(n) = added {
                 let new_docks = crate::views::mixer::docks(s);
-                let (new_px, area_right) = crate::views::mixer::add_button_span(s, &new_docks);
-                if new_px + 9.0 > area_right && area_right > 0.0 {
-                    s.mixer_scroll = (s.mixer_scroll + new_px + 14.0 - area_right).max(0.0);
+                let (mut new_pb, area_right) = crate::views::mixer::add_button_rect(s, &new_docks);
+                if new_pb.right() > area_right && area_right > 0.0 {
+                    s.mixer_scroll = (s.mixer_scroll + new_pb.right() + 5.0 - area_right).max(0.0);
+                    new_pb = crate::views::mixer::add_button_rect(s, &new_docks).0;
                 }
-                let width_delta = new_docks.widths[1] - old_docks.widths[1];
-                let scroll_delta = s.mixer_scroll - old_scroll;
-                let dx = width_delta - scroll_delta;
+                let dx = new_pb.cx() - old_pb.cx();
                 if dx.abs() > 0.01 {
                     app.warp = Some((at.0 + dx, at.1));
                     s.mixer.add_scroll_fallback = (dx > 0.0).then_some(dx);

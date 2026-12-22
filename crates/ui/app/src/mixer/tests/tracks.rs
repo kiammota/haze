@@ -124,7 +124,7 @@ fn add_move_delete_tracks() {
     run(&mut a, MCmd::Delete(1));
     assert_eq!(name(&a.state.session, 2), "Two", "later tracks move left");
     assert_eq!(a.state.session.project.channels[0].mixer_track, 2);
-    assert_eq!(a.state.session.project.mixer.len(), len + 1, "a fresh track fills the end");
+    assert_eq!(a.state.session.project.mixer.len(), len, "deleted track is actually removed");
     run(&mut a, MCmd::InsertOne(2));
     assert_eq!(name(&a.state.session, 3), "Two");
     assert!(
@@ -143,6 +143,14 @@ fn add_button_warps_cursor_and_scrolls_to_keep_plus_under_pointer() {
     a.state.z = vec![crate::app::Win::Mixer];
     a.paint(&mut c, None);
     let pb = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
+    let last_strip = a
+        .hits
+        .iter()
+        .rev()
+        .find(|h| h.action == crate::app::Action::Mix(MHit::Strip(crate::mixer::inserts(&a.state.session))))
+        .unwrap()
+        .rect;
+    assert!((pb.x - (last_strip.right() + 5.0)).abs() < 0.01, "original spacing after last track preserved");
     let start = (pb.cx() - 2.0, pb.cy() + 1.0);
     a.mouse_move(start.0, start.1);
     a.mouse_down();
@@ -176,6 +184,78 @@ fn add_button_warps_cursor_and_scrolls_to_keep_plus_under_pointer() {
     a.paint(&mut c, None);
     let pb4 = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
     assert!(pb4.contains(a.mouse.0, a.mouse.1), "'+' remains under cursor after scroll");
+}
+
+#[test]
+fn add_button_warps_cursor_across_layouts_without_hardcoded_width() {
+    let mut a = app();
+    let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    let ws = &mut a.state.wins[crate::app::Win::Mixer.slot().unwrap()];
+    (ws.maxed, ws.rect) = (false, ui::Rect::new(40.0, 40.0, 1500.0, 500.0));
+    a.state.z = vec![crate::app::Win::Mixer];
+
+    // Switch to Wide 3 (60 px strips instead of 44 px) and verify the cursor warp follows the layout width.
+    run(&mut a, MCmd::Layout(crate::mixer::WIDE_3));
+    let expected_w = crate::views::mixer::strip_w(&a.state);
+    assert!(expected_w > crate::views::mixer::STRIP_W);
+    a.paint(&mut c, None);
+    let pb = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
+    a.mouse_move(pb.cx(), pb.cy());
+    a.mouse_down();
+    a.mouse_up();
+    let warp = a.warp.take().expect("warp in Wide 3 layout");
+    assert!((warp.0 - (pb.cx() + expected_w)).abs() < 0.01);
+    assert_eq!(warp.1, pb.cy());
+}
+
+#[test]
+fn delete_single_and_multiple_tracks_updates_routes_channels_and_undo_redo() {
+    let mut a = app();
+    let initial_len = a.state.session.project.mixer.len();
+    {
+        track_mut(&mut a.state.session, 2).unwrap().name = Some("Kick".into());
+        track_mut(&mut a.state.session, 3).unwrap().name = Some("Snare".into());
+        track_mut(&mut a.state.session, 4).unwrap().name = Some("Bus".into());
+        track_mut(&mut a.state.session, 4).unwrap().routes = vec![0, 2];
+        track_mut(&mut a.state.session, 2).unwrap().slots[0] =
+            Some(model::SlotPlugin { id: model::Id::NONE, name: "FX".into(), state: Vec::new() });
+        a.state.session.project.project_mut_for_test().channels[0].mixer_track = 2;
+        a.state.session.project.project_mut_for_test().channels[1].mixer_track = 4;
+    }
+
+    // Attempting to delete Master alone is refused.
+    select(&mut a.state, 0, false);
+    assert!(run(&mut a, MCmd::Delete(0)).is_some_and(|m| m.contains("master")));
+    assert_eq!(a.state.session.project.mixer.len(), initial_len);
+
+    // Collective deletion of [0, 2, 3]: Master (0) stays protected, 2 and 3 are removed in one undo step.
+    select(&mut a.state, 0, false);
+    select(&mut a.state, 2, true);
+    select(&mut a.state, 3, true);
+    let steps = a.state.session.history.at();
+    a.state.session.fx_requests.clear();
+    run(&mut a, MCmd::Delete(2));
+
+    assert_eq!(a.state.session.history.at(), steps + 1, "one undo step for collective delete");
+    assert_eq!(a.state.session.project.mixer.len(), initial_len - 2);
+    // Former track 4 ("Bus") moved to index 2; its route to deleted track 2 was dropped.
+    assert_eq!(name(&a.state.session, 2), "Bus");
+    assert_eq!(track(&a.state.session, 2).unwrap().routes, vec![0]);
+    // Channel 0 (was on deleted track 2) falls back to Master (0); channel 1 (was on 4) follows to 2.
+    assert_eq!(a.state.session.project.channels[0].mixer_track, 0);
+    assert_eq!(a.state.session.project.channels[1].mixer_track, 2);
+    assert!(a.state.session.fx_requests.contains(&FxReq::Delete { track: 2, slot: 0 }));
+    assert!(a.state.selected_mixer <= inserts(&a.state.session));
+
+    // Undo restores both tracks, their names, slots, routes, and channel assignments in one step; Redo re-deletes.
+    crate::history_ui::undo(&mut a.state);
+    assert_eq!(a.state.session.project.mixer.len(), initial_len);
+    assert_eq!((name(&a.state.session, 2), name(&a.state.session, 3), name(&a.state.session, 4)), ("Kick".into(), "Snare".into(), "Bus".into()));
+    assert_eq!(a.state.session.project.channels[0].mixer_track, 2);
+    assert_eq!(a.state.session.project.channels[1].mixer_track, 4);
+    crate::history_ui::redo(&mut a.state);
+    assert_eq!(a.state.session.project.mixer.len(), initial_len - 2);
+    assert_eq!(name(&a.state.session, 2), "Bus");
 }
 
 // spec: ui/mixer-track-commands.md §4, §6

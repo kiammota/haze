@@ -82,14 +82,24 @@ pub fn docks(s: &State) -> Docks {
     d
 }
 
-/// Horizontal center X of the "+" add-track button and the right edge of the middle strip area for `docks`.
-pub fn add_button_span(s: &State, docks: &Docks) -> (f32, f32) {
-    const PANEL_W: f32 = 221.0;
-    let r = s.win_rect(Win::Mixer);
-    let strips = Rect::new(r.x, r.y, (r.w - PANEL_W - 7.0).max(0.0), r.h);
+/// Width of the right-hand effect slot panel in the Mixer window.
+pub const PANEL_W: f32 = 221.0;
+
+/// Strips viewport inside the mixer window rect `r`.
+pub fn strips_rect(r: Rect) -> Rect {
+    Rect::new(r.x, r.y, (r.w - PANEL_W - 7.0).max(0.0), r.h)
+}
+
+/// Geometry of the "+" add-track button `(button_rect, middle_area_right)` from the active mixer layout.
+/// Used by rendering, hit-testing, scroll adjustment, and cursor repositioning as the single source of truth.
+pub fn add_button_rect(s: &State, docks: &Docks) -> (Rect, f32) {
+    let (r, _) = super::frame_rects(s, Win::Mixer, s.win_rect(Win::Mixer));
+    let strips = strips_rect(r);
     let area = docks.area(strips);
+    let ly = Ly::new(r);
     let px = area.x + docks.widths[1] - s.mixer_scroll + 14.0;
-    (px, area.right())
+    let pb = Rect::new(px - 9.0, ly.y(HANDLE_0DB) - 9.0, 18.0, 18.0);
+    (pb, area.right())
 }
 
 /// How far a strip of width `w` moves Wide's controls right (centring them; 0 at Wide).

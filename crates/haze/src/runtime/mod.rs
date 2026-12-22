@@ -634,6 +634,7 @@ impl ApplicationHandler for Runtime {
                         }
                     }
                 } else {
+                    let from = self.app.mouse;
                     self.grab = None;
                     self.unmax = None;
                     self.unlock_cursor();
@@ -641,6 +642,7 @@ impl ApplicationHandler for Runtime {
                     if self.app.resize_cursor && self.app.drag.is_none() {
                         self.app.resize_cursor = false;
                     }
+                    self.apply_pending_warp(&window, from);
                 }
                 self.sync_cursor(&window);
                 self.gfx.scheduler.mark_pending(true);
