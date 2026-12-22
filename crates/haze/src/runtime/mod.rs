@@ -82,6 +82,12 @@ pub(crate) struct Runtime {
     pub(crate) unmax: Option<((i32, i32), i32)>,
     pub(crate) gfx: gfx::GraphicsBackend,
     pub(crate) shown: bool,
+    /// True while the compositor/WM reports the main window as occluded (for example, on an
+    /// inactive Wayland workspace). Presentation is suspended until visibility returns.
+    pub(crate) occluded: bool,
+    /// True when a frame or present was deferred while occluded/minimized or after a transient
+    /// swapchain timeout, so visibility resume triggers an immediate redraw.
+    pub(crate) deferred_redraw: bool,
     pub(crate) frames: Option<FrameLog>,
     pub(crate) startup: StartupTimings,
     pub(crate) config: RuntimeConfig,
@@ -123,16 +129,47 @@ impl Runtime {
         self.gfx.trim_idle_buffers();
     }
 
+    /// True when presentation should be suspended because the main window is occluded or minimized.
+    /// Audio, app ticking, recovery, and idle cache trimming continue without blocking on hidden surfaces.
+    pub(crate) fn main_render_suspended(&self) -> bool {
+        self.occluded || self.window.as_ref().is_some_and(|w| w.is_minimized() == Some(true))
+    }
+
+    /// Drains asynchronous shell events (Wayland file transfer and clipboard) produced by background
+    /// workers. Called from both `user_event` and `step` (after `wake::clear_wake`) so an event
+    /// coalesced behind `WAKE_PENDING` can never be stranded in `ControlFlow::Wait`.
+    fn drain_async_shell_events(&mut self) -> bool {
+        let mut user_activity = false;
+        #[cfg(target_os = "linux")]
+        {
+            user_activity |= self.process_file_transfer();
+        }
+        user_activity |= self.process_clipboard();
+        if user_activity {
+            self.note_cache_activity();
+        }
+        user_activity
+    }
+
     /// Ticks the app, asks for a frame when due, and sets the next event-loop wake deadline.
     fn step(&mut self, el: &ActiveEventLoop, held: bool) {
         if self.app.restart_requested {
             el.exit();
             return;
         }
+        self.drain_async_shell_events();
         let now = Instant::now();
         self.poll_external_drop_pointer();
         let external_drag = self.app.has_external_file_hover();
-        let mut wake = if self.app.needs_schedule() || external_drag {
+        let suspended = self.main_render_suspended();
+        let needs_work = if suspended {
+            // While occluded/minimized, do not spin at 60 Hz waiting to flush visual damage;
+            // keep waking only for active playback/animations or queued non-visual UI events.
+            self.app.animating() || ::app::ui_events::has_pending_ui_events()
+        } else {
+            self.app.needs_schedule()
+        };
+        let mut wake = if needs_work || external_drag {
             Some(now + Duration::from_millis(if self.app.animating() { 4 } else { 16 }))
         } else {
             None
@@ -194,16 +231,22 @@ impl Runtime {
         }
 
         self.gfx.scheduler.animations.set_active(self.app.animating());
-        match self.gfx.scheduler.decide(now, smooth::frame_cap(), self.app.monitor_dirty()) {
-            gfx::FrameDecision::Idle => {}
-            gfx::FrameDecision::RenderNow => {
-                self.gfx.scheduler.clear_pending();
-                if let Some(w) = &self.window {
-                    w.request_redraw();
-                }
+        if suspended {
+            if self.gfx.scheduler.is_pending() || self.app.has_damage() {
+                self.deferred_redraw = true;
             }
-            gfx::FrameDecision::WaitUntil(next) => {
-                wake = Some(wake.map_or(next, |w| w.min(next)));
+        } else {
+            match self.gfx.scheduler.decide(now, smooth::frame_cap(), self.app.monitor_dirty()) {
+                gfx::FrameDecision::Idle => {}
+                gfx::FrameDecision::RenderNow => {
+                    self.gfx.scheduler.clear_pending();
+                    if let Some(w) = &self.window {
+                        w.request_redraw();
+                    }
+                }
+                gfx::FrameDecision::WaitUntil(next) => {
+                    wake = Some(wake.map_or(next, |w| w.min(next)));
+                }
             }
         }
         match wake {
@@ -355,15 +398,7 @@ impl ApplicationHandler for Runtime {
         }
         // Only reset idle cache trimming when actual user-facing transfer or clipboard events arrive,
         // not on background audio/plugin wakes.
-        let mut user_activity = false;
-        #[cfg(target_os = "linux")]
-        {
-            user_activity |= self.process_file_transfer();
-        }
-        user_activity |= self.process_clipboard();
-        if user_activity {
-            self.note_cache_activity();
-        }
+        self.drain_async_shell_events();
         if self.watchdog.take() {
             self.step(el, true);
         }
@@ -674,13 +709,28 @@ impl ApplicationHandler for Runtime {
                 self.app.cancel_hovered_file();
                 window.request_redraw();
             }
+            WindowEvent::Occluded(occluded) => {
+                self.occluded = occluded;
+                if !occluded && (self.deferred_redraw || self.gfx.scheduler.is_pending() || self.app.has_damage()) {
+                    self.deferred_redraw = false;
+                    self.gfx.scheduler.mark_pending(true);
+                    window.request_redraw();
+                }
+            }
             WindowEvent::Focused(focused) => {
                 #[cfg(all(plugin_windows, target_os = "linux"))]
                 crate::frames::main_focused(focused);
                 self.app.main_focused(focused);
                 self.app.auto_close.main_focused = focused;
                 self.publish_viewport(&window, ::app::viewport::WindowChange::FocusChanged, None);
-                if !focused {
+                if focused {
+                    self.occluded = false;
+                    if self.deferred_redraw || self.gfx.scheduler.is_pending() || self.app.has_damage() {
+                        self.deferred_redraw = false;
+                        self.gfx.scheduler.mark_pending(true);
+                        window.request_redraw();
+                    }
+                } else {
                     self.unlock_cursor();
                     self.cursor.apply(&window, ::app::app::Cursor::Default);
                     self.grab = None;
@@ -690,7 +740,7 @@ impl ApplicationHandler for Runtime {
                     if self.app.drag.is_some() {
                         self.app.mouse_up_from(None);
                     }
-                    window.request_redraw();
+                    self.gfx.scheduler.mark_pending(false);
                 }
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
@@ -701,10 +751,15 @@ impl ApplicationHandler for Runtime {
                 self.inset = insets(&window);
                 self.publish_viewport(&window, ::app::viewport::WindowChange::ScaleFactorChanged, None);
             }
-            WindowEvent::Resized(_) => {
+            WindowEvent::Resized(size) => {
                 self.follow_frame(&window);
                 self.inset = insets(&window);
                 self.publish_viewport(&window, ::app::viewport::WindowChange::Resized, None);
+                if size.width > 0 && size.height > 0 && self.deferred_redraw && !self.main_render_suspended() {
+                    self.deferred_redraw = false;
+                    self.gfx.scheduler.mark_pending(true);
+                    window.request_redraw();
+                }
             }
             WindowEvent::Moved(position) => {
                 self.follow_frame(&window);

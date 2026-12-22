@@ -40,6 +40,10 @@ pub(crate) struct DetWin {
     top: bool,
     /// How opaque it shows now (`set_opacity`).
     opacity: f32,
+    /// True while the compositor/WM reports this detached window as occluded.
+    occluded: bool,
+    /// True when a redraw was deferred while occluded or minimized.
+    deferred_redraw: bool,
 }
 
 /// The native window's title.
@@ -163,6 +167,8 @@ fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin
         canvas: None,
         top: true,
         opacity: 1.0,
+        occluded: false,
+        deferred_redraw: false,
     })
 }
 
@@ -260,7 +266,11 @@ impl Runtime {
                 }
             }
             if self.app.detached_dirty(d.win) {
-                d.window.request_redraw();
+                if d.occluded || d.window.is_minimized() == Some(true) {
+                    d.deferred_redraw = true;
+                } else {
+                    d.window.request_redraw();
+                }
             }
         }
     }
@@ -375,10 +385,23 @@ impl Runtime {
                 self.app.on_surface(win, |a| a.drop_files_at(std::iter::once(path), position));
                 window.request_redraw();
             }
+            WindowEvent::Occluded(occluded) => {
+                self.detached[i].occluded = occluded;
+                if !occluded && (self.detached[i].deferred_redraw || self.app.detached_dirty(win)) {
+                    self.detached[i].deferred_redraw = false;
+                    window.request_redraw();
+                }
+            }
             WindowEvent::Focused(focused) => {
                 self.app.main_focused(focused);
                 self.app.auto_close.main_focused = focused;
-                if !focused {
+                if focused {
+                    self.detached[i].occluded = false;
+                    if self.detached[i].deferred_redraw || self.app.detached_dirty(win) {
+                        self.detached[i].deferred_redraw = false;
+                        window.request_redraw();
+                    }
+                } else {
                     self.unlock_cursor();
                     self.cursor.apply(&window, ::app::app::Cursor::Default);
                     self.app.focus_lost();
@@ -402,7 +425,11 @@ impl Runtime {
             self.gfx.scheduler.mark_pending(true);
         }
         if self.app.detached_dirty(win) {
-            window.request_redraw();
+            if self.detached[i].occluded || window.is_minimized() == Some(true) {
+                self.detached[i].deferred_redraw = true;
+            } else {
+                window.request_redraw();
+            }
         }
     }
 
@@ -471,9 +498,13 @@ impl Runtime {
                 self.app.mouse_move(x, y);
             }
         }
-        for d in &self.detached {
+        for d in &mut self.detached {
             if self.app.detached_dirty(d.win) {
-                d.window.request_redraw();
+                if d.occluded || d.window.is_minimized() == Some(true) {
+                    d.deferred_redraw = true;
+                } else {
+                    d.window.request_redraw();
+                }
             }
         }
         if self.app.has_damage() {
@@ -498,9 +529,11 @@ impl Runtime {
         let mut resized = false;
         {
             let d = &mut self.detached[i];
-            if d.window.is_minimized() == Some(true) {
+            if d.occluded || d.window.is_minimized() == Some(true) {
+                d.deferred_redraw = true;
                 return;
             }
+            d.deferred_redraw = false;
             let size = d.window.inner_size();
             let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
             let k = ui_scale(&d.window) as f32;

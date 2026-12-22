@@ -27,6 +27,36 @@ fn linear(c: vec3<f32>) -> vec3<f32> {
 }
 "#;
 
+/// Outcome of attempting to present a frame through [`LinuxGpu`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PresentOutcome {
+    /// The frame was submitted and presented to the swapchain.
+    Presented,
+    /// Swapchain acquisition timed out (for example, while a Wayland compositor suspends
+    /// `wl_surface.frame` callbacks on an inactive workspace). The backing canvas texture
+    /// already holds the latest pixels and GPU presentation remains active.
+    Skipped,
+}
+
+/// Selects a swapchain presentation mode that avoids blocking the main event loop when a Wayland
+/// compositor (such as Hyprland) suspends frame callbacks for windows on hidden workspaces.
+///
+/// - On Wayland, compositors present atomically (no tearing unless explicitly requested), so
+///   `Mailbox` and `Immediate` both avoid `VK_PRESENT_MODE_FIFO_KHR` acquisition stalls while
+///   Haze's `FrameScheduler` paces frames to the monitor refresh rate.
+/// - On X11/other backends, prefer tear-free `Mailbox` before falling back to `Fifo`.
+pub(crate) fn select_present_mode(modes: &[wgpu::PresentMode], is_wayland: bool) -> wgpu::PresentMode {
+    if modes.contains(&wgpu::PresentMode::Mailbox) {
+        wgpu::PresentMode::Mailbox
+    } else if is_wayland && modes.contains(&wgpu::PresentMode::Immediate) {
+        wgpu::PresentMode::Immediate
+    } else if modes.contains(&wgpu::PresentMode::Fifo) {
+        wgpu::PresentMode::Fifo
+    } else {
+        modes.first().copied().unwrap_or(wgpu::PresentMode::Fifo)
+    }
+}
+
 pub struct LinuxGpu {
     surface: wgpu::Surface<'static>,
     ctx: GpuContext,
@@ -75,13 +105,15 @@ impl LinuxGpu {
             .or_else(|| caps.formats.first().copied())
             .ok_or("No supported surface format")?;
         let alpha_mode = *caps.alpha_modes.first().ok_or("No supported surface alpha mode")?;
+        let is_wayland = shell::display::backend(&window) == shell::display::Backend::Wayland;
+        let present_mode = select_present_mode(&caps.present_modes, is_wayland);
         let size = window.inner_size();
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
             width: size.width.max(1),
             height: size.height.max(1),
-            present_mode: wgpu::PresentMode::Fifo,
+            present_mode,
             alpha_mode,
             view_formats: vec![],
             desired_maximum_frame_latency: 2,
@@ -171,7 +203,7 @@ impl LinuxGpu {
         damage: &Option<Option<Vec<ui::Rect>>>,
         moved: &[::app::app::Moved],
         border: impl FnOnce(&mut [u32], usize, usize, (u32, u32, u32, u32)),
-    ) -> Result<(), String> {
+    ) -> Result<PresentOutcome, String> {
         let (w, h) = (w.get(), h.get());
         let reset = self.config.width != w || self.config.height != h || self.inset != Some(inset);
         if reset {
@@ -204,12 +236,17 @@ impl LinuxGpu {
             }
         }
         let frame = match self.surface.get_current_texture() {
+            Ok(frame) => frame,
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
                 self.surface.configure(&self.ctx.device, &self.config);
-                self.surface.get_current_texture().map_err(|e| e.to_string())?
+                match self.surface.get_current_texture() {
+                    Ok(frame) => frame,
+                    Err(wgpu::SurfaceError::Timeout) => return Ok(PresentOutcome::Skipped),
+                    Err(e) => return Err(e.to_string()),
+                }
             }
+            Err(wgpu::SurfaceError::Timeout) => return Ok(PresentOutcome::Skipped),
             Err(e) => return Err(e.to_string()),
-            Ok(frame) => frame,
         };
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.ctx.device.create_command_encoder(&Default::default());
@@ -234,17 +271,34 @@ impl LinuxGpu {
         }
         self.ctx.queue.submit(Some(encoder.finish()));
         frame.present();
-        Ok(())
+        Ok(PresentOutcome::Presented)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::select_present_mode;
+
     #[test]
     fn presentation_shader_validates() {
         let module = naga::front::wgsl::parse_str(super::SHADER).expect("valid WGSL");
         naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
             .validate(&module)
             .expect("valid presentation shader");
+    }
+
+    #[test]
+    fn wayland_prefers_non_blocking_present_modes_over_fifo() {
+        use wgpu::PresentMode::*;
+        assert_eq!(select_present_mode(&[Fifo, Mailbox, Immediate], true), Mailbox);
+        assert_eq!(select_present_mode(&[Fifo, Immediate], true), Immediate);
+        assert_eq!(select_present_mode(&[Fifo], true), Fifo);
+    }
+
+    #[test]
+    fn x11_prefers_mailbox_and_keeps_fifo_over_tearing_immediate() {
+        use wgpu::PresentMode::*;
+        assert_eq!(select_present_mode(&[Fifo, Mailbox, Immediate], false), Mailbox);
+        assert_eq!(select_present_mode(&[Fifo, Immediate], false), Fifo);
     }
 }

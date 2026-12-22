@@ -323,6 +323,11 @@ impl Runtime {
     /// Paints damaged regions of the main window and presents them through either the Linux GPU
     /// backend or the cross-platform `softbuffer` presenter.
     pub(crate) fn render_main_window(&mut self, el: &ActiveEventLoop, window: &std::rc::Rc<Window>, scale: f32) {
+        if self.main_render_suspended() {
+            self.deferred_redraw = true;
+            return;
+        }
+        self.deferred_redraw = false;
         let size = window.inner_size();
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
         let inset = insets(window);
@@ -373,13 +378,20 @@ impl Runtime {
             }))
             .unwrap_or_else(|_| Err("GPU device or presentation failed".into()));
             match result {
-                Ok(()) => {
+                Ok(gfx::linux_gpu::PresentOutcome::Presented) => {
                     self.gfx.resources.record_gpu_texture_size(gpu.texture_bytes());
                     if matches!(damage, Some(None)) {
                         self.gfx.damage.mark_full();
                     } else if damage.is_none() {
                         self.gfx.damage.clear();
                     }
+                    false
+                }
+                Ok(gfx::linux_gpu::PresentOutcome::Skipped) => {
+                    // Swapchain acquisition timed out (e.g. hidden Wayland workspace). Keep the
+                    // GPU backend alive and present once the window becomes visible again.
+                    self.gfx.resources.record_gpu_texture_size(gpu.texture_bytes());
+                    self.deferred_redraw = true;
                     false
                 }
                 Err(error) => {

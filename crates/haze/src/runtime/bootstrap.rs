@@ -146,6 +146,8 @@ pub(crate) fn run() {
         unmax: None,
         gfx: gfx::GraphicsBackend::new(now),
         shown: false,
+        occluded: false,
+        deferred_redraw: false,
         frames: FrameLog::open(),
         startup,
         config,
