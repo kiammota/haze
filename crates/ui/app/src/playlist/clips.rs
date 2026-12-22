@@ -124,6 +124,43 @@ pub(super) fn marker_cmd(s: &mut State, i: usize) -> Option<Command> {
     })
 }
 
+/// Selected playlist tracks, sorted ascending and deduplicated (always at least `[s.playlist.track]`).
+pub fn selected_tracks(s: &State) -> Vec<u16> {
+    if s.playlist.track_sel.is_empty() {
+        return vec![s.playlist.track.min(TRACKS - 1)];
+    }
+    let mut tracks: Vec<u16> = s.playlist.track_sel.iter().copied().filter(|&t| t < TRACKS).collect();
+    tracks.sort_unstable();
+    tracks.dedup();
+    if tracks.is_empty() {
+        tracks.push(s.playlist.track.min(TRACKS - 1));
+    }
+    tracks
+}
+
+/// Whether playlist track `t` is currently selected.
+pub fn is_track_selected(s: &State, t: u16) -> bool {
+    if s.playlist.track_sel.is_empty() {
+        s.playlist.track == t
+    } else {
+        s.playlist.track_sel.contains(&t)
+    }
+}
+
+/// Select a single playlist track `t`, clearing any multi-track selection.
+pub fn select_track_only(s: &mut State, t: u16) {
+    s.playlist.track = t.min(TRACKS - 1);
+    s.playlist.track_sel.clear();
+}
+
+/// Select the inclusive range of playlist tracks from the anchor `s.playlist.track` to `to`.
+pub fn select_track_range(s: &mut State, to: u16) {
+    let to = to.min(TRACKS - 1);
+    let anchor = s.playlist.track.min(TRACKS - 1);
+    let (lo, hi) = (anchor.min(to), anchor.max(to));
+    s.playlist.track_sel = (lo..=hi).collect();
+}
+
 /// The current clip source (the current pattern unless another was picked).
 pub fn source(s: &State) -> ClipSource {
     s.playlist.source.unwrap_or(ClipSource::Pattern(s.pattern().max(1)))

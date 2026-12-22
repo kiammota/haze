@@ -72,6 +72,14 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         PItem::new("Move up", Cmd::TrackUp(t)),
         PItem::new("Move down", Cmd::TrackDown(t)),
         PItem::new("Clone...", Cmd::CloneTrack(t)),
+        PItem::new(
+            if is_track_selected(s, t) && selected_tracks(s).len() > 1 {
+                "Reset selected tracks to default"
+            } else {
+                "Reset track to default"
+            },
+            Cmd::TrackReset(t),
+        ),
         PItem::sep(),
         PItem::sub("Performance settings", perf_items(&s.session, t)),
     ];

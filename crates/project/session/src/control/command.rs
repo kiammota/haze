@@ -3800,7 +3800,8 @@ impl Command {
             Command::ResetPlaylistTrack { track } => {
                 let t = playlist_track(track)?;
                 let tr = &mut crate::edit::playlist::arr_mut(s).tracks[usize::from(t)];
-                *tr = model::PlaylistTrack::new(tr.number);
+                *tr = model::PlaylistTrack { id: tr.id, ..model::PlaylistTrack::new(tr.number) };
+                s.touched.clips = true;
                 none
             }
 

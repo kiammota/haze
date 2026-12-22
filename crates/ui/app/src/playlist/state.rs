@@ -28,8 +28,10 @@ pub struct PlaylistState {
     pub pick_rows: [f32; 3],
     /// Selected clips (indices into the first arrangement's clips).
     pub sel: Vec<usize>,
-    /// Selected track (Ctrl+Up / Down, header click).
+    /// Selected track (Ctrl+Up / Down, header click; anchor for Shift+click range selection).
     pub track: u16,
+    /// Multi-track header selection (Shift+click); empty means only `track` is selected.
+    pub track_sel: Vec<u16>,
     /// The ▸ menu's Quantize song jumps (§7a): a move of the song position while the song plays waits for the next
     /// beat (1), bar (2), 2, 4 or 8 bars (3 to 5); 0 = Off. Kept for the session only (Haze's choice).
     pub jump_quantize: u8,
@@ -109,6 +111,7 @@ impl Default for PlaylistState {
             pick_rows: [PICK_ROW; 3],
             sel: Vec::new(),
             track: 0,
+            track_sel: Vec::new(),
             jump_quantize: 0,
             key_root: 0,
             key_scale: -2,

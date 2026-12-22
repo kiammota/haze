@@ -389,13 +389,13 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Named(NamedKey::ArrowDown) if shift => Cmd::ShiftTracks(1),
         Key::Named(NamedKey::ArrowUp) if ctrl => {
             let s = &mut app.state;
-            s.playlist.track = s.playlist.track.saturating_sub(1);
+            select_track_only(s, s.playlist.track.saturating_sub(1));
             app.invalidate();
             return true;
         }
         Key::Named(NamedKey::ArrowDown) if ctrl => {
             let s = &mut app.state;
-            s.playlist.track = (s.playlist.track + 1).min(TRACKS - 1);
+            select_track_only(s, (s.playlist.track + 1).min(TRACKS - 1));
             app.invalidate();
             return true;
         }

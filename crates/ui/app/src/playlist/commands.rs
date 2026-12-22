@@ -631,19 +631,40 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             });
             Some(format!("Merged the clips of {}", other.name.unwrap_or_else(|| "Arrangement".into())))
         }
-        Cmd::TrackUp(t) if t > 0 => {
-            s.playlist.track = t - 1;
-            arr_apply(s, ARRANGER_EDIT, vec![Command::SwapPlaylistTracks { track: t + 1, with: t }])
+        Cmd::TrackUp(t) => {
+            if is_track_selected(s, t) && selected_tracks(s).len() > 1 {
+                shift_tracks(s, -1);
+                None
+            } else if t > 0 {
+                select_track_only(s, t - 1);
+                arr_apply(s, ARRANGER_EDIT, vec![Command::SwapPlaylistTracks { track: t + 1, with: t }])
+            } else {
+                None
+            }
         }
-        Cmd::TrackDown(t) if t + 1 < TRACKS => {
-            s.playlist.track = t + 1;
-            arr_apply(s, ARRANGER_EDIT, vec![Command::SwapPlaylistTracks { track: t + 1, with: t + 2 }])
+        Cmd::TrackDown(t) => {
+            if is_track_selected(s, t) && selected_tracks(s).len() > 1 {
+                shift_tracks(s, 1);
+                None
+            } else if t + 1 < TRACKS {
+                select_track_only(s, t + 1);
+                arr_apply(s, ARRANGER_EDIT, vec![Command::SwapPlaylistTracks { track: t + 1, with: t + 2 }])
+            } else {
+                None
+            }
         }
-        Cmd::TrackUp(_) | Cmd::TrackDown(_) => None,
-        Cmd::TrackInsert(t) => arr_apply(s, ARRANGER_EDIT, vec![Command::InsertPlaylistTrack { at: t + 1 }]),
+        Cmd::TrackInsert(t) => {
+            s.playlist.track_sel.clear();
+            arr_apply(s, ARRANGER_EDIT, vec![Command::InsertPlaylistTrack { at: t + 1 }])
+        }
         Cmd::TrackDelete(t) => {
             s.playlist.hover_clip = None;
+            s.playlist.track_sel.clear();
             arr_apply(s, ARRANGER_EDIT, vec![Command::DeletePlaylistTrack { track: t + 1 }])
+        }
+        Cmd::TrackReset(t) => {
+            let targets = if is_track_selected(s, t) { selected_tracks(s) } else { vec![t] };
+            reset_tracks(s, &targets)
         }
         Cmd::TrackColor(t, c) => {
             let mut cmd = track_cmd(t);
@@ -722,12 +743,8 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::ResetEmptyTracks => {
             let used: Vec<u16> = clips(&s.session).iter().map(|c| c.track).collect();
             let n = s.session.project.arrangement().map_or(0, |a| a.tracks.len()) as u16;
-            let commands = (0..n)
-                .filter(|t| !used.contains(t))
-                .filter(|&t| track_info(&s.session, t).is_some_and(|x| *x != PlaylistTrack::new(x.number)))
-                .map(|t| Command::ResetPlaylistTrack { track: t + 1 })
-                .collect();
-            arr_apply(s, ARRANGER_EDIT, commands)
+            let empty: Vec<u16> = (0..n).filter(|t| !used.contains(t)).collect();
+            reset_tracks(s, &empty)
         }
         Cmd::LockClips(on) => {
             // What the locks become, worked out on the tracks as they are, applied by `set_playlist_track`.
@@ -839,4 +856,24 @@ pub fn hsl_rgb(h: f32, s: f32, l: f32) -> Rgb {
     let m = l - c / 2.0;
     let k = |v: f32| ((v + m) * 255.0).round().clamp(0.0, 255.0) as u8;
     Rgb::new(k(r), k(g), k(b))
+}
+
+/// Reset every track in `tracks` that differs from its default `PlaylistTrack` state in one undo step,
+/// preserving all clips on those tracks.
+fn reset_tracks(s: &mut State, tracks: &[u16]) -> Option<String> {
+    let mut unique: Vec<u16> = tracks.iter().copied().filter(|&t| t < TRACKS).collect();
+    unique.sort_unstable();
+    unique.dedup();
+    if s.playlist.solo.as_ref().is_some_and(|x| unique.contains(&x.0)) {
+        s.playlist.solo = None;
+    }
+    let commands: Vec<Command> = unique
+        .into_iter()
+        .filter(|&t| track_info(&s.session, t).is_some_and(|x| *x != PlaylistTrack::new(x.number)))
+        .map(|t| Command::ResetPlaylistTrack { track: t + 1 })
+        .collect();
+    if commands.is_empty() {
+        return None;
+    }
+    arr_apply(s, ARRANGER_EDIT, commands)
 }

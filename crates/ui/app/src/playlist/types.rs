@@ -338,6 +338,7 @@ pub enum Cmd {
     TrackDown(u16),
     TrackInsert(u16),
     TrackDelete(u16),
+    TrackReset(u16),
     TrackColor(u16, Option<Rgb>),
     TrackOpacity(u16, u8),
     TrackMuteClips(u16, bool),

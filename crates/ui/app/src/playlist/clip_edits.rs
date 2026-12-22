@@ -312,9 +312,12 @@ pub fn delete_space(s: &mut State) -> bool {
     true
 }
 
-/// Shift+Up / Down: move the selected clips' tracks (or the selected track) and their clips by `d`, swapping with
-/// the neighbours (track names, colours and states go along).
+/// Shift+Up / Down: move the selected clips' tracks (or the selected track(s)) and their clips by `d`, swapping
+/// with the neighbours (track names, colours, clips and states go along).
 pub fn shift_tracks(s: &mut State, d: i32) {
+    if d == 0 {
+        return;
+    }
     let sel = s.playlist.sel.clone();
     if !sel.is_empty() {
         clip_ids(s);
@@ -341,17 +344,37 @@ pub fn shift_tracks(s: &mut State, d: i32) {
         }
         return;
     }
-    let t = i32::from(s.playlist.track);
-    let u = t + d;
-    if u < 0 || u >= i32::from(TRACKS) {
+    let tracks = selected_tracks(s);
+    let lo = i32::from(*tracks.first().unwrap_or(&0));
+    let hi = i32::from(*tracks.last().unwrap_or(&0));
+    if lo + d < 0 || hi + d >= i32::from(TRACKS) {
         return;
     }
-    if let Some(e) =
-        arr_apply(s, ARRANGER_EDIT, vec![Command::SwapPlaylistTracks { track: t as u16 + 1, with: u as u16 + 1 }])
-    {
-        s.message = Some(e);
+    let step = d.signum();
+    let steps = d.abs();
+    let mut commands = Vec::with_capacity(tracks.len() * steps as usize);
+    for s_idx in 0..steps {
+        let offset = s_idx * step;
+        if step < 0 {
+            for &t in &tracks {
+                let cur = (i32::from(t) + offset) as u16;
+                commands.push(Command::SwapPlaylistTracks { track: cur + 1, with: cur });
+            }
+        } else {
+            for &t in tracks.iter().rev() {
+                let cur = (i32::from(t) + offset) as u16;
+                commands.push(Command::SwapPlaylistTracks { track: cur + 1, with: cur + 2 });
+            }
+        }
     }
-    s.playlist.track = u as u16;
+    if let Some(e) = arr_apply(s, ARRANGER_EDIT, commands) {
+        s.message = Some(e);
+        return;
+    }
+    s.playlist.track = (i32::from(s.playlist.track) + d) as u16;
+    if !s.playlist.track_sel.is_empty() {
+        s.playlist.track_sel = tracks.into_iter().map(|t| (i32::from(t) + d) as u16).collect();
+    }
 }
 
 /// Delete track `t` with its clips (the rest move up).

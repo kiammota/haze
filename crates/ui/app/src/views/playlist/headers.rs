@@ -108,7 +108,7 @@ pub(super) fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, h
     let lead = pl::is_group_track(&s.session, row);
     let member = leader.is_some();
     let on = pl::track_on(&s.session, row);
-    let selected = s.playlist.track == row;
+    let selected = pl::is_track_selected(s, row);
     // A member takes its group track's colour, so the block reads as one.
     let colored = pl::track_info(&s.session, leader.unwrap_or(row)).and_then(|i| i.color).map(rgb);
     let opacity = pl::track_info(&s.session, leader.unwrap_or(row)).map_or(100, |track| track.opacity);

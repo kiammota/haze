@@ -981,3 +981,93 @@ fn paint_drag_supports_2d_tracks_prevents_gesture_overlaps_and_allows_explicit_r
     assert_eq!(clips(&app.state.session).last().unwrap().position, 2 * bar - step);
     let _ = std::fs::remove_file(&wav);
 }
+
+#[test]
+fn multi_track_shift_selection_movement_and_reset_to_default() {
+    let mut app = app();
+    let bar = ref_bar(&app.state.session);
+    {
+        let arr = arr_mut(&mut app.state.session);
+        arr.tracks[1].name = Some("Drums".into());
+        arr.tracks[1].color = Some(Rgb::new(0xa0, 0x40, 0x40));
+        arr.tracks[1].opacity = 50;
+        arr.tracks[1].grouped = true;
+        arr.tracks[1].clip_lock = Some(ClipSource::Pattern(1));
+        arr.tracks[2].name = Some("Bass".into());
+        arr.tracks[2].color = Some(Rgb::new(0x48, 0x6c, 0xa4));
+        arr.tracks[2].enabled = false;
+        arr.tracks[2].collapsed = true;
+        arr.tracks[2].link = model::TrackLink::audio(3);
+        arr.tracks[3].name = Some("Lead".into());
+        arr.clips = vec![
+            Clip::new(0, bar, 1, ClipSource::Pattern(1)),
+            Clip::new(bar, bar / 2, 2, ClipSource::Pattern(2)),
+            Clip::new(2 * bar, bar, 3, ClipSource::Pattern(1)),
+        ];
+    }
+
+    // Plain click on track 1, then Shift+click on track 2 selects [1, 2].
+    press_header(&mut app, 1, false, (0.0, 0.0));
+    assert_eq!(selected_tracks(&app.state), vec![1]);
+    app.shift = true;
+    press_header(&mut app, 2, false, (0.0, 0.0));
+    app.shift = false;
+    assert_eq!(selected_tracks(&app.state), vec![1, 2]);
+
+    // Shift+Down moves [1, 2] -> [2, 3], preserving relative order, clips, and selection.
+    shift_tracks(&mut app.state, 1);
+    assert_eq!(selected_tracks(&app.state), vec![2, 3]);
+    let arr = app.state.session.project.arrangement().unwrap();
+    assert_eq!(arr.tracks[1].name.as_deref(), Some("Lead"));
+    assert_eq!(arr.tracks[2].name.as_deref(), Some("Drums"));
+    assert_eq!(arr.tracks[3].name.as_deref(), Some("Bass"));
+    let clip_tracks: Vec<(u32, u16)> = arr.clips.iter().map(|c| (c.position, c.track)).collect();
+    assert_eq!(clip_tracks, vec![(0, 2), (bar, 3), (2 * bar, 1)]);
+
+    // Consecutive Shift+Up moves [2, 3] -> [1, 2], then [1, 2] -> [0, 1], and respects top bound.
+    shift_tracks(&mut app.state, -1);
+    assert_eq!(selected_tracks(&app.state), vec![1, 2]);
+    shift_tracks(&mut app.state, -1);
+    assert_eq!(selected_tracks(&app.state), vec![0, 1]);
+    shift_tracks(&mut app.state, -1);
+    assert_eq!(selected_tracks(&app.state), vec![0, 1]);
+    assert_eq!(app.state.session.project.arrangement().unwrap().tracks[0].name.as_deref(), Some("Drums"));
+    assert_eq!(app.state.session.project.arrangement().unwrap().tracks[1].name.as_deref(), Some("Bass"));
+
+    // Undo restores the previous positions in one step per move.
+    crate::history_ui::undo(&mut app.state);
+    assert_eq!(app.state.session.project.arrangement().unwrap().tracks[1].name.as_deref(), Some("Drums"));
+    assert_eq!(app.state.session.project.arrangement().unwrap().tracks[2].name.as_deref(), Some("Bass"));
+
+    // Multi-track Reset to default: right-click menu on a selected track shows plural label and resets all selected
+    // tracks in one undo step without deleting or moving their clips.
+    app.state.playlist.track = 0;
+    app.state.playlist.track_sel = vec![0, 1];
+    let popup = track_menu(&app.state, 1, 0.0, 0.0);
+    assert!(popup.items.iter().any(|it| it.label == "Reset selected tracks to default"));
+    run(&mut app, Cmd::TrackReset(1));
+    let arr = app.state.session.project.arrangement().unwrap();
+    for t in [0usize, 1usize] {
+        assert_eq!(arr.tracks[t], PlaylistTrack::new(arr.tracks[t].number));
+    }
+    assert_eq!(arr.clips.len(), 3);
+    assert_eq!(arr.clips[0].position, 0);
+    assert_eq!(arr.clips[1].position, bar);
+
+    // Undo restores the custom track settings in one step; Redo re-applies.
+    crate::history_ui::undo(&mut app.state);
+    let arr = app.state.session.project.arrangement().unwrap();
+    assert_eq!(arr.tracks[1].name.as_deref(), Some("Drums"));
+    assert_eq!(arr.tracks[1].opacity, 50);
+    crate::history_ui::redo(&mut app.state);
+    assert_eq!(app.state.session.project.arrangement().unwrap().tracks[1].name, None);
+
+    // Single-track Reset to default.
+    select_track_only(&mut app.state, 2);
+    let popup = track_menu(&app.state, 2, 0.0, 0.0);
+    assert!(popup.items.iter().any(|it| it.label == "Reset track to default"));
+    run(&mut app, Cmd::TrackReset(2));
+    let arr = app.state.session.project.arrangement().unwrap();
+    assert_eq!(arr.tracks[2], PlaylistTrack::new(arr.tracks[2].number));
+    assert_eq!(arr.clips.len(), 3);
+}

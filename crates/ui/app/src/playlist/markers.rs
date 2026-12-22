@@ -94,11 +94,16 @@ pub fn press_markers(app: &mut App, grid: Rect, right: bool) {
     app.invalidate();
 }
 
-/// Track header press (§6): name area selects (double-click renames); right-click opens the track menu.
+/// Track header press (§6): name area selects (Shift+click selects a range, double-click renames); right-click
+/// opens the track menu.
 pub fn press_header(app: &mut App, t: u16, right: bool, at: (f32, f32)) {
+    let shift = app.shift;
     let s = &mut app.state;
     s.playlist.popup = None;
     if right {
+        if !is_track_selected(s, t) {
+            select_track_only(s, t);
+        }
         s.playlist.popup = Some(track_menu(s, t, app.mouse.0, app.mouse.1));
         return app.invalidate();
     }
@@ -110,9 +115,14 @@ pub fn press_header(app: &mut App, t: u16, right: bool, at: (f32, f32)) {
     }
     let s = &mut app.state;
     let now = crate::anim::now();
-    let double = s.playlist.last_header.is_some_and(|(lt, when)| lt == t && now.duration_since(when).as_millis() < 450);
-    s.playlist.track = t;
-    s.playlist.last_header = Some((t, now));
+    let double = !shift
+        && s.playlist.last_header.is_some_and(|(lt, when)| lt == t && now.duration_since(when).as_millis() < 450);
+    if shift {
+        select_track_range(s, t);
+    } else {
+        select_track_only(s, t);
+    }
+    s.playlist.last_header = (!shift).then_some((t, now));
     if double {
         start_edit(s, EditTarget::TrackName(t), at);
     }
