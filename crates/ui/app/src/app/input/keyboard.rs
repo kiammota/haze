@@ -223,7 +223,6 @@ impl App {
         let channels = &self.state.session.project.channels;
         let midi =
             self.state.session.midi_play.lit().chain(self.state.touch.held.map(|(key, row)| (row, u16::from(key))));
-        let old = std::mem::take(&mut self.state.piano.typed);
         self.state.piano.typed = self
             .typing_held
             .iter()
@@ -231,15 +230,6 @@ impl App {
             .chain(midi)
             .filter_map(|(row, key)| Some((channels.get(row)?.index, i32::from(key))))
             .collect();
-        let channel = piano::channel(&self.state);
-        let changed: Vec<_> = old
-            .iter()
-            .filter(|p| !self.state.piano.typed.contains(p))
-            .chain(self.state.piano.typed.iter().filter(|p| !old.contains(p)))
-            .filter(|&&(ch, _)| Some(ch) == channel)
-            .map(|&(_, key)| key)
-            .collect();
-        self.damage_piano_keys(changed);
         // Show detected MIDI chords near the status bar (spec: ui/toolbar-menu.md §8): the held keys' chord.
         let keys: Vec<i32> = self.state.piano.typed.iter().map(|&(_, k)| k).collect();
         let chord = crate::chord_stamp::name_of_keys(&keys);

@@ -641,7 +641,7 @@ mod tests {
         empty.act(crate::app::Action::MenuItem(0, FILE_EXPORT));
         assert!(form(&empty).is_none());
         assert_eq!(empty.state.dialogs.len(), 1, "a warning says why");
-        // An empty pattern in PAT mode still offers export of the playlist.
+        // PAT with an empty pattern still exports the playlist (and SONG with an empty playlist the pattern).
         empty.state.dialogs.clear();
         crate::edit::playlist::arr_mut(&mut empty.state.session).clips.push(model::Clip::new(
             0,

@@ -196,7 +196,6 @@ mod tests {
             lemon::TRACK_LOCKS,
             lemon::TRACK_OPACITY,
             lemon::CLIP_PROPS,
-            lemon::CLIP_SUBTICKS,
             lemon::NOTE_LOCKS,
             lemon::FEATURES,
             lemon::OBJECT_IDS,

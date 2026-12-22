@@ -168,7 +168,7 @@ pub fn category_text(e: &Entry, effect: bool) -> &'static str {
 /// The dim text at a row's right (§6.2): the vendor in Categories, else the category.
 pub fn detail(s: &State, e: &Entry, effect: bool) -> String {
     if s.plugdb.prefs.menu_view == MenuView::Categories && s.palette.query.trim().is_empty() {
-        crate::project_plugins::display_name(&e.vendor).into_owned()
+        e.vendor.clone()
     } else {
         category_text(e, effect).to_string()
     }
@@ -185,15 +185,8 @@ fn format_text(e: &Entry) -> &'static str {
 /// How well `e` matches the search (§6.3): `None` when a word is missing; else 0 (the label starts with the text) to 3
 /// (only another field holds it).
 fn rank(e: &Entry, effect: bool, q: &str, words: &[&str]) -> Option<u8> {
-    let label = crate::project_plugins::display_name(&e.label).to_lowercase();
-    let fields = [
-        label.as_str(),
-        &e.label.to_lowercase(),
-        &e.vendor.to_lowercase(),
-        &crate::project_plugins::display_name(&e.vendor).to_lowercase(),
-        &category_text(e, effect).to_lowercase(),
-        format_text(e),
-    ];
+    let label = e.label.to_lowercase();
+    let fields = [label.as_str(), &e.vendor.to_lowercase(), &category_text(e, effect).to_lowercase(), format_text(e)];
     if !words.iter().all(|w| fields.iter().any(|f| f.contains(w))) {
         return None;
     }
@@ -274,8 +267,7 @@ pub fn rows(s: &State) -> Vec<Row> {
                 let mut by: BTreeMap<String, (String, Vec<usize>)> = BTreeMap::new();
                 for &i in &rest {
                     let e = &list[i];
-                    let vendor = crate::project_plugins::display_name(&e.vendor).into_owned();
-                    by.entry(vendor.to_lowercase()).or_insert_with(|| (vendor, Vec::new())).1.push(i);
+                    by.entry(e.vendor.to_lowercase()).or_insert_with(|| (e.vendor.clone(), Vec::new())).1.push(i);
                 }
                 for (_, (vendor, is)) in by {
                     v.push(head(&vendor));

@@ -1092,10 +1092,13 @@ mod tests {
         app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
         assert!(app.state.shown(Win::Hosted(0)));
         assert!(app.focused_hosted_keyboard().is_none());
-        assert!(events.lock().unwrap().iter().any(|event| matches!(
-            event,
-            api::Input::Key { key: api::EditorKey::Escape, .. }
-        )));
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|event| matches!(event, api::Input::Key { key: api::EditorKey::Escape, .. }))
+        );
     }
 
     #[test]

@@ -482,12 +482,12 @@ fn data_folder_rows(s: &State, root: &str, dir: &Path, cat: u8, out: &mut Vec<Ro
 /// A channel's row label under Generators.
 pub fn channel_label(s: &State, i: usize) -> Option<String> {
     let c = s.session.project.channels.get(i)?;
-    let label = c
-        .name
-        .clone()
-        .or_else(|| crate::project_plugins::plugin_title(c))
-        .unwrap_or_else(|| format!("Channel {}", i + 1));
-    Some(if c.kind.is_sampler() { crate::project_plugins::display_name(&label).into_owned() } else { label })
+    Some(
+        c.name
+            .clone()
+            .or_else(|| crate::project_plugins::plugin_title(c))
+            .unwrap_or_else(|| format!("Channel {}", i + 1)),
+    )
 }
 
 /// A generator / effect row: a leaf, or a node listing its parameters when it is a hosted plugin that has some.
@@ -582,7 +582,7 @@ fn preset_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
     };
     for plugin in plugins {
         let pk = format!("{root}/{plugin}");
-        if !folder(out, &pk, 1, &crate::project_plugins::display_name(&plugin)) {
+        if !folder(out, &pk, 1, &plugin) {
             continue;
         }
         if let Some(dir) = user_root.as_ref().map(|r| r.join(&plugin)) {
@@ -639,7 +639,7 @@ fn plugin_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
             out.push(Row {
                 key: format!("{parent}/{}", e.label),
                 depth,
-                label: crate::project_plugins::display_name(&e.label).into_owned(),
+                label: e.label.clone(),
                 icon,
                 cat,
                 open: None,
@@ -709,7 +709,7 @@ fn fav_rows(s: &State, out: &mut Vec<Row>) {
             out.push(Row {
                 key: format!("{root}plugin:{}", e.uid),
                 depth: 0,
-                label: crate::project_plugins::display_name(&e.label).into_owned(),
+                label: e.label.clone(),
                 icon,
                 cat: 1,
                 open: None,

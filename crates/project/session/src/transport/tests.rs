@@ -222,7 +222,8 @@ fn renderer_with(e: Option<Engine>, hosts: Instruments) -> (Renderer, Arc<Ctl>, 
     let ctl = Arc::new(Ctl { report: AtomicBool::new(true), ..Ctl::default() });
     let shared = Arc::new(Shared::default());
     let queue = Arc::new(Queue::new(2));
-    let slot = Arc::new(SlotLock::new(Slot { engine: e, epoch: 0, fade_in: false, reset: 0 }, shared.slot_timing.clone()));
+    let slot =
+        Arc::new(SlotLock::new(Slot { engine: e, epoch: 0, fade_in: false, reset: 0 }, shared.slot_timing.clone()));
     let mut r = Renderer::new(queue.clone(), ctl.clone(), shared.clone(), 48000);
     r.inline = Some(Feeder::new(slot, queue, shared.clone(), ctl.clone(), 48000, hosts));
     (r, ctl, shared)

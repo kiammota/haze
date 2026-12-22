@@ -55,15 +55,6 @@ impl App {
                 d.refilter();
             }
             Plug::Table | Plug::Row(_) => {}
-            Plug::Rescan(i) => {
-                let d = &self.state.plugdb;
-                if d.progress.is_some() {
-                    return;
-                }
-                let Some(row) = d.rows.get(i).filter(|r| !r.path.is_empty()) else { return };
-                let Some(index) = d.cache.files.iter().position(|f| f.path == row.path) else { return };
-                self.start_scan(Mode::One(index));
-            }
             Plug::Star(i) | Plug::Show(i) => {
                 let d = &mut self.state.plugdb;
                 let Some(uid) = d.rows.get(i).filter(|r| r.toggles).map(|r| r.uid.clone()) else { return };

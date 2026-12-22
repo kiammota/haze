@@ -147,12 +147,8 @@ fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: 
     match case {
         "select" => {
             let anchor = PGeom::new(&app.state, grid).selection_point(origin.0, origin.1);
-            app.drag = Some(Drag::Pl(PlDrag::Marquee {
-                anchor,
-                base: Vec::new(),
-                toggle: false,
-                original: Vec::new(),
-            }));
+            app.drag =
+                Some(Drag::Pl(PlDrag::Marquee { anchor, base: Vec::new(), toggle: false, original: Vec::new() }));
         }
         "move" => {
             let geom = PGeom::new(&app.state, grid);

@@ -976,9 +976,6 @@ pub struct ClipIn {
     pub track: u16,
     pub position: u32,
     pub length: u32,
-    /// Start and end fractions in units of 1/65536 tick.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subticks: Option<[u16; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1009,7 +1006,6 @@ impl ClipIn {
             track: c.track + 1,
             position: c.position,
             length: c.length,
-            subticks: Some(c.subticks),
             pattern,
             channel,
             muted: Some(c.muted),
@@ -1043,9 +1039,6 @@ impl ClipIn {
         };
         let mut c = was.copied().unwrap_or_else(|| Clip::new(self.position, self.length, self.track - 1, source));
         (c.position, c.length, c.track, c.source) = (self.position, self.length, self.track - 1, source);
-        if let Some(subticks) = self.subticks {
-            c.subticks = subticks;
-        }
         if was.is_none() {
             c.id = Id::NONE;
         }

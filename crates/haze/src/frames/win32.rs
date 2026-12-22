@@ -131,11 +131,8 @@ pub fn focus_main() {
         }
         let Some(frame) = frame_of(focus) else { return };
         let root = GetAncestor(frame, GA_ROOT);
-        let main = if GetWindowLongPtrW(frame, GWL_STYLE) as u32 & WS_CHILD == 0 {
-            GetWindow(root, GW_OWNER)
-        } else {
-            root
-        };
+        let main =
+            if GetWindowLongPtrW(frame, GWL_STYLE) as u32 & WS_CHILD == 0 { GetWindow(root, GW_OWNER) } else { root };
         if !main.is_null() {
             SetForegroundWindow(main);
             SetFocus(main);

@@ -26,16 +26,16 @@ mod hyprland;
 #[cfg(target_os = "linux")]
 pub use x11::{
     busy, default_position, exposed, focus_main, in_keymap, keys_down, lift_hide, lift_show, main_focused, paint_dirty,
-    pointer, pointer_in_docked, pump, screen_to_main, set_transient, stack, take_exposed, take_keys, take_lift_input, unpinned,
-    FrameWindow as NativeFrame,
+    pointer, pointer_in_docked, pump, screen_to_main, set_transient, stack, take_exposed, take_keys, take_lift_input,
+    unpinned, FrameWindow as NativeFrame,
 };
 
 #[cfg(target_os = "macos")]
 mod cocoa;
 #[cfg(target_os = "macos")]
 pub use cocoa::{
-    default_position, focus_main, lift_hide, lift_show, pointer, row_window_at, screen_to_main, stack, take_exposed, take_keys,
-    take_lift_input, FrameWindow as NativeFrame,
+    default_position, focus_main, lift_hide, lift_show, pointer, row_window_at, screen_to_main, stack, take_exposed,
+    take_keys, take_lift_input, FrameWindow as NativeFrame,
 };
 
 /// Where a detached window opening for the first time goes: where a new window opens. Only Windows places it by

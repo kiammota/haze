@@ -138,7 +138,7 @@ fn favorites() {
     assert_eq!(app.state.browser_favs, [Fav { path: kick.clone(), label: "Kick 01".into() }]);
     assert_eq!(fav(&right(&mut app, &mut c, |r| r.label == "Kick 01")), Some(Mark::Check(true)));
     assert_eq!(fav(&right(&mut app, &mut c, |r| r.key == view::disk_key(&dir))), None, "a folder is no favorite");
-    // Haze Sampler in the Plugin database: its star.
+    // Lemon Sampler in the Plugin database: its star.
     app.state.browser_tab = view::PLUGIN_TAB;
     app.state.browser_open.extend(["2:Plugin library/Generators".into(), "2:Plugin library/Generators/Sampler".into()]);
     assert_eq!(fav(&right(&mut app, &mut c, |r| r.item == Item::Generator(0))), Some(Mark::Check(false)));
@@ -150,7 +150,7 @@ fn favorites() {
     );
     // The Favorites tab: the plugin, then the file, each starred; the file row shows its info.
     app.act(Action::BrowserTab(view::FAV_TAB));
-    assert_eq!(labels(&app), ["Haze Sampler", "Kick 01"]);
+    assert_eq!(labels(&app), [crate::plugins::LEMON_SAMPLER, "Kick 01"]);
     let rows = view::rows(&app.state);
     assert!(rows.iter().all(|r| view::is_favorite(&app.state, r)));
     assert_eq!(rows[1].item, Item::Sample(kick.clone()));
@@ -161,7 +161,7 @@ fn favorites() {
     // Unticked in the tab, the row goes.
     right(&mut app, &mut c, |r| r.label == "Kick 01");
     app.browser_cmd(BCmd::Row(RowCmd::Favorite));
-    assert_eq!(labels(&app), ["Haze Sampler"]);
+    assert_eq!(labels(&app), [crate::plugins::LEMON_SAMPLER]);
     assert!(app.state.browser_favs.is_empty());
     // "Add to plugin database (flag as favorite)" of a hosted plugin toggles the same star.
     app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
@@ -378,7 +378,7 @@ fn plugin_database_by_category_and_format() {
     assert!(at(3).contains(&view::BUILT_IN));
     app.state.browser_open.insert(format!("{root}/{}/Generators/{}", view::INSTALLED, view::BUILT_IN));
     let built_in: Vec<String> = view::rows(&app.state).into_iter().filter(|r| r.depth == 4).map(|r| r.label).collect();
-    assert!(built_in.iter().any(|l| l == "Haze Sampler"), "{built_in:?}");
+    assert!(built_in.iter().any(|l| l == crate::plugins::LEMON_SAMPLER), "{built_in:?}");
     // An empty mixer slot's plugin palette: its Plugin library button opens the Effects section.
     app.state.browser_tab = 0;
     app.open_plugin_palette(crate::plugin_menu::Target::Fx(Some(0)), (0.0, 0.0), None);

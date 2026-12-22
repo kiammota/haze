@@ -3692,8 +3692,17 @@ fn an_edit_in_place_sounds_as_a_new_engine() {
         a.render_ticks(192, &mut x);
         c.render_ticks(192, &mut y);
         assert_eq!(x.len(), y.len());
-        let worst = x.iter().zip(&y).map(|(m, n)| (m - n).abs()).fold(0.0f32, f32::max);
-        assert!(worst < 1e-5, "{edits:?}: differ by {worst}");
+        // A live route edit crossfades from the old bus; a freshly built engine starts on the new one.
+        // Once the fade ends, both renderings must agree. The transition itself is covered by
+        // routing::fade_tests on serial and parallel renderers.
+        let skip = if matches!(edits.as_slice(), [LiveEdit::ChannelTrack(..)]) {
+            let frames = (44_100.0 * routing::ROUTE_FADE_SECONDS).round() as usize;
+            (frames * 2).min(x.len())
+        } else {
+            0
+        };
+        let worst = x[skip..].iter().zip(&y[skip..]).map(|(m, n)| (m - n).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 1e-5, "{edits:?}: differ by {worst} after the transition");
         assert!(rms(&x) > 0.001, "{edits:?}: something plays (the tick under way, at least)");
         // Started again from the top (a seek, as a loop's wrap does), the edits hold.
         a.seek(0);
