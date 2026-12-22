@@ -85,8 +85,9 @@ fn view(s: &mut State, v: crate::session::View) {
         View::Places { tracks, slots } => {
             let track = |t: u16| at(&tracks, t);
             let slot = |t: u16, k: u8| slots.get(&(t, k)).copied().unwrap_or(Some((t, k)));
-            // The mixer's selection follows its tracks; a selected track that went leaves track 1 selected.
-            s.selected_mixer = track(s.selected_mixer).unwrap_or(1);
+            // The mixer's selection follows its tracks; a selected track that went leaves a valid nearby track selected.
+            let max_track = crate::edit::mixer::inserts(&s.session);
+            s.selected_mixer = track(s.selected_mixer).unwrap_or(1).min(max_track);
             s.mixer.sel = s.mixer.sel.iter().filter_map(|&t| track(t)).collect();
             if let Some(t) = model::target::moved(s.events.target, &track, &slot) {
                 s.events.target = t;

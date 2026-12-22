@@ -372,13 +372,23 @@ pub fn wheel_move(app: &mut App, n: u16, notches: i32) {
 }
 
 /// Deletes track `n`: later tracks move one left, a default track is added at the end (§6.1 Delete).
+/// Delete track `n` (or all non-master selected tracks when `n` is in the selection) in one undo step, removing
+/// the tracks, cleaning up effects and routing, and preserving surviving channels and references.
 pub fn delete_track(s: &mut State, n: u16) -> Option<String> {
-    if n == 0 || n > inserts(&s.session) {
+    let last = inserts(&s.session);
+    let mut gone: Vec<u16> = targets(s, n).into_iter().filter(|&t| t > 0 && t <= last).collect();
+    gone.sort_unstable();
+    gone.dedup();
+    if gone.is_empty() {
         return Some("The master track can't be deleted".into());
     }
     track_ids(s);
-    let label = name(&s.session, n);
-    apply(s, "Delete mixer track", vec![Command::DeleteTrack { track: id_of(s, n)? }])
+    let label = if gone.len() == 1 { name(&s.session, gone[0]) } else { format!("{} mixer tracks", gone.len()) };
+    let tracks: Vec<u32> = gone.iter().filter_map(|&t| id_of(s, t)).collect();
+    if tracks.is_empty() {
+        return None;
+    }
+    apply(s, "Delete mixer track", vec![Command::RemoveTracks { tracks }])
         .or_else(|| Some(format!("Deleted {label}")))
 }
 

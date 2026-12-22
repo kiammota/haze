@@ -2974,7 +2974,11 @@ impl Command {
                 if gone.contains(&0) {
                     return Err("the master track can't be deleted".into());
                 }
+                let next = gone.iter().copied().min().unwrap_or(1);
                 crate::edit::mixer::remove_tracks_in(s, &gone);
+                let remaining = crate::edit::mixer::inserts(s);
+                s.touched.tracks = true;
+                s.touched.views.push(crate::session::View::MixerSelect(next.min(remaining)));
                 none
             }
             Command::MoveTrack { track, to } => {
