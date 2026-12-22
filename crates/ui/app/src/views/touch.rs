@@ -5,7 +5,6 @@
 //! The Touch controller window: the title with the Keys / Pads switch, the octave bar, and the pads or the keyboard.
 // spec: ui/touch-controller.md §2 (Lemon: ui/lemon-design.md)
 
-use ui::kit;
 use ui::{Color, Font, Rect};
 
 use super::FrameInfo;
@@ -28,27 +27,13 @@ pub fn bounds(s: &State) -> Rect {
 
 /// Text vertically centred on `cy` from `x` (or centred on `x` when `center`).
 fn label(ui: &mut Ui, f: Font, x: f32, cy: f32, center: bool, col: Color, s: &str) {
-    let lh = ui.c.line_height(f);
-    let y = (cy - lh / 2.0).round();
-    let x = if center { (x - ui.c.text_width(f, s) / 2.0).round() } else { x };
-    ui.c.text(f, x, y, col, s);
+    let align = if center { ui::TextAlign::Center } else { ui::TextAlign::Left };
+    ui.c.text_aligned(f, x, cy, align, col, s);
 }
 
 /// A button showing `text` or an icon: lit while `on`.
 fn button(ui: &mut Ui, r: Rect, a: Action, hint: &'static str, face: Result<&str, Icon>, on: bool) {
-    let hov = ui.hit(r, a.clone(), hint);
-    let down = ui.down(r, &a);
-    let t = ui.t;
-    kit::button(ui.c, t, r, kit::State::new(hov, down, on));
-    let ink = if hov {
-        t.tx(0xffffff)
-    } else {
-        t.text
-    };
-    match face {
-        Ok(text) => label(ui, Font::new(14), r.cx(), r.cy(), true, ink, text),
-        Err(icon) => icons::draw(ui.c, icon, Rect::new(r.cx() - 7.0, r.cy() - 7.0, 14.0, 14.0), ink),
-    }
+    super::action_button(ui, true, r, a, hint, face, on);
 }
 
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {

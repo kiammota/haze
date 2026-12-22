@@ -6,7 +6,6 @@
 //! events in the current pattern. With Edit automation in a window, a second editor is drawn behind the first.
 // spec: ui/event-editor.md §2, §3, §3a (Lemon: ui/lemon-design.md)
 
-use ui::kit;
 use ui::{Color, Font, Rect};
 
 use super::FrameInfo;
@@ -87,31 +86,13 @@ fn y_of(g: Rect, level: f64) -> f32 {
 
 /// Text vertically centred on `cy` from `x` (or right-aligned to `x` when `right`).
 fn label(ui: &mut Ui, f: Font, x: f32, cy: f32, right: bool, col: Color, s: &str) {
-    let lh = ui.c.line_height(f);
-    let y = (cy - lh / 2.0).round();
-    let x = if right { (x - ui.c.text_width(f, s)).round() } else { x };
-    ui.c.text(f, x, y, col, s);
+    let align = if right { ui::TextAlign::Right } else { ui::TextAlign::Left };
+    ui.c.text_aligned(f, x, cy, align, col, s);
 }
 
 /// A toolbar button; `live`: of the editor in front (the one behind takes no clicks).
 fn button(ui: &mut Ui, live: bool, r: Rect, a: Action, hint: &'static str, face: Result<&str, Icon>, on: bool) {
-    let hov = live && ui.hit(r, a.clone(), hint);
-    let down = live && ui.down(r, &a);
-    let t = ui.t;
-    kit::button(ui.c, t, r, kit::State::new(hov, down, on));
-    let ink = if hov {
-        t.tx(0xffffff)
-    } else {
-        t.text
-    };
-    match face {
-        Ok(text) => {
-            let f = Font::new(14);
-            let w = ui.c.text_width(f, text);
-            label(ui, f, (r.cx() - w / 2.0).round(), r.cy(), false, ink, text);
-        }
-        Err(icon) => icons::draw(ui.c, icon, Rect::new(r.cx() - 7.0, r.cy() - 7.0, 14.0, 14.0), ink),
-    }
+    super::action_button(ui, live, r, a, hint, face, on);
 }
 
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {

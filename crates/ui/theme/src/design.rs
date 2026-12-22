@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Citrus shape language and plugin brand palette.
+//! Citrus shape language, semantic interaction/animation tokens, and plugin brand palette.
 
 use crate::fl::{self, FlTheme};
 use crate::Palette;
@@ -32,6 +32,74 @@ impl Default for Style {
     fn default() -> Self {
         Style::CITRUS
     }
+}
+
+/// Canonical pointer-interaction thresholds shared across controls (detents, magnetic holds).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InteractionMetrics {
+    /// Pitch drag hold window around semitone boundaries (in cents).
+    pub magnetic_pitch_hold_cents: f32,
+    /// Pitch drag catch edge beyond the hold window (in cents).
+    pub magnetic_pitch_edge_cents: f32,
+}
+
+impl InteractionMetrics {
+    pub const DEFAULT: Self = Self {
+        magnetic_pitch_hold_cents: 30.0,
+        magnetic_pitch_edge_cents: 48.0,
+    };
+}
+
+/// Canonical animation decay and transition timings (in seconds).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AnimationTimings {
+    /// Signal LED attack/decay time constant.
+    pub signal_light_tau_secs: f32,
+}
+
+impl AnimationTimings {
+    pub const DEFAULT: Self = Self {
+        signal_light_tau_secs: 0.06,
+    };
+}
+
+/// Semantic colour stops (raw hex tokens resolved through `Palette::s` / `Palette::h`) for round LED switches.
+///
+/// Centralizing these stops avoids duplicating hardcoded hex literals across dialog/tool views while
+/// preserving each variant's exact visual appearance under theme adjustments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LedPalette {
+    pub bezel: u32,
+    pub on_outer: u32,
+    pub on_inner: u32,
+    pub on_spec: u32,
+    pub off_outer: u32,
+    pub off_hover: u32,
+    pub off_inner: u32,
+}
+
+impl LedPalette {
+    /// Tool/dialog switch LED (Tapper, Strum, etc.).
+    pub const SWITCH: Self = Self {
+        bezel: 0x16191a,
+        on_outer: 0xe8461c,
+        on_inner: 0xff6a35,
+        on_spec: 0xffc2a0,
+        off_outer: 0x33373a,
+        off_hover: 0x464a4d,
+        off_inner: 0x2a2d30,
+    };
+
+    /// Settings page checkbox LED.
+    pub const SETTINGS: Self = Self {
+        bezel: 0x141516,
+        on_outer: 0x952b15,
+        on_inner: 0xf09672,
+        on_spec: 0xffd2bc,
+        off_outer: 0x58595a,
+        off_hover: 0x6a6c6e,
+        off_inner: 0x36393a,
+    };
 }
 
 /// The Lemon brand palette used by stock plugin editors.
@@ -82,5 +150,15 @@ mod tests {
         assert_eq!(palette(None), Palette::default());
         let th = FlTheme::parse("Hue=120\nSaturation=60\nLightness=-90\nContrast=0\nSelected=16744576\n");
         assert_eq!(palette(Some(&th)), fl::palette(&th));
+    }
+
+    #[test]
+    fn interaction_and_led_tokens_are_well_formed() {
+        let m = InteractionMetrics::DEFAULT;
+        assert!(m.magnetic_pitch_hold_cents > 0.0);
+        assert!(m.magnetic_pitch_edge_cents > m.magnetic_pitch_hold_cents);
+        assert!(AnimationTimings::DEFAULT.signal_light_tau_secs > 0.0);
+        assert_ne!(LedPalette::SWITCH.on_outer, LedPalette::SWITCH.off_outer);
+        assert_ne!(LedPalette::SETTINGS.on_outer, LedPalette::SETTINGS.off_outer);
     }
 }

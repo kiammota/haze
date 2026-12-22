@@ -194,11 +194,20 @@ impl App {
         self.follow_device();
         // Options â–¸ Focus selected channel on playback and Auto switch display filter (spec: ui/channel-rack.md Â§17).
         let playing = self.state.session.transport.playing();
-        if crate::piano_tools::locate_tick(&mut self.state)
-            | crate::rack::focus_tick(&mut self.state, playing)
-            | crate::rack::filter_tick(&mut self.state)
-        {
+        if crate::piano_tools::locate_tick(&mut self.state) {
             self.invalidate();
+        }
+        let rack_before =
+            (!self.state.is_detached(Win::ChannelRack)).then(|| crate::views::rack::bounds(&self.state));
+        let rack_focused = crate::rack::focus_tick(&mut self.state, playing);
+        let rack_filtered = crate::rack::filter_tick(&mut self.state);
+        if rack_filtered {
+            if let Some(before) = rack_before {
+                self.damage_rect(before);
+            }
+            self.damage_win(Win::ChannelRack);
+        } else if rack_focused {
+            self.damage_win(Win::ChannelRack);
         }
         self.record_tick();
         self.audio_log.tick(&self.state.session.settings);

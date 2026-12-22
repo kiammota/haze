@@ -37,7 +37,7 @@ pub(super) fn pitch(ui: &mut Ui, c: &Ctx) {
 
 /// Song position slider (spec: ui/song-position-slider.md): the handle follows the playhead while playing.
 pub(super) fn song_pos(ui: &mut Ui, c: &Ctx) {
-    let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
+    let (a, s, f) = (c.a, c.s, c.f);
     let sp = a.r(crate::song_pos_ui::PANEL);
     let range = crate::song_pos_ui::range(s);
     let pos = crate::song_pos_ui::shown(s, f.playing, f.song, f.tick, f.song_pos_drag);

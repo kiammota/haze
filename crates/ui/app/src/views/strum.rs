@@ -31,29 +31,25 @@ pub(super) fn led(ui: &mut Ui, cx: f32, cy: f32, on: bool, hover: bool, off: boo
 
 /// `led` of radius `r` (7 for the usual size).
 pub(super) fn led_r(ui: &mut Ui, cx: f32, cy: f32, r: f32, on: bool, hover: bool, off: bool) {
-    let t = ui.t;
-    let k = r / 7.0;
-    ui.c.fill_circle(cx, cy, r, t.s(0x16191a));
-    if on && !off {
-        ui.c.fill_circle(cx, cy, 6.0 * k, t.h(0xe8461c));
-        ui.c.fill_circle(cx, cy, 4.0 * k, t.h(0xff6a35));
-        ui.c.fill_circle(cx - 1.4 * k, cy - 1.6 * k, 1.8 * k, t.h(0xffc2a0));
-    } else {
-        ui.c.fill_circle(cx, cy, 6.0 * k, if hover && !off { t.s(0x464a4d) } else { t.s(0x33373a) });
-        ui.c.fill_circle(cx, cy, 4.0 * k, t.s(0x2a2d30));
-    }
+    ui::kit::led_switch(
+        ui.c,
+        ui.t,
+        cx,
+        cy,
+        r,
+        theme::design::LedPalette::SWITCH,
+        ui::kit::State::new(hover, false, on).with_disabled(off),
+    );
 }
 
 /// Text vertically centred on `cy`, from `x` (left), centred on it or ending at it (`align` -1, 0, 1).
 pub(super) fn label(ui: &mut Ui, f: Font, x: f32, cy: f32, align: i8, col: Color, s: &str) {
-    let lh = ui.c.line_height(f);
-    let w = ui.c.text_width(f, s);
-    let x = match align {
-        0 => x - w / 2.0,
-        1 => x - w,
-        _ => x,
+    let align = match align {
+        0 => ui::TextAlign::Center,
+        1 => ui::TextAlign::Right,
+        _ => ui::TextAlign::Left,
     };
-    ui.c.text(f, x.round(), (cy - lh / 2.0).round(), col, s);
+    ui.c.text_aligned(f, x.round(), cy, align, col, s);
 }
 
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {

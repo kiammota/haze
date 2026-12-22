@@ -36,24 +36,21 @@ pub fn pad_rect(s: &State) -> Rect {
 
 /// A round LED (Classic: dark grey, red-orange when on; Lemon: the rounded-square switch, an outline when greyed out).
 fn led(ui: &mut Ui, cx: f32, cy: f32, on: bool, hover: bool, off: bool) {
-    let t = ui.t;
-    ui.c.fill_circle(cx, cy, 7.5, t.s(0x16191a));
-    if on {
-        ui.c.fill_circle(cx, cy, 6.5, t.h(0xe8461c));
-        ui.c.fill_circle(cx, cy, 4.5, t.h(0xff6a35));
-        ui.c.fill_circle(cx - 1.5, cy - 1.8, 2.0, t.h(0xffc2a0));
-    } else {
-        ui.c.fill_circle(cx, cy, 6.5, if hover { t.s(0x464a4d) } else { t.s(0x33373a) });
-        ui.c.fill_circle(cx, cy, 4.5, t.s(0x2a2d30));
-    }
+    ui::kit::led_switch(
+        ui.c,
+        ui.t,
+        cx,
+        cy,
+        7.5,
+        theme::design::LedPalette::SWITCH,
+        ui::kit::State::new(hover, false, on).with_disabled(off),
+    );
 }
 
 /// Text vertically centred on `cy` from `x` (or centred on `x` when `center`).
 fn label(ui: &mut Ui, f: Font, x: f32, cy: f32, center: bool, col: Color, s: &str) {
-    let lh = ui.c.line_height(f);
-    let y = (cy - lh / 2.0).round();
-    let x = if center { (x - ui.c.text_width(f, s) / 2.0).round() } else { x };
-    ui.c.text(f, x, y, col, s);
+    let align = if center { ui::TextAlign::Center } else { ui::TextAlign::Left };
+    ui.c.text_aligned(f, x, cy, align, col, s);
 }
 
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {

@@ -48,17 +48,15 @@ pub fn thick_lines_live(scale: f32) -> bool {
 
 /// The check mark itself at (x, cy).
 pub(in crate::views) fn led(ui: &mut Ui, x: f32, cy: f32, on: bool, hov: bool) {
-    let t = ui.t;
-    // Round LED (spec §3): orange when on.
-    ui.c.fill_circle(x, cy, 6.5, t.s(0x141516));
-    if on {
-        ui.c.fill_circle(x, cy, 5.5, t.h(0x952b15));
-        ui.c.fill_circle(x, cy, 4.2, t.h(0xf09672));
-        ui.c.fill_circle(x - 1.0, cy - 1.2, 1.6, t.h(0xffd2bc));
-    } else {
-        ui.c.fill_circle(x, cy, 5.5, if hov { t.s(0x6a6c6e) } else { t.s(0x58595a) });
-        ui.c.fill_circle(x, cy, 4.2, t.s(0x36393a));
-    }
+    ui::kit::led_switch(
+        ui.c,
+        ui.t,
+        x,
+        cy,
+        6.5,
+        theme::design::LedPalette::SETTINGS,
+        ui::kit::State::new(hov, false, on),
+    );
 }
 
 /// Greys out what was just drawn in `r` on a group body.

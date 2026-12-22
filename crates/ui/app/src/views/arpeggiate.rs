@@ -31,14 +31,12 @@ pub fn bounds(s: &State) -> Rect {
 
 /// Text vertically centred on `cy`, from `x` (left), centred on it or ending at it (`align` -1, 0, 1).
 fn label(ui: &mut Ui, f: Font, x: f32, cy: f32, align: i8, col: Color, s: &str) {
-    let lh = ui.c.line_height(f);
-    let w = ui.c.text_width(f, s);
-    let x = match align {
-        0 => x - w / 2.0,
-        1 => x - w,
-        _ => x,
+    let align = match align {
+        0 => ui::TextAlign::Center,
+        1 => ui::TextAlign::Right,
+        _ => ui::TextAlign::Left,
     };
-    ui.c.text(f, x.round(), (cy - lh / 2.0).round(), col, s);
+    ui.c.text_aligned(f, x.round(), cy, align, col, s);
 }
 
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {

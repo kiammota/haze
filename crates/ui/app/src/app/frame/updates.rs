@@ -1,5 +1,29 @@
 use crate::app::*;
 
+/// Structured explanation of why the UI loop is currently requesting periodic ticks instead of
+/// sleeping in `ControlFlow::Wait`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WakeReasons {
+    pub playing: bool,
+    pub master_signal: bool,
+    pub meters_active: bool,
+    pub loading: bool,
+    pub pending_external_io: bool,
+    pub pending_ui_events_or_damage: bool,
+}
+
+impl WakeReasons {
+    /// Returns true if any active subsystem requires scheduled frame ticks.
+    pub const fn any(&self) -> bool {
+        self.playing
+            || self.master_signal
+            || self.meters_active
+            || self.loading
+            || self.pending_external_io
+            || self.pending_ui_events_or_damage
+    }
+}
+
 impl App {
     /// True when short-interval scheduling is needed for playback/animations or pending UI work.
     /// One-shot CPU panel deadlines are separate; without either, the loop rests in `ControlFlow::Wait`.
@@ -14,14 +38,27 @@ impl App {
 
     /// Reasons the shell may need periodic scheduling. Kept for idle-wakeup diagnostics; callers
     /// should use this only for instrumentation, not to add timers or polling to the event loop.
+    /// Structured diagnostics explaining why the event loop is awake vs resting in `ControlFlow::Wait`.
+    pub fn wake_reasons(&self) -> WakeReasons {
+        WakeReasons {
+            playing: self.state.session.transport.playing(),
+            master_signal: self.state.session.transport.has_master_signal(),
+            meters_active: self.state.monitor.active() || self.state.mixer.meters.iter().any(|m| m.active()),
+            loading: self.loading(),
+            pending_external_io: !self.state.session.ext_pending.is_empty(),
+            pending_ui_events_or_damage: crate::ui_events::has_pending_ui_events() || self.has_damage(),
+        }
+    }
+
     pub fn idle_wake_diagnostics(&self) -> (bool, bool, bool, bool, bool, bool) {
+        let w = self.wake_reasons();
         (
-            self.state.session.transport.playing(),
-            self.state.session.transport.has_master_signal(),
-            self.state.monitor.active() || self.state.mixer.meters.iter().any(|m| m.active()),
-            self.loading(),
-            !self.state.session.ext_pending.is_empty(),
-            crate::ui_events::has_pending_ui_events() || self.has_damage(),
+            w.playing,
+            w.master_signal,
+            w.meters_active,
+            w.loading,
+            w.pending_external_io,
+            w.pending_ui_events_or_damage,
         )
     }
 
@@ -69,10 +106,10 @@ impl App {
         let s = &mut self.state;
         let drag = s.browser_drag.as_ref().map(|(_, x, y)| (*x, *y));
         s.note_closed_menus();
-        let m = s.motion.get_mut();
-        let tag = m.tag_tick(drag);
-        let live = m.damage().to_vec();
-        for l in live {
+        let tag = s.motion.get_mut().tag_tick(drag);
+        let live_len = self.state.motion.get_mut().damage().len();
+        for i in 0..live_len {
+            let l = self.state.motion.get_mut().damage()[i];
             match l.win {
                 None => self.damage_rect(l.r),
                 w => self.mark_detached(w),

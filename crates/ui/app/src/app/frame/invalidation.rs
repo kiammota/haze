@@ -65,9 +65,12 @@ impl App {
         self.follow_settings();
         // What moves paints with it: this paint forgets what it doesn't draw (`Motion::begin_frame`), which would stop
         // there, half way.
-        let live = self.state.motion.get_mut().damage().to_vec();
-        for l in live.iter().filter(|l| l.win.is_none()) {
-            self.damage_rect(l.r);
+        let live_len = self.state.motion.get_mut().damage().len();
+        for i in 0..live_len {
+            let l = self.state.motion.get_mut().damage()[i];
+            if l.win.is_none() {
+                self.damage_rect(l.r);
+            }
         }
         self.resolve_scroll();
         if let Some(toast) = self.project_save_damage() {

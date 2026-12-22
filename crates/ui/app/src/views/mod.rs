@@ -72,6 +72,29 @@ pub struct FrameInfo {
     pub bar_drag: Option<crate::toolbar::BarDrag>,
 }
 
+/// Standard kit button showing a centred 14 px label or 14×14 icon; `live` gates hit-testing for stacked windows.
+pub(super) fn action_button(
+    ui: &mut Ui,
+    live: bool,
+    r: Rect,
+    a: Action,
+    hint: &'static str,
+    face: Result<&str, Icon>,
+    on: bool,
+) {
+    let hov = live && ui.hit(r, a.clone(), hint);
+    let down = live && ui.down(r, &a);
+    let t = ui.t;
+    kit::button(ui.c, t, r, kit::State::new(hov, down, on));
+    let ink = if hov { t.tx(0xffffff) } else { t.text };
+    match face {
+        Ok(text) => {
+            ui.c.text_aligned(ui::Font::new(14), r.cx(), r.cy(), ui::TextAlign::Center, ink, text);
+        }
+        Err(icon) => icons::draw(ui.c, icon, Rect::new(r.cx() - 7.0, r.cy() - 7.0, 14.0, 14.0), ink),
+    }
+}
+
 /// UI text at a nominal size (Cuprum; spec §10).
 pub fn fnt(size: f32) -> ui::Font {
     ui::Font::new(size.round() as u16)
