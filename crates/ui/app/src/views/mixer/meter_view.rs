@@ -149,15 +149,15 @@ pub(super) fn meter_bar(
     }
     if cfg.v[k::HOLD_ON] >= 0.5 && hold > meters::SILENT {
         let y = ys(hold).min(bottom - hold_h);
-        let c = if hold >= 0.0 { t.meter_clip } else { ui.t.h(0xe16e2f) };
+        let c = if hold > 0.0 { t.meter_clip } else { ui.t.h(0xe16e2f) };
         ui.c.fill_rect(Rect::new(x, y, w, hold_h), c);
         if w >= 4.0 {
             ui.c.fill_rect(Rect::new(x, y, 1.0, hold_h), shade(c, edge));
             ui.c.fill_rect(Rect::new(x + w - 1.0, y, 1.0, hold_h), shade(c, edge));
         }
     }
-    // Persistent clipping indicator driven by real engine peak hold (>= 0 dBFS).
-    if hold >= 0.0 {
+    // Persistent clipping indicator driven by real engine peak hold (> 0 dBFS).
+    if hold > 0.0 {
         let cy = full_top.max(bottom - 1000.0);
         ui.c.fill_rect(Rect::new(x, cy, w, 3.0), t.meter_clip);
     }

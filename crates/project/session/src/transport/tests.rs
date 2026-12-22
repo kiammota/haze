@@ -2274,3 +2274,74 @@ fn master_telemetry_publishes_lock_free_without_delay() {
     assert_eq!(t.take_peaks(), (0.0, 0.0));
     assert_eq!(t.rms_peaks(), (0.0, 0.0));
 }
+
+#[test]
+fn master_telemetry_preserves_transient_clips_and_detects_inter_sample_peaks() {
+    use crate::device::MasterTap;
+    let t = Transport::new(None);
+    let tap = MasterBusTap(t.shared.clone());
+
+    // Block 1 has a brief > 0 dBFS transient; block 2 is quiet before UI reads `take_peaks()`.
+    tap.on_block(&[1.4, -0.5, 0.2, 0.1], 2, 1, Instant::now());
+    tap.on_block(&[0.15, 0.1, 0.1, 0.05], 2, 2, Instant::now());
+    let (pl, pr) = t.take_peaks();
+    assert!((pl - 1.4).abs() < 1e-6, "transient > 0 dBFS peak lost: {pl}");
+    assert!((pr - 0.5).abs() < 1e-6, "transient R peak lost: {pr}");
+    assert_eq!(t.take_master_clipped_samples(), 1);
+
+    // Phase-shifted fs/4 sine at amplitude 1.2: sample values are +/-0.8485 (< 0 dBFS),
+    // while inter-sample true peak exceeds 1.0 (> 0 dBTP).
+    let s = 1.2 * std::f32::consts::FRAC_1_SQRT_2;
+    let isp_block: Vec<f32> = (0..16)
+        .flat_map(|i| {
+            let v = match i % 4 {
+                0 | 1 => s,
+                _ => -s,
+            };
+            [v, v]
+        })
+        .collect();
+    tap.on_block(&isp_block, 2, 3, Instant::now());
+    let (sp_l, _) = t.take_peaks();
+    let (tp_l, _) = t.take_true_peaks();
+    assert!(sp_l < 0.9, "sample peak should stay below 0 dBFS: {sp_l}");
+    assert!(tp_l > 1.05, "4x oversampled true peak must detect inter-sample > 0 dBTP crest: {tp_l}");
+    assert_eq!(t.master_clipped_samples(), 0, "no individual sample exceeded 1.0");
+
+    let mut mon = crate::monitor::Monitor::default();
+    let now = Instant::now();
+    mon.update(now, 48_000, || (sp_l, sp_l), |_| 1);
+    assert!(!mon.clipped(0), "sample peak alone is below 0 dBFS");
+    assert!(mon.note_true_peaks(now, (tp_l, tp_l)));
+    assert!(mon.clipped(0), "inter-sample peak > 1.0 must trip Master clip indicator");
+}
+
+#[test]
+fn mixer_master_meter_reflects_main_volume_and_master_mute() {
+    let mut project = crate::projects::test_project();
+    let ch = project.channels[0].index;
+    project.patterns = vec![model::Pattern {
+        number: 1,
+        notes: vec![model::Note { length: 96, key: 60, ..model::Note::step(ch, 0) }],
+        ..Default::default()
+    }];
+    let render_peaks = |main_volume: u16, master_on: bool| -> [f32; 2] {
+        let mut p = project.clone();
+        p.main_volume = Some(main_volume);
+        p.mixer[0].enabled = master_on;
+        let mut lib = SampleLibrary::new(None);
+        let mut e = Engine::new(&p, &mut lib, 48_000, PlayMode::Pattern(1));
+        let mut out = vec![0.0f32; 4096 * 2];
+        e.process(&mut out);
+        let mut peaks = Vec::new();
+        e.take_track_peaks(&mut peaks);
+        peaks[0]
+    };
+    let unity = render_peaks(model::Project::MAIN_VOLUME_DEFAULT, true);
+    let half = render_peaks(6400, true);
+    let muted = render_peaks(model::Project::MAIN_VOLUME_DEFAULT, false);
+    let g = dsp::level::curve(6400.0 * dsp::level::R12800);
+    assert!(unity[0] > 0.01);
+    assert!((half[0] - unity[0] * g).abs() < 1e-4, "Master meter must reflect main_volume ({half:?} vs {unity:?})");
+    assert_eq!(muted, [0.0, 0.0], "Master meter must read 0.0 when Master is muted");
+}

@@ -996,24 +996,9 @@ impl Engine {
             self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
         }
         self.frame = start + len as u64;
+        let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 100).max(1))));
         self.mix(len, &song);
-        self.out.clear();
-        self.out.extend_from_slice(&self.bus[0][..len * 2]);
-        // The main volume (spec: audio/mixer.md "Main volume"): playback hears it as a ramped gain on the master; an
-        // export writes the samples without it and only its tail test sees it.
-        let gain = if self.exporting {
-            self.main_gain
-        } else {
-            let mut ramp = self.main_glide.block(self.main_gain, len, dsp::glide::engine_limit(self.rate));
-            if !(ramp.is_flat() && ramp.first() == 1.0) {
-                for f in self.out.as_chunks_mut::<2>().0.iter_mut() {
-                    let g = ramp.next();
-                    f[0] *= g;
-                    f[1] *= g;
-                }
-            }
-            1.0
-        };
+        self.finalize_master_output(len, wave_frame);
         // The tail rule: the first quiet tick at or after the song's end is the last one. With delay compensation, and
         // the stored main volume exactly 12800, only the part of the tick the file has by then is tested: with a delay
         // of a tick or more none, and the tick counts as quiet (spec: audio/timing.md "Where the file ends").
@@ -1026,9 +1011,9 @@ impl Engine {
                     .any(|t| t.slots_enabled && t.effects.iter().any(|fx| fx.on && fx.tail_frames > 0));
             let quiet = !pending_tail
                 && if d > 0 && self.main_unity {
-                    d >= len || (!self.inst_active && self.out[2 * d..].iter().all(|s| (s * gain).abs() < QUIET))
+                    d >= len || (!self.inst_active && self.out[2 * d..].iter().all(|s| s.abs() < QUIET))
                 } else {
-                    !self.inst_active && self.out.iter().all(|s| (s * gain).abs() < QUIET)
+                    !self.inst_active && self.out.iter().all(|s| s.abs() < QUIET)
                 };
             let limit = (TAIL_LIMIT_SECONDS * f64::from(self.rate) / self.clock.samples_per_tick()) as u64;
             if quiet || tick >= self.end_tick + limit {
@@ -1105,7 +1090,16 @@ impl Engine {
     }
 
     fn finish_stationary_tick(&mut self, len: usize, song: &TransportInfo) {
+        let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 100).max(1))));
         self.mix(len, song);
+        self.finalize_master_output(len, wave_frame);
+        self.route_out();
+        self.hand_out(self.tick, self.frame, true, false);
+    }
+
+    /// Copies the Master bus output (`bus[0]`), applies the main volume gain identically for playback and offline
+    /// export, and meters/captures the Master track from that final signal delivered to the output.
+    fn finalize_master_output(&mut self, len: usize, wave_frame: Option<(u64, u64)>) {
         self.out.clear();
         self.out.extend_from_slice(&self.bus[0][..len * 2]);
         let mut ramp = self.main_glide.block(self.main_gain, len, dsp::glide::engine_limit(self.rate));
@@ -1116,8 +1110,22 @@ impl Engine {
                 f[1] *= g;
             }
         }
-        self.route_out();
-        self.hand_out(self.tick, self.frame, true, false);
+        let pk = &mut self.tracks[0].peak;
+        for f in self.out.as_chunks::<2>().0.iter() {
+            pk[0] = pk[0].max(f[0].abs());
+            pk[1] = pk[1].max(f[1].abs());
+        }
+        if let Some((frame, bin_frames)) = wave_frame {
+            self.tracks[0].wave.capture(frame, bin_frames, &self.out);
+        }
+        if let Some(c) = self.capture.as_deref_mut().and_then(|c| c.get_mut(0)) {
+            let skip = self.pdc.cap_skip.get_mut(0).map_or(0, |s| {
+                let k = (*s).min(len as u64);
+                *s -= k;
+                k as usize
+            });
+            c.extend_from_slice(&self.out[skip * 2..len * 2]);
+        }
     }
 
     /// Sends this tick's note events to each instrument and mixes its output into the channel's insert with the

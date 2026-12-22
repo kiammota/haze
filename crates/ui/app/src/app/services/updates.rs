@@ -182,7 +182,10 @@ impl App {
             || self.state.session.transport.has_master_signal()
         {
             let (tp, rate) = (&self.state.session.transport, self.state.session.transport.sample_rate());
-            if self.state.monitor.update(std::time::Instant::now(), rate, || tp.take_peaks(), |b| tp.tap(b)) {
+            let now = std::time::Instant::now();
+            let mut dirty = self.state.monitor.update(now, rate, || tp.take_peaks(), |b| tp.tap(b));
+            dirty |= self.state.monitor.note_true_peaks(now, tp.take_true_peaks());
+            if dirty {
                 self.monitor_dirty = true;
                 self.damage_band(MONITOR_RECT);
             }

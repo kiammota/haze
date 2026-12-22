@@ -109,14 +109,17 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
             f[1] = rr * r + rl * l;
         }
     }
-    // Meter the post-fader signal even when the track is muted.
-    let pk = &mut track.peak;
-    for f in buf.as_chunks::<2>().0.iter() {
-        pk[0] = pk[0].max(f[0].abs());
-        pk[1] = pk[1].max(f[1].abs());
-    }
-    if let Some((frame, bin_frames)) = cx.wave_frame {
-        track.wave.capture(frame, bin_frames, buf);
+    // Meter insert/bus tracks post-fader even when muted. Master (track 0) is metered after mute_gain and main_gain
+    // in `Engine::finalize_master_output` so its meter always reflects the final output signal.
+    if t != 0 {
+        let pk = &mut track.peak;
+        for f in buf.as_chunks::<2>().0.iter() {
+            pk[0] = pk[0].max(f[0].abs());
+            pk[1] = pk[1].max(f[1].abs());
+        }
+        if let Some((frame, bin_frames)) = cx.wave_frame {
+            track.wave.capture(frame, bin_frames, buf);
+        }
     }
     // Muting gates all outgoing routes, including direct outputs and sidechains.
     let mut mute = track.mute_gain.block(if track.on { 1.0 } else { 0.0 }, frames, limit);
@@ -154,8 +157,11 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
         direct.extend_from_slice(buf);
         track.direct_pad.run(direct);
     }
-    if let Some(c) = capture {
-        // Each track's own lateness is skipped at the start (`take_track_audio`).
+    if t != 0
+        && let Some(c) = capture
+    {
+        // Each track's own lateness is skipped at the start (`take_track_audio`). Master capture happens in
+        // `Engine::finalize_master_output` after `main_gain`.
         let skip = skip.map_or(0, |s| {
             let k = (*s).min(frames as u64);
             *s -= k;

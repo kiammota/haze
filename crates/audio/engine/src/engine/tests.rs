@@ -5213,23 +5213,26 @@ fn polarity_swap_and_separation() {
     let m = t.compute_matrix();
     assert!(m[0][1].abs() < 1e-6 && m[1][0].abs() < 1e-6, "original: {m:?}");
 }
-/// spec: audio/mixer.md "Main volume", audio/timing.md "Where the file ends": an export's samples never carry the
-/// main volume, only its tail test does; playback hears it.
+/// Master main volume applies the exact same gain curve to both real-time playback and offline export,
+/// so offline export matches the real-time Master output and scales tail length accordingly.
 #[test]
-fn main_volume_moves_the_tail_test_not_the_export() {
-    // A note that still sounds at the song's end, so the tail test has something to hear.
+fn main_volume_scales_playback_and_export_equally() {
     let mut base = insert_project();
     base.patterns[0].notes[0] = long_note(300, 80, 0);
     let at = |v: u16| Project { main_volume: Some(v), ..base.clone() };
     let unity = render(&base);
     for v in [1u16, 800, 6400, 16000] {
         let out = render(&at(v));
+        let g = dsp::level::curve(f32::from(v) * dsp::level::R12800);
         let n = out.len().min(unity.len());
-        assert_eq!(out[..n], unity[..n], "main volume {v}: the samples are those at 12800");
+        assert!(
+            out[..n].iter().zip(&unity[..n]).all(|(x, y)| (y * g - x).abs() < 1e-5),
+            "main volume {v}: export scaled by {g}"
+        );
     }
     assert!(render(&at(1)).len() <= unity.len() && render(&at(16000)).len() >= unity.len());
     assert!(render(&at(1)).len() < unity.len(), "a tiny gain ends the file sooner");
-    // Playback: the master times curve(6400 / 12800).
+    // Real-time playback and offline export produce matching Master output at non-unity main volume.
     let live = |p: &Project| {
         let mut lib = SampleLibrary::new(None);
         let mut e = Engine::new(p, &mut lib, 44100, PlayMode::Pattern(1));
@@ -5238,10 +5241,14 @@ fn main_volume_moves_the_tail_test_not_the_export() {
         buf
     };
     let early = insert_project();
-    let (a, b) = (live(&early), live(&Project { main_volume: Some(6400), ..early.clone() }));
+    let p_half = Project { main_volume: Some(6400), ..early.clone() };
+    let (a, b) = (live(&early), live(&p_half));
     let g = dsp::level::curve(6400.0 * dsp::level::R12800);
     assert!(peak(&a, 0) > 0.01);
     assert!(a.iter().zip(&b).all(|(x, y)| (x * g - y).abs() < 1e-6), "playback scaled by {g}");
+    let exp_half = render(&p_half);
+    let n = b.len().min(exp_half.len());
+    assert!(b[..n].iter().zip(&exp_half[..n]).all(|(x, y)| (x - y).abs() < 2e-5), "playback vs export parity");
 }
 
 /// spec: audio/voice-levels.md "The channel's levels": the root note, fine tune and main pitch (when the channel

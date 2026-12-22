@@ -212,6 +212,21 @@ impl Monitor {
             || self.wave.iter().any(|w| *w != (0.0, 0.0))
     }
 
+    /// Updates clipping state when 4x oversampled inter-sample true peaks exceed 0 dBTP (`> 1.0`).
+    /// Returns true if clipping state changed.
+    pub fn note_true_peaks(&mut self, now: Instant, (tpl, tpr): (f32, f32)) -> bool {
+        let mut changed = false;
+        for (ch, &tp) in [tpl, tpr].iter().enumerate() {
+            if tp > 1.0 {
+                if self.clip[ch].is_none() {
+                    changed = true;
+                }
+                self.clip[ch] = Some(now);
+            }
+        }
+        changed
+    }
+
     /// True while channel `ch` (0 = L, 1 = R) is holding a Master Bus clip (> 0 dBFS).
     pub fn clipped(&self, ch: usize) -> bool {
         self.clip.get(ch).is_some_and(Option::is_some)

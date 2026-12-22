@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use crate::device::{MasterTap, Source};
@@ -10,6 +10,29 @@ use super::{now_ms, Ctl, Feeder, Pace, Shared, SILENT, MASTER_WAKER};
 /// Seconds a stream takes to fade out (pause, stop) or in (resume): no clicks.
 const FADE_SECONDS: f64 = 0.006;
 
+/// 8-tap Blackman-sinc 4x polyphase FIR coefficients for inter-sample true-peak estimation (phases 0.25, 0.50, 0.75).
+fn true_peak_taps() -> &'static [[f32; 8]; 3] {
+    static TAPS: OnceLock<[[f32; 8]; 3]> = OnceLock::new();
+    TAPS.get_or_init(|| {
+        let half = 4.0f64;
+        std::array::from_fn(|phase| {
+            let mu = 0.25 * (phase + 1) as f64;
+            let mut row = [0.0f64; 8];
+            let mut sum = 0.0;
+            for (k, slot) in row.iter_mut().enumerate() {
+                let t = k as f64 - (3.0 + mu);
+                let sinc = if t == 0.0 { 1.0 } else { (std::f64::consts::PI * t).sin() / (std::f64::consts::PI * t) };
+                let x = std::f64::consts::PI * t / half;
+                let win = 0.42 + 0.5 * x.cos() + 0.08 * (2.0 * x).cos();
+                *slot = sinc * win;
+                sum += *slot;
+            }
+            let inv = if sum != 0.0 { 1.0 / sum } else { 1.0 };
+            std::array::from_fn(|k| (row[k] * inv) as f32)
+        })
+    })
+}
+
 /// Unified Master Bus observer: captures the summed output of all active streams (playback, live notes,
 /// instruments, plugins, and File Browser audition) for real-time toolbar and Mixer Master monitoring.
 pub(super) struct MasterBusTap(pub(super) Arc<Shared>);
@@ -19,19 +42,61 @@ impl MasterTap for MasterBusTap {
         let prev_l = f32::from_bits(self.0.peak_l.load(Ordering::Relaxed));
         let prev_r = f32::from_bits(self.0.peak_r.load(Ordering::Relaxed));
         let (mut pl, mut pr) = (0.0f32, 0.0f32);
+        let (mut tpl, mut tpr) = (0.0f32, 0.0f32);
         let (mut sq_l, mut sq_r) = (0.0f32, 0.0f32);
+        let mut clipped = 0u64;
         let mut n = 0usize;
+        let taps = true_peak_taps();
+        let mut hist_l: [f32; 7] = std::array::from_fn(|i| f32::from_bits(self.0.tp_hist[0][i].load(Ordering::Relaxed)));
+        let mut hist_r: [f32; 7] = std::array::from_fn(|i| f32::from_bits(self.0.tp_hist[1][i].load(Ordering::Relaxed)));
+        let mut pos = self.0.tp_pos.load(Ordering::Relaxed) % 7;
         for f in stereo.chunks_exact(w.max(2)) {
             let (l, r) = (f[0], f[1]);
-            pl = pl.max(l.abs());
-            pr = pr.max(r.abs());
+            let (al, ar) = (l.abs(), r.abs());
+            pl = pl.max(al);
+            pr = pr.max(ar);
+            tpl = tpl.max(al);
+            tpr = tpr.max(ar);
+            if al > 1.0 {
+                clipped += 1;
+            }
+            if ar > 1.0 {
+                clipped += 1;
+            }
+            for phase in taps {
+                let (mut yl, mut yr) = (l * phase[7], r * phase[7]);
+                for (k, &coef) in phase[..7].iter().enumerate() {
+                    let idx = (pos + k) % 7;
+                    yl += hist_l[idx] * coef;
+                    yr += hist_r[idx] * coef;
+                }
+                tpl = tpl.max(yl.abs());
+                tpr = tpr.max(yr.abs());
+            }
+            hist_l[pos] = l;
+            hist_r[pos] = r;
+            pos = (pos + 1) % 7;
             sq_l += l * l;
             sq_r += r * r;
             n += 1;
         }
+        for i in 0..7 {
+            self.0.tp_hist[0][i].store(hist_l[i].to_bits(), Ordering::Relaxed);
+            self.0.tp_hist[1][i].store(hist_r[i].to_bits(), Ordering::Relaxed);
+        }
+        self.0.tp_pos.store(pos, Ordering::Relaxed);
         let (rl, rr) = if n > 0 { ((sq_l / n as f32).sqrt(), (sq_r / n as f32).sqrt()) } else { (0.0, 0.0) };
         self.0.peak_l.store(pl.to_bits(), Ordering::Relaxed);
         self.0.peak_r.store(pr.to_bits(), Ordering::Relaxed);
+        self.0.monitor_peak_l.fetch_max(pl.to_bits(), Ordering::Relaxed);
+        self.0.monitor_peak_r.fetch_max(pr.to_bits(), Ordering::Relaxed);
+        self.0.true_peak_l.store(tpl.to_bits(), Ordering::Relaxed);
+        self.0.true_peak_r.store(tpr.to_bits(), Ordering::Relaxed);
+        self.0.monitor_true_peak_l.fetch_max(tpl.to_bits(), Ordering::Relaxed);
+        self.0.monitor_true_peak_r.fetch_max(tpr.to_bits(), Ordering::Relaxed);
+        if clipped > 0 {
+            self.0.clipped_samples.fetch_add(clipped, Ordering::Relaxed);
+        }
         self.0.rms_l.store(rl.to_bits(), Ordering::Relaxed);
         self.0.rms_r.store(rr.to_bits(), Ordering::Relaxed);
         self.0.master_block.store(block, Ordering::Release);

@@ -118,8 +118,9 @@ pub fn step(m: &mut Meter, peak: [f32; 2], dt: f32, c: &Settings) -> bool {
         if *d < floor {
             *d = SILENT;
         }
-        // Peak hold: a new maximum restarts the hold time; afterwards the line falls.
-        let level = m.db[i];
+        // Peak hold: track the unsmoothed instantaneous peak so visual smoothing (`RISE < 1.0`) never hides
+        // > 0 dBFS clipping transients; a new maximum restarts the hold time, afterwards the line falls.
+        let level = p.max(m.db[i]);
         if level >= m.hold[i] {
             m.hold[i] = level;
             m.held[i] = 0.0;
@@ -287,5 +288,18 @@ mod tests {
         for db in [-1.0, -12.0, -29.0, -40.0] {
             assert!((db_at(frac(db, floor, true), floor, true) - db).abs() < 0.01, "{db} dB read back");
         }
+    }
+
+    #[test]
+    fn visual_smoothing_does_not_hide_clipping() {
+        let mut c = Settings::default();
+        c.set(k::RISE, 0.05);
+        let mut m = Meter::default();
+        // Start well below 0 dBFS then feed a brief > 0 dBFS clipping transient.
+        step(&mut m, [0.1, 0.1], 0.016, &c);
+        step(&mut m, [1.5, 0.25], 0.016, &c);
+        // Smoothed bar `db` stays below 0 dBFS due to slow rise, while `hold` captures the true > 0 dBFS clip.
+        assert!(m.db[0] < 0.0, "smoothed bar remains attenuated: {}", m.db[0]);
+        assert!(m.hold[0] > 3.0 && (m.hold[0] - to_db(1.5)).abs() < 0.01, "hold must show true clip: {}", m.hold[0]);
     }
 }

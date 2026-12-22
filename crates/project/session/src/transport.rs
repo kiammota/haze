@@ -163,11 +163,27 @@ pub struct Shared {
     /// Peak of the last Master Bus block, f32 bits, per side.
     peak_l: AtomicU32,
     peak_r: AtomicU32,
+    /// Accumulated max sample peak since the last `take_peaks()` call, per side.
+    monitor_peak_l: AtomicU32,
+    monitor_peak_r: AtomicU32,
+    monitor_block: AtomicU64,
+    /// 4x oversampled inter-sample true peak of the last Master Bus block, f32 bits, per side.
+    true_peak_l: AtomicU32,
+    true_peak_r: AtomicU32,
+    /// Accumulated max inter-sample true peak since the last `take_true_peaks()` call, per side.
+    monitor_true_peak_l: AtomicU32,
+    monitor_true_peak_r: AtomicU32,
+    true_peak_block: AtomicU64,
+    /// Count of Master Bus output samples exceeding 0 dBFS (`|s| > 1.0`).
+    clipped_samples: AtomicU64,
     /// RMS of the last Master Bus block, f32 bits, per side.
     rms_l: AtomicU32,
     rms_r: AtomicU32,
     /// Monotonic counter of Master Bus blocks published by `MasterBusTap` (0 until first block).
     master_block: AtomicU64,
+    /// Lock-free 7-sample ring history per stereo channel for 4x inter-sample true-peak estimation.
+    tp_hist: [[AtomicU32; 7]; 2],
+    tp_pos: std::sync::atomic::AtomicUsize,
     /// Max Master Bus peak (f32 bits) since the last `take_track_peaks` call (includes audition/preview).
     mixer_master_l: AtomicU32,
     mixer_master_r: AtomicU32,
@@ -513,6 +529,14 @@ impl Shared {
         self.tempo.store(0, Ordering::Relaxed);
         self.peak_l.store(0, Ordering::Relaxed);
         self.peak_r.store(0, Ordering::Relaxed);
+        self.monitor_peak_l.store(0, Ordering::Relaxed);
+        self.monitor_peak_r.store(0, Ordering::Relaxed);
+        self.true_peak_l.store(0, Ordering::Relaxed);
+        self.true_peak_r.store(0, Ordering::Relaxed);
+        self.monitor_true_peak_l.store(0, Ordering::Relaxed);
+        self.monitor_true_peak_r.store(0, Ordering::Relaxed);
+        self.rms_l.store(0, Ordering::Relaxed);
+        self.rms_r.store(0, Ordering::Relaxed);
         if let Ok(mut p) = self.pace.lock() {
             *p = None;
         }
@@ -1343,9 +1367,19 @@ impl Transport {
         self.shared.sample_rate.load(Ordering::Relaxed)
     }
 
-    /// Output peaks (L, R) of the latest Master Bus block (lock-free, no smoothing or interpolation).
+    /// Output sample peaks (L, R) since the last call (lock-free, no smoothing or interpolation).
+    /// Retains the max peak across all device blocks rendered since the previous read so transient > 0 dBFS clips
+    /// are never lost between UI frames, while holding the latest block's peak if polled before the next block.
     pub fn take_peaks(&self) -> (f32, f32) {
-        if self.shared.master_block.load(Ordering::Acquire) > 0 {
+        let block = self.shared.master_block.load(Ordering::Acquire);
+        if block > 0 {
+            let prev = self.shared.monitor_block.swap(block, Ordering::AcqRel);
+            if block != prev {
+                return (
+                    f32::from_bits(self.shared.monitor_peak_l.swap(0, Ordering::AcqRel)),
+                    f32::from_bits(self.shared.monitor_peak_r.swap(0, Ordering::AcqRel)),
+                );
+            }
             return (
                 f32::from_bits(self.shared.peak_l.load(Ordering::Relaxed)),
                 f32::from_bits(self.shared.peak_r.load(Ordering::Relaxed)),
@@ -1359,6 +1393,43 @@ impl Transport {
             let k = f as usize % TAP_FRAMES;
             (l.max(t.l[k].abs()), r.max(t.r[k].abs()))
         })
+    }
+
+    /// Output 4x oversampled inter-sample true peaks (L, R) since the last call (lock-free).
+    pub fn take_true_peaks(&self) -> (f32, f32) {
+        let block = self.shared.master_block.load(Ordering::Acquire);
+        if block > 0 {
+            let prev = self.shared.true_peak_block.swap(block, Ordering::AcqRel);
+            if block != prev {
+                return (
+                    f32::from_bits(self.shared.monitor_true_peak_l.swap(0, Ordering::AcqRel)),
+                    f32::from_bits(self.shared.monitor_true_peak_r.swap(0, Ordering::AcqRel)),
+                );
+            }
+            return (
+                f32::from_bits(self.shared.true_peak_l.load(Ordering::Relaxed)),
+                f32::from_bits(self.shared.true_peak_r.load(Ordering::Relaxed)),
+            );
+        }
+        (0.0, 0.0)
+    }
+
+    /// Inter-sample true peaks (L, R) of the last Master Bus block.
+    pub fn true_peaks(&self) -> (f32, f32) {
+        (
+            f32::from_bits(self.shared.true_peak_l.load(Ordering::Relaxed)),
+            f32::from_bits(self.shared.true_peak_r.load(Ordering::Relaxed)),
+        )
+    }
+
+    /// Total Master Bus output samples exceeding 0 dBFS (`|s| > 1.0`).
+    pub fn master_clipped_samples(&self) -> u64 {
+        self.shared.clipped_samples.load(Ordering::Relaxed)
+    }
+
+    /// Resets the Master Bus clipped sample counter and returns its previous value.
+    pub fn take_master_clipped_samples(&self) -> u64 {
+        self.shared.clipped_samples.swap(0, Ordering::AcqRel)
     }
 
     /// Peaks of the last Master Bus block (L, R).
