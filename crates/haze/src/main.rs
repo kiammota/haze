@@ -10,11 +10,10 @@ mod cursor_assets;
 #[cfg(plugin_windows)]
 mod frames;
 mod gfx;
-mod plugin_rebuild;
 #[cfg(target_os = "macos")]
 mod menu_bar;
+mod plugin_rebuild;
 mod runtime;
-mod splash;
 #[cfg(all(target_os = "macos", feature = "plugin-windows"))]
 mod window_check;
 mod winit_keys;

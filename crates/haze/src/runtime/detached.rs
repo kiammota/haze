@@ -20,8 +20,13 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::{ResizeDirection, Window};
 
 use ::app::app::{App, Native, Win, EDGE_B, EDGE_L, EDGE_R, EDGE_T};
-use super::{ctrl, frame_of, place_k, ui_scale, Runtime};
 use ui::Canvas;
+
+use crate::gfx::resources::rgba_bytes;
+use super::input::ctrl;
+use super::wake::wake_ui;
+use super::window::{frame_of, place_k, ui_scale};
+use super::Runtime;
 
 /// A detached window's native window.
 pub(crate) struct DetWin {
@@ -70,10 +75,7 @@ pub(crate) fn surface_at(p: (i32, i32), rects: &[(Win, [i32; 4])]) -> Option<Win
 }
 
 /// Opens `w`'s native window: where it was last (`App::detached_frame`), else over the place it had in the main window,
-/// at the size it had there. It belongs to the main window where the window system lets it: owned by it on Windows
-/// (above it, out of the taskbar, minimized with it), a child window of it on macOS (above it, and moved and minimized
-/// with it), transient for it under X11 (`plugin_window::set_transient`: above it, minimized with it). Wayland has no
-/// way to say it through winit (no parent for a top-level window): there it is a window of its own.
+/// at the size it had there.
 fn open(el: &ActiveEventLoop, main: &Window, app: &App, w: Win) -> Option<DetWin> {
     let k = ui_scale(main);
     let (lw, lh) = app.state.detached_size(w)?;
@@ -175,6 +177,24 @@ impl Runtime {
                 canvas.trim_idle_caches();
             }
         }
+        if self.cross_drag_rects.capacity() > 8 {
+            self.cross_drag_rects.clear();
+            self.cross_drag_rects.shrink_to(8);
+        }
+    }
+
+    /// Recomputes total detached window canvas and surface memory for `ResourceManager`.
+    pub(crate) fn record_detached_memory(&mut self) {
+        let mut canvas_bytes = 0usize;
+        let mut surface_bytes = 0usize;
+        for d in &self.detached {
+            if let Some(c) = &d.canvas {
+                canvas_bytes = canvas_bytes.saturating_add(rgba_bytes(c.pixmap.width(), c.pixmap.height()));
+            }
+            let sz = d.window.inner_size();
+            surface_bytes = surface_bytes.saturating_add(rgba_bytes(sz.width, sz.height));
+        }
+        self.gfx.resources.record_detached_bytes(canvas_bytes, surface_bytes);
     }
 
     /// Opens and drops the detached windows' native windows to match the app (`App::detached_windows`), and asks those
@@ -182,6 +202,7 @@ impl Runtime {
     pub(crate) fn sync_detached(&mut self, el: &ActiveEventLoop) {
         let Some(main) = self.window.clone() else { return };
         let want = self.app.detached_windows();
+        let before_count = self.detached.len();
         if let Some(win) = self.lock_on.filter(|win| self.lock.is_some() && !want.contains(win)) {
             // Release the native capture while the window still exists.
             self.unlock_cursor();
@@ -205,17 +226,16 @@ impl Runtime {
                     #[cfg(target_os = "linux")]
                     let d = {
                         let mut d = d;
-                        if let Some(proxy) = super::PROXY.get().cloned() {
-                            d.transfer = shell::file_transfer::FileTransfer::attach(d.window.clone(), move || {
-                                let _ = proxy.send_event(());
-                            });
-                        }
+                        d.transfer = shell::file_transfer::FileTransfer::attach(d.window.clone(), wake_ui);
                         d
                     };
                     self.detached.push(d);
                 }
                 None => self.app.set_detached(w, false),
             }
+        }
+        if self.detached.len() != before_count {
+            self.record_detached_memory();
         }
         let top = self.app.state.z.last().copied();
         for d in &mut self.detached {
@@ -386,8 +406,7 @@ impl Runtime {
         }
     }
 
-    /// The moves, resizes, minimizing and maximizing the detached windows' own frames asked for (`App::native`). The
-    /// window system's move or resize takes the rest of the press, so the app's ends here.
+    /// The moves, resizes, minimizing and maximizing the detached windows' own frames asked for (`App::native`).
     fn native_requests(&mut self) {
         for (w, n) in std::mem::take(&mut self.app.native) {
             let Some(d) = self.detached.iter().find(|d| d.win == w) else { continue };
@@ -409,10 +428,9 @@ impl Runtime {
         }
     }
 
-    /// A drag between windows (`App::cross_drag`) moved to `pos` (physical px) in the native window of surface `from`
-    /// (`None`: the main window's; it has the mouse until the release, wherever the cursor goes): the move goes to the
-    /// surface under the cursor on screen (`surface_at`), the topmost detached window first. False where windows have
-    /// no screen position (Wayland): the move stays with `from`.
+    /// A drag between windows (`App::cross_drag`) moved to `pos` (physical px) in the native window of surface `from`:
+    /// routes the move to the topmost surface under the screen cursor, reusing `cross_drag_rects` to avoid
+    /// per-mouse-move heap allocations.
     pub(crate) fn cross_move(&mut self, from: Option<Win>, pos: (f64, f64)) -> bool {
         let Some(main) = self.window.clone() else { return false };
         let origin = match from {
@@ -424,17 +442,21 @@ impl Runtime {
         };
         let Ok(o) = origin else { return false };
         let p = (o.x + pos.0.round() as i32, o.y + pos.1.round() as i32);
-        let mut rects: Vec<(Win, [i32; 4])> = (self.detached.iter())
-            .filter(|d| d.window.is_minimized() != Some(true))
-            .filter_map(|d| {
-                let at = d.window.inner_position().ok()?;
+
+        self.cross_drag_rects.clear();
+        for d in &self.detached {
+            if d.window.is_minimized() == Some(true) {
+                continue;
+            }
+            if let Ok(at) = d.window.inner_position() {
                 let size = d.window.inner_size();
-                Some((d.win, [at.x, at.y, size.width as i32, size.height as i32]))
-            })
-            .collect();
+                self.cross_drag_rects.push((d.win, [at.x, at.y, size.width as i32, size.height as i32]));
+            }
+        }
         let z = &self.app.state.z;
-        rects.sort_by_key(|r| std::cmp::Reverse(z.iter().position(|w| *w == r.0)));
-        match surface_at(p, &rects) {
+        self.cross_drag_rects.sort_by_key(|r| std::cmp::Reverse(z.iter().position(|w| *w == r.0)));
+
+        match surface_at(p, &self.cross_drag_rects) {
             Some(w) => {
                 let Some(window) = self.detached.iter().find(|d| d.win == w).map(|d| d.window.clone()) else {
                     return false;
@@ -460,7 +482,7 @@ impl Runtime {
         true
     }
 
-    /// Keeps detached window `i`'s frame for the next start (`layout`), while it is neither minimized nor maximized.
+    /// Keeps detached window `i`'s frame for the next start (`layout`), while neither minimized nor maximized.
     fn follow_detached(&mut self, i: usize) {
         let d = &self.detached[i];
         if d.window.is_minimized() == Some(true) || d.window.is_maximized() {
@@ -471,45 +493,53 @@ impl Runtime {
         }
     }
 
-    /// Paints detached window `i` whole and presents it.
+    /// Paints detached window `i` whole and presents it (skipping minimized windows).
     fn paint_detached(&mut self, i: usize) {
-        let d = &mut self.detached[i];
-        let size = d.window.inner_size();
-        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
-        let k = ui_scale(&d.window) as f32;
-        if d.canvas.is_none() {
-            d.canvas = Canvas::new(size.width, size.height, k).ok();
-        }
-        let Some(canvas) = d.canvas.as_mut() else { return };
-        if canvas.pixmap.width() != size.width || canvas.pixmap.height() != size.height || canvas.scale != k {
-            canvas.resize(size.width, size.height, k);
-        }
-        self.app.paint_detached(d.win, canvas);
-        if shell::surface::resize_nonzero(&mut d.surface, w, h).is_ok()
-            && let Ok(mut buf) = d.surface.buffer_mut()
+        let mut resized = false;
         {
-            canvas.copy_region_to_xrgb_at(
-                &mut buf,
-                size.width as usize,
-                (0, 0, size.width as usize, size.height as usize),
-                (0, 0),
-            );
-            let _ = buf.present();
+            let d = &mut self.detached[i];
+            if d.window.is_minimized() == Some(true) {
+                return;
+            }
+            let size = d.window.inner_size();
+            let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+            let k = ui_scale(&d.window) as f32;
+            if d.canvas.is_none() {
+                d.canvas = Canvas::new(size.width, size.height, k).ok();
+                resized = true;
+            }
+            let Some(canvas) = d.canvas.as_mut() else { return };
+            if canvas.pixmap.width() != size.width || canvas.pixmap.height() != size.height || canvas.scale != k {
+                canvas.resize(size.width, size.height, k);
+                resized = true;
+            }
+            self.app.paint_detached(d.win, canvas);
+            if shell::surface::resize_nonzero(&mut d.surface, w, h).is_ok()
+                && let Ok(mut buf) = d.surface.buffer_mut()
+            {
+                canvas.copy_region_to_xrgb_at(
+                    &mut buf,
+                    size.width as usize,
+                    (0, 0, size.width as usize, size.height as usize),
+                    (0, 0),
+                );
+                let _ = buf.present();
+            }
+        }
+        if resized {
+            self.record_detached_memory();
         }
     }
 }
 
 /// Position of the native pointer inside a detached surface during OS file drag events.
-/// Wayland leaves global coordinates unavailable; its per-surface data-device events
-/// supply coordinates through `shell::file_transfer` instead.
 fn detached_drop_position(window: &Window, scale: f64) -> Option<(f32, f32)> {
     let (x, y) = shell::input::global_cursor_position(window)?;
     let origin = window.inner_position().ok()?;
     Some(((f64::from(x - origin.x) / scale) as f32, (f64::from(y - origin.y) / scale) as f32))
 }
 
-/// Shows a native window at `opacity` over what is behind it (General ▸ Display ▸ Transparent windows). Windows only: on
-/// Linux and macOS a detached window stays opaque (spec: ui/animations.md §4.9).
+/// Shows a native window at `opacity` over what is behind it (Windows only; Linux and macOS stay opaque).
 #[cfg(windows)]
 fn set_opacity(window: &Window, opacity: f32) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{

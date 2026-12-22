@@ -135,6 +135,11 @@ impl LinuxGpu {
         Ok(Self { surface, ctx, config, pipeline, layout, texture, binding, inset: None, _window: window })
     }
 
+    /// Size in bytes of the backing GPU canvas texture (`Rgba8Unorm`).
+    pub fn texture_bytes(&self) -> usize {
+        (self.config.width as usize).saturating_mul(self.config.height as usize).saturating_mul(4)
+    }
+
     fn upload(&self, bytes: &[u8], (x, y, w, h): (usize, usize, usize, usize), stride: usize, off: (usize, usize)) {
         if w == 0 || h == 0 {
             return;
@@ -174,11 +179,18 @@ impl LinuxGpu {
             self.config.height = h;
             self.surface.configure(&self.ctx.device, &self.config);
             (self.texture, self.binding) = image(&self.ctx.device, &self.layout, w, h);
-            let mut pixels = vec![0u32; w as usize * h as usize];
-            border(&mut pixels, w as usize, h as usize, inset);
-            let bytes: Vec<u8> =
-                pixels.into_iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, p as u8, 255]).collect();
-            self.upload(&bytes, (0, 0, w as usize, h as usize), w as usize, (0, 0));
+            // Only allocate and upload a border frame when a client-side border actually exists.
+            // On Linux `inset` is (0, 0, 0, 0), so skipping this avoids allocating ~2 × W × H × 4 bytes
+            // (up to 66 MiB at 4K) and a redundant full-frame texture upload on every resize event.
+            if inset != (0, 0, 0, 0) {
+                let mut pixels = vec![0u32; w as usize * h as usize];
+                border(&mut pixels, w as usize, h as usize, inset);
+                let mut bytes = Vec::with_capacity(pixels.len() * 4);
+                for p in pixels {
+                    bytes.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, p as u8, 255]);
+                }
+                self.upload(&bytes, (0, 0, w as usize, h as usize), w as usize, (0, 0));
+            }
             self.inset = Some(inset);
         }
         let stride = canvas.pixmap.width() as usize;

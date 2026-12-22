@@ -14,6 +14,7 @@
 use std::collections::HashSet;
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -22,33 +23,62 @@ pub fn running() -> bool {
     std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
 }
 
-/// The windows already made plain (Hyprland addresses).
+/// The windows already made plain (Hyprland addresses). Pruned against live clients on each poll
+/// so closed plugin frames do not retain stale addresses indefinitely.
 static PLAIN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// Ensures at most one short-lived Hyprland IPC worker thread is active at a time.
+static PLAIN_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+/// Signals an active worker to extend its watch window when another frame maps concurrently.
+static PLAIN_REARM: AtomicBool = AtomicBool::new(false);
 
 /// A frame was just mapped: within the next second and a half, takes the border and shadow off every XWayland window of
 /// this process that Hyprland shows (all of them are frames; the main window is a Wayland one, or no frame is apart
 /// from it). In the background: nothing waits for the compositor.
+///
+/// Coalesced so opening multiple plugin frames simultaneously never spawns redundant polling threads.
 pub fn plain() {
     if !running() {
         return;
     }
-    std::thread::spawn(|| {
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(1500) {
-            std::thread::sleep(Duration::from_millis(40));
-            let Some(fresh) = ours() else { return };
-            if fresh.is_empty() {
-                continue;
+    PLAIN_REARM.store(true, Ordering::Release);
+    if PLAIN_IN_FLIGHT.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("haze-hyprland-plain".into()).spawn(|| {
+        struct Guard;
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                PLAIN_IN_FLIGHT.store(false, Ordering::Release);
             }
-            for a in &fresh {
-                set(a, "border_size", "0");
-                set(a, "no_shadow", "1");
-                set(a, "no_anim", "1");
+        }
+        let _guard = Guard;
+
+        loop {
+            PLAIN_REARM.store(false, Ordering::Release);
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_millis(1500) {
+                std::thread::sleep(Duration::from_millis(40));
+                let Some(fresh) = ours() else { return };
+                if fresh.is_empty() {
+                    continue;
+                }
+                for a in &fresh {
+                    set(a, "border_size", "0");
+                    set(a, "no_shadow", "1");
+                    set(a, "no_anim", "1");
+                }
+                PLAIN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).extend(fresh);
+                break;
             }
-            PLAIN.lock().unwrap().get_or_insert_with(HashSet::new).extend(fresh);
-            return;
+            if !PLAIN_REARM.load(Ordering::Acquire) {
+                return;
+            }
         }
     });
+    if spawned.is_err() {
+        PLAIN_IN_FLIGHT.store(false, Ordering::Release);
+    }
 }
 
 /// A title-bar drag: the window under the pointer (one of ours) and where the pointer holds it.
@@ -102,15 +132,22 @@ fn cursor() -> Option<(f64, f64)> {
 }
 
 /// This process's XWayland windows not made plain yet (`None`: no answer from Hyprland).
+/// Also prunes addresses of closed windows from `PLAIN`.
 fn ours() -> Option<Vec<String>> {
     let list: serde_json::Value = serde_json::from_str(&ask("j/clients")?).ok()?;
     let pid = std::process::id() as u64;
-    let done = PLAIN.lock().unwrap();
+    let live: HashSet<&str> = list
+        .as_array()?
+        .iter()
+        .filter(|c| c["pid"].as_u64() == Some(pid) && c["xwayland"].as_bool() == Some(true))
+        .filter_map(|c| c["address"].as_str())
+        .collect();
+    let mut done = PLAIN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(known) = done.as_mut() {
+        known.retain(|addr| live.contains(addr.as_str()));
+    }
     Some(
-        list.as_array()?
-            .iter()
-            .filter(|c| c["pid"].as_u64() == Some(pid) && c["xwayland"].as_bool() == Some(true))
-            .filter_map(|c| c["address"].as_str())
+        live.into_iter()
             .filter(|a| !done.as_ref().is_some_and(|d| d.contains(*a)))
             .map(str::to_owned)
             .collect(),

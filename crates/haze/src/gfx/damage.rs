@@ -3,6 +3,15 @@
 /// A device-pixel rectangle `(x, y, width, height)`.
 pub type DeviceRect = (usize, usize, usize, usize);
 
+/// Upper bound on distinct merged damage rectangles per frame.
+/// Beyond this threshold, merging collapses into a single bounding rectangle for the
+/// remainder of the frame to keep merge complexity, copy calls, and `present_with_damage`
+/// slices strictly bounded.
+const MAX_MERGED_RECTS: usize = 32;
+
+/// Baseline capacity retained across idle trims.
+const BASELINE_CAPACITY: usize = 16;
+
 /// Tracks dirty regions for a single frame and merges overlapping or touching
 /// rectangles so fewer copy and `present_with_damage` operations are submitted.
 #[derive(Debug, Default)]
@@ -13,7 +22,7 @@ pub struct DamageTracker {
 
 impl DamageTracker {
     pub fn new() -> Self {
-        Self::default()
+        Self { merged: Vec::with_capacity(BASELINE_CAPACITY), full_frame: false }
     }
 
     pub fn clear(&mut self) {
@@ -35,11 +44,20 @@ impl DamageTracker {
     pub fn merge(&mut self, rects: impl IntoIterator<Item = DeviceRect>) -> &[DeviceRect] {
         self.merged.clear();
         self.full_frame = false;
+        let mut collapsed = false;
         for r in rects {
             if r.2 == 0 || r.3 == 0 {
                 continue;
             }
+            if collapsed {
+                self.merged[0] = union_rect(self.merged[0], r);
+                continue;
+            }
             self.push_merged(r);
+            if self.merged.len() > MAX_MERGED_RECTS {
+                self.collapse_to_bounds();
+                collapsed = true;
+            }
         }
         &self.merged
     }
@@ -57,6 +75,21 @@ impl DamageTracker {
             }
         }
         self.merged.push(r);
+    }
+
+    fn collapse_to_bounds(&mut self) {
+        let Some(first) = self.merged.first().copied() else { return };
+        let bounds = self.merged.iter().skip(1).copied().fold(first, union_rect);
+        self.merged.clear();
+        self.merged.push(bounds);
+    }
+
+    /// Releases excess scratch capacity after high-damage bursts.
+    pub fn trim_idle(&mut self) {
+        self.merged.clear();
+        if self.merged.capacity() > BASELINE_CAPACITY * 2 {
+            self.merged.shrink_to(BASELINE_CAPACITY);
+        }
     }
 
     /// Total number of merged damage rectangles currently tracked.
@@ -104,5 +137,21 @@ mod tests {
         let mut t = DamageTracker::new();
         let out = t.merge([(0, 0, 0, 10), (5, 5, 10, 0), (2, 2, 4, 4)]);
         assert_eq!(out, &[(2, 2, 4, 4)]);
+    }
+
+    #[test]
+    fn collapses_excessive_disjoint_rects_to_bounding_box() {
+        let mut t = DamageTracker::new();
+        let rects = (0..64).map(|i| (i * 10, 0, 2, 4));
+        let out = t.merge(rects);
+        assert_eq!(out, &[(0, 0, 632, 4)]);
+    }
+
+    #[test]
+    fn trim_idle_releases_excess_capacity() {
+        let mut t = DamageTracker::new();
+        t.merged = Vec::with_capacity(256);
+        t.trim_idle();
+        assert!(t.merged.capacity() <= BASELINE_CAPACITY * 2);
     }
 }

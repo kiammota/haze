@@ -75,7 +75,7 @@ wgpu = "25"
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
-# The tests (the splash, the frame timing, the window tests) set checks and choices: per-thread settings keep them off
+# The tests (the frame timing, the window tests) set checks and choices: per-thread settings keep them off
 # the user's settings file.
 [dev-dependencies]
 naga = { version = "25", features = ["wgsl-in"] }

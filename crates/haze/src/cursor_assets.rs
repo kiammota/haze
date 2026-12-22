@@ -22,9 +22,10 @@ fn icon(tool: EditCursor) -> &'static tabler::TablerIcon {
     }
 }
 
-/// Produce straight-alpha RGBA for the native cursor API. The crosshair is the hotspot.
-fn render(tool: EditCursor) -> Vec<u8> {
-    let mut image = Pixmap::new(u32::from(SIZE), u32::from(SIZE)).expect("valid cursor size");
+/// Produce straight-alpha RGBA for the native cursor API into a freshly allocated buffer,
+/// reusing the provided `Pixmap` to avoid repeated surface allocations across all tools.
+fn render_into(tool: EditCursor, image: &mut Pixmap) -> Vec<u8> {
+    image.data_mut().fill(0);
     let mut black = Paint::default();
     black.set_color(Color::BLACK);
     let mut white = Paint::default();
@@ -49,24 +50,29 @@ fn render(tool: EditCursor) -> Vec<u8> {
             image.fill_path(&path, &white, FillRule::Winding, transform, None);
         }
     }
-    image
-        .pixels()
-        .iter()
-        .flat_map(|p| {
-            let a = u32::from(p.alpha());
-            let straight = |v: u8| (u32::from(v) * 255 + a / 2).checked_div(a).unwrap_or(0).min(255) as u8;
-            [straight(p.red()), straight(p.green()), straight(p.blue()), a as u8]
-        })
-        .collect()
+    let mut out = Vec::with_capacity(usize::from(SIZE) * usize::from(SIZE) * 4);
+    for p in image.pixels() {
+        let a = u32::from(p.alpha());
+        let straight = |v: u8| (u32::from(v) * 255 + a / 2).checked_div(a).unwrap_or(0).min(255) as u8;
+        out.extend_from_slice(&[straight(p.red()), straight(p.green()), straight(p.blue()), a as u8]);
+    }
+    out
+}
+
+#[cfg(test)]
+fn render(tool: EditCursor) -> Vec<u8> {
+    let mut image = Pixmap::new(u32::from(SIZE), u32::from(SIZE)).expect("valid cursor size");
+    render_into(tool, &mut image)
 }
 
 pub fn register_tools(manager: &mut CursorManager, event_loop: &ActiveEventLoop) {
     if manager.has_tool(EditCursor::Draw) {
         return;
     }
+    let mut image = Pixmap::new(u32::from(SIZE), u32::from(SIZE)).expect("valid cursor size");
     for tool in EditCursor::ALL {
-        let image = render(tool);
-        let _ = manager.register_tool(event_loop, tool, image, (SIZE, SIZE), HOTSPOT);
+        let rgba = render_into(tool, &mut image);
+        let _ = manager.register_tool(event_loop, tool, rgba, (SIZE, SIZE), HOTSPOT);
     }
 }
 

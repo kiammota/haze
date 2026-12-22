@@ -3,19 +3,19 @@
 //! and lightweight frame telemetry for Haze.
 
 pub mod damage;
+#[cfg(any(target_os = "linux", test))]
+pub mod linux_gpu;
 pub mod metrics;
 pub mod presentation;
 pub mod resources;
 pub mod scheduler;
-#[cfg(any(target_os = "linux", test))]
-pub mod linux_gpu;
 
 use std::time::{Duration, Instant};
 
 pub use damage::DamageTracker;
 pub use metrics::{FrameMetrics, MetricsSnapshot};
 pub use presentation::PresentationController;
-pub use resources::ResourceManager;
+pub use resources::{MemoryBreakdown, ResourceManager};
 pub use scheduler::{FrameDecision, FrameScheduler};
 
 /// Unified graphics backend owned by the Haze shell.
@@ -45,6 +45,12 @@ impl GraphicsBackend {
         } else {
             false
         }
+    }
+
+    /// Releases excess scratch buffer capacities during idle periods.
+    pub fn trim_idle_buffers(&mut self) {
+        self.resources.trim_idle();
+        self.damage.trim_idle();
     }
 
     /// Records completed frame timing into telemetry and scheduler state.
