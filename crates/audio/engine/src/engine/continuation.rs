@@ -33,6 +33,7 @@ impl Engine {
             Clock::at_tick(self.rate, self.ppq, self.tick_tempo(), tick)
         };
         self.tick = tick;
+        self.signal_probe = old.signal_probe.clone();
         self.frame = self.clock.next_start();
         // The device, with where its inputs have been read to.
         if old.io.is_some() {

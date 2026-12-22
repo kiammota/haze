@@ -112,6 +112,11 @@ impl MasterTap for MasterBusTap {
             self.0.mixer_master_l.fetch_max(pl.to_bits(), Ordering::Relaxed);
             self.0.mixer_master_r.fetch_max(pr.to_bits(), Ordering::Relaxed);
         }
+        if let Ok(slot) = self.0.live_probe.try_lock()
+            && let Some(probe) = slot.as_ref()
+        {
+            probe.record_device_block(stereo, w.max(2));
+        }
         if (pl > 1e-7 || pr > 1e-7)
             && let Ok(mut t) = self.0.tap.try_lock()
         {

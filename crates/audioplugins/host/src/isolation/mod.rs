@@ -662,6 +662,7 @@ pub struct IsolatedPlugin {
     pipeline_delay: u32,
     pipeline_latched: bool,
     render_mode: engine::RenderMode,
+    wrapped: bool,
     flushed_params: AtomicUsize,
     extra_outputs: usize,
     smoother: FallbackSmoother,
@@ -705,6 +706,7 @@ impl IsolatedPlugin {
             pipeline_delay: compute_pipeline_delay(DEFAULT_NOMINAL_BLOCK as usize, 48_000),
             pipeline_latched: false,
             render_mode: engine::RenderMode::Live,
+            wrapped: false,
             flushed_params: AtomicUsize::new(0),
             extra_outputs,
             smoother: FallbackSmoother::default(),
@@ -1408,11 +1410,15 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn use_wrapper_levels(&mut self) -> bool {
+        self.wrapped = true;
         true
     }
 }
 
 impl Instrument for IsolatedPlugin {
+    fn wrapper_levels(&self) -> bool {
+        self.wrapped
+    }
     fn prepare(&mut self, max_frames: usize, _max_delay: usize) {
         if max_frames > 0 {
             self.nominal_block = max_frames.clamp(16, MAX_FRAMES);

@@ -647,6 +647,7 @@ impl Engine {
             chase_last: crate::rt::FixedCopyVec::with_capacity(auto_capacity.max(16)),
             diagnostics: crate::diagnostics::AudioDiagnostics::new(),
             deferred_drops: crate::rt::DeferredDropQueue::default(),
+            signal_probe: None,
             report,
         };
         engine.prepare_owned_effects();

@@ -249,3 +249,17 @@ fn pipeline_delay_scales_without_fixed_512_floor_and_is_monotonic() {
     assert_eq!(compute_pipeline_delay(256, 96_000), 512);
     assert_eq!(compute_pipeline_delay(512, 96_000), 512);
 }
+
+#[test]
+fn isolated_plugin_tracks_wrapper_levels_for_engine() {
+    let mut plugin = test_plugin(ProcessControl {
+        tx: None,
+        state: test_state(true),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
+    assert!(!engine::Instrument::wrapper_levels(&plugin));
+    assert!(HostPlugin::use_wrapper_levels(&mut plugin));
+    assert!(engine::Instrument::wrapper_levels(&plugin));
+}

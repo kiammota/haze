@@ -64,6 +64,7 @@ pub mod one_click;
 pub mod order_probe;
 pub mod osc3;
 pub mod panic_log;
+pub mod parity_diag;
 pub mod params;
 pub mod pattern_render;
 pub mod perf;

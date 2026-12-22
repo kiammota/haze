@@ -328,13 +328,28 @@ pub const ABORTED: &str = "Render aborted";
 /// Writes the files of `job` from the render at `rate`: `mix` and the mixer tracks' outputs (interleaved stereo, by
 /// track number; empty unless Split mixer tracks), `song` frames long before the tail. Returns the files written.
 pub fn write(job: &Job, rate: u32, mix: Vec<f32>, tracks: Vec<Vec<f32>>, song: u64) -> Result<Vec<PathBuf>, String> {
+    write_with_probe(job, rate, mix, tracks, song, None)
+}
+
+/// [`write`] with an optional signal diagnostic probe recording exact encoder inputs.
+pub fn write_with_probe(
+    job: &Job,
+    rate: u32,
+    mix: Vec<f32>,
+    tracks: Vec<Vec<f32>>,
+    song: u64,
+    probe: Option<&crate::parity_diag::SessionSignalProbe>,
+) -> Result<Vec<PathBuf>, String> {
     let o = &job.options;
     let out_rate = if o.rate == 0 { rate } else { o.rate };
     let mut written = Vec::new();
     if !job.tracks.is_empty() {
-        return write_tracks(job, rate, tracks, song);
+        return write_tracks_with_probe(job, rate, tracks, song, probe);
     }
     let mix = shape(o, mix, song, rate, out_rate);
+    if let Some(p) = probe {
+        p.record_encoder_input(&mix, usize::from(o.channel_count()));
+    }
     let scale = f64::from(out_rate) / f64::from(rate);
     let meta = Meta {
         markers: job
@@ -379,13 +394,22 @@ pub fn write(job: &Job, rate: u32, mix: Vec<f32>, tracks: Vec<Vec<f32>>, song: u
 /// Render to wave file... (the mixer track menu's File ▸): the outputs of `job.tracks` (from `tracks`, by track number),
 /// each in every format ticked, silent ones too. One track's file is named as the form's name; several are
 /// "<name> - <NN> <track name>". Haze's choice: the original's own naming and form were not looked at.
-fn write_tracks(job: &Job, rate: u32, mut tracks: Vec<Vec<f32>>, song: u64) -> Result<Vec<PathBuf>, String> {
+fn write_tracks_with_probe(
+    job: &Job,
+    rate: u32,
+    mut tracks: Vec<Vec<f32>>,
+    song: u64,
+    probe: Option<&crate::parity_diag::SessionSignalProbe>,
+) -> Result<Vec<PathBuf>, String> {
     let o = &job.options;
     let out_rate = if o.rate == 0 { rate } else { o.rate };
     let mut written = Vec::new();
     for (k, &t) in job.tracks.iter().enumerate() {
         let audio = tracks.get_mut(usize::from(t)).map(std::mem::take).unwrap_or_default();
         let audio = shape(o, audio, song, rate, out_rate);
+        if let Some(p) = probe {
+            p.record_encoder_input(&audio, usize::from(o.channel_count()));
+        }
         let stem = job.stem(k);
         for f in o.ticked() {
             let path = job.folder.join(format!("{stem}.{}", EXTENSIONS[f]));

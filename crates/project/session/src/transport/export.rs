@@ -21,7 +21,11 @@ pub(super) fn export(
     shared: &Shared,
 ) -> Result<(f64, Vec<PathBuf>), String> {
     let o = &job.options;
+    let probe = shared.export_probe.lock().ok().and_then(|p| p.clone());
     let mut e = engine(project, library, rate, mode, inst, true);
+    if let Some(p) = &probe {
+        e.set_signal_probe(Some(p.engine.clone()));
+    }
     e.set_export_high_quality(o.hq);
     e.set_interpolation(o.points);
     e.set_effects(o.insert_fx, o.master_fx);
@@ -54,7 +58,7 @@ pub(super) fn export(
     if aborted {
         // What was rendered, cut there (spec: audio/export.md §1d).
         let frames = audio.len() as u64 / 2;
-        let files = crate::export::write(job, rate, audio, tracks, frames.max(1))?;
+        let files = crate::export::write_with_probe(job, rate, audio, tracks, frames.max(1), probe.as_deref())?;
         let secs = frames as f64 / f64::from(rate);
         let names: Vec<String> =
             files.iter().filter_map(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
@@ -63,7 +67,7 @@ pub(super) fn export(
     }
     // The file's length: the song, plus the tail when it rings out.
     let frames = if o.tail == crate::export::Tail::Ring { audio.len() as u64 / 2 } else { len };
-    let files = crate::export::write(job, rate, audio, tracks, len)?;
+    let files = crate::export::write_with_probe(job, rate, audio, tracks, len, probe.as_deref())?;
     Ok((frames as f64 / f64::from(rate), files))
 }
 

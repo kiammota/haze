@@ -42,6 +42,10 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
             f[1] += x[r];
         }
     }
+    let is_bus = t != 0 && cx.is_bus.get(t).copied().unwrap_or(false);
+    if is_bus && let Some(probe) = cx.signal_probe {
+        probe.record_bus_in(t, buf);
+    }
     // Disk recording, while the song plays (spec: audio/track-io.md §2.5).
     let tap = cx.record.and_then(|(r, at)| Some((r, at, track.rec?)));
     if let Some((r, _, _)) = tap {
@@ -56,6 +60,9 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     if track.slots_enabled && if t == 0 { cx.master_fx } else { cx.insert_fx } {
         let (dry, l, r, key_buf, main_buf) = (&mut s.dry, &mut s.l, &mut s.r, &mut s.key, &mut s.main);
         for fx in &mut track.effects {
+            if fx.on && let Some(probe) = cx.signal_probe {
+                probe.record_effect_in(t, fx.slot, buf);
+            }
             // SAFETY: the tracks a slot listens to do not run meanwhile (`multicore`).
             let feed = |s: Option<usize>| s.and_then(|s| unsafe { cx.keys.get(s) }).filter(|k| k.len() == buf.len());
             let key = feed(fx.key).map(|k| (k, &mut *key_buf));
@@ -77,12 +84,21 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
                 cx.auto_bypass,
                 cx.preparation,
             );
+            if fx.on && let Some(probe) = cx.signal_probe {
+                probe.record_effect_out(t, fx.slot, buf);
+            }
         }
     }
     if let Some((r, at, rec::Arm { point: RecordPoint::PostFx, .. })) = tap {
         r.push(t, at, buf);
     }
+    if let Some(probe) = cx.signal_probe {
+        probe.record_eq(t, buf, false);
+    }
     track.eq.process(buf);
+    if let Some(probe) = cx.signal_probe {
+        probe.record_eq(t, buf, true);
+    }
     if let Some((r, at, rec::Arm { point: RecordPoint::PostEq, .. })) = tap {
         r.push(t, at, buf);
     }
@@ -141,6 +157,9 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     }
     if let Some((r, at, rec::Arm { point: RecordPoint::PostLevel, .. })) = tap {
         r.push(t, at, buf);
+    }
+    if let Some(probe) = cx.signal_probe {
+        probe.record_track_out(t, is_bus, buf);
     }
     // What the track puts out, for the slots that listen to it (spec: audio/sidechain.md "Sidechain input").
     // SAFETY: no slot reads it meanwhile (`multicore`).

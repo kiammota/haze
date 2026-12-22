@@ -9,6 +9,12 @@ impl App {
         if self.state.session.export.is_some() {
             return;
         }
+        if crate::init::apply(&mut self.state.session) {
+            self.state.session.touched.repaint = true;
+        }
+        if song {
+            crate::perform::starting(&mut self.state.session);
+        }
         let p = crate::rack::play_project(&self.state);
         self.start_export_of(job, p, song);
     }

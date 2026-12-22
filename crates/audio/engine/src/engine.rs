@@ -331,6 +331,8 @@ pub struct Engine {
     diagnostics: crate::diagnostics::AudioDiagnostics,
     /// Lock-free queue for deferring heavy resource drops off the audio thread.
     deferred_drops: crate::rt::DeferredDropQueue,
+    /// Optional stage-by-stage signal flow instrumentation probe for parity diagnostics.
+    signal_probe: Option<Arc<crate::signal_probe::SignalProbe>>,
     pub report: EngineReport,
 }
 
@@ -396,6 +398,11 @@ impl Engine {
         if was_offline {
             self.set_plugins_offline(true);
         }
+    }
+
+    /// Attaches or detaches an optional stage-by-stage signal diagnostic probe.
+    pub fn set_signal_probe(&mut self, probe: Option<Arc<crate::signal_probe::SignalProbe>>) {
+        self.signal_probe = probe;
     }
 
     /// Return an interrupted export to live mode on the control thread before resuming playback.
@@ -771,6 +778,10 @@ impl Engine {
             }
             let n = (self.out.len() - self.out_pos).min(out.len() - at);
             out[at..at + n].copy_from_slice(&self.out[self.out_pos..self.out_pos + n]);
+            if let Some(probe) = &self.signal_probe {
+                let w = self.width();
+                probe.record_engine_delivered(&out[at..at + n], w);
+            }
             self.out_pos += n;
             at += n;
         }
@@ -796,6 +807,9 @@ impl Engine {
         }
         let (from, w) = (self.out_pos, self.width());
         self.out_pos = self.out.len();
+        if let Some(probe) = &self.signal_probe {
+            probe.record_engine_delivered(&self.out[from..], w);
+        }
         let (tick, frame) = match self.out_held {
             true => (self.out_tick, self.out_frame),
             false => (self.out_tick + (from / w) as f64 / self.out_len as f64, self.out_frame + (from / w) as u64),
@@ -997,7 +1011,13 @@ impl Engine {
         }
         self.frame = start + len as u64;
         let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 100).max(1))));
+        if let Some(probe) = &self.signal_probe {
+            probe.record_generators_total(&self.bus, len);
+        }
         self.mix(len, &song);
+        if let Some(probe) = &self.signal_probe {
+            probe.record_master_pre_gain(&self.bus[0][..len * 2]);
+        }
         self.finalize_master_output(len, wave_frame);
         // The tail rule: the first quiet tick at or after the song's end is the last one. With delay compensation, and
         // the stored main volume exactly 12800, only the part of the tick the file has by then is tested: with a delay
@@ -1114,6 +1134,9 @@ impl Engine {
         for f in self.out.as_chunks::<2>().0.iter() {
             pk[0] = pk[0].max(f[0].abs());
             pk[1] = pk[1].max(f[1].abs());
+        }
+        if let Some(probe) = &self.signal_probe {
+            probe.record_master_post_gain(&self.out);
         }
         if let Some((frame, bin_frames)) = wave_frame {
             self.tracks[0].wave.capture(frame, bin_frames, &self.out);
@@ -1321,6 +1344,9 @@ impl Engine {
             for (x, s) in self.bus[self.channels[c].insert].iter_mut().zip(&o.buf) {
                 *x += *s;
             }
+            if let Some(probe) = &self.signal_probe {
+                probe.record_instrument(c, &o.buf);
+            }
             if !self.channels[c].outputs.is_empty() {
                 extra_out.push(c);
             }
@@ -1410,6 +1436,19 @@ impl Engine {
             }
             None => (None, None),
         };
+        let is_bus = if self.signal_probe.is_some() {
+            let mut flags = vec![false; self.tracks.len()];
+            for track in &self.tracks {
+                for r in &track.routes {
+                    if let Some(slot) = flags.get_mut(r.dest) {
+                        *slot = true;
+                    }
+                }
+            }
+            flags
+        } else {
+            Vec::new()
+        };
         let cx = multicore::MixCx {
             preparation: &self.preparation,
             wave_frame,
@@ -1428,6 +1467,8 @@ impl Engine {
             // The tick being mixed is the one before `tick`.
             record: self.record.as_deref().filter(|_| song.playing).map(|r| (r, self.tick.saturating_sub(1))),
             tick: (self.tick.saturating_sub(1), self.ppq),
+            signal_probe: self.signal_probe.as_deref(),
+            is_bus: &is_bus,
         };
         let parts = multicore::MixParts {
             order: &self.order,
@@ -1561,6 +1602,9 @@ impl Engine {
     pub fn render_ticks(&mut self, ticks: usize, out: &mut Vec<f32>) -> bool {
         self.set_plugins_offline(true);
         self.exporting = true;
+        if let Some(probe) = &self.signal_probe && self.out_pos < self.out.len() {
+            probe.record_engine_delivered(&self.out[self.out_pos..], 2);
+        }
         out.extend_from_slice(&self.out[self.out_pos..]);
         self.out_pos = self.out.len();
         for _ in 0..ticks {
@@ -1569,6 +1613,9 @@ impl Engine {
                 return true;
             }
             self.render_tick();
+            if let Some(probe) = &self.signal_probe {
+                probe.record_engine_delivered(&self.out, 2);
+            }
             out.extend_from_slice(&self.out);
             self.out_pos = self.out.len();
         }

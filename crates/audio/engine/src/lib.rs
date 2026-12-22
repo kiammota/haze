@@ -18,6 +18,7 @@
 
 pub mod chain;
 pub mod diagnostics;
+pub mod signal_probe;
 pub mod rt;
 pub mod clock;
 pub mod effects;
@@ -34,6 +35,7 @@ pub mod wav;
 
 pub use clock::Clock;
 pub use diagnostics::{AudioDiagnostics, DiagnosticsSnapshot};
+pub use signal_probe::{SignalProbe, SignalStats, StageSnapshot};
 pub use rt::{ControlToken, DeferredDropQueue, FixedCopyVec, RetireRing};
 pub use engine::{
     input_channels, live_edits, scheduled_notes, DeviceInput, Engine, EngineReport, LiveEdit, LoadGate, PlayMode,

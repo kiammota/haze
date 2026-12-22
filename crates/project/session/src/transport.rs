@@ -229,6 +229,9 @@ pub struct Shared {
     engine_voices: Mutex<Vec<Weak<AtomicU32>>>,
     /// Disk recording into mixer tracks: where the playback's armed tracks hand their takes (`Transport::record_tracks`).
     record: Mutex<Option<Arc<dyn engine::RecordTap>>>,
+    /// Optional diagnostic probes for live playback and offline export signal comparison.
+    live_probe: Mutex<Option<Arc<crate::parity_diag::SessionSignalProbe>>>,
+    export_probe: Mutex<Option<Arc<crate::parity_diag::SessionSignalProbe>>>,
     /// Tests: how many times this transport's device opened (`Transport::device_opens`).
     #[cfg(any(test, feature = "test-util"))]
     device_opens: Arc<AtomicU64>,
@@ -793,6 +796,20 @@ pub struct Transport {
 }
 
 impl Transport {
+    /// Attaches or detaches a stage-by-stage live playback diagnostic probe.
+    pub fn set_live_probe(&self, probe: Option<Arc<crate::parity_diag::SessionSignalProbe>>) {
+        if let Ok(mut slot) = self.shared.live_probe.lock() {
+            *slot = probe;
+        }
+    }
+
+    /// Attaches or detaches a stage-by-stage offline export diagnostic probe.
+    pub fn set_export_probe(&self, probe: Option<Arc<crate::parity_diag::SessionSignalProbe>>) {
+        if let Ok(mut slot) = self.shared.export_probe.lock() {
+            *slot = probe;
+        }
+    }
+
     /// Toggle mixer waveform capture. No samples are retained while it is off.
     pub fn set_waveforms(&self, enabled: bool) {
         self.shared.wave_enabled.store(enabled, Ordering::Release);
@@ -1964,6 +1981,11 @@ impl Audio {
     fn build(&mut self, project: &Project, mode: PlayMode, kind: Kind, at: At, rate: u32, pairs: usize) -> Engine {
         let song = kind == Kind::Song;
         let mut e = engine(project, &mut self.library, rate, mode, &self.inst, kind != Kind::Preview);
+        if song
+            && let Some(probe) = self.shared.live_probe.lock().ok().and_then(|p| p.as_ref().map(|s| s.engine.clone()))
+        {
+            e.set_signal_probe(Some(probe));
+        }
         // The device's output pairs, and its inputs for the mixer tracks that hear them (a preview hears none; spec:
         // audio/track-io.md §2.2).
         let input = (kind != Kind::Preview).then(|| crate::device::input_reader((f64::from(rate) * MARGIN_MAX) as u64));
@@ -2162,6 +2184,9 @@ impl Audio {
         }
         let was_ready = ready.is_some();
         let mut e = ready.unwrap_or_else(|| self.build(&project, mode, Kind::Song, at, rate, pairs));
+        if let Some(probe) = self.shared.live_probe.lock().ok().and_then(|p| p.as_ref().map(|s| s.engine.clone())) {
+            e.set_signal_probe(Some(probe));
+        }
         // A prepared graph can be positioned before it is handed to the feeder. Rebuilding it for
         // every nonzero start makes Play depend on the size of the entire project.
         if was_ready && at.tick > 0.0 {

@@ -78,6 +78,78 @@ pub fn cli(args: &[String]) -> i32 {
     }
 }
 
+/// `haze --diagnose-parity <project.flp|project.hz> [--rate HZ] [--bars N] [--pattern] [--builtin-only] [--no-hq]`:
+/// runs a stage-by-stage comparison of live playback vs offline export on a real project.
+pub fn diagnose_parity_cli(args: &[String]) -> i32 {
+    let mut project: Option<PathBuf> = None;
+    let mut rate = 44_100u32;
+    let mut bars: Option<u64> = None;
+    let mut song = true;
+    let mut hosted_scan = true;
+    let mut hq = true;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut value = |name: &str| it.next().cloned().ok_or_else(|| format!("{name} needs a value"));
+        let parsed: Result<(), String> = match a.as_str() {
+            "--rate" => value("--rate").and_then(|s| s.parse().map(|v| rate = v).map_err(|e| format!("--rate: {e}"))),
+            "--bars" => {
+                value("--bars").and_then(|s| s.parse().map(|v| bars = Some(v)).map_err(|e| format!("--bars: {e}")))
+            }
+            "--pattern" => {
+                song = false;
+                Ok(())
+            }
+            "--builtin-only" => {
+                hosted_scan = false;
+                Ok(())
+            }
+            "--no-hq" => {
+                hq = false;
+                Ok(())
+            }
+            s if s.starts_with("--") => Err(format!("unknown option {s}")),
+            s if project.is_none() => {
+                project = Some(PathBuf::from(s));
+                Ok(())
+            }
+            s => Err(format!("unexpected argument {s}")),
+        };
+        if let Err(e) = parsed {
+            eprintln!("haze --diagnose-parity: {e}");
+            eprintln!(
+                "usage: haze --diagnose-parity <project.flp|project.hz> [--rate HZ] [--bars N] [--pattern] [--builtin-only] [--no-hq]"
+            );
+            return 2;
+        }
+    }
+    let Some(path) = project else {
+        eprintln!(
+            "usage: haze --diagnose-parity <project.flp|project.hz> [--rate HZ] [--bars N] [--pattern] [--builtin-only] [--no-hq]"
+        );
+        return 2;
+    };
+    if !(8000..=384000).contains(&rate) {
+        eprintln!("haze --diagnose-parity: --rate {rate}: outside 8000..384000");
+        return 2;
+    }
+    let mut opts = session::export::Options::default();
+    opts.hq = hq;
+    opts.formats = [true, false, false, false];
+    opts.wav_depth = 2;
+    opts.tail = session::export::Tail::Cut;
+    let span = bars.map(|b| (0, b.max(1) * 96 * 4));
+    match session::parity_diag::diagnose_project_file_in_mode(&path, rate, span, opts, hosted_scan, song) {
+        Ok(report) => {
+            println!("{}", report.text);
+            0
+        }
+        Err(e) => {
+            eprintln!("haze --diagnose-parity: {e}");
+            1
+        }
+    }
+}
+
 fn parse(args: &[String]) -> Result<Opts, String> {
     let mut paths = Vec::new();
     let (mut rate, mut seconds, mut from, mut hosted) = (44100u32, None, 0u64, Hosted::LastScan);
@@ -145,6 +217,8 @@ pub fn render(o: &Opts) -> Result<(), String> {
     report(&ses);
 
     ses.plugins.set_offline(true);
+    let _ = crate::init::apply(&mut ses);
+    crate::perform::starting(&mut ses);
     let project = crate::rack::play_project_in(&ses);
     let mut library = crate::transport::host_library(crate::factory_folder::dir(&crate::settings_file::store()));
     lemon_sampler::set_host_ticks(project.ppq);

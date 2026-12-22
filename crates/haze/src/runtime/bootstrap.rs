@@ -60,6 +60,9 @@ pub(crate) fn run() {
     if args.first().map(String::as_str) == Some("--render") {
         std::process::exit(render::cli(&args[1..]));
     }
+    if args.first().map(String::as_str) == Some("--diagnose-parity") {
+        std::process::exit(render::diagnose_parity_cli(&args[1..]));
+    }
     if args.iter().any(|a| a == "--screenshot") {
         screenshot::run(&args);
         return;

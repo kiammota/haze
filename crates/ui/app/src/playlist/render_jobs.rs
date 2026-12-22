@@ -131,6 +131,10 @@ pub(super) fn next_track(app: &mut App) -> String {
     };
     let (dir, mine): (PathBuf, Vec<Clip>) =
         (dir.clone(), audible.iter().filter(|c| part.tracks.contains(&c.track)).copied().collect());
+    if crate::init::apply(&mut app.state.session) {
+        app.state.session.touched.repaint = true;
+    }
+    crate::perform::starting(&mut app.state.session);
     let s = &app.state;
     let t = part.tracks[0];
     let job = render_job(s, &dir, &part.name, part.end, part.ring);
@@ -179,6 +183,10 @@ pub(super) fn consolidate_at(app: &mut App, from_start: bool, selection_only: bo
         sel.clone()
     };
     // A project with just those clips, shifted to start at 0 (clips crossing the start are cut there).
+    if crate::init::apply(&mut s.session) {
+        s.session.touched.repaint = true;
+    }
+    crate::perform::starting(&mut s.session);
     let mut p = crate::rack::play_project(s);
     let mut parts = Vec::new();
     for &i in &use_idx {

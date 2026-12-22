@@ -174,6 +174,10 @@ pub(super) struct MixCx<'a> {
     pub record: Option<(&'a dyn super::RecordTap, u64)>,
     /// The song tick being mixed and the ticks per beat (controllers that work on the song's ticks).
     pub tick: (u64, u16),
+    /// Optional stage-by-stage signal diagnostic probe.
+    pub signal_probe: Option<&'a crate::signal_probe::SignalProbe>,
+    /// Tracks `t != 0` that receive sends from other tracks (buses), populated only when `signal_probe` is `Some`.
+    pub is_bus: &'a [bool],
 }
 
 // SAFETY: `keys` is shared under the graph's rule (see `Keys`); the rest is read only (a record tap takes each track's
