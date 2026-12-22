@@ -108,15 +108,14 @@ const FLASH_ATTACK: f64 = 0.12;
 /// A loading sweep crosses a clip every 1.2 s (§4.8).
 pub const SWEEP: Duration = Duration::from_millis(1200);
 /// Drag card lift and release/cancel transitions (scaled by user animation level).
-const DRAG_LIFT: Duration = Duration::from_millis(85);
-const DRAG_DROP_SETTLE: Duration = Duration::from_millis(75);
-const DRAG_CANCEL_SETTLE: Duration = Duration::from_millis(95);
+const DRAG_LIFT: Duration = Duration::from_millis(90);
+const DRAG_DROP_SETTLE: Duration = Duration::from_millis(85);
+const DRAG_CANCEL_SETTLE: Duration = Duration::from_millis(110);
 /// Low-pass time constant (s) for cursor velocity driving subtle drag tilt.
-const DRAG_VEL_TAU: f64 = 0.024;
-/// Horizontal velocity -> subtle tilt (rad per px/s) and tilt return spring frequency (Hz).
-const DRAG_TILT_GAIN: f64 = 0.000_042;
-const DRAG_TILT_HZ: f64 = 13.5;
-const DRAG_MAX_VEL: f64 = 2500.0;
+const DRAG_VEL_TAU: f64 = 0.035;
+/// Maximum horizontal cursor speed considered for tilt and tilt return spring frequency (Hz).
+const DRAG_MAX_VEL: f64 = 2400.0;
+const DRAG_TILT_HZ: f64 = 10.5;
 /// Deleted clips show a brief luminous red outline for 250 ms. The project no longer contains them.
 const RIPPLE_TIME: f64 = 0.250;
 /// Limit temporary drawing records when many clips are removed at once.
@@ -353,18 +352,27 @@ struct DragRelease {
 fn drag_follow_hz(level: Level) -> f64 {
     match level {
         Level::Off => 0.0,
-        Level::Subtle => 26.0,
-        Level::Polished => 19.0,
-        Level::Playful => 16.5,
+        Level::Subtle => 16.0,
+        Level::Polished => 12.0,
+        Level::Playful => 9.8,
     }
 }
 
 fn drag_max_tilt(level: Level) -> f64 {
     match level {
         Level::Off => 0.0,
-        Level::Subtle => 2.0_f64.to_radians(),
-        Level::Polished => 4.2_f64.to_radians(),
-        Level::Playful => 5.2_f64.to_radians(),
+        Level::Subtle => 3.0_f64.to_radians(),
+        Level::Polished => 5.5_f64.to_radians(),
+        Level::Playful => 8.0_f64.to_radians(),
+    }
+}
+
+fn drag_tilt_gain(level: Level) -> f64 {
+    match level {
+        Level::Off => 0.0,
+        Level::Subtle => 0.000_045,
+        Level::Polished => 0.000_070,
+        Level::Playful => 0.000_095,
     }
 }
 
@@ -396,29 +404,43 @@ impl DragMotion {
             return false;
         }
         let dt = since(now, self.last);
-        if dt <= 0.0 {
-            return self.is_moving(now, level);
-        }
         let dt_step = dt.min(0.05);
         self.last = now;
 
-        let raw_vx = (f64::from(self.target.0 - self.last_target.0) / dt_step).clamp(-DRAG_MAX_VEL, DRAG_MAX_VEL);
-        self.last_target = self.target;
-        self.vx = anim::follow(self.vx, raw_vx, dt_step, DRAG_VEL_TAU);
-        if raw_vx == 0.0 && self.vx.abs() < 2.0 {
+        // Impulse-preserving velocity filter: decays smoothly over elapsed time and injects
+        // displacement dx / tau directly so tick-vs-event phase alignment never attenuates velocity.
+        if dt_step > 0.0 {
+            self.vx *= (-dt_step / DRAG_VEL_TAU).exp();
+        }
+        let dx = f64::from(self.target.0 - self.last_target.0);
+        if dx != 0.0 {
+            self.last_target = self.target;
+            self.vx = (self.vx + dx / DRAG_VEL_TAU).clamp(-DRAG_MAX_VEL, DRAG_MAX_VEL);
+        }
+        if dx == 0.0 && self.vx.abs() < 2.0 {
             self.vx = 0.0;
         }
 
         let max_tilt = drag_max_tilt(level);
-        self.angle.target = (self.vx * DRAG_TILT_GAIN).clamp(-max_tilt, max_tilt);
-        // Critically damped (zeta = 1.0): returns cleanly to 0 rad without overshoot or pendulum sway.
-        let angle_still = self.angle.step(dt_step, DRAG_TILT_HZ, 1.0, 0.0005);
-
+        self.angle.target = (self.vx * drag_tilt_gain(level)).clamp(-max_tilt, max_tilt);
         let hz = drag_follow_hz(level);
         self.spring_x.target = f64::from(self.target.0);
         self.spring_y.target = f64::from(self.target.1);
-        let x_still = self.spring_x.step(dt_step, hz, 1.0, 0.2);
-        let y_still = self.spring_y.step(dt_step, hz, 1.0, 0.2);
+
+        let (x_still, y_still, angle_still) = if dt_step > 0.0 {
+            // Critically damped (zeta = 1.0): fluid follow and neutral return with zero overshoot.
+            (
+                self.spring_x.step(dt_step, hz, 1.0, 0.15),
+                self.spring_y.step(dt_step, hz, 1.0, 0.15),
+                self.angle.step(dt_step, DRAG_TILT_HZ, 1.0, 0.0005),
+            )
+        } else {
+            (
+                self.spring_x.x == self.spring_x.target && self.spring_x.v == 0.0,
+                self.spring_y.x == self.spring_y.target && self.spring_y.v == 0.0,
+                self.angle.x == self.angle.target && self.angle.v == 0.0,
+            )
+        };
 
         if self.lift_at.is_some_and(|at| since(now, at) >= level.dur(DRAG_LIFT).as_secs_f64()) {
             self.lift_at = None;
@@ -448,7 +470,7 @@ impl DragMotion {
                 } else {
                     let u = (since(now, at) / dur).clamp(0.0, 1.0);
                     let e = anim::ease_out(u) as f32;
-                    (0.94 + 0.06 * e, 4.0 * (1.0 - e), 0.45 + 0.55 * e)
+                    (0.92 + 0.08 * e, 5.0 * (1.0 - e), 0.40 + 0.60 * e)
                 }
             }
             _ => (1.0, 0.0, 1.0),
@@ -566,6 +588,7 @@ impl Motion {
         !self.live.is_empty()
             || !self.ripples.is_empty()
             || self.drag.as_ref().is_some_and(|d| d.is_moving(now, level))
+            || self.drag_release.is_some()
     }
 
     // ------------------------------------------------------------------------------------------------ menus
@@ -1535,8 +1558,30 @@ mod tests {
         let (x120, a120, _, final120) = run(8, 24, Level::Polished);
         assert!((x60 - x120).abs() < 6.0, "60Hz ({x60}) vs 120Hz ({x120}) remain consistent");
         assert!((a60 - a120).abs() < 0.015, "tilt 60Hz ({a60}) vs 120Hz ({a120}) remain consistent");
-        assert!(max_a60 > 0.01 && max_a60 <= drag_max_tilt(Level::Polished) as f32 + 1e-4);
+        assert!(max_a60 > 0.04 && max_a60 <= drag_max_tilt(Level::Polished) as f32 + 1e-4);
         assert_eq!((final60, final120), (400.0, 400.0));
+
+        // Simulate realistic winit interleaving: tick() runs 0.2 ms before CursorMoved!
+        anim::set_level(Level::Polished);
+        let mut m = Motion::default();
+        let _ = m.drag_move(100.0, 100.0, true, screen);
+        for s in 1..=8 {
+            anim::advance(15);
+            let _ = m.drag_tick(Some((100.0 + (s - 1) as f32 * 25.0, 100.0)), screen);
+            anim::advance(1);
+            let _ = m.drag_move(100.0 + s as f32 * 25.0, 100.0, true, screen);
+        }
+        assert!(
+            m.drag_angle() > 0.04,
+            "interleaved winit ticks before CursorMoved must preserve velocity/tilt ({})",
+            m.drag_angle()
+        );
+
+        // Distinct intensity hierarchy across Subtle < Polished < Playful.
+        let (_, _, max_sub, _) = run(16, 12, Level::Subtle);
+        let (_, _, max_pol, _) = run(16, 12, Level::Polished);
+        let (_, _, max_play, _) = run(16, 12, Level::Playful);
+        assert!(max_sub > 0.015 && max_sub < max_pol && max_pol < max_play, "{max_sub} < {max_pol} < {max_play}");
 
         // Release transition relaxes cleanly to zero tilt.
         anim::set_level(Level::Polished);
@@ -1546,7 +1591,7 @@ mod tests {
         m.begin_drag_release(ghost, None, None, true);
         let (_, p0) = m.drag_release_frame(None, screen).expect("release active");
         assert!((p0.alpha - 1.0).abs() < 0.01);
-        anim::advance(100);
+        anim::advance(120);
         assert!(m.drag_release_frame(None, screen).is_none(), "release ends cleanly");
 
         // At Off: immediate 1:1 follow, zero tilt, zero release delay.

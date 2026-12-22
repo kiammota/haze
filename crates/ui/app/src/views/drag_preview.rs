@@ -178,15 +178,14 @@ pub fn ghost_bounds(ghost: &DragGhost, screen: (f32, f32)) -> Rect {
 /// Conservative dirty bounds for a card rendered at visual pose `(x, y, angle, zoom)`.
 pub fn pose_bounds(x: f32, y: f32, has_waveform: bool, angle: f32, zoom: f32, screen: (f32, f32)) -> Rect {
     let base = damage_bounds(x, y, has_waveform, screen);
-    if angle.abs() < 1e-4 && (zoom - 1.0).abs() < 1e-4 {
+    let subpixel = (x - x.round()).abs() >= 0.05 || (y - y.round()).abs() >= 0.05;
+    if angle.abs() < 1e-4 && (zoom - 1.0).abs() < 1e-4 && !subpixel {
         return base;
     }
-    let pad_x = 14.0;
-    let pad_top = 14.0;
-    let pad_bot = 16.0;
-    let left = (base.x - pad_x).max(0.0);
-    let top = (base.y - pad_top).max(0.0);
-    Rect::new(left, top, (base.right() + pad_x - left).max(base.w), (base.bottom() + pad_bot - top).max(base.h))
+    let pad = 24.0;
+    let left = (base.x - pad).max(0.0);
+    let top = (base.y - pad).max(0.0);
+    Rect::new(left, top, (base.right() + pad - left).max(base.w), (base.bottom() + pad - top).max(base.h))
 }
 
 fn status_accent(t: &theme::Palette, status: DropStatus) -> Color {
@@ -216,25 +215,29 @@ pub fn paint_cancel(ui: &mut crate::app::Ui, s: &State, win: Option<Win>) {
     }
 }
 
-/// Paints `ghost` using its smoothed visual `pose`. Uses direct rendering when unrotated/unscaled
-/// and a tight sprite layer only while tilting or scaling for lift/release.
+/// Paints `ghost` using its smoothed visual `pose`. Uses direct rendering when stationary/unrotated
+/// and a tight subpixel-interpolated sprite layer while gliding, tilting, or scaling for lift/release.
 fn paint_card_pose(ui: &mut crate::app::Ui, ghost: &DragGhost, pose: crate::motion::DragPose) {
     let opacity = (0.90 * pose.alpha).clamp(0.0, 1.0);
     if opacity <= 0.01 {
         return;
     }
-    if pose.angle.abs() < 1e-4 && (pose.zoom - 1.0).abs() < 1e-4 {
-        paint_card_at(ui, ghost, pose.x, pose.y, opacity);
+    let base_x = pose.x.round();
+    let base_y = pose.y.round();
+    let dx = pose.x - base_x;
+    let dy = pose.y - base_y;
+    if pose.angle.abs() < 1e-4 && (pose.zoom - 1.0).abs() < 1e-4 && dx.abs() < 0.05 && dy.abs() < 0.05 {
+        paint_card_at(ui, ghost, base_x, base_y, opacity);
         return;
     }
     let w = card_width(ui.c, &ghost.label, ghost.has_waveform);
     let h = card_height(ghost.has_waveform);
-    let card = card_rect(pose.x, pose.y, w, h, ui.c.size());
+    let card = card_rect(base_x, base_y, w, h, ui.c.size());
     let layer_rect = Rect::new(card.x - 4.0, card.y - 1.0, w + 8.0, h + 7.0);
     let layer = ui.c.begin_layer(layer_rect, true);
-    paint_card_at(ui, ghost, pose.x, pose.y, 1.0);
+    paint_card_at(ui, ghost, base_x, base_y, 1.0);
     if let Some(sprite) = ui.c.take_layer(layer) {
-        ui.c.sprite(&sprite, card.cx(), card.y + 3.0, pose.angle, pose.zoom, 0.0, 0.0, opacity);
+        ui.c.sprite(&sprite, card.cx(), card.y + 3.0, pose.angle, pose.zoom, dx, dy, opacity);
     }
 }
 

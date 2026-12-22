@@ -341,40 +341,118 @@ fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
         frame(app, whole, None);
         assert_same(c, whole, what);
     };
-    app.mouse_move(src.cx(), src.cy());
-    app.mouse_down();
-    let (mut x, y) = (src.cx() + 30.0, src.cy() + 200.0);
-    app.mouse_move(x, y);
-    step(&mut app, &mut c, &mut whole, "picked up");
+    // Capture clean background canvas before dragging so we can track the rendered drag card's
+    // actual pixel centroid within the card band and frame-to-frame pixel updates over time.
+    let base_px = c.pixmap.data().to_vec();
+    let card_pixel_centroid_x = |px: &[u8], card_y: f32| -> Option<f32> {
+        let w = size.0 as usize;
+        let y_lo = (card_y - 60.0).max(0.0) as usize;
+        let y_hi = (card_y + 100.0).min(size.1 as f32) as usize;
+        let (mut sum_x, mut count) = (0.0f64, 0usize);
+        for (idx, (a, b)) in px.chunks_exact(4).zip(base_px.chunks_exact(4)).enumerate() {
+            let py = idx / w;
+            let px_x = idx % w;
+            if py >= y_lo && py <= y_hi && px_x >= 220 && a != b {
+                sum_x += px_x as f64;
+                count += 1;
+            }
+        }
+        (count > 0).then_some((sum_x / count as f64) as f32)
+    };
 
-    let mut max_tilt = 0.0f32;
-    for _ in 0..8 {
-        x += 22.0;
+    // Validate across Subtle, Polished, and Playful with realistic tick-before-CursorMoved interleaving:
+    // position smooths perceptibly behind cursor during sweep, tilt grows proportionally with intensity level,
+    // runtime scheduling stays active throughout deceleration/release, rendered pixels evolve smoothly every frame,
+    // and both settle smoothly to 0 rad / cursor target with zero pendulum oscillation.
+    let mut prev_max_tilt = 0.0f32;
+    let mut prev_max_lag = 0.0f32;
+    for level in [crate::anim::Level::Subtle, crate::anim::Level::Polished, crate::anim::Level::Playful] {
+        crate::anim::set_level(level);
+        app.mouse_move(src.cx(), src.cy());
+        app.mouse_down();
+        let (mut x, y) = (src.cx() + 30.0, src.cy() + 200.0);
         app.mouse_move(x, y);
-        let ghost = app.state.browser_drag.as_ref().expect("active drag card");
-        assert_eq!((ghost.x, ghost.y), (x, y), "logical drop cursor remains 1:1");
-        step(&mut app, &mut c, &mut whole, "moving frame");
-        let tilt = app.state.motion.borrow().drag_angle();
-        assert!((0.0..=6.0_f32.to_radians()).contains(&tilt), "subtle clockwise lean only: {tilt}");
-        max_tilt = max_tilt.max(tilt);
-    }
-    assert!(max_tilt > 0.015, "subtle dynamic tilt proportional to rightward motion: {max_tilt}");
+        step(&mut app, &mut c, &mut whole, "picked up");
 
-    // Stopping returns smoothly to 0 rad without negative pendulum oscillation.
-    let mut frames = 0;
-    while app.animating() {
-        step(&mut app, &mut c, &mut whole, "settling to neutral");
-        let tilt = app.state.motion.borrow().drag_angle();
-        assert!(tilt >= -1e-4, "no negative pendulum swingback: {tilt}");
-        frames += 1;
-        assert!(frames < 40, "critically damped settle ends promptly ({frames})");
+        let mut max_tilt = 0.0f32;
+        let mut max_lag = 0.0f32;
+        for f in 0..8 {
+            x += 28.0;
+            // Realistic runtime ordering: a tick ran 1 ms before the pointer event.
+            crate::anim::advance(1);
+            app.mouse_move(x, y);
+            let ghost = app.state.browser_drag.as_ref().expect("active drag card");
+            assert_eq!((ghost.x, ghost.y), (x, y), "logical drop cursor remains 1:1");
+            step(&mut app, &mut c, &mut whole, "moving frame");
+            let tilt = app.state.motion.borrow().drag_angle();
+            let pose = app.state.motion.borrow_mut().drag_pose(app.state.screen);
+            let lag = x - pose.x;
+            assert!((0.0..=8.5_f32.to_radians()).contains(&tilt), "{level:?} subtle clockwise lean: {tilt}");
+            assert!(lag >= -0.05, "{level:?} critically damped follow must not overshoot cursor: {lag}");
+            max_tilt = max_tilt.max(tilt);
+            max_lag = max_lag.max(lag);
+            if level == crate::anim::Level::Playful && f == 7 {
+                if let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR") {
+                    let _ = c.pixmap.save_png(format!("{dir}/drag_sweep_peak.png"));
+                }
+            }
+        }
+        assert!(max_tilt > prev_max_tilt, "{level:?} tilt ({max_tilt}) scales cleanly above previous ({prev_max_tilt})");
+        assert!(max_lag > prev_max_lag && max_lag > 2.0, "{level:?} visible inertia ({max_lag} px)");
+        prev_max_tilt = max_tilt;
+        prev_max_lag = max_lag;
+
+        // Stopping keeps runtime scheduling active (`needs_schedule` && `animating`),
+        // returns smoothly to 0 rad without negative pendulum oscillation, and updates rendered card pixels each frame.
+        let mut frames = 0;
+        let mut prev_x = app.state.motion.borrow_mut().drag_pose(app.state.screen).x;
+        let mut prev_cx = card_pixel_centroid_x(c.pixmap.data(), y).expect("visible drag card pixels");
+        let mut prev_px = c.pixmap.data().to_vec();
+        let mut pixel_frames_changed = 0usize;
+        while app.animating() {
+            assert!(app.needs_schedule(), "{level:?} runtime schedule stays active while settling");
+            step(&mut app, &mut c, &mut whole, "settling to neutral");
+            let tilt = app.state.motion.borrow().drag_angle();
+            let curr_x = app.state.motion.borrow_mut().drag_pose(app.state.screen).x;
+            assert!(tilt >= -1e-4, "{level:?} no negative pendulum swingback: {tilt}");
+            assert!(curr_x >= prev_x - 0.05 && curr_x <= x + 0.05, "{level:?} monotonic settle: {curr_x}");
+            if c.pixmap.data() != prev_px.as_slice() {
+                pixel_frames_changed += 1;
+            }
+            if let Some(cx) = card_pixel_centroid_x(c.pixmap.data(), y) {
+                assert!(cx >= prev_cx - 0.5, "{level:?} rendered card centroid moves toward cursor: {prev_cx} -> {cx}");
+                prev_cx = cx;
+            }
+            if level == crate::anim::Level::Playful && frames == 1 {
+                if let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR") {
+                    let _ = c.pixmap.save_png(format!("{dir}/drag_decel_mid.png"));
+                }
+            }
+            prev_px = c.pixmap.data().to_vec();
+            prev_x = curr_x;
+            frames += 1;
+            assert!(frames < 60, "{level:?} critically damped settle ends promptly ({frames})");
+        }
+        assert!(pixel_frames_changed >= 2, "{level:?} deceleration changed rendered pixels across multiple frames ({pixel_frames_changed})");
+        assert!(app.state.motion.borrow().drag_angle().abs() < 0.002);
+        if level == crate::anim::Level::Playful {
+            if let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR") {
+                let _ = c.pixmap.save_png(format!("{dir}/drag_settled_neutral.png"));
+            }
+        }
+        app.mouse_up();
+        assert!(app.state.browser_drag.is_none());
+        let mut release_frames = 0usize;
+        while app.animating() {
+            assert!(app.needs_schedule(), "{level:?} runtime schedule stays active during release");
+            step(&mut app, &mut c, &mut whole, "release settle");
+            release_frames += 1;
+            assert!(release_frames < 30, "{level:?} release settle completes promptly");
+        }
+        assert!(release_frames >= 1, "{level:?} natural release transition runs across frames");
+        assert!(!app.needs_schedule(), "{level:?} idle scheduler cleanly turns off once settled");
     }
-    assert!(app.state.motion.borrow().drag_angle().abs() < 0.002);
-    app.mouse_up();
-    assert!(app.state.browser_drag.is_none());
-    while app.animating() {
-        step(&mut app, &mut c, &mut whole, "release settle");
-    }
+    crate::anim::set_level(crate::anim::Level::Playful);
     crate::anim::set_clock(false);
 }
 
