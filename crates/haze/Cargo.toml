@@ -17,8 +17,8 @@ default = [
     "stock-trio", "stock-citrus", "stock-smith", "stock-slicer", "stock-drum-sampler", "stock-soundfont",
 ]
 # Hosting VST 3 and VST 2 plugins (the session's features).
-vst3 = ["app/vst3"]
-vst2 = ["app/vst2"]
+vst3 = ["app/vst3", "dep:vst3"]
+vst2 = ["app/vst2", "dep:vst2"]
 # The export encoders (the session's features).
 export-flac = ["app/export-flac"]
 export-mp3 = ["app/export-mp3"]
@@ -62,6 +62,8 @@ host.workspace = true
 hostlink.workspace = true
 native = { path = "../audioplugins/native", optional = true }
 clap = { path = "../audioplugins/clap" }
+vst2 = { path = "../audioplugins/vst2", optional = true }
+vst3 = { path = "../audioplugins/vst3", optional = true }
 paths.workspace = true
 hazelog.workspace = true
 ui = { path = "../ui/kit" }

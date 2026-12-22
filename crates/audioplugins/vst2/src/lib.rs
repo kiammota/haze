@@ -19,6 +19,12 @@ pub mod bridged;
 mod files;
 pub mod fxp;
 mod host;
+pub mod isolation;
+
+/// Returns the VST 2 format adapter for `::host::isolation::WorkerRegistry`.
+pub fn isolation_adapter() -> Arc<dyn ::host::isolation::FormatAdapter> {
+    isolation::adapter()
+}
 pub mod state;
 
 use std::ffi::{c_void, CString};
@@ -128,6 +134,7 @@ fn features_of(kind: ::host::Kind, cat: isize) -> Vec<String> {
 #[derive(Clone)]
 enum Entry {
     Native(Main),
+    Isolated,
     #[cfg(windows)]
     Bridged {
         helper: PathBuf,
@@ -149,6 +156,7 @@ impl Instance {
     unsafe fn create(entry: &Entry, shell_id: i32, directory: &CString) -> Result<Instance, String> {
         let shared = Arc::new(Shared::new(shell_id, directory.clone()));
         let effect = match entry {
+            Entry::Isolated => return Err("isolated VST 2 module cannot be instantiated in-process".into()),
             Entry::Native(main) => host::creating(&shared, || unsafe { main(host::callback) }),
             #[cfg(windows)]
             Entry::Bridged { helper, file } => host::creating(&shared, || bridged::create(helper, file))?,
@@ -282,6 +290,8 @@ pub struct Module {
     lib: Option<libloading::Library>,
     /// An address in the file's code (its entry point): which module the crash guard stops when it crashes.
     code: usize,
+    /// When `Some`, instances are created in isolated worker processes via `::host::isolation`.
+    isolated: Option<Arc<::host::isolation::IsolatedLibrary>>,
 }
 
 // SAFETY: the entry point may be called from any thread; the spare instance is behind a lock.
@@ -289,9 +299,37 @@ unsafe impl Send for Module {}
 unsafe impl Sync for Module {}
 
 impl Module {
-    /// Loads plugin file `path` (a DLL, a shared object or a `.vst` bundle) and lists its plugins. Listing creates the
-    /// plugin once (VST 2 has no other way to describe one), and a shell's plugins one by one.
+    /// Loads plugin file `path` (a DLL, a shared object or a `.vst` bundle) and lists its plugins.
+    ///
+    /// External VST 2 plugins are scanned and hosted out-of-process by default via `::host::isolation`
+    /// unless running inside a worker process or disabled with `HAZE_PLUGIN_ISOLATION=0`.
     pub fn load(path: &Path) -> Result<Arc<Module>, String> {
+        if ::host::isolation::should_isolate_external() {
+            let iso = Self::load_isolated(path)?;
+            let plugins = iso.plugins().to_vec();
+            let shell_ids = vec![0; plugins.len()];
+            return Ok(Arc::new(Module {
+                path: path.to_path_buf(),
+                plugins,
+                shell_ids,
+                entry: Entry::Isolated,
+                directory: CString::default(),
+                spare: Mutex::new(None),
+                lib: None,
+                code: 0,
+                isolated: Some(iso),
+            }));
+        }
+        Self::load_in_process(path)
+    }
+
+    /// Scans `path` out-of-process and returns an isolated VST 2 library backed by `::host::isolation`.
+    pub fn load_isolated(path: &Path) -> Result<Arc<::host::isolation::IsolatedLibrary>, String> {
+        ::host::isolation::IsolatedLibrary::scan_and_open(::host::Format::Vst2, path)
+    }
+
+    /// Loads plugin file `path` directly in-process (used inside worker processes and diagnostics).
+    pub fn load_in_process(path: &Path) -> Result<Arc<Module>, String> {
         let file = module_file(path);
         #[cfg(windows)]
         if cfg!(target_pointer_width = "64") && pe_machine(&file) == Some("x86") {
@@ -348,6 +386,7 @@ impl Module {
             spare: Mutex::new(None),
             lib,
             code,
+            isolated: None,
         };
         if first.dispatch(op::CATEGORY, 0, 0, std::ptr::null_mut(), 0.0) != category::CONTAINER {
             m.plugins.push(first.describe(path, None));
@@ -407,6 +446,9 @@ impl Module {
 
 impl Drop for Module {
     fn drop(&mut self) {
+        if self.isolated.is_some() {
+            return;
+        }
         // Every instance holds an `Arc` of its module, so only the spare instance is left. A module whose code crashed
         // is left loaded, as the crash left it.
         let guard = ::host::guard::module_of(self.code as *const c_void);
@@ -431,6 +473,9 @@ impl ::host::Library for Module {
     }
 
     fn create(self: Arc<Self>, id: &str) -> Result<::host::SharedPlugin, String> {
+        if let Some(iso) = &self.isolated {
+            return iso.clone().create(id);
+        }
         let guard = ::host::guard::module_of(self.code as *const c_void);
         let name = self.plugins.iter().find(|d| d.id.eq_ignore_ascii_case(id)).map_or(id, |d| d.name.as_str());
         let plugin = ::host::guard::call(&guard, || Plugin::new(&self, id))

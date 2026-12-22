@@ -238,7 +238,7 @@ impl<P: Plugin> Instrument for Guarded<P> {
         self.run((), |p| p.channel_voicing(voicing))
     }
     fn reported_delay(&self) -> u32 {
-        self.look(0, |p| p.latency())
+        self.look(0, |p| p.reported_delay())
     }
 }
 
@@ -287,7 +287,7 @@ impl<P: Plugin> HostedEffect for Guarded<P> {
         self.run((), |p| p.transport_fx(info))
     }
     fn reported_delay_fx(&self) -> u32 {
-        self.look(0, |p| p.latency())
+        self.look(0, |p| p.reported_delay_fx())
     }
     fn tail_gap_fx(&self) -> (u64, bool) {
         self.look((0, false), |p| p.tail_gap_fx())
@@ -447,6 +447,30 @@ impl<P: Plugin> Plugin for Guarded<P> {
     /// an error it does not handle: spec plugins/fruity-abi.md, "Crash containment").
     fn stopped(&self) -> Option<u32> {
         self.module.crashed().or_else(|| self.look(None, |p| p.stopped()))
+    }
+    fn health(&self) -> crate::PluginHealth {
+        if let Some(code) = self.module.crashed() {
+            return crate::PluginHealth::Crashed {
+                code,
+                reason: crate::guard::stopped_text(&self.inner.desc().name, code),
+            };
+        }
+        self.look(
+            crate::PluginHealth::Crashed {
+                code: 0,
+                reason: format!("{} stopped", self.inner.desc().name),
+            },
+            |p| p.health(),
+        )
+    }
+    fn can_recover(&self) -> bool {
+        self.module.crashed().is_none() && self.look(false, |p| p.can_recover())
+    }
+    fn recover(&mut self) -> Result<(), String> {
+        if self.module.crashed().is_some() {
+            return Err(format!("{} crashed in-process and cannot be recovered", self.inner.desc().name));
+        }
+        self.run(Err(format!("{} has stopped", self.inner.desc().name)), |p| p.recover())
     }
     fn meter(&self) -> Option<Arc<Meter>> {
         Some(self.meter.clone())

@@ -13,6 +13,12 @@
 mod context_menu;
 pub mod fl_state;
 mod host;
+pub mod isolation;
+
+/// Returns the VST 3 format adapter for `::host::isolation::WorkerRegistry`.
+pub fn isolation_adapter() -> Arc<dyn ::host::isolation::FormatAdapter> {
+    isolation::adapter()
+}
 pub mod preset;
 
 use std::ffi::c_char;
@@ -243,6 +249,8 @@ pub struct Module {
     code: usize,
     /// The factory's URL (the plug-ins' help page; `host::Plugin::help_url`).
     url: String,
+    /// When `Some`, instances are created in isolated worker processes via `::host::isolation`.
+    isolated: Option<Arc<::host::isolation::IsolatedLibrary>>,
 }
 
 // SAFETY: the factory and host objects are only used from the UI thread (creating instances); VST 3 factories may be
@@ -252,7 +260,35 @@ unsafe impl Sync for Module {}
 
 impl Module {
     /// Loads a plug-in (bundle folder or module file) and lists its audio classes (spec §3).
+    ///
+    /// External VST 3 plugins are scanned and hosted out-of-process by default via `::host::isolation`
+    /// unless running inside a worker process or disabled with `HAZE_PLUGIN_ISOLATION=0`.
     pub fn load(path: &Path) -> Result<Arc<Module>, String> {
+        if ::host::isolation::should_isolate_external() {
+            let iso = Self::load_isolated(path)?;
+            let plugins = iso.plugins().to_vec();
+            return Ok(Arc::new(Module {
+                path: path.to_path_buf(),
+                plugins,
+                classes: Vec::new(),
+                factory: None,
+                host: HostApp::create(),
+                lib: None,
+                code: 0,
+                url: String::new(),
+                isolated: Some(iso),
+            }));
+        }
+        Self::load_in_process(path)
+    }
+
+    /// Scans `path` out-of-process and returns an isolated VST 3 library backed by `::host::isolation`.
+    pub fn load_isolated(path: &Path) -> Result<Arc<::host::isolation::IsolatedLibrary>, String> {
+        ::host::isolation::IsolatedLibrary::scan_and_open(::host::Format::Vst3, path)
+    }
+
+    /// Loads a plug-in directly in-process (used inside worker processes and diagnostics).
+    pub fn load_in_process(path: &Path) -> Result<Arc<Module>, String> {
         let file = module_file(path);
         unsafe {
             let lib = ::host::load_module(&file)?;
@@ -285,6 +321,7 @@ impl Module {
                 lib,
                 code,
                 url: String::new(),
+                isolated: None,
             };
             let Some(factory) = factory else { return Err(format!("{}: no plug-in factory", file.display())) };
             if let Some(f3) = factory.cast::<dyn IPluginFactory3>() {
@@ -369,6 +406,9 @@ impl Module {
 
 impl Drop for Module {
     fn drop(&mut self) {
+        if self.isolated.is_some() {
+            return;
+        }
         // Every instance holds an `Arc` of its module, so all objects are gone: release the factory, then let the
         // module clean up before it is unloaded. A module whose code crashed is left loaded, as the crash left it.
         let guard = ::host::guard::module_of(self.code as *const c_void);
@@ -459,6 +499,9 @@ impl ::host::Library for Module {
     }
 
     fn create(self: Arc<Self>, id: &str) -> Result<::host::SharedPlugin, String> {
+        if let Some(iso) = &self.isolated {
+            return iso.clone().create(id);
+        }
         let guard = ::host::guard::module_of(self.code as *const c_void);
         let name = self.plugins.iter().find(|d| d.id.eq_ignore_ascii_case(id)).map_or(id, |d| d.name.as_str());
         let plugin = ::host::guard::call(&guard, || Plugin::with_guard(&self, id, guard.clone()))

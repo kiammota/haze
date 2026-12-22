@@ -22,13 +22,19 @@ mod winit_keys;
 fn main() {
     #[cfg(target_os = "linux")]
     shell::platform::linux::initialize_display();
-    let worker = clap::isolation::is_worker();
+    let worker = host::isolation::is_worker();
     let log_result = if worker { hazelog::init_process("clap-worker") } else { hazelog::init() };
     if let Err(error) = log_result {
         eprintln!("HazeLog initialization failed: {error}");
     }
     if worker {
-        let code = clap::isolation::worker_main();
+        let mut registry = host::isolation::WorkerRegistry::new();
+        registry.register(clap::isolation_adapter());
+        #[cfg(feature = "vst2")]
+        registry.register(vst2::isolation_adapter());
+        #[cfg(feature = "vst3")]
+        registry.register(vst3::isolation_adapter());
+        let code = host::isolation::worker_main(&registry);
         hazelog::shutdown();
         std::process::exit(code);
     }

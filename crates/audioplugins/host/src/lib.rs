@@ -21,6 +21,7 @@
 #[cfg(target_os = "macos")]
 pub mod bundle;
 pub mod guard;
+pub mod isolation;
 mod guarded;
 mod meter;
 mod mailbox;
@@ -36,6 +37,21 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub use engine::{HostedEffect, Instrument};
+
+/// Runtime health / isolation state of a hosted plugin instance, surfaced to the UI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginHealth {
+    /// Running normally (in-process or isolated).
+    Running,
+    /// Isolated worker is starting up or restarting.
+    Starting,
+    /// Isolated worker stopped responding (audio, heartbeat, or control deadline exceeded).
+    Unresponsive { reason: String },
+    /// Plugin crashed or its isolated worker exited unexpectedly.
+    Crashed { code: u32, reason: String },
+    /// Restart limit reached within the protection window; waiting before another restart.
+    RestartBlocked { reason: String, retry_after_secs: u64 },
+}
 
 /// The plugin format of a library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -392,6 +408,32 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// through.
     fn stopped(&self) -> Option<u32> {
         None
+    }
+
+    /// Current health / availability state for UI status display.
+    fn health(&self) -> PluginHealth {
+        match self.stopped() {
+            Some(code) => PluginHealth::Crashed {
+                code,
+                reason: format!("{} stopped (code {code:#x})", self.desc().name),
+            },
+            None => PluginHealth::Running,
+        }
+    }
+
+    /// Whether this instance supports individual recovery without restarting Haze.
+    fn can_recover(&self) -> bool {
+        false
+    }
+
+    /// Recover a crashed or unresponsive instance: respawns its worker, reactivates it, and
+    /// restores the last valid state. Protected against infinite restart loops.
+    fn recover(&mut self) -> Result<(), String> {
+        if self.restart() {
+            Ok(())
+        } else {
+            Err("Recovery is not supported for this plugin instance".into())
+        }
     }
 
     /// The instance's meter: processing time and voices, readable without locking the instance ([`Guarded`] keeps it).

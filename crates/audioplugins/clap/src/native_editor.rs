@@ -15,14 +15,9 @@ use std::sync::Arc;
 
 use clap_sys::ext::gui::{clap_plugin_gui, clap_window};
 use clap_sys::plugin::clap_plugin;
+use host::isolation::{EditorUpdate, WorkerEditor};
 
 use crate::{window_handle, HostData, Library, Plugin, WINDOW_API};
-
-/// An update to the host frame after the plugin changes its GUI.
-pub(crate) enum EditorUpdate {
-    Resize(u32, u32),
-    Closed,
-}
 
 /// Only used on the helper's main thread. The owner keeps the plugin and library alive.
 pub(crate) struct GuiProxy {
@@ -34,6 +29,9 @@ pub(crate) struct GuiProxy {
     open: bool,
 }
 
+// SAFETY: GuiProxy is created and driven exclusively on the isolated worker's main thread.
+unsafe impl Send for GuiProxy {}
+
 impl Library {
     /// Creates one instance shared by the audio processor and the helper's main-thread GUI.
     pub(crate) fn create_with_editor(
@@ -44,7 +42,7 @@ impl Library {
         let name = self.plugins.iter().find(|d| d.id == id).map_or(id, |d| d.name.as_str());
         let plugin = host::guard::call(&guard, || Plugin::with_guard(&self, id, guard.clone()))
             .map_err(|code| host::guard::stopped_text(name, code))??;
-        let supported = cfg!(any(windows, target_os = "linux"))
+        let supported = host::isolation::cross_process_editor_supported()
             && host::guard::call(&guard, || plugin.has_editor()).unwrap_or(false);
         let handles = supported.then(|| {
             plugin.host_data.external_gui.store(true, Ordering::Release);
@@ -67,9 +65,11 @@ impl GuiProxy {
     fn call<R>(&self, f: impl FnOnce() -> R) -> Result<R, String> {
         host::guard::call(&self.guard, f).map_err(|code| format!("CLAP editor stopped ({code:#x})"))
     }
+}
 
+impl WorkerEditor for GuiProxy {
     /// Opens the editor in a native parent belonging to the host process.
-    pub(crate) fn open(&mut self, parent: *mut c_void, scale: f32) -> Result<(u32, u32), String> {
+    fn open(&mut self, parent: *mut c_void, scale: f32) -> Result<(u32, u32), String> {
         if parent.is_null() || !scale.is_finite() || scale <= 0.0 {
             return Err("Invalid CLAP editor parent or scale".into());
         }
@@ -98,9 +98,6 @@ impl GuiProxy {
             if !g.set_parent.is_some_and(|set| set(plugin, &window)) {
                 return fail("The plugin refused the editor parent");
             }
-            // Some embedded editors (including NIH-plug) return false from show
-            // after successfully creating the child in set_parent. Do not discard
-            // that child; the host controls visibility of its parent frame.
             if let Some(show) = g.show {
                 show(plugin);
             }
@@ -111,7 +108,7 @@ impl GuiProxy {
     }
 
     /// Services main-thread callbacks and reports plugin-initiated window changes.
-    pub(crate) fn tick(&mut self) -> Result<Option<EditorUpdate>, String> {
+    fn tick(&mut self) -> Result<Option<EditorUpdate>, String> {
         let plugin = self.plugin;
         if self.data.callback.swap(false, Ordering::AcqRel) {
             self.call(|| unsafe {
@@ -129,18 +126,17 @@ impl GuiProxy {
             && width != 0
             && height != 0
         {
-            // A plugin-requested resize was accepted by request_resize.
             return Ok(Some(EditorUpdate::Resize(width, height)));
         }
         Ok(None)
     }
 
-    pub(crate) fn is_open(&self) -> bool {
+    fn is_open(&self) -> bool {
         self.open
     }
 
     /// Closes the GUI before releasing its parent or destroying the plugin.
-    pub(crate) fn close(&mut self) -> Result<(), String> {
+    fn close(&mut self) -> Result<(), String> {
         if !self.open {
             return Ok(());
         }
@@ -162,23 +158,5 @@ impl GuiProxy {
 impl Drop for GuiProxy {
     fn drop(&mut self) {
         let _ = self.close();
-        // The owner is dropped after the GUI has been destroyed.
     }
 }
-
-/// Dispatches native window messages on the helper's main thread.
-#[cfg(windows)]
-pub(crate) fn pump_events() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE};
-    unsafe {
-        let mut message: MSG = std::mem::zeroed();
-        while PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
-            TranslateMessage(&message);
-            DispatchMessageW(&message);
-        }
-    }
-}
-
-/// Linux GUI descriptors and timers are dispatched by the host run loop.
-#[cfg(not(windows))]
-pub(crate) fn pump_events() {}
