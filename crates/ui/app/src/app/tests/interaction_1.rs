@@ -312,8 +312,9 @@ fn popup_menus_appear_by_time() {
     crate::anim::set_level(crate::anim::Level::Playful);
 }
 
-/// The browser drag card follows the cursor 1:1 immediately without pendulum swing, overshoot, or post-stop
-/// animation frames; each partial repaint matches a whole frame.
+/// The browser drag card follows the cursor with responsive critically-damped smoothing and a subtle
+/// velocity-driven tilt (without pendulum swingback or overshoot), returning cleanly to 0 rad when stopped,
+/// while logical cursor/drop coordinates remain 1:1. Every frame's partial repaint matches a whole frame.
 #[test]
 fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
     use crate::views::browser::{rows, Item};
@@ -345,23 +346,35 @@ fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
     let (mut x, y) = (src.cx() + 30.0, src.cy() + 200.0);
     app.mouse_move(x, y);
     step(&mut app, &mut c, &mut whole, "picked up");
-    // Rapid pointer sweeps update ghost coordinates 1:1 with zero lag or rotation.
-    for dx in [14.0, 95.0, -60.0, 140.0, 28.0] {
-        x += dx;
+
+    let mut max_tilt = 0.0f32;
+    for _ in 0..8 {
+        x += 22.0;
         app.mouse_move(x, y);
         let ghost = app.state.browser_drag.as_ref().expect("active drag card");
-        assert_eq!((ghost.x, ghost.y), (x, y), "cursor tracking must be immediate and 1:1");
-        step(&mut app, &mut c, &mut whole, "rapid move frame");
+        assert_eq!((ghost.x, ghost.y), (x, y), "logical drop cursor remains 1:1");
+        step(&mut app, &mut c, &mut whole, "moving frame");
+        let tilt = app.state.motion.borrow().drag_angle();
+        assert!((0.0..=6.0_f32.to_radians()).contains(&tilt), "subtle clockwise lean only: {tilt}");
+        max_tilt = max_tilt.max(tilt);
     }
-    // Once appear fade (65 ms) finishes, stopping the mouse requires zero trailing pendulum frames.
+    assert!(max_tilt > 0.015, "subtle dynamic tilt proportional to rightward motion: {max_tilt}");
+
+    // Stopping returns smoothly to 0 rad without negative pendulum oscillation.
     let mut frames = 0;
     while app.animating() {
-        step(&mut app, &mut c, &mut whole, "fade settle");
+        step(&mut app, &mut c, &mut whole, "settling to neutral");
+        let tilt = app.state.motion.borrow().drag_angle();
+        assert!(tilt >= -1e-4, "no negative pendulum swingback: {tilt}");
         frames += 1;
-        assert!(frames <= 8, "brief opacity appear only, no trailing swing frames ({frames})");
+        assert!(frames < 40, "critically damped settle ends promptly ({frames})");
     }
+    assert!(app.state.motion.borrow().drag_angle().abs() < 0.002);
     app.mouse_up();
     assert!(app.state.browser_drag.is_none());
+    while app.animating() {
+        step(&mut app, &mut c, &mut whole, "release settle");
+    }
     crate::anim::set_clock(false);
 }
 

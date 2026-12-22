@@ -103,13 +103,22 @@ impl App {
     /// and closed menus open afresh next time.
     pub(in crate::app) fn motion_tick(&mut self) {
         let s = &mut self.state;
+        let drag_target = s.browser_drag.as_ref().map(|g| (g.x, g.y));
+        let screen = s.screen;
         s.note_closed_menus();
+        let drag_rect = s.motion.get_mut().drag_tick(drag_target, screen);
         let live_len = self.state.motion.get_mut().damage().len();
         for i in 0..live_len {
             let l = self.state.motion.get_mut().damage()[i];
             match l.win {
                 None => self.damage_rect(l.r),
                 w => self.mark_detached(w),
+            }
+        }
+        if let Some(r) = drag_rect {
+            match self.state.drag_on.filter(|&w| self.state.is_detached(w)) {
+                Some(w) => self.mark_detached(Some(w)),
+                None => self.damage_rect(r),
             }
         }
     }

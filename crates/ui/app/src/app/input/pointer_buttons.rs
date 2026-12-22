@@ -716,12 +716,18 @@ impl App {
                 && self.hosted_drop_file(std::path::Path::new(path))
             {
                 crate::browser_pick::release(&mut self.state, true);
-                self.state.browser_drag = None;
+                let on = self.state.drag_on.filter(|&w| self.state.is_detached(w));
+                let target = self.state.drop_on.map(|(_, r)| (r.cx(), r.cy())).or(Some(self.mouse));
+                if let Some(ghost) = self.state.browser_drag.take() {
+                    self.state.motion.get_mut().begin_drag_release(ghost, target, on, false);
+                } else {
+                    self.state.motion.get_mut().end_drag();
+                }
                 self.state.drag_on = None;
                 self.state.drop_on = None;
                 self.state.drop_status = Default::default();
                 self.state.drop_track = None;
-                self.state.motion.get_mut().end_drag();
+                self.mark_detached(on);
                 return self.invalidate();
             }
             return self.browser_drop(item, started);

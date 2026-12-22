@@ -107,9 +107,16 @@ const FLASH_PEAK: f32 = 0.22;
 const FLASH_ATTACK: f64 = 0.12;
 /// A loading sweep crosses a clip every 1.2 s (§4.8).
 pub const SWEEP: Duration = Duration::from_millis(1200);
-/// Drag card opacity transitions: brief in-place fades that never affect cursor tracking.
-const DRAG_APPEAR: Duration = Duration::from_millis(65);
-const DRAG_CANCEL: Duration = Duration::from_millis(80);
+/// Drag card lift and release/cancel transitions (scaled by user animation level).
+const DRAG_LIFT: Duration = Duration::from_millis(85);
+const DRAG_DROP_SETTLE: Duration = Duration::from_millis(75);
+const DRAG_CANCEL_SETTLE: Duration = Duration::from_millis(95);
+/// Low-pass time constant (s) for cursor velocity driving subtle drag tilt.
+const DRAG_VEL_TAU: f64 = 0.024;
+/// Horizontal velocity -> subtle tilt (rad per px/s) and tilt return spring frequency (Hz).
+const DRAG_TILT_GAIN: f64 = 0.000_042;
+const DRAG_TILT_HZ: f64 = 13.5;
+const DRAG_MAX_VEL: f64 = 2500.0;
 /// Deleted clips show a brief luminous red outline for 250 ms. The project no longer contains them.
 const RIPPLE_TIME: f64 = 0.250;
 /// Limit temporary drawing records when many clips are removed at once.
@@ -145,10 +152,10 @@ pub struct Motion {
     glows: Vec<Glow>,
     /// The palette's list as last painted and its rows on their way.
     list: PaletteList,
-    /// Brief initial opacity fade-in when a drag starts (position always follows cursor 1:1).
-    drag_appear: Option<Instant>,
-    /// Brief in-place opacity fade-out after cancelling a drag.
-    drag_cancel: Option<DragCancel>,
+    /// Critically-damped drag card follow and subtle velocity-driven tilt.
+    drag: Option<DragMotion>,
+    /// Natural release/cancel settle animation after pointer release or Escape.
+    drag_release: Option<DragRelease>,
     hovers: Vec<Hover>,
     flash: Option<Flash>,
     /// When loading sweeps started (they all go in step).
@@ -304,11 +311,156 @@ struct Glide {
     last: Instant,
 }
 
-/// In-place opacity fade-out of a cancelled drag preview card.
-struct DragCancel {
+/// Smooth, critically-damped visual state for the dragged preview card.
+/// Logical drop and snapping coordinates remain locked strictly to the cursor (`App::mouse`).
+#[derive(Debug, Clone)]
+struct DragMotion {
+    target: (f32, f32),
+    last_target: (f32, f32),
+    spring_x: Spring,
+    spring_y: Spring,
+    vx: f64,
+    angle: Spring,
+    has_waveform: bool,
+    last: Instant,
+    lift_at: Option<Instant>,
+    prev_bounds: Option<Rect>,
+}
+
+/// Visual pose returned to `drag_preview::paint_cursor`.
+#[derive(Debug, Clone, Copy)]
+pub struct DragPose {
+    pub x: f32,
+    pub y: f32,
+    pub angle: f32,
+    pub zoom: f32,
+    pub alpha: f32,
+}
+
+/// Natural release/cancel settle transition for a dropped or cancelled drag card.
+struct DragRelease {
     ghost: DragGhost,
+    vis: (f32, f32),
+    angle: Spring,
+    drift: (f32, f32),
+    dur: Duration,
+    zoom_end: f32,
     win: Option<Win>,
     at: Instant,
+    last: Instant,
+}
+
+fn drag_follow_hz(level: Level) -> f64 {
+    match level {
+        Level::Off => 0.0,
+        Level::Subtle => 26.0,
+        Level::Polished => 19.0,
+        Level::Playful => 16.5,
+    }
+}
+
+fn drag_max_tilt(level: Level) -> f64 {
+    match level {
+        Level::Off => 0.0,
+        Level::Subtle => 2.0_f64.to_radians(),
+        Level::Polished => 4.2_f64.to_radians(),
+        Level::Playful => 5.2_f64.to_radians(),
+    }
+}
+
+impl DragMotion {
+    fn new(x: f32, y: f32, has_waveform: bool, now: Instant) -> Self {
+        Self {
+            target: (x, y),
+            last_target: (x, y),
+            spring_x: Spring::at(f64::from(x)),
+            spring_y: Spring::at(f64::from(y)),
+            vx: 0.0,
+            angle: Spring::at(0.0),
+            has_waveform,
+            last: now,
+            lift_at: (!anim::instant()).then_some(now),
+            prev_bounds: None,
+        }
+    }
+
+    fn step_to(&mut self, now: Instant, level: Level) -> bool {
+        if anim::instant() || level == Level::Off {
+            self.spring_x = Spring::at(f64::from(self.target.0));
+            self.spring_y = Spring::at(f64::from(self.target.1));
+            self.last_target = self.target;
+            self.vx = 0.0;
+            self.angle = Spring::at(0.0);
+            self.lift_at = None;
+            self.last = now;
+            return false;
+        }
+        let dt = since(now, self.last);
+        if dt <= 0.0 {
+            return self.is_moving(now, level);
+        }
+        let dt_step = dt.min(0.05);
+        self.last = now;
+
+        let raw_vx = (f64::from(self.target.0 - self.last_target.0) / dt_step).clamp(-DRAG_MAX_VEL, DRAG_MAX_VEL);
+        self.last_target = self.target;
+        self.vx = anim::follow(self.vx, raw_vx, dt_step, DRAG_VEL_TAU);
+        if raw_vx == 0.0 && self.vx.abs() < 2.0 {
+            self.vx = 0.0;
+        }
+
+        let max_tilt = drag_max_tilt(level);
+        self.angle.target = (self.vx * DRAG_TILT_GAIN).clamp(-max_tilt, max_tilt);
+        // Critically damped (zeta = 1.0): returns cleanly to 0 rad without overshoot or pendulum sway.
+        let angle_still = self.angle.step(dt_step, DRAG_TILT_HZ, 1.0, 0.0005);
+
+        let hz = drag_follow_hz(level);
+        self.spring_x.target = f64::from(self.target.0);
+        self.spring_y.target = f64::from(self.target.1);
+        let x_still = self.spring_x.step(dt_step, hz, 1.0, 0.2);
+        let y_still = self.spring_y.step(dt_step, hz, 1.0, 0.2);
+
+        if self.lift_at.is_some_and(|at| since(now, at) >= level.dur(DRAG_LIFT).as_secs_f64()) {
+            self.lift_at = None;
+        }
+        !(x_still && y_still && angle_still) || self.vx != 0.0 || self.lift_at.is_some()
+    }
+
+    fn is_moving(&self, now: Instant, level: Level) -> bool {
+        if anim::instant() || level == Level::Off {
+            return false;
+        }
+        let lifting = self.lift_at.is_some_and(|at| since(now, at) < level.dur(DRAG_LIFT).as_secs_f64());
+        lifting
+            || self.vx != 0.0
+            || self.spring_x.x != self.spring_x.target
+            || self.spring_y.x != self.spring_y.target
+            || self.angle.x != 0.0
+            || self.angle.v != 0.0
+    }
+
+    fn pose(&self, now: Instant, level: Level) -> DragPose {
+        let (lift_zoom, lift_y, lift_alpha) = match self.lift_at {
+            Some(at) if !anim::instant() => {
+                let dur = level.dur(DRAG_LIFT).as_secs_f64();
+                if dur <= 0.0 {
+                    (1.0, 0.0, 1.0)
+                } else {
+                    let u = (since(now, at) / dur).clamp(0.0, 1.0);
+                    let e = anim::ease_out(u) as f32;
+                    (0.94 + 0.06 * e, 4.0 * (1.0 - e), 0.45 + 0.55 * e)
+                }
+            }
+            _ => (1.0, 0.0, 1.0),
+        };
+        DragPose {
+            x: self.spring_x.x as f32,
+            y: self.spring_y.x as f32 + lift_y,
+            angle: self.angle.x as f32,
+            zoom: lift_zoom,
+            alpha: lift_alpha,
+        }
+    }
 }
 
 /// Something drawn in `r` of window `win` (None: the main one) at `at` still moves.
@@ -401,7 +553,7 @@ impl Motion {
     pub fn over_frame(&self, win: Option<Win>) -> bool {
         self.takes.iter().any(|t| t.win == win)
             || self.ghosts.iter().any(|g| g.win == win)
-            || self.drag_cancel.as_ref().is_some_and(|c| c.win == win)
+            || self.drag_release.as_ref().is_some_and(|r| r.win == win)
             || (win.is_none() && !self.glows.is_empty())
             || !self.ripples.is_empty()
             || !self.clip_glides.is_empty()
@@ -409,7 +561,11 @@ impl Motion {
 
     /// Whether anything still moves: the shell keeps ticking at animation rate.
     pub fn moving(&self) -> bool {
-        !self.live.is_empty() || !self.ripples.is_empty()
+        let now = anim::now();
+        let level = anim::level();
+        !self.live.is_empty()
+            || !self.ripples.is_empty()
+            || self.drag.as_ref().is_some_and(|d| d.is_moving(now, level))
     }
 
     // ------------------------------------------------------------------------------------------------ menus
@@ -802,60 +958,155 @@ impl Motion {
 
     // ------------------------------------------------------------------------------------------------ drag preview
 
-    /// Starts the brief initial opacity fade-in for a newly picked up drag card.
-    pub fn begin_drag_appear(&mut self) {
-        self.drag_cancel = None;
-        self.drag_appear = (!anim::instant()).then(anim::now);
+    /// Updates the drag card's cursor target and returns the conservative bounds that changed visually.
+    pub fn drag_move(&mut self, x: f32, y: f32, has_waveform: bool, screen: (f32, f32)) -> Option<Rect> {
+        let now = anim::now();
+        let level = anim::level();
+        self.drag_release = None;
+        let d = match &mut self.drag {
+            Some(d) => {
+                d.target = (x, y);
+                d.has_waveform = has_waveform;
+                d
+            }
+            slot => slot.insert(DragMotion::new(x, y, has_waveform, now)),
+        };
+        let old = d.prev_bounds;
+        d.step_to(now, level);
+        let pose = d.pose(now, level);
+        let curr = drag_preview::pose_bounds(pose.x, pose.y, d.has_waveform, pose.angle, pose.zoom, screen);
+        d.prev_bounds = Some(curr);
+        Some(old.map_or(curr, |o| o.union(&curr)))
     }
 
-    /// Ends drag fade state cleanly on drop or reset.
-    pub fn end_drag(&mut self) {
-        self.drag_appear = None;
-        self.drag_cancel = None;
+    /// Advances smooth drag follow, tilt return, and lift on frame tick; returns the dirty rect if repaints are needed.
+    pub fn drag_tick(&mut self, target: Option<(f32, f32)>, screen: (f32, f32)) -> Option<Rect> {
+        let Some(target) = target else {
+            self.drag = None;
+            return None;
+        };
+        let now = anim::now();
+        let level = anim::level();
+        let Some(d) = &mut self.drag else { return None };
+        d.target = target;
+        let old = d.prev_bounds;
+        let active = d.step_to(now, level);
+        let pose = d.pose(now, level);
+        let curr = drag_preview::pose_bounds(pose.x, pose.y, d.has_waveform, pose.angle, pose.zoom, screen);
+        let changed = old != Some(curr);
+        d.prev_bounds = Some(curr);
+        (active || changed).then(|| old.map_or(curr, |o| o.union(&curr)))
     }
 
-    /// Current opacity multiplier [0.45..=1.0] for the active drag card (never alters position).
-    pub fn drag_appear_alpha(&mut self, area: Rect) -> f32 {
-        let Some(at) = self.drag_appear else { return 1.0 };
-        let dur = anim::level().dur(DRAG_APPEAR).as_secs_f64();
-        if dur <= 0.0 || anim::instant() {
-            self.drag_appear = None;
-            return 1.0;
-        }
-        let u = (since(anim::now(), at) / dur).clamp(0.0, 1.0);
-        if u >= 1.0 {
-            self.drag_appear = None;
-            return 1.0;
-        }
-        self.live(area);
-        0.45 + 0.55 * anim::ease_out(u) as f32
-    }
-
-    /// Begins a short in-place opacity fade-out when a drag is cancelled (no drop, no rotation).
-    pub fn begin_drag_cancel(&mut self, ghost: DragGhost, win: Option<Win>) {
-        self.drag_appear = None;
-        self.drag_cancel = (!anim::instant()).then(|| DragCancel { ghost, win, at: anim::now() });
-    }
-
-    /// Active in-place cancel fade for window `win`, requesting damage until finished.
-    pub fn drag_cancel_frame(&mut self, win: Option<Win>, screen: (f32, f32)) -> Option<(DragGhost, f32)> {
-        let Some(cancel) = self.drag_cancel.as_ref().filter(|c| c.win == win) else { return None };
-        let area = drag_preview::ghost_bounds(&cancel.ghost, screen);
-        let dur = anim::level().dur(DRAG_CANCEL).as_secs_f64();
-        if dur <= 0.0 || anim::instant() {
-            self.drag_cancel = None;
+    /// Current smoothed visual pose for the active drag card.
+    pub fn drag_pose(&mut self, screen: (f32, f32)) -> DragPose {
+        let now = anim::now();
+        let level = anim::level();
+        let Some(d) = &mut self.drag else {
+            return DragPose { x: 0.0, y: 0.0, angle: 0.0, zoom: 1.0, alpha: 1.0 };
+        };
+        d.step_to(now, level);
+        let pose = d.pose(now, level);
+        let area = drag_preview::pose_bounds(pose.x, pose.y, d.has_waveform, pose.angle, pose.zoom, screen);
+        d.prev_bounds = Some(area);
+        if d.is_moving(now, level) {
             self.live(area);
+        }
+        pose
+    }
+
+    /// Current subtle drag tilt in radians (clockwise on screen), 0 when settled or at Off.
+    pub fn drag_angle(&self) -> f32 {
+        self.drag.as_ref().map_or(0.0, |d| d.angle.x as f32)
+    }
+
+    /// Clears drag motion immediately without a release animation.
+    pub fn end_drag(&mut self) {
+        self.drag = None;
+        self.drag_release = None;
+    }
+
+    /// Starts a natural settle-and-fade release after dropping onto a target (`cancel = false`) or cancelling
+    /// (`cancel = true`). Smoothly relaxes any remaining tilt back toward 0 rad.
+    pub fn begin_drag_release(
+        &mut self,
+        ghost: DragGhost,
+        target: Option<(f32, f32)>,
+        win: Option<Win>,
+        cancel: bool,
+    ) {
+        let now = anim::now();
+        let level = anim::level();
+        let prev = self.drag.take();
+        if anim::instant() || level == Level::Off {
+            self.drag_release = None;
+            return;
+        }
+        let vis = prev.as_ref().map_or((ghost.x, ghost.y), |d| (d.spring_x.x as f32, d.spring_y.x as f32));
+        let mut angle = prev.as_ref().map_or_else(|| Spring::at(0.0), |d| d.angle);
+        angle.target = 0.0;
+        let drift = if cancel {
+            (0.0, 5.0)
+        } else if let Some((tx, ty)) = target {
+            ((tx - vis.0).clamp(-8.0, 8.0), (ty - vis.1).clamp(-8.0, 8.0))
+        } else {
+            (0.0, -2.0)
+        };
+        let dur = if cancel { DRAG_CANCEL_SETTLE } else { DRAG_DROP_SETTLE };
+        self.drag_release = Some(DragRelease {
+            ghost,
+            vis,
+            angle,
+            drift,
+            dur,
+            zoom_end: if cancel { 0.93 } else { 0.95 },
+            win,
+            at: now,
+            last: now,
+        });
+    }
+
+    /// Active release/cancel settle frame for window `win`, requesting partial damage until complete.
+    pub fn drag_release_frame(&mut self, win: Option<Win>, screen: (f32, f32)) -> Option<(DragGhost, DragPose)> {
+        let Some(rel) = self.drag_release.as_mut().filter(|r| r.win == win) else { return None };
+        let now = anim::now();
+        let level = anim::level();
+        let dur = level.dur(rel.dur).as_secs_f64();
+        let dt = since(now, rel.last).min(0.05);
+        rel.last = now;
+        if dt > 0.0 {
+            rel.angle.step(dt, DRAG_TILT_HZ, 1.0, 0.0005);
+        }
+        let base_area = drag_preview::pose_bounds(
+            rel.vis.0,
+            rel.vis.1,
+            rel.ghost.has_waveform,
+            rel.angle.x as f32,
+            1.0,
+            screen,
+        );
+        if dur <= 0.0 || anim::instant() {
+            self.drag_release = None;
+            self.live(base_area);
             return None;
         }
-        let u = since(anim::now(), cancel.at) / dur;
+        let u = since(now, rel.at) / dur;
         if u >= 1.0 {
-            self.drag_cancel = None;
+            self.drag_release = None;
             return None;
         }
-        let ghost = cancel.ghost.clone();
-        let alpha = (1.0 - anim::ease_out(u)) as f32;
-        self.live(area);
-        Some((ghost, alpha))
+        let e = anim::ease_out(u) as f32;
+        let pose = DragPose {
+            x: rel.vis.0 + rel.drift.0 * e,
+            y: rel.vis.1 + rel.drift.1 * e,
+            angle: rel.angle.x as f32,
+            zoom: 1.0 + (rel.zoom_end - 1.0) * e,
+            alpha: 1.0 - e,
+        };
+        let curr_area = drag_preview::pose_bounds(pose.x, pose.y, rel.ghost.has_waveform, pose.angle, pose.zoom, screen);
+        let ghost = rel.ghost.clone();
+        self.live(base_area.union(&curr_area));
+        Some((ghost, pose))
     }
 
     // ------------------------------------------------------------------------------------------------ hover fades
@@ -1244,29 +1495,64 @@ mod tests {
     }
 
     #[test]
-    fn drag_appear_and_cancel_fade_in_place() {
+    fn drag_motion_is_critically_damped_tilts_subtly_and_is_framerate_independent() {
         use crate::views::drag_preview::{DragGhost, DragKind};
         anim::set_clock(true);
-        anim::set_level(Level::Playful);
-        let mut m = Motion::default();
-        let area = Rect::new(100.0, 100.0, 200.0, 50.0);
-        m.begin_drag_appear();
-        let a0 = m.drag_appear_alpha(area);
-        assert!(a0 >= 0.45 && a0 < 1.0);
-        anim::advance(70);
-        assert_eq!(m.drag_appear_alpha(area), 1.0);
+        let screen = (1920.0, 1080.0);
 
+        // Compare 60 Hz vs 120 Hz over identical cursor trajectory: curves match cleanly with zero overshoot.
+        let run = |step_ms: u64, steps: usize, level: Level| -> (f32, f32, f32, f32) {
+            anim::set_level(level);
+            let mut m = Motion::default();
+            let _ = m.drag_move(100.0, 100.0, true, screen);
+            let mut max_x = 100.0f32;
+            let mut max_angle = 0.0f32;
+            for s in 1..=steps {
+                let target_x = 100.0 + (s as f32 / steps as f32) * 300.0;
+                anim::advance(step_ms);
+                let _ = m.drag_tick(Some((target_x, 100.0)), screen);
+                let pose = m.drag_pose(screen);
+                max_x = max_x.max(pose.x);
+                max_angle = max_angle.max(pose.angle.abs());
+            }
+            let end_pose = m.drag_pose(screen);
+            let mut min_after_stop = end_pose.angle;
+            let mut settle_steps = 0;
+            while m.drag_tick(Some((400.0, 100.0)), screen).is_some() {
+                anim::advance(step_ms);
+                let p = m.drag_pose(screen);
+                max_x = max_x.max(p.x);
+                min_after_stop = min_after_stop.min(p.angle);
+                settle_steps += 1;
+                assert!(settle_steps < 120, "settles promptly without oscillating");
+            }
+            assert!(min_after_stop >= -1e-4, "no negative pendulum swingback after moving right: {min_after_stop}");
+            assert!(max_x <= 400.0 + 1e-3, "no positional overshoot: {max_x}");
+            (end_pose.x, end_pose.angle, max_angle, m.drag_pose(screen).x)
+        };
+
+        let (x60, a60, max_a60, final60) = run(16, 12, Level::Polished);
+        let (x120, a120, _, final120) = run(8, 24, Level::Polished);
+        assert!((x60 - x120).abs() < 6.0, "60Hz ({x60}) vs 120Hz ({x120}) remain consistent");
+        assert!((a60 - a120).abs() < 0.015, "tilt 60Hz ({a60}) vs 120Hz ({a120}) remain consistent");
+        assert!(max_a60 > 0.01 && max_a60 <= drag_max_tilt(Level::Polished) as f32 + 1e-4);
+        assert_eq!((final60, final120), (400.0, 400.0));
+
+        // Release transition relaxes cleanly to zero tilt.
+        anim::set_level(Level::Polished);
+        let mut m = Motion::default();
+        let _ = m.drag_move(200.0, 300.0, true, screen);
         let ghost = DragGhost::new("Kick.wav".into(), 200.0, 300.0, DragKind::Sample, None);
-        m.begin_drag_cancel(ghost.clone(), None);
-        let (drawn0, c0) = m.drag_cancel_frame(None, (1920.0, 1080.0)).expect("fading out");
-        assert_eq!((drawn0.x, drawn0.y), (200.0, 300.0), "does not drop/fall from pointer position");
-        assert!((c0 - 1.0).abs() < 1e-4);
-        anim::advance(40);
-        let (drawn1, c1) = m.drag_cancel_frame(None, (1920.0, 1080.0)).expect("still fading");
-        assert_eq!((drawn1.x, drawn1.y), (200.0, 300.0));
-        assert!(c1 > 0.0 && c1 < c0);
-        anim::advance(50);
-        assert!(m.drag_cancel_frame(None, (1920.0, 1080.0)).is_none(), "fade ends cleanly");
+        m.begin_drag_release(ghost, None, None, true);
+        let (_, p0) = m.drag_release_frame(None, screen).expect("release active");
+        assert!((p0.alpha - 1.0).abs() < 0.01);
+        anim::advance(100);
+        assert!(m.drag_release_frame(None, screen).is_none(), "release ends cleanly");
+
+        // At Off: immediate 1:1 follow, zero tilt, zero release delay.
+        let (x_off, a_off, max_a_off, _) = run(16, 5, Level::Off);
+        assert_eq!((x_off, a_off, max_a_off), (400.0, 0.0, 0.0));
+        anim::set_level(Level::Playful);
         anim::set_clock(false);
     }
 }

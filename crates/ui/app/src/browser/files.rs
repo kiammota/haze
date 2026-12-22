@@ -224,16 +224,28 @@ impl App {
         let playlist_spot =
             if matches!(item, Item::Sample(_)) { self.audio_playlist_spot() } else { self.playlist_spot() };
         self.stop_playlist_drag_scroll();
+        let release_target = self
+            .state
+            .drop_on
+            .map(|(_, r)| (r.cx(), r.cy()))
+            .or_else(|| self.external_drop_preview.as_ref().map(|_| self.mouse));
+        let release_win = self.state.drag_on.filter(|&w| self.state.is_detached(w));
+        let ghost = self.state.browser_drag.take();
         if matches!(item, Item::Sample(_)) {
             self.cancel_hovered_file();
         }
         crate::browser_pick::release(&mut self.state, started);
-        self.state.browser_drag = None;
         self.state.drag_on = None;
         self.state.drop_on = None;
         self.state.drop_status = Default::default();
         self.state.drop_track = None;
-        self.state.motion.get_mut().end_drag();
+        if started && let Some(ghost) = ghost {
+            let cancel = release_target.is_none();
+            self.state.motion.get_mut().begin_drag_release(ghost, release_target, release_win, cancel);
+        } else {
+            self.state.motion.get_mut().end_drag();
+        }
+        self.mark_detached(release_win);
         self.invalidate();
         if !started {
             return;

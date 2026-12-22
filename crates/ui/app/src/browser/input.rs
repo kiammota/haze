@@ -279,19 +279,15 @@ impl App {
         self.invalidate();
     }
 
-    /// Mouse moved while an item is pressed: start the drag, track cursor 1:1, and update target feedback.
+    /// Mouse moved while an item is pressed: start the drag, track logical target 1:1, and update smoothed card motion.
     pub fn browser_drag_move(&mut self, label: String, m0: (f32, f32), started: bool, item: Item) {
-        use crate::views::drag_preview::{ghost_bounds, DragGhost, DragKind};
+        use crate::views::drag_preview::{DragGhost, DragKind};
         let (x, y) = self.mouse;
         if !started && (x - m0.0).hypot(y - m0.1) < DRAG_START {
             return;
         }
-        let first_frame = !started || self.state.browser_drag.is_none();
         if !started {
             self.drag = Some(Drag::Transfer { item: item.clone(), label: label.clone(), m0, started: true });
-        }
-        if first_frame {
-            self.state.motion.get_mut().begin_drag_appear();
         }
         if let Item::Sample(path) = &item {
             self.transfer_sample_preview(path);
@@ -329,7 +325,6 @@ impl App {
             _ => None,
         };
         let mut ghost = if let Some(mut existing) = self.state.browser_drag.take() {
-            self.damage_rect(ghost_bounds(&existing, self.state.screen));
             existing.label = label;
             existing.x = x;
             existing.y = y;
@@ -346,8 +341,11 @@ impl App {
                 ghost.attach_wave(wave.as_ref());
             }
         }
-        self.damage_rect(ghost_bounds(&ghost, self.state.screen));
+        let dirty = self.state.motion.get_mut().drag_move(x, y, ghost.has_waveform, self.state.screen);
         self.state.browser_drag = Some(ghost);
+        if let Some(r) = dirty {
+            self.damage_rect(r);
+        }
         self.update_playlist_drag_scroll();
     }
 
@@ -363,7 +361,7 @@ impl App {
         let s = &mut self.state;
         let on = s.drag_on.filter(|&w| s.is_detached(w));
         if let Some(ghost) = s.browser_drag.take() {
-            s.motion.get_mut().begin_drag_cancel(ghost, on);
+            s.motion.get_mut().begin_drag_release(ghost, None, on, true);
         } else {
             s.motion.get_mut().end_drag();
         }

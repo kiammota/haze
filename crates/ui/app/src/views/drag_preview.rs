@@ -175,6 +175,20 @@ pub fn ghost_bounds(ghost: &DragGhost, screen: (f32, f32)) -> Rect {
     damage_bounds(ghost.x, ghost.y, ghost.has_waveform, screen)
 }
 
+/// Conservative dirty bounds for a card rendered at visual pose `(x, y, angle, zoom)`.
+pub fn pose_bounds(x: f32, y: f32, has_waveform: bool, angle: f32, zoom: f32, screen: (f32, f32)) -> Rect {
+    let base = damage_bounds(x, y, has_waveform, screen);
+    if angle.abs() < 1e-4 && (zoom - 1.0).abs() < 1e-4 {
+        return base;
+    }
+    let pad_x = 14.0;
+    let pad_top = 14.0;
+    let pad_bot = 16.0;
+    let left = (base.x - pad_x).max(0.0);
+    let top = (base.y - pad_top).max(0.0);
+    Rect::new(left, top, (base.right() + pad_x - left).max(base.w), (base.bottom() + pad_bot - top).max(base.h))
+}
+
 fn status_accent(t: &theme::Palette, status: DropStatus) -> Color {
     match status {
         DropStatus::Neutral => t.browser_tab_outline,
@@ -188,24 +202,48 @@ fn scale_alpha(color: Color, factor: f32) -> Color {
     color.with_alpha((f32::from(color.a) * factor.clamp(0.0, 1.0)).round() as u8)
 }
 
-/// Paints the active cursor preview card (no rotation, no pendulum, no layer allocation).
+/// Paints the active cursor preview card with smoothed follow, subtle tilt, and lift transition.
 pub fn paint_cursor(ui: &mut crate::app::Ui, s: &State) {
     let Some(ghost) = &s.browser_drag else { return };
-    let area = ghost_bounds(ghost, s.screen);
-    let fade = s.motion.borrow_mut().drag_appear_alpha(area);
-    paint_card(ui, ghost, 0.90 * fade);
+    let pose = s.motion.borrow_mut().drag_pose(s.screen);
+    paint_card_pose(ui, ghost, pose);
 }
 
-/// Paints the in-place opacity fade-out after cancelling a drag in window `win`.
+/// Paints the natural release or cancel settle transition in window `win`.
 pub fn paint_cancel(ui: &mut crate::app::Ui, s: &State, win: Option<Win>) {
-    let cancel = s.motion.borrow_mut().drag_cancel_frame(win, s.screen);
-    if let Some((ghost, alpha)) = cancel {
-        paint_card(ui, &ghost, 0.90 * alpha);
+    if let Some((ghost, pose)) = s.motion.borrow_mut().drag_release_frame(win, s.screen) {
+        paint_card_pose(ui, &ghost, pose);
+    }
+}
+
+/// Paints `ghost` using its smoothed visual `pose`. Uses direct rendering when unrotated/unscaled
+/// and a tight sprite layer only while tilting or scaling for lift/release.
+fn paint_card_pose(ui: &mut crate::app::Ui, ghost: &DragGhost, pose: crate::motion::DragPose) {
+    let opacity = (0.90 * pose.alpha).clamp(0.0, 1.0);
+    if opacity <= 0.01 {
+        return;
+    }
+    if pose.angle.abs() < 1e-4 && (pose.zoom - 1.0).abs() < 1e-4 {
+        paint_card_at(ui, ghost, pose.x, pose.y, opacity);
+        return;
+    }
+    let w = card_width(ui.c, &ghost.label, ghost.has_waveform);
+    let h = card_height(ghost.has_waveform);
+    let card = card_rect(pose.x, pose.y, w, h, ui.c.size());
+    let layer_rect = Rect::new(card.x - 4.0, card.y - 1.0, w + 8.0, h + 7.0);
+    let layer = ui.c.begin_layer(layer_rect, true);
+    paint_card_at(ui, ghost, pose.x, pose.y, 1.0);
+    if let Some(sprite) = ui.c.take_layer(layer) {
+        ui.c.sprite(&sprite, card.cx(), card.y + 3.0, pose.angle, pose.zoom, 0.0, 0.0, opacity);
     }
 }
 
 /// Direct-rendered compact DAW preview card with subtle drop shadow, name, status indicator, and sample waveform.
 pub fn paint_card(ui: &mut crate::app::Ui, ghost: &DragGhost, opacity: f32) {
+    paint_card_at(ui, ghost, ghost.x, ghost.y, opacity);
+}
+
+fn paint_card_at(ui: &mut crate::app::Ui, ghost: &DragGhost, at_x: f32, at_y: f32, opacity: f32) {
     let opacity = opacity.clamp(0.0, 1.0);
     if opacity <= 0.01 {
         return;
@@ -213,7 +251,7 @@ pub fn paint_card(ui: &mut crate::app::Ui, ghost: &DragGhost, opacity: f32) {
     let t = ui.t;
     let w = card_width(ui.c, &ghost.label, ghost.has_waveform);
     let h = card_height(ghost.has_waveform);
-    let card = card_rect(ghost.x, ghost.y, w, h, ui.c.size());
+    let card = card_rect(at_x, at_y, w, h, ui.c.size());
 
     // Subtle multi-tier depth shadow below the card (strictly >= card.y so nothing bleeds above the card).
     for (dx, dy, grow_w, grow_h, a) in [
