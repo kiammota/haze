@@ -160,7 +160,12 @@ impl App {
             s.z.iter()
                 .skip_while(|&&w| w != Win::Playlist)
                 .skip(1)
-                .filter(|&&w| matches!(w, Win::Mixer | Win::PianoRoll) || crate::floating::placed(w).is_some())
+                .filter(|&&w| !s.is_detached(w))
+                .filter(|&&w| match w {
+                    Win::Mixer | Win::PianoRoll => true,
+                    Win::Hosted(row) => s.editor_host.inline(row).is_some(),
+                    w => crate::floating::placed(w).is_some(),
+                })
                 .map(|&w| Cover { bounds: self.win_bounds(w).outset(1.0), win: Some(w), solid: self.win_solid(w) })
                 .collect();
         if !s.toolbar.hidden {
@@ -185,6 +190,12 @@ impl App {
             // The channel window without a channel draws no frame.
             Win::Plugin if s.session.project.channels.get(s.plugin_channel).is_none() => None,
             w if crate::floating::placed(w).is_some() => crate::floating::placed(w).map(|p| (p.rect)(s)),
+            Win::Hosted(row) => {
+                s.editor_host.inline(row)?;
+                let ws = s.window_state(w)?;
+                let r = s.win_rect(w);
+                (!ws.maxed && !ws.mini && r.h >= 2.0 * TITLE_H).then_some(r)
+            }
             w => {
                 let ws = &s.wins[w.slot()?];
                 let r = s.win_rect(w);
@@ -456,6 +467,71 @@ mod tests {
         {
             let p = canvas.pixmap.pixel(x, y).unwrap();
             assert_eq!(partial[i], (p.red(), p.green(), p.blue(), p.alpha()), "pixel ({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn playlist_scroll_preserves_inline_hosted_window_and_excludes_detached_covers() {
+        let mut app = App::new(None);
+        app.state.session.plugins = crate::plugins::Plugins::builtins();
+        let sampler = app
+            .state
+            .session
+            .plugins
+            .available
+            .iter()
+            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .expect("built-in sampler plugin");
+        app.state.session.plugins.create(0, sampler).unwrap();
+        app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
+
+        // Float the sampler over the Playlist and also put a detached Mixer above it in z-order.
+        app.state.z = vec![Win::Playlist, Win::Hosted(0), Win::Mixer];
+        app.state.detached.push((Win::Mixer, (600.0, 400.0)));
+
+        let mut partial_canvas = Canvas::new(1600, 900, 1.0).unwrap();
+        app.paint(&mut partial_canvas, None);
+        let _ = app.take_damage();
+
+        let covers = app.playlist_covers();
+        assert!(
+            covers.iter().any(|c| c.win == Some(Win::Hosted(0)) && c.solid.is_some()),
+            "floating inline hosted window must be tracked as a solid playlist cover"
+        );
+        assert!(
+            covers.iter().all(|c| c.win != Some(Win::Mixer)),
+            "detached windows are not painted on the main surface and must not cover the playlist"
+        );
+
+        let sampler_inside = app.state.win_rect(Win::Hosted(0)).inset(3.0);
+        for delta in [(40.0, 0.0), (0.0, 32.0), (-24.0, -16.0)] {
+            let before = app.state.playlist_scroll;
+            app.state.playlist_scroll = ((before.0 + delta.0).max(0.0), (before.1 + delta.1).max(0.0));
+            app.playlist_scrolled(before);
+            let Some(Some(rects)) = app.take_damage() else { panic!("expected partial scroll damage") };
+            let painted_inside: f32 =
+                rects.iter().map(|r| r.intersect(&sampler_inside)).map(|r| r.w * r.h).sum();
+            assert!(
+                painted_inside < sampler_inside.w * sampler_inside.h / 10.0,
+                "kept sampler interior should not be repainted on scroll: {painted_inside} px^2"
+            );
+            app.paint_region(&mut partial_canvas, Some(&rects));
+            let moved = app.take_moved();
+            assert!(!moved.is_empty(), "scroll blit optimization must remain active");
+            assert!(
+                moved.iter().any(|m| !m.keep.is_empty()),
+                "sampler interior must be protected in Moved::keep during scroll blits"
+            );
+
+            let mut full_canvas = Canvas::new(1600, 900, 1.0).unwrap();
+            app.invalidate();
+            let _ = app.take_damage();
+            app.paint(&mut full_canvas, None);
+            assert_eq!(
+                partial_canvas.pixmap.data(),
+                full_canvas.pixmap.data(),
+                "partial scroll with inline sampler over playlist must match full repaint for delta {delta:?}"
+            );
         }
     }
 }

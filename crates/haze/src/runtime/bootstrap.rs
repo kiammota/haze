@@ -182,7 +182,6 @@ pub(crate) fn run() {
 fn dispatch_helper_processes(args: &[String]) -> bool {
     if args.first().map(String::as_str) == Some(plugin_scan::ARG) {
         plugin_scan::child_main(&args[1..]);
-        return true;
     }
     #[cfg(feature = "fl-native")]
     if args.first().map(String::as_str) == Some(native::check::CHECK_ARG) {

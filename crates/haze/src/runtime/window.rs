@@ -378,7 +378,7 @@ impl Runtime {
             }))
             .unwrap_or_else(|_| Err("GPU device or presentation failed".into()));
             match result {
-                Ok(gfx::linux_gpu::PresentOutcome::Presented) => {
+                Ok(crate::gfx::linux_gpu::PresentOutcome::Presented) => {
                     self.gfx.resources.record_gpu_texture_size(gpu.texture_bytes());
                     if matches!(damage, Some(None)) {
                         self.gfx.damage.mark_full();
@@ -387,7 +387,7 @@ impl Runtime {
                     }
                     false
                 }
-                Ok(gfx::linux_gpu::PresentOutcome::Skipped) => {
+                Ok(crate::gfx::linux_gpu::PresentOutcome::Skipped) => {
                     // Swapchain acquisition timed out (e.g. hidden Wayland workspace). Keep the
                     // GPU backend alive and present once the window becomes visible again.
                     self.gfx.resources.record_gpu_texture_size(gpu.texture_bytes());
