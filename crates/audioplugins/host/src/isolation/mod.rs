@@ -159,7 +159,98 @@ pub(crate) fn worker_executable() -> Result<PathBuf, String> {
     {
         return Ok(path.clone());
     }
-    std::env::current_exe().map_err(|e| format!("cannot locate Haze plugin worker executable: {e}"))
+    let current = std::env::current_exe().map_err(|e| format!("cannot locate Haze plugin worker executable: {e}"))?;
+    let env_worker = std::env::var_os("HAZE_PLUGIN_WORKER").filter(|v| !v.is_empty()).map(PathBuf::from);
+    let cargo_bin = std::env::var_os("CARGO_BIN_EXE_haze").filter(|v| !v.is_empty()).map(PathBuf::from);
+    let target_dir = std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()).map(PathBuf::from);
+    let workspace_root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).map(Path::to_path_buf);
+    resolve_worker_executable(
+        env_worker.as_deref(),
+        &current,
+        cargo_bin.as_deref(),
+        target_dir.as_deref(),
+        workspace_root.as_deref(),
+    )
+}
+
+#[cfg(windows)]
+const WORKER_BIN_NAME: &str = "haze.exe";
+#[cfg(not(windows))]
+const WORKER_BIN_NAME: &str = "haze";
+
+fn has_cargo_hash_suffix(stem: &str) -> bool {
+    let Some((_, suffix)) = stem.rsplit_once('-') else { return false };
+    suffix.len() == 16 && suffix.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_test_runner_executable(path: &Path) -> bool {
+    let in_deps = path.parent().and_then(|p| p.file_name()).is_some_and(|n| n == "deps");
+    let in_build_out = path.parent().and_then(|p| p.file_name()).is_some_and(|n| n == "out")
+        && path.ancestors().any(|a| a.file_name().is_some_and(|n| n == "build"));
+    let hashed_test = path.file_stem().and_then(|s| s.to_str()).is_some_and(has_cargo_hash_suffix);
+    in_deps || in_build_out || hashed_test
+}
+
+fn resolve_worker_executable(
+    env_worker: Option<&Path>,
+    current_exe: &Path,
+    cargo_bin_exe: Option<&Path>,
+    cargo_target_dir: Option<&Path>,
+    workspace_root: Option<&Path>,
+) -> Result<PathBuf, String> {
+    if let Some(path) = env_worker {
+        if path.is_file() {
+            return Ok(path.to_path_buf());
+        }
+        return Err(format!("HAZE_PLUGIN_WORKER does not point to an executable file: {}", path.display()));
+    }
+    if !is_test_runner_executable(current_exe) {
+        return Ok(current_exe.to_path_buf());
+    }
+
+    if let Some(path) = cargo_bin_exe
+        && path.is_file()
+    {
+        return Ok(path.to_path_buf());
+    }
+
+    let mut candidates = Vec::new();
+    for ancestor in current_exe.ancestors().skip(1) {
+        candidates.push(ancestor.join(WORKER_BIN_NAME));
+        candidates.push(ancestor.join("debug").join(WORKER_BIN_NAME));
+        candidates.push(ancestor.join("release").join(WORKER_BIN_NAME));
+        if ancestor.file_name().is_some_and(|n| n == "target" || n == "target-dev") {
+            break;
+        }
+    }
+
+    if let Some(target_dir) = cargo_target_dir {
+        let base = if target_dir.is_absolute() {
+            target_dir.to_path_buf()
+        } else if let Some(root) = workspace_root {
+            root.join(target_dir)
+        } else {
+            target_dir.to_path_buf()
+        };
+        candidates.push(base.join("debug").join(WORKER_BIN_NAME));
+        candidates.push(base.join("release").join(WORKER_BIN_NAME));
+    }
+
+    if let Some(root) = workspace_root {
+        for dir in ["target", "target-dev"] {
+            candidates.push(root.join(dir).join("debug").join(WORKER_BIN_NAME));
+            candidates.push(root.join(dir).join("release").join(WORKER_BIN_NAME));
+        }
+    }
+
+    if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
+        return Ok(found);
+    }
+
+    Err(format!(
+        "cannot locate Haze plugin worker executable ('{WORKER_BIN_NAME}') from test runner {}; build 'haze' or set HAZE_PLUGIN_WORKER",
+        current_exe.display()
+    ))
 }
 
 /// Runs the worker or scanner entrypoint using the registered format adapters.
@@ -663,6 +754,7 @@ pub struct IsolatedPlugin {
     pipeline_latched: bool,
     render_mode: engine::RenderMode,
     wrapped: bool,
+    sounding: bool,
     flushed_params: AtomicUsize,
     extra_outputs: usize,
     smoother: FallbackSmoother,
@@ -707,6 +799,7 @@ impl IsolatedPlugin {
             pipeline_latched: false,
             render_mode: engine::RenderMode::Live,
             wrapped: false,
+            sounding: false,
             flushed_params: AtomicUsize::new(0),
             extra_outputs,
             smoother: FallbackSmoother::default(),
@@ -755,6 +848,14 @@ impl IsolatedPlugin {
     }
 
     fn queue(&mut self, event: WireEvent) {
+        if matches!(
+            event.kind,
+            event_kind::NOTE_ON | event_kind::NOTE_ON_FROM | event_kind::NOTE_START | event_kind::VOICE_START
+        ) {
+            self.sounding = true;
+        } else if event.kind == event_kind::RESET {
+            self.sounding = false;
+        }
         if self.events.len() < MAX_EVENTS {
             self.events.push(event);
         } else {
@@ -794,6 +895,7 @@ impl IsolatedPlugin {
 
         // Fast non-blocking fallback when the worker has crashed or stalled.
         if self.process.state.stopped.load(Ordering::Acquire) {
+            self.sounding = false;
             if !effect {
                 extra.fill(0.0);
             }
@@ -1049,6 +1151,7 @@ impl HostPlugin for IsolatedPlugin {
         }
         self.frame_cursor = 0;
         self.sequence = 0;
+        self.sounding = false;
         self.pipeline_delay = compute_pipeline_delay(self.nominal_block, rate);
         self.pipeline_latched = false;
         self.smoother.reset();
@@ -1539,7 +1642,7 @@ impl Instrument for IsolatedPlugin {
     }
 
     fn active(&self) -> bool {
-        !self.process.state.stopped.load(Ordering::Acquire)
+        self.sounding && !self.process.state.stopped.load(Ordering::Acquire)
     }
 
     fn voices(&self) -> usize {
@@ -1547,6 +1650,9 @@ impl Instrument for IsolatedPlugin {
     }
 
     fn reset(&mut self) {
+        self.events.clear();
+        self.sounding = false;
+        self.process.state.audio.header().active_voices.store(0, Ordering::Relaxed);
         self.queue(make_event(event_kind::RESET, 0, 0, 0, [0.0; 8]));
     }
 

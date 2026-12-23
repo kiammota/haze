@@ -48,6 +48,14 @@ fn module(name: &str) -> Option<Arc<Module>> {
     Some(Module::load(&p).expect("load"))
 }
 
+fn module_in_process(name: &str) -> Option<Arc<Module>> {
+    let Some(p) = bundle(name) else {
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=vst3_bundle_unavailable name={name}");
+        return None;
+    };
+    Some(Module::load_in_process(&p).expect("load in process"))
+}
+
 #[test]
 fn metadata_only_bundles_are_incomplete_and_invalid_modules_do_not_load() {
     let root = std::env::temp_dir().join(format!("haze-vst3-bundle-check-{}", std::process::id()));
@@ -166,6 +174,7 @@ fn hosts_lemon_sampler() {
     let back = fl_state::FlState::parse(&p.save_state().unwrap()).unwrap();
     assert!(String::from_utf8_lossy(&back.component).contains("vst3-unused.wav"), "the component got FL's state");
     assert!(p.load_state(&sampler_state(&wav, "")));
+    p.set_render_offline(true);
     assert!(p.activate(48000));
     let (mut l, mut r) = (vec![0.0f32; 512], vec![0.0f32; 512]);
     p.note_on(10, 60, 100.0 / 128.0);
@@ -180,6 +189,7 @@ fn hosts_lemon_sampler() {
     // Another instance takes the saved bytes, and the same state as a .vstpreset; a preset of another class is refused.
     let q = m.clone().create(&p.desc().id).unwrap();
     let mut q = q.lock().unwrap();
+    q.set_render_offline(true);
     assert!(q.load_state(&saved));
     let again = fl_state::FlState::parse(&q.save_state().unwrap()).unwrap();
     assert!(String::from_utf8_lossy(&again.component).contains("vst3-test.wav"));
@@ -194,6 +204,7 @@ fn hosts_lemon_sampler() {
 fn reset_silences_the_instrument() {
     let Some((_m, shared)) = sampler() else { return };
     let mut p = shared.lock().unwrap();
+    p.set_render_offline(true);
     let wav = tone("vst3-reset.wav", 48000);
     assert!(p.load_state(&sampler_state(&wav, "")));
     assert!(p.activate(48000));
@@ -322,6 +333,7 @@ fn hosts_an_effect() {
     let Some(m) = module("HazEQ") else { return };
     let shared = m.clone().create(&m.plugins()[0].id).unwrap();
     let mut p = shared.lock().unwrap();
+    p.set_render_offline(true);
     assert!(p.activate(48000));
     let src: Vec<f32> = (0..2048).map(|i| (i as f32 * 0.02).sin() * 0.25).collect();
     let run = |p: &mut dyn ::host::Plugin| {
@@ -351,7 +363,7 @@ fn automation_is_sample_accurate() {
     use engine::HostedEffect;
     use ::host::Plugin as _;
     use vst3_sys::vst::{IParamValueQueue, IParameterChanges};
-    let Some(m) = module("HazEQ") else { return };
+    let Some(m) = module_in_process("HazEQ") else { return };
     let mut p = Plugin::new(&m, &m.plugins()[0].id).unwrap();
     assert!(p.activate(48000));
     let index = (0..p.param_count())
@@ -399,6 +411,7 @@ fn engine_plays_a_pattern() {
     let Some((_m, shared)) = sampler() else { return };
     {
         let mut p = shared.lock().unwrap();
+        p.set_render_offline(true);
         assert!(p.load_state(&sampler_state(&tone("vst3-engine.wav", 9600), "")));
         assert!(p.activate(48000));
     }
@@ -455,6 +468,7 @@ fn mono_portamento_glides_through_the_tuning_expression() {
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &sine).unwrap();
     {
         let mut p = shared.lock().unwrap();
+        p.set_render_offline(true);
         assert!(p.load_state(&sampler_state(&wav, "")));
         assert!(p.activate(48000));
     }
@@ -520,8 +534,9 @@ fn mono_portamento_glides_through_the_tuning_expression() {
 /// A plug-in that is not active at the stream's rate stays silent and asks the UI thread to activate it.
 #[test]
 fn rate_changes_reactivate_on_idle() {
-    let Some((_m, shared)) = sampler() else { return };
-    let mut p = shared.lock().unwrap();
+    use engine::Instrument as _;
+    let Some(m) = module_in_process("Lemon Sampler") else { return };
+    let mut p = Plugin::new(&m, &m.plugins()[0].id).unwrap();
     assert!(p.load_state(&sampler_state(&tone("vst3-rate.wav", 4800), "")));
     assert!(p.activate(48000));
     let (mut l, mut r) = (vec![0.0f32; 256], vec![0.0f32; 256]);
@@ -546,6 +561,7 @@ fn hosts_a_plugin_from_env() {
         eprintln!("{} | {} | {} | {:?} | {:?}", d.uid(), d.name, d.vendor, d.kind, d.features);
         let shared = m.clone().create(&d.id).expect("create");
         let mut p = shared.lock().unwrap();
+        p.set_render_offline(true);
         assert!(p.activate(48000), "{} activates", d.name);
         let (mut l, mut r) = (vec![0.1f32; 512], vec![0.1f32; 512]);
         if d.is_instrument() {

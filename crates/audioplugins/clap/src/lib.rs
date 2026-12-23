@@ -2446,6 +2446,8 @@ impl host::Plugin for Plugin {
         {
             let (mut left, mut right) = ([0.0], [0.0]);
             self.process_chunk(&mut left, &mut right);
+        } else if !self.param_queue.is_empty() {
+            self.flush_params();
         }
     }
 
@@ -3675,8 +3677,12 @@ mod tests {
         let d = &lib.plugins[0];
         assert_eq!(d.name, "Lemon Sampler");
         assert!(d.is_instrument());
-        let mut p = Plugin::new(&lib, &d.id).unwrap();
-        assert!(p.has_editor());
+        let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &d.id).unwrap();
+        let mut p = shared.lock().unwrap();
+        p.set_render_offline(true);
+        if host::isolation::cross_process_editor_supported() || !host::isolation::should_isolate_external() {
+            assert!(p.has_editor());
+        }
         // Give it a sample through its state (nih-plug JSON: persisted fields are JSON strings).
         let wav = std::env::temp_dir().join(format!("clap-test-{}.wav", std::process::id()));
         let tone: Vec<f32> = (0..4800)
@@ -3713,7 +3719,9 @@ mod tests {
         };
         let lib = Library::load(std::path::Path::new(&path)).expect("load");
         let d = lib.plugins.iter().find(|d| d.is_effect()).expect("an audio effect");
-        let mut p = Plugin::new(&lib, &d.id).unwrap();
+        let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &d.id).unwrap();
+        let mut p = shared.lock().unwrap();
+        p.set_render_offline(true);
         assert!(p.activate(48000));
         let src: Vec<f32> = (0..2048).map(|i| (i as f32 * 0.02).sin() * 0.5).collect();
         let (mut l, mut r) = (src.clone(), src.clone());
@@ -3721,7 +3729,7 @@ mod tests {
         for _ in 0..3 {
             l.copy_from_slice(&src);
             r.copy_from_slice(&src);
-            engine::HostedEffect::process_fx(&mut p, 48000, &mut l, &mut r);
+            engine::HostedEffect::process_fx(&mut *p, 48000, &mut l, &mut r);
         }
         let peak = l.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.1, "{} passes the input through (peak {peak})", d.name);
@@ -3732,7 +3740,7 @@ mod tests {
     #[test]
     fn engine_plays_a_pattern_through_lemon_sampler() {
         let Some(lib) = lemon_sampler() else { return };
-        let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
+        let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
         let wav = std::env::temp_dir().join(format!("clap-engine-{}.wav", std::process::id()));
         let tone: Vec<f32> = (0..9600)
             .flat_map(|i| {
@@ -3747,9 +3755,12 @@ mod tests {
         );
         let mut blob = (state.len() as u64).to_le_bytes().to_vec();
         blob.extend_from_slice(state.as_bytes());
-        assert!(p.load_state(&blob));
-        assert!(p.activate(48000));
-        let shared: engine::SharedInstrument = Arc::new(Mutex::new(p));
+        {
+            let mut p = shared.lock().unwrap();
+            p.set_render_offline(true);
+            assert!(p.load_state(&blob));
+            assert!(p.activate(48000));
+        }
         let ch = model::Channel {
             id: model::Id::NONE,
             index: 0,
@@ -3792,16 +3803,19 @@ mod tests {
     #[test]
     fn lemon_sampler_plays_an_mp3() {
         let Some(lib) = lemon_sampler() else { return };
-        let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
+        let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
         let mp3 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../audio/engine/tests/data/click_sine.mp3");
         let mp3 = mp3.canonicalize().unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string();
         let state =
             format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}", serde_string(&mp3));
         let mut blob = (state.len() as u64).to_le_bytes().to_vec();
         blob.extend_from_slice(state.as_bytes());
-        assert!(p.load_state(&blob));
-        assert!(p.activate(48000));
-        let shared: engine::SharedInstrument = Arc::new(Mutex::new(p));
+        {
+            let mut p = shared.lock().unwrap();
+            p.set_render_offline(true);
+            assert!(p.load_state(&blob));
+            assert!(p.activate(48000));
+        }
         let ch = model::Channel {
             id: model::Id::NONE,
             index: 0,
@@ -4025,7 +4039,9 @@ mod tests {
         engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &tone).unwrap();
         let path = serde_string(&wav.to_string_lossy());
         let render = |params: &str| -> Vec<f32> {
-            let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
+            let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
+            let mut p = shared.lock().unwrap();
+            p.set_render_offline(true);
             let state =
                 format!("{{\"version\":\"0.0.1\",\"params\":{{{params}}},\"fields\":{{\"sample-path\":{path}}}}}");
             let mut blob = (state.len() as u64).to_le_bytes().to_vec();

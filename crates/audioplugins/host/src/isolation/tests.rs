@@ -263,3 +263,40 @@ fn isolated_plugin_tracks_wrapper_levels_for_engine() {
     assert!(HostPlugin::use_wrapper_levels(&mut plugin));
     assert!(engine::Instrument::wrapper_levels(&plugin));
 }
+
+#[test]
+fn worker_resolution_handles_production_env_and_test_runners() {
+    let root = std::env::temp_dir().join(format!("haze-worker-res-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let debug_dir = root.join("target").join("debug");
+    let deps_dir = debug_dir.join("deps");
+    let out_dir = debug_dir.join("build").join("vst3").join("0123456789abcdef").join("out");
+    std::fs::create_dir_all(&deps_dir).unwrap();
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    let haze_bin = debug_dir.join(WORKER_BIN_NAME);
+    std::fs::write(&haze_bin, b"worker").unwrap();
+    let custom_bin = root.join("custom-worker");
+    std::fs::write(&custom_bin, b"custom").unwrap();
+    let deps_test = deps_dir.join("vst3-0123456789abcdef");
+    let out_test = out_dir.join("clap-fedcba9876543210");
+    std::fs::write(&deps_test, b"test").unwrap();
+    std::fs::write(&out_test, b"test").unwrap();
+
+    // Production binaries resolve to themselves directly.
+    assert_eq!(resolve_worker_executable(None, &haze_bin, None, None, None).unwrap(), haze_bin);
+
+    // Explicit HAZE_PLUGIN_WORKER overrides executable resolution; missing path fails loudly.
+    assert_eq!(resolve_worker_executable(Some(&custom_bin), &deps_test, None, None, None).unwrap(), custom_bin);
+    let missing = root.join("missing-worker");
+    assert!(resolve_worker_executable(Some(&missing), &haze_bin, None, None, None).is_err());
+
+    // Cargo test binaries resolve centrally to the built haze binary without skipping tests.
+    assert_eq!(resolve_worker_executable(None, &deps_test, None, None, None).unwrap(), haze_bin);
+    assert_eq!(resolve_worker_executable(None, &out_test, None, None, None).unwrap(), haze_bin);
+
+    std::fs::remove_file(&haze_bin).unwrap();
+    assert!(resolve_worker_executable(None, &deps_test, None, None, None).is_err());
+
+    let _ = std::fs::remove_dir_all(&root);
+}
