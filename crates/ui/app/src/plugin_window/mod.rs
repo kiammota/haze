@@ -743,11 +743,13 @@ impl State {
                 self.misc = false;
                 self.page = t;
                 self.events.push(FrameEvent::Page(t));
+                clap::wake();
                 Reply::Relayout
             }
             Some(Part::On) => {
                 self.info.enabled = !self.info.enabled;
                 self.events.push(FrameEvent::ToggleOn);
+                clap::wake();
                 Reply::Repaint
             }
             Some(Part::Knob(i)) => {
@@ -938,6 +940,7 @@ impl State {
         match armed {
             Some(Part::Close) if over => {
                 self.events.push(FrameEvent::Close);
+                clap::wake();
                 Reply::Repaint
             }
             Some(Part::Minimize) if over => Reply::Minimize,
@@ -953,6 +956,7 @@ impl State {
         self.armed = None;
         if self.drag.take().is_some() {
             self.events.push(FrameEvent::RunEnd);
+            clap::wake();
         }
         self.sizing = None;
         self.moving = None;
@@ -1001,6 +1005,7 @@ impl State {
     fn wheel_pause(&mut self, now: std::time::Instant) {
         if self.wheel_at.is_some_and(|t| now.duration_since(t) >= crate::history::WHEEL_PAUSE) {
             self.events.push(FrameEvent::RunEnd);
+            clap::wake();
         }
         self.wheel_at = Some(now);
     }
@@ -1025,11 +1030,13 @@ impl State {
             (Btn::Right, Hit::Value(m) | Hit::Step(m, _)) if mp::list_on_right(m) || mp::draggable(m) => {
                 let (sx, sy) = screen(x, y);
                 self.events.push(FrameEvent::MiscMenu(m, sx, sy));
+                clap::wake();
             }
             (Btn::Right, Hit::Key(k)) => misc_set(self, M::Root, f32::from(k)),
             (Btn::Left, Hit::Value(m)) if mp::list_on_click(m) => {
                 let (sx, sy) = screen(x, y);
                 self.events.push(FrameEvent::MiscMenu(m, sx, sy));
+                clap::wake();
             }
             (Btn::Left, Hit::Value(m)) if mp::draggable(m) => {
                 self.misc_ui.drag = Some((m, mp::drag_start(m, x - BORDER, y - self.area_y()), vals.get(m)));
@@ -1108,6 +1115,7 @@ pub fn misc_set(st: &mut State, m: crate::misc_page::M, v: f32) {
         vals.set(m, v);
     }
     st.events.push(FrameEvent::Misc(m, v));
+    clap::wake();
     misc_hint(st, Some(crate::misc_page::Hit::Value(m)));
 }
 

@@ -2431,14 +2431,16 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
     send_metadata(&plugin, ipc_out)?;
 
     let (tx, rx) = mpsc::sync_channel(32);
+    let cmd_wake = CmdWake::new();
+    let reader_wake = cmd_wake.clone();
     let reader = match std::thread::Builder::new()
         .name(format!("haze-{}-cmd-r", format.as_str()))
-        .spawn(move || control_command_reader(std::io::stdin(), tx))
+        .spawn(move || control_command_reader(std::io::stdin(), tx, reader_wake))
     {
         Ok(r) => r,
         Err(error) => {
             audio.header().shutdown.store(1, Ordering::Release);
-    audio.signal_work();
+            audio.signal_work();
             let _ = audio_worker.join();
             return Err(error.to_string());
         }
@@ -2455,26 +2457,77 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
 
     while !stop && audio.header().shutdown.load(Ordering::Acquire) == 0 {
         let editor_is_open = editor.as_ref().is_some_and(|e| e.is_open());
-        let interval = if editor_is_open { Duration::from_millis(8) } else { Duration::from_millis(100) };
-        match rx.recv_timeout(interval) {
-            Ok((kind, payload)) => {
-                match handle_command(&plugin, &audio, &mut editor, ipc_out, kind, &payload, instance_id, Duration::from_secs(5))
-                {
-                    Ok(done) => {
-                        stop = done;
-                        reader_finished = done;
+        let interval = if editor_is_open { Duration::from_millis(16) } else { Duration::from_millis(100) };
+        if editor_is_open && cmd_wake.is_win32() {
+            // Drain any already-queued Win32 messages before MsgWaitForMultipleObjects,
+            // since QS_ALLINPUT only wakes for messages newly queued since the last PeekMessage.
+            editor::pump_events();
+            cmd_wake.wait_or_win32_message(interval);
+            editor::pump_events();
+            while !stop {
+                match rx.try_recv() {
+                    Ok((kind, payload)) => {
+                        match handle_command(
+                            &plugin,
+                            &audio,
+                            &mut editor,
+                            ipc_out,
+                            kind,
+                            &payload,
+                            instance_id,
+                            Duration::from_secs(5),
+                        ) {
+                            Ok(done) => {
+                                stop = done;
+                                reader_finished = done;
+                            }
+                            Err(error) => {
+                                loop_result = Err(error);
+                                stop = true;
+                                break;
+                            }
+                        }
                     }
-                    Err(error) => {
-                        loop_result = Err(error);
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        stop = true;
+                        reader_finished = true;
                         break;
                     }
                 }
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                stop = true;
-                reader_finished = true;
+            if loop_result.is_err() {
+                break;
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        } else {
+            match rx.recv_timeout(interval) {
+                Ok((kind, payload)) => {
+                    match handle_command(
+                        &plugin,
+                        &audio,
+                        &mut editor,
+                        ipc_out,
+                        kind,
+                        &payload,
+                        instance_id,
+                        Duration::from_secs(5),
+                    ) {
+                        Ok(done) => {
+                            stop = done;
+                            reader_finished = done;
+                        }
+                        Err(error) => {
+                            loop_result = Err(error);
+                            break;
+                        }
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    stop = true;
+                    reader_finished = true;
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
         }
 
         if let Some(gui) = editor.as_mut() {
@@ -2577,13 +2630,107 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
     Ok(())
 }
 
-fn control_command_reader(mut stdin: impl Read, tx: SyncSender<(u16, Vec<u8>)>) {
+#[derive(Clone)]
+struct CmdWake {
+    #[cfg(windows)]
+    handle: Option<Arc<Win32Event>>,
+}
+
+#[cfg(windows)]
+struct Win32Event(*mut c_void);
+
+#[cfg(windows)]
+// SAFETY: Win32 event handles are thread-safe kernel objects.
+unsafe impl Send for Win32Event {}
+#[cfg(windows)]
+// SAFETY: Win32 event handles are thread-safe kernel objects.
+unsafe impl Sync for Win32Event {}
+
+#[cfg(windows)]
+impl Drop for Win32Event {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+impl CmdWake {
+    fn new() -> Self {
+        #[cfg(windows)]
+        {
+            let h = unsafe {
+                windows_sys::Win32::System::Threading::CreateEventW(
+                    std::ptr::null(),
+                    0,
+                    0,
+                    std::ptr::null(),
+                )
+            };
+            Self { handle: (!h.is_null()).then(|| Arc::new(Win32Event(h))) }
+        }
+        #[cfg(not(windows))]
+        {
+            Self {}
+        }
+    }
+
+    fn is_win32(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.handle.is_some()
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
+    }
+
+    fn signal(&self) {
+        #[cfg(windows)]
+        if let Some(ev) = &self.handle {
+            unsafe {
+                windows_sys::Win32::System::Threading::SetEvent(ev.0);
+            }
+        }
+    }
+
+    /// On Windows, parks the worker GUI thread using `MsgWaitForMultipleObjects` so any Win32
+    /// input/paint/sync message for the cross-process embedded editor wakes immediately (0 ms)
+    /// instead of stalling the host's attached input queue for the full `recv_timeout` interval.
+    fn wait_or_win32_message(&self, timeout: Duration) {
+        #[cfg(windows)]
+        if let Some(ev) = &self.handle {
+            let ms = timeout.as_millis().min(u32::MAX as u128) as u32;
+            unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::MsgWaitForMultipleObjects(
+                    1,
+                    &ev.0,
+                    0,
+                    ms,
+                    windows_sys::Win32::UI::WindowsAndMessaging::QS_ALLINPUT,
+                );
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = timeout;
+        }
+    }
+}
+
+fn control_command_reader(mut stdin: impl Read, tx: SyncSender<(u16, Vec<u8>)>, wake: CmdWake) {
     while let Ok((kind, payload)) = read_frame(&mut stdin) {
-        if tx.send((kind, payload)).is_err() || kind == CMD_SHUTDOWN {
+        let sent = tx.send((kind, payload)).is_ok();
+        wake.signal();
+        if !sent || kind == CMD_SHUTDOWN {
             return;
         }
     }
     let _ = tx.send((CMD_SHUTDOWN, Vec::new()));
+    wake.signal();
 }
 
 fn wait_audio_idle(audio: &SharedMemory, timeout: Duration) -> Result<(), String> {

@@ -818,12 +818,9 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
                         // moves, the windows below lag behind and show trails of this one while it is dragged.
                         apply_clip(hwnd, &w.state);
                         expose();
-                        RedrawWindow(
-                            GetParent(hwnd),
-                            std::ptr::null(),
-                            std::ptr::null_mut(),
-                            RDW_UPDATENOW | RDW_ALLCHILDREN,
-                        );
+                        // Repaint only the uncovered main-window surface without sending synchronous
+                        // cross-process WM_PAINT into every child plugin worker on every drag pixel.
+                        RedrawWindow(GetParent(hwnd), std::ptr::null(), std::ptr::null_mut(), RDW_UPDATENOW);
                     }
                     return 0;
                 }
@@ -858,6 +855,7 @@ unsafe extern "system" fn frame_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARA
             }
             WM_CLOSE => {
                 w.state.borrow_mut().events.push(FrameEvent::Close);
+                clap::wake();
                 0
             }
             WM_DROPFILES => {

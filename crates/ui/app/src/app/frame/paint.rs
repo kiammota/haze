@@ -143,6 +143,8 @@ impl App {
         self.keep.prev_bars.clear();
         self.keep.prev_live.clear();
         self.overlays = self.hits[overlays.min(self.hits.len())..].iter().map(|h| h.rect).collect();
+        #[cfg(plugin_windows)]
+        self.clip_docked();
         self.update_editor_regions();
         self.keep.playlist_view =
             self.pl_grid.map(|_| (self.state.playlist_bar_w, self.state.playlist_scroll.1, self.state.playlist.row_h));
