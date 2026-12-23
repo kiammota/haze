@@ -25,6 +25,8 @@ pub enum LiveEdit {
     MixerEnabled(usize, bool),
     /// The track's "effect slots enabled" switch.
     MixerSlots(usize, bool),
+    /// Track's effect slot list resized by adding/removing trailing empty default slots (no audio-thread rebuild).
+    SlotCount(usize, usize),
     /// Track, slot, switch.
     SlotOn(usize, usize, bool),
     /// Track, slot, mix level 0..1.
@@ -60,6 +62,21 @@ impl LiveEdit {
             LiveEdit::MixerSlots(t, on) => {
                 if let Some(m) = project.mixer.get_mut(t) {
                     m.slots_enabled = on;
+                }
+            }
+            LiveEdit::SlotCount(t, count) => {
+                if let Some(m) = project.mixer.get_mut(t) {
+                    if count > m.slots.len() {
+                        m.ensure_slots(count);
+                    } else if count < m.slots.len() && m.slots[count..].iter().all(Option::is_none) {
+                        m.slots.truncate(count);
+                        m.slot_on.truncate(count);
+                        m.slot_mix.truncate(count);
+                        m.slot_cpu.truncate(count);
+                        m.slot_names.truncate(count);
+                        m.slot_colors.truncate(count);
+                        m.slot_icons.truncate(count);
+                    }
                 }
             }
             LiveEdit::SlotOn(t, k, on) => {
@@ -153,6 +170,25 @@ pub fn live_edits(sent: &mut Project, new: &Project) -> Option<Vec<LiveEdit>> {
         }
         if a.slots_enabled != b.slots_enabled {
             edits.push(LiveEdit::MixerSlots(t, b.slots_enabled));
+        }
+        if a.slots.len() != b.slots.len() {
+            let shared = a.slots.len().min(b.slots.len());
+            let trailing_empty = |m: &model::MixerTrack| {
+                (shared..m.slots.len()).all(|k| {
+                    m.slots[k].is_none()
+                        && m.slot_on(k)
+                        && m.slot_mix(k) == 1.0
+                        && m.slot_cpu(k) == model::PluginCpu::default()
+                        && m.slot_names[k].is_none()
+                        && m.slot_colors[k].is_none()
+                        && m.slot_icons[k].is_none()
+                })
+            };
+            if (b.slots.len() > a.slots.len() && trailing_empty(b))
+                || (a.slots.len() > b.slots.len() && trailing_empty(a))
+            {
+                edits.push(LiveEdit::SlotCount(t, b.slots.len()));
+            }
         }
         for k in 0..a.slot_on.len().min(b.slot_on.len()) {
             if a.slot_on[k] != b.slot_on[k] {
@@ -267,15 +303,16 @@ impl Engine {
                     self.pdc.switched = true;
                 }
             }
+            LiveEdit::SlotCount(..) => {}
             LiveEdit::SlotOn(t, k, on) => {
-                if let Some(m) = self.tracks.get_mut(t).filter(|_| k < 10) {
+                if let Some(m) = self.tracks.get_mut(t).filter(|_| k < model::MAX_MIXER_SLOTS) {
                     m.set_slot_on(k, on);
                     m.stored.slot_on[k] = on;
                     self.pdc.switched = true;
                 }
             }
             LiveEdit::SlotMix(t, k, v) => {
-                if let Some(m) = self.tracks.get_mut(t).filter(|_| k < 10) {
+                if let Some(m) = self.tracks.get_mut(t).filter(|_| k < model::MAX_MIXER_SLOTS) {
                     m.set_slot_mix(k, mix_level(v));
                     m.stored.slot_mix[k] = mix_level(v);
                 }

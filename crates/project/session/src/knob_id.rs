@@ -293,7 +293,7 @@ impl KnobId {
             KnobId::MixSep(t) => set_track(t, None, None, Some((bipolar * 64.0).round() / 64.0)),
             KnobId::SlotMix(t, k) => Some(Command::SetSlot {
                 track: track(t)?,
-                slot: k.min(9),
+                slot: k,
                 enabled: None,
                 mix: Some(f64::from(v)),
                 name: None,
@@ -390,7 +390,7 @@ impl crate::session::Session {
                 .mixer
                 .iter()
                 .find(|m| m.index == t)
-                .map_or(1.0, |m| m.slot_mix[usize::from(k).min(9)] as f32),
+                .map_or(1.0, |m| m.slot_mix(usize::from(k)) as f32),
             KnobId::Send(a, b) => crate::edit::mixer::send(self, a, b).unwrap_or(0.8) as f32,
             KnobId::ChanVol(i) => self.project.channels.get(i).map_or(0.8, |c| c.volume as f32).clamp(0.0, 1.0),
             KnobId::ChanPan(i) => {

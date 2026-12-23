@@ -42,9 +42,10 @@ impl App {
             Some((rect, status))
         };
         let mixer_slot = || -> Option<(Rect, DropStatus)> {
+            let n_slots = crate::edit::mixer::track(&s.session, s.selected_mixer).map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len());
             let k = match hit.action {
                 Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k)) => k,
-                _ => (0..10).find(|&k| crate::edit::mixer::slot_name(&s.session, s.selected_mixer, k).is_none())?,
+                _ => (0..n_slots as u8).find(|&k| crate::edit::mixer::slot_name(&s.session, s.selected_mixer, k).is_none())?,
             };
             let part = |a: Action| self.hits.iter().rev().find(|h| h.action == a).map(|h| h.rect);
             let name = part(Action::Mix(crate::mixer::MHit::SlotName(k)))?;

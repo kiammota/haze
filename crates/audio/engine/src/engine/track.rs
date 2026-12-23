@@ -29,10 +29,10 @@ pub(super) struct MixTrack {
     /// Insert effects in slot order (applied before the fader).
     pub(super) effects: Vec<FxSlot>,
     /// Slot switches and stored mix levels (0..12800) by slot, for hosted effects attached later.
-    pub(super) slot_on: [bool; 10],
-    pub(super) slot_mix: [i32; 10],
+    pub(super) slot_on: [bool; model::MAX_MIXER_SLOTS],
+    pub(super) slot_mix: [i32; model::MAX_MIXER_SLOTS],
     /// Auto-bypass when silent, by slot (`auto_bypass`), for hosted effects attached later.
-    pub(super) slot_smart: [bool; 10],
+    pub(super) slot_smart: [bool; model::MAX_MIXER_SLOTS],
     /// Largest |sample| per side after the fader since the meters last read them.
     pub(super) peak: [f32; 2],
     /// The fader matrix's target gains `[[L←L, L←R], [R←L, R←R]]`, and the gains as they glide towards them.
@@ -69,8 +69,8 @@ pub(super) struct Stored {
     pub(super) pan: i32,
     pub(super) sep: i32,
     pub(super) eq: [[i32; 3]; 3],
-    pub(super) slot_on: [bool; 10],
-    pub(super) slot_mix: [i32; 10],
+    pub(super) slot_on: [bool; model::MAX_MIXER_SLOTS],
+    pub(super) slot_mix: [i32; model::MAX_MIXER_SLOTS],
     /// Send gains, one per route.
     pub(super) sends: Vec<f32>,
 }
@@ -182,9 +182,9 @@ impl MixTrack {
             threaded: true,
             eq: dsp::mixer::TrackEq::default(),
             effects: Vec::new(),
-            slot_on: [true; 10],
-            slot_mix: [12800; 10],
-            slot_smart: [false; 10],
+            slot_on: [true; model::MAX_MIXER_SLOTS],
+            slot_mix: [12800; model::MAX_MIXER_SLOTS],
+            slot_smart: [false; model::MAX_MIXER_SLOTS],
             peak: [0.0; 2],
             matrix: unity,
             gains: unity.map(|r| r.map(Glide::new)),
@@ -195,8 +195,8 @@ impl MixTrack {
                 pan: 0,
                 sep: 0,
                 eq: dsp::mixer::EQ_DEFAULT,
-                slot_on: [true; 10],
-                slot_mix: [12800; 10],
+                slot_on: [true; model::MAX_MIXER_SLOTS],
+                slot_mix: [12800; model::MAX_MIXER_SLOTS],
                 sends: vec![],
             },
             latency: (0.0, 0.0),
@@ -243,7 +243,7 @@ impl MixTrack {
                 }
             }
         }
-        for k in 0..10 {
+        for k in 0..model::MAX_MIXER_SLOTS {
             self.set_slot_on(k, slot_on[k]);
             self.set_slot_mix(k, slot_mix[k]);
         }

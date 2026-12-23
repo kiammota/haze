@@ -298,6 +298,7 @@ fn op_name(c: &Command) -> &'static str {
         Command::SetAutoBypass { .. } => "set_auto_bypass",
         Command::SetSend { .. } => "set_send",
         Command::SetEq { .. } => "set_eq",
+        Command::AddEffectSlot { .. } => "add_effect_slot",
         Command::AddEffect { .. } => "add_effect",
         Command::RemoveEffect { .. } => "remove_effect",
         Command::MoveEffect { .. } => "move_effect",

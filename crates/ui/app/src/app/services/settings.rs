@@ -1043,7 +1043,7 @@ impl App {
                 crate::mixer::track(&s.session, t)?;
                 let tgt = match k {
                     crate::knobs::KnobId::Send(_, d) => target::send(t, d),
-                    crate::knobs::KnobId::SlotMix(_, slot) => target::slot(t, slot.min(9), target::SLOT_MIX),
+                    crate::knobs::KnobId::SlotMix(_, slot) => target::slot(t, slot, target::SLOT_MIX),
                     _ => target::mixer(t, target::MIXER_SEPARATION),
                 };
                 (tgt, crate::init_ui::name(s, tgt), f64::from(s.knob(k)))

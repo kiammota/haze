@@ -4050,11 +4050,12 @@ fn an_automation_clip_drives_every_target_it_is_linked_to() {
     }
     p.mixer = (0..3).map(model::MixerTrack::new).collect();
     let flat = |v| vec![AutoPoint::new(0.0, v), AutoPoint::new(8.0, v)];
-    // One clip on the channel volume and two mixer volumes, an unknown target among them.
+    // One clip on the channel volume and two mixer volumes, an unknown target (`0x6FFF_FFFF`, outside all
+    // channel/mixer/slot ranges) among them.
     let targets = vec![
         target::channel(0, 0),
         target::mixer(1, target::MIXER_VOLUME),
-        0x7FFF_FFFF,
+        0x6FFF_FFFF,
         target::mixer(2, target::MIXER_VOLUME),
     ];
     p.automations.push(Automation {
@@ -4088,7 +4089,7 @@ fn an_automation_clip_drives_every_target_it_is_linked_to() {
     }
     assert_eq!((e.tracks[1].vol, e.tracks[2].vol), (4000, 8000));
     // A clip whose targets are all unknown is ignored.
-    p.automations[1].targets = vec![0x7FFF_FFFF];
+    p.automations[1].targets = vec![0x6FFF_FFFF];
     let e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     assert_eq!((e.autos.len(), e.report.automation_clips_ignored), (1, 1));
 }
@@ -4846,6 +4847,43 @@ fn removed_effect_slots_pass_audio_dry() {
             Some(model::SlotPlugin { id: model::Id::NONE, name: name.into(), state: Vec::new() });
         assert_eq!(render_with(&project, false), plain, "{name}");
     }
+}
+
+#[test]
+fn extended_mixer_slots_process_without_empty_slot_overhead_or_live_rebuild() {
+    let mut base = insert_project();
+    let dry = peak(&render_with(&base, false), 0);
+    assert!(dry > 0.01);
+
+    // Expanding trailing empty slots stays a live edit without triggering an engine rebuild.
+    let mut sent = base.clone();
+    base.mixer[1].ensure_slots(35);
+    let edits = live_edits(&mut sent, &base).expect("adding empty slots stays a live edit");
+    assert_eq!(edits, vec![LiveEdit::SlotCount(1, 35)]);
+    assert_eq!(live_edits(&mut sent, &base), None);
+
+    // Moving the effect into slot 33 keeps empty slots uninstantiated while honoring bypass & mix.
+    let mut ext = base.clone();
+    ext.mixer[1].slots[33] = Some(model::SlotPlugin {
+        id: model::Id::NONE,
+        name: "TestFX".into(),
+        state: Vec::new(),
+    });
+    let mut lib = SampleLibrary::new(None);
+    let mut e = Engine::new(&ext, &mut lib, 44100, PlayMode::Pattern(1));
+    assert_eq!(e.tracks[1].effects.len(), 0, "empty slots never allocate DSP slots before attachment");
+    e.set_effect(1, 33, Arc::new(Mutex::new(Halve)));
+    assert_eq!(e.tracks[1].effects.len(), 1, "only the occupied slot 33 is in effects");
+    assert_eq!(e.tracks[1].effects[0].slot, 33);
+
+    let wet = e.render_all(512);
+    assert!((peak(&wet, 0) / dry - 0.5).abs() < 1e-3, "slot 33 halved gain cleanly");
+
+    // Live bypass and mix adjustments work cleanly on slot 33 without rebuilding.
+    e.apply_edit(LiveEdit::SlotOn(1, 33, false));
+    assert!(!e.tracks[1].slot_on[33]);
+    e.apply_edit(LiveEdit::SlotMix(1, 33, 0.25));
+    assert_eq!(e.tracks[1].slot_mix[33], 3200);
 }
 
 /// Plays 1.0 on both sides while a key is held, and counts its process calls.

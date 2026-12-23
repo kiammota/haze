@@ -28,7 +28,7 @@ pub struct TrackState {
     pub swap: bool,
     pub slots_enabled: bool,
     pub eq: [[i32; 3]; 3],
-    pub slots: [Option<(SlotPlugin, bool, f64, PluginCpu)>; 10],
+    pub slots: Vec<Option<(SlotPlugin, bool, f64, PluginCpu)>>,
 }
 
 impl TrackState {
@@ -44,7 +44,9 @@ impl TrackState {
             swap: m.swap,
             slots_enabled: m.slots_enabled,
             eq: m.eq,
-            slots: std::array::from_fn(|k| m.slots[k].clone().map(|p| (p, m.slot_on[k], m.slot_mix[k], m.slot_cpu[k]))),
+            slots: (0..m.slots.len())
+                .map(|k| m.slots[k].clone().map(|p| (p, m.slot_on(k), m.slot_mix(k), m.slot_cpu(k))))
+                .collect(),
         }
     }
 
@@ -56,8 +58,9 @@ impl TrackState {
         }
         (m.volume, m.pan, m.stereo_separation) = (self.volume, self.pan, self.separation);
         (m.polarity, m.swap, m.slots_enabled, m.eq) = (self.polarity, self.swap, self.slots_enabled, self.eq);
-        for (k, s) in self.slots.iter().enumerate() {
-            let (p, on, mix, cpu) = match s {
+        m.ensure_slots(self.slots.len());
+        for k in 0..m.slots.len() {
+            let (p, on, mix, cpu) = match self.slots.get(k).and_then(|s| s.as_ref()) {
                 Some((p, on, mix, cpu)) => (Some(SlotPlugin { id: model::Id::NONE, ..p.clone() }), *on, *mix, *cpu),
                 None => (None, true, 1.0, PluginCpu::default()),
             };
@@ -108,9 +111,12 @@ impl TrackState {
                 eq[b][i] = x.as_i64().unwrap_or(0) as i32;
             }
         }
-        let mut slots: [Option<(SlotPlugin, bool, f64, PluginCpu)>; 10] = Default::default();
+        let mut slots: Vec<Option<(SlotPlugin, bool, f64, PluginCpu)>> = vec![None; model::DEFAULT_MIXER_SLOTS];
         for s in v.get("slots").and_then(Value::as_array).into_iter().flatten() {
-            let k = s.get("slot").and_then(Value::as_u64).filter(|&k| k < 10)? as usize;
+            let k = s.get("slot").and_then(Value::as_u64).filter(|&k| k < model::MAX_MIXER_SLOTS as u64)? as usize;
+            if k >= slots.len() {
+                slots.resize(k + 1, None);
+            }
             let name = s.get("plugin").and_then(Value::as_str)?.to_owned();
             let hex = s.get("state").and_then(Value::as_str).unwrap_or("");
             let state = (0..hex.len() / 2)

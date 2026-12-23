@@ -50,6 +50,7 @@ impl App {
                     | MHit::Unroute(_)
                     | MHit::Add
                     | MHit::AddAfter
+                    | MHit::AddSlot
                     | MHit::SlotLed(_)
             ),
             Action::Dlg(h) => matches!(

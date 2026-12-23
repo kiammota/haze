@@ -468,7 +468,7 @@ fn point_of(s: &State, a: &crate::app::Action) -> Option<(u32, i32)> {
             (target::mixer(t, target::MIXER_SEPARATION), r(track(t)?.stereo_separation.unwrap_or(0.0) * 64.0))
         }
         Action::Knob(KnobId::SlotMix(t, k)) => {
-            (target::slot(t, k.min(9), target::SLOT_MIX), r(track(t)?.slot_mix[usize::from(k.min(9))] * 12800.0))
+            (target::slot(t, k, target::SLOT_MIX), r(track(t)?.slot_mix(usize::from(k)) * 12800.0))
         }
         Action::Knob(KnobId::Eq(t, b, f)) => {
             let (b, f) = (b.min(2), f.min(2));

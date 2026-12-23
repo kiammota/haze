@@ -251,8 +251,13 @@ pub fn retarget_in(moved: &Moved, s: &mut crate::session::Session) -> usize {
 /// The message.
 pub fn wrap_slot_in(s: &mut crate::session::Session, t: u16, slot: u8, all: bool) -> Result<String, String> {
     let track = crate::edit::mixer::track(s, t).ok_or("no such track")?;
-    let slots: Vec<u8> =
-        if all { (0..10u8).filter(|&k| track.slots[usize::from(k)].is_some()).collect() } else { vec![slot] };
+    let slots: Vec<u8> = if all {
+        (0..track.slots.len().min(model::MAX_MIXER_SLOTS) as u8)
+            .filter(|&k| track.slots[usize::from(k)].is_some())
+            .collect()
+    } else {
+        vec![slot]
+    };
     // A single slot whose switch or mix is driven keeps them: they blend the container as they blended the effect.
     let keep_mix = !all
         && (driven(s, target::slot(t, slot, target::SLOT_MIX)) || driven(s, target::slot(t, slot, target::SLOT_ON)));

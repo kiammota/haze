@@ -273,6 +273,38 @@ fn lateness_into(
 }
 
 /// Planning storage is allocated with the project and reused on every delay change.
+/// Fixed 256-bit mask covering up to [`model::MAX_MIXER_SLOTS`] slots with zero heap allocations.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct SlotMask([u64; 4]);
+
+impl SlotMask {
+    const EMPTY: Self = Self([0; 4]);
+
+    fn from_slice(bits: &[bool]) -> Self {
+        let mut out = Self::EMPTY;
+        for (i, &on) in bits.iter().enumerate().take(model::MAX_MIXER_SLOTS) {
+            if on {
+                out.0[i >> 6] |= 1u64 << (i & 63);
+            }
+        }
+        out
+    }
+
+    fn from_negated_slice(bits: &[bool]) -> Self {
+        let mut out = Self::EMPTY;
+        for (i, &on) in bits.iter().enumerate().take(model::MAX_MIXER_SLOTS) {
+            if !on {
+                out.0[i >> 6] |= 1u64 << (i & 63);
+            }
+        }
+        out
+    }
+
+    fn get(self, slot: usize) -> bool {
+        slot < model::MAX_MIXER_SLOTS && ((self.0[slot >> 6] >> (slot & 63)) & 1) != 0
+    }
+}
+
 #[derive(Debug, Default)]
 struct PlanScratch {
     tracks: Vec<TrackIn>,
@@ -281,7 +313,7 @@ struct PlanScratch {
     total_from: Vec<f64>,
     total: Vec<f64>,
     runs: Vec<bool>,
-    switches: Vec<[bool; 10]>,
+    switches: Vec<SlotMask>,
     keyed: Vec<bool>,
 }
 
@@ -294,7 +326,7 @@ impl PlanScratch {
             total_from: vec![0.0; n],
             total: vec![0.0; n],
             runs: vec![false; n],
-            switches: vec![[false; 10]; n],
+            switches: vec![SlotMask::EMPTY; n],
             keyed: vec![false; n],
         }
     }
@@ -341,11 +373,11 @@ pub(super) struct Pdc {
     /// What the pads were last worked out with, for the automation waits: per track `leaving`, per slot `arriving`
     /// plus the delays of the slots above it that ran.
     leaving: Vec<i64>,
-    slot_late: Vec<[i64; 10]>,
+    slot_late: Vec<[i64; model::MAX_MIXER_SLOTS]>,
     /// The effective slot switches in the last delay plan, including the track's slots switch.
-    slot_switches: Vec<[bool; 10]>,
+    slot_switches: Vec<SlotMask>,
     /// Slots that were off when the project was loaded: values for them never wait.
-    off_at_load: Vec<[bool; 10]>,
+    off_at_load: Vec<SlotMask>,
     /// The longest a sound takes through the pads, and the frames a live engine still plays after its last sound.
     reach: u64,
     pub drain: u64,
@@ -387,8 +419,8 @@ pub(super) struct Pdc {
 
 impl Pdc {
     /// For an engine with `channels` channels whose tracks have `slot_on` switches as loaded.
-    pub fn new(channels: usize, slot_on: impl Iterator<Item = [bool; 10]>) -> Pdc {
-        let off_at_load: Vec<_> = slot_on.map(|s| s.map(|on| !on)).collect();
+    pub fn new(channels: usize, slot_on: impl Iterator<Item = [bool; model::MAX_MIXER_SLOTS]>) -> Pdc {
+        let off_at_load: Vec<_> = slot_on.map(|s| SlotMask::from_negated_slice(&s)).collect();
         let tracks = off_at_load.len();
         Pdc {
             scratch: PlanScratch::new(tracks),
@@ -397,8 +429,8 @@ impl Pdc {
             chan_pad: vec![Pad::default(); channels],
             out_pads: (0..channels).map(|_| Vec::new()).collect(),
             leaving: vec![0; tracks],
-            slot_late: vec![[0; 10]; tracks],
-            slot_switches: vec![[false; 10]; tracks],
+            slot_late: vec![[0; model::MAX_MIXER_SLOTS]; tracks],
+            slot_switches: vec![SlotMask::EMPTY; tracks],
             cap_skip: vec![0; tracks],
             marks: VecDeque::with_capacity(2),
             off_at_load,
@@ -449,7 +481,7 @@ impl Pdc {
             | Target::MixerSend(t, _) => self.leaving.get(usize::from(t)).copied().unwrap_or(0),
             Target::SlotOn(t, s) | Target::SlotMix(t, s) | Target::SlotParam(t, s, _) => {
                 let (t, s) = (usize::from(t), usize::from(s));
-                if self.off_at_load.get(t).and_then(|o| o.get(s)).copied().unwrap_or(false) {
+                if self.off_at_load.get(t).is_some_and(|o| o.get(s)) {
                     return 0;
                 }
                 self.slot_late.get(t).and_then(|l| l.get(s)).copied().unwrap_or(0)
@@ -513,9 +545,13 @@ impl Engine {
     }
 
     /// The switches that can contribute latency on track `t`.
-    fn slot_switches(&self, t: usize) -> [bool; 10] {
+    fn slot_switches(&self, t: usize) -> SlotMask {
         let m = &self.tracks[t];
-        if m.slots_enabled && if t == 0 { self.master_fx } else { self.insert_fx } { m.slot_on } else { [false; 10] }
+        if m.slots_enabled && if t == 0 { self.master_fx } else { self.insert_fx } {
+            SlotMask::from_slice(&m.slot_on)
+        } else {
+            SlotMask::EMPTY
+        }
     }
 
     /// Prepare delay lines on the control thread after constructing or changing the graph.
@@ -659,7 +695,7 @@ impl Engine {
             let m = &self.tracks[t];
             let slots_run = m.slots_enabled && if t == 0 { self.master_fx } else { self.insert_fx };
             runs[t] = slots_run && !self.pdc.manual;
-            switches[t] = if slots_run { m.slot_on } else { [false; 10] };
+            switches[t] = if slots_run { SlotMask::from_slice(&m.slot_on) } else { SlotMask::EMPTY };
             input.out = m.latency.0;
             input.inp = m.latency.1;
             input.chan = 0;
@@ -699,10 +735,14 @@ impl Engine {
                 ready &= fx.dry_pad.set_len(fx.delay as usize);
             }
             let mut late = l.arriving[t];
+            let mut fx_idx = 0usize;
             for (k, slot_late) in self.pdc.slot_late[t].iter_mut().enumerate() {
                 *slot_late = late;
-                if runs[t] {
-                    late += m.effects.iter().filter(|f| f.slot == k && f.on).map(|f| i64::from(f.delay)).sum::<i64>();
+                while let Some(f) = m.effects.get(fx_idx).filter(|f| f.slot <= k) {
+                    if runs[t] && f.on {
+                        late += i64::from(f.delay);
+                    }
+                    fx_idx += 1;
                 }
             }
         }

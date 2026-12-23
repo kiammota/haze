@@ -97,6 +97,7 @@ pub fn select(s: &mut State, n: u16, ctrl: bool) {
 pub fn hit(app: &mut App, h: MHit) -> Option<String> {
     let (ctrl, shift) = (app.ctrl, app.shift);
     let at = app.mouse;
+    let slots_bar = app.bar(crate::app::Scroll::MixerSlots);
     let s = &mut app.state;
     match h {
         MHit::Strip(n) => {
@@ -171,6 +172,22 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             s.mixer.extra = !s.mixer.extra;
             None
         }
+        MHit::AddSlot => {
+            let t = s.selected_mixer;
+            track_ids(s);
+            let id = id_of(s, t)?;
+            let err = apply(s, "Add effect slot", vec![Command::AddEffectSlot { track: id }]);
+            if err.is_none()
+                && let Some(b) = slots_bar
+            {
+                let pitch = (b.view / 10.0).max(1.0);
+                let prev = s.mixer.slot_scroll(t);
+                if prev + pitch * 0.5 >= b.max {
+                    s.mixer.set_slot_scroll(t, prev + pitch);
+                }
+            }
+            err
+        }
         MHit::SlotName(i) => {
             let t = s.selected_mixer;
             if slot_name(&s.session, t, i).is_some() {
@@ -192,7 +209,7 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
         MHit::SlotLed(i) => {
             let t = s.selected_mixer;
             track_ids(s);
-            let on = !track(&s.session, t)?.slot_on[usize::from(i)];
+            let on = !track(&s.session, t)?.slot_on(usize::from(i));
             apply(
                 s,
                 SLOT,
@@ -237,7 +254,7 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             s.playlist.popup = Some(latency_menu(&s.session, s.selected_mixer, false, at.0, at.1 + 10.0));
             None
         }
-        MHit::Scale | MHit::EqGraph => None,
+        MHit::Scale | MHit::EqGraph | MHit::SlotsArea => None,
     }
 }
 
@@ -431,8 +448,9 @@ pub fn right(app: &mut App, h: MHit) -> bool {
             let t = s.selected_mixer;
             track_ids(s);
             if let (Some(m), Some(id)) = (track(&s.session, t), id_of(s, t)) {
-                let only = (0..10).all(|k| m.slot_on[k] == (k == usize::from(i)));
-                let c = (0..10u8)
+                let n = m.slots.len();
+                let only = (0..n).all(|k| m.slot_on(k) == (k == usize::from(i)));
+                let c = (0..n as u8)
                     .map(|k| Command::SetSlot {
                         track: id,
                         slot: k,
@@ -487,10 +505,11 @@ pub fn slot_wheel(app: &mut App, slot: u8, notches: i32) {
         _ => slot,
     };
     let start_slot = slot;
+    let n_slots = track(&app.state.session, t).map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len()) as i32;
     let d: i8 = if notches > 0 { -1 } else { 1 };
     for _ in 0..notches.unsigned_abs() {
         let to = i32::from(slot) + i32::from(d);
-        if !(0..10).contains(&to) {
+        if !(0..n_slots).contains(&to) {
             break;
         }
         run(app, MCmd::SlotMove(slot, d));

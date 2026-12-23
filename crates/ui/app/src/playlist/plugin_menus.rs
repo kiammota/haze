@@ -67,7 +67,7 @@ pub fn flip_plugin_cpu(s: &mut State, key: usize, smart: bool) {
     crate::mixer::track_ids(s);
     let c = match crate::plugins::fx_of(key) {
         Some((t, k)) => crate::mixer::track(&s.session, t).map(|m| {
-            let mut cpu = m.slot_cpu[usize::from(k)];
+            let mut cpu = m.slot_cpu(usize::from(k));
             flip(&mut cpu);
             Command::SetSlot {
                 track: m.id.0,

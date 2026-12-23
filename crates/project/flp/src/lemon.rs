@@ -51,6 +51,8 @@ pub const CLIP_PROPS: u8 = 205;
 pub const TRACK_OPACITY: u8 = 206;
 /// Fractional start and end ticks of audio clips.
 pub const CLIP_SUBTICKS: u8 = 207;
+/// `LMex` event: per-mixer-track slot count and slot switch/mix overrides for slots beyond FLP's 64-slot limit.
+pub const MIXER_SLOTS: u8 = 208;
 
 /// Whether `file` is a `.lemon` file (its first chunk is `LMhd`).
 pub fn is_lemon(file: &FlpFile) -> bool {

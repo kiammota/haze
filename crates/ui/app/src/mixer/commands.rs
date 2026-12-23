@@ -189,8 +189,9 @@ pub(super) fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Comm
             ("Remove effect", vec![Command::RemoveEffect { track: id_of(s, s.selected_mixer)?, slot: k }])
         }
         MCmd::SlotMove(k, d) => {
+            let n_slots = track(&s.session, s.selected_mixer).map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len()) as i32;
             let o = i32::from(k) + i32::from(d);
-            let c = (0..10)
+            let c = (0..n_slots)
                 .contains(&o)
                 .then(|| id_of(s, s.selected_mixer).map(|track| Command::MoveEffect { track, slot: k, to: o as u8 }))
                 .flatten();

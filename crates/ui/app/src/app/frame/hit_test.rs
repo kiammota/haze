@@ -10,6 +10,8 @@ pub enum Scroll {
     PlaylistX,
     PlaylistY,
     MixerX,
+    /// Vertical scroll bar for the active mixer track's effect slots panel.
+    MixerSlots,
     RackX,
     RackY,
     /// Playlist picker list.
@@ -371,7 +373,7 @@ pub fn scroll_win(t: Scroll) -> Option<Win> {
     match t {
         Scroll::PianoX | Scroll::PianoY | Scroll::PitchY => Some(Win::PianoRoll),
         Scroll::PlaylistX | Scroll::PlaylistY | Scroll::PlPick => Some(Win::Playlist),
-        Scroll::MixerX => Some(Win::Mixer),
+        Scroll::MixerX | Scroll::MixerSlots => Some(Win::Mixer),
         Scroll::RackX | Scroll::RackY => Some(Win::ChannelRack),
         Scroll::Palette => Some(Win::PluginPalette),
         Scroll::Settings
@@ -390,7 +392,7 @@ pub(in crate::app) fn hover_is_visible(a: &Action) -> bool {
         Action::DragWindow
             | Action::PlaylistArea
             | Action::MixerArea
-            | Action::Mix(crate::mixer::MHit::Strip(_) | crate::mixer::MHit::Scale)
+            | Action::Mix(crate::mixer::MHit::Strip(_) | crate::mixer::MHit::Scale | crate::mixer::MHit::SlotsArea)
             | Action::RackArea
             | Action::Swallow
             | Action::PianoGrid

@@ -91,7 +91,8 @@ fn store_builtin_states_in(
     use crate::plugins::{EDISON_FILE_NAME, EQ_FILE_NAME};
     for key in plugins.hosted.keys().copied().filter(|&k| k >= crate::plugins::FX_KEY).collect::<Vec<_>>() {
         let Some((t, k)) = crate::plugins::fx_of(key) else { continue };
-        let Some(slot) = project.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slots[usize::from(k)].as_mut())
+        let Some(slot) =
+            project.mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slots.get_mut(usize::from(k))?.as_mut())
         else {
             continue;
         };

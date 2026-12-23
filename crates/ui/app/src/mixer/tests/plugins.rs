@@ -569,3 +569,76 @@ fn slot_help_opens_the_plugins_page() {
         Some(format!("Opening {}", crate::help_links::plugin_page(crate::container::CONTAINER)))
     );
 }
+
+#[test]
+fn extensible_slots_independent_per_track_scroll_add_and_undo() {
+    use crate::app::{Action, Scroll, Win};
+    let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    let mut a = app();
+    a.state.session.plugins.effects = vec![
+        crate::plugin_db::fake("Comp A", host::Kind::Effect),
+        crate::plugin_db::fake("Comp B", host::Kind::Effect),
+    ];
+    a.state.z = vec![Win::Mixer];
+    select(&mut a.state, 0, false);
+    a.invalidate();
+    a.paint(&mut c, None);
+
+    // 30 initial slots with preserved height/pitch; 10 visible in the viewport initially.
+    let rect_of = |a: &App, act: &Action| -> Option<ui::Rect> {
+        a.hits.iter().rev().find(|h| &h.action == act).map(|h| h.rect)
+    };
+    assert_eq!(track(&a.state.session, 0).unwrap().slots.len(), 30);
+    let r0 = rect_of(&a, &Action::Mix(MHit::SlotName(0))).expect("slot 0 visible");
+    let r1 = rect_of(&a, &Action::Mix(MHit::SlotName(1))).expect("slot 1 visible");
+    assert!((r0.h - 28.0).abs() < 0.01 && ((r1.y - r0.y) - 33.0).abs() < 0.01, "slot dimensions preserved");
+    assert!(rect_of(&a, &Action::Mix(MHit::SlotName(29))).is_none(), "slot 30 is scrolled out initially");
+
+    // Mouse wheel over an empty slot scrolls vertically without moving effects.
+    a.mouse_move(r0.cx(), r0.cy());
+    a.wheel(0.0, -2.0, false, false);
+    assert!(a.state.mixer.slot_scroll(0) > 0.0, "wheel over empty slot scrolls down");
+
+    // Scroll track 0 down to the end: '+' button becomes visible and adds slots beyond 30.
+    let bar = a.bar(Scroll::MixerSlots).expect("mixer slots scrollbar");
+    a.scroll_set(Scroll::MixerSlots, bar.max);
+    a.invalidate();
+    a.paint(&mut c, None);
+    let add_r = rect_of(&a, &Action::Mix(MHit::AddSlot)).expect("add slot button visible at bottom");
+    assert!(rect_of(&a, &Action::Mix(MHit::SlotName(29))).is_some(), "slot 30 visible near bottom");
+    a.mouse_move(add_r.cx(), add_r.cy());
+    a.mouse_down();
+    a.mouse_up();
+    assert_eq!(a.state.session.history.newest_done(), Some("Add effect slot"));
+    assert_eq!(track(&a.state.session, 0).unwrap().slots.len(), 31, "clicked '+' added slot 31");
+    assert_eq!(track(&a.state.session, 1).unwrap().slots.len(), 30, "other tracks keep independent slot count");
+
+    // Switch to track 1: independent scroll position stays at 0 while track 0 remains scrolled.
+    select(&mut a.state, 1, false);
+    assert_eq!(a.state.mixer.slot_scroll(1), 0.0);
+    assert!(a.state.mixer.slot_scroll(0) > 0.0);
+    a.invalidate();
+    a.paint(&mut c, None);
+    assert!(rect_of(&a, &Action::Mix(MHit::SlotName(0))).is_some(), "track 1 starts at slot 1");
+
+    // Switch back to track 0, add & move & toggle & delete an effect in slot 30, and test Undo/Redo.
+    select(&mut a.state, 0, false);
+    a.invalidate();
+    a.paint(&mut c, None);
+    run(&mut a, MCmd::AddEffect(30, 0));
+    assert_eq!(slot_name(&a.state.session, 0, 30).as_deref(), Some("Comp A"));
+    run(&mut a, MCmd::SlotMove(30, -1));
+    assert_eq!(slot_name(&a.state.session, 0, 29).as_deref(), Some("Comp A"));
+    hit(&mut a, MHit::SlotLed(29));
+    assert!(!track(&a.state.session, 0).unwrap().slot_on(29));
+    run(&mut a, MCmd::AddEffect(29, 1));
+    assert_eq!(slot_name(&a.state.session, 0, 29).as_deref(), Some("Comp B"));
+    run(&mut a, MCmd::SlotDelete(29));
+    assert_eq!(slot_name(&a.state.session, 0, 29), None);
+
+    // Undo back to clean 30-slot state, then Redo back to 31 slots.
+    while crate::history_ui::undo(&mut a.state).is_some() {}
+    assert_eq!(track(&a.state.session, 0).unwrap().slots.len(), 30);
+    crate::history_ui::redo(&mut a.state);
+    assert_eq!(track(&a.state.session, 0).unwrap().slots.len(), 31);
+}

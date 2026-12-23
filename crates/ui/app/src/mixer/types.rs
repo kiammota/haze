@@ -25,6 +25,10 @@ pub enum MHit {
     SlotName(u8),
     SlotArrow(u8),
     SlotLed(u8),
+    /// Scrollable background of the side effect slots panel.
+    SlotsArea,
+    /// "+" button at the bottom of the side effect slots list to append a slot.
+    AddSlot,
     /// The level scale column.
     Scale,
     /// The current track's equaliser graph: a press grabs the band nearest the cursor's frequency.

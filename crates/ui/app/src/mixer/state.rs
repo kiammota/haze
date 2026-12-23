@@ -39,6 +39,25 @@ pub struct MixerUi {
     pub submix: Option<Submix>,
     /// Scroll offset to apply when the backend blocks cursor warping after clicking the "+" add-track button.
     pub add_scroll_fallback: Option<f32>,
+    /// Independent vertical scroll offset (content pixels) per mixer track for the side effects panel.
+    pub slot_scroll: std::collections::HashMap<u16, f32>,
+}
+
+impl MixerUi {
+    /// Current vertical scroll position of `track`'s side effect slot panel.
+    pub fn slot_scroll(&self, track: u16) -> f32 {
+        self.slot_scroll.get(&track).copied().unwrap_or(0.0)
+    }
+
+    /// Sets vertical scroll position of `track`'s side effect slot panel (`0.0` clears the entry).
+    pub fn set_slot_scroll(&mut self, track: u16, pos: f32) {
+        let pos = pos.max(0.0);
+        if pos <= 0.0 {
+            self.slot_scroll.remove(&track);
+        } else {
+            self.slot_scroll.insert(track, pos);
+        }
+    }
 }
 
 /// What drags on selected faders keep while the selection lasts (spec: ui/mixer.md §4): each selected track's level at
@@ -103,6 +122,7 @@ impl Default for MixerUi {
             move_grab: None,
             submix: None,
             add_scroll_fallback: None,
+            slot_scroll: Default::default(),
         }
     }
 }

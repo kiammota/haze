@@ -535,7 +535,7 @@ impl Engine {
         crate::rt::assert_control_thread("Engine::set_effect");
         let max_frames = self.max_frames;
         let Some(t) = self.tracks.get_mut(track) else { return };
-        if slot >= 10 {
+        if slot >= model::MAX_MIXER_SLOTS {
             return;
         }
         t.effects.retain(|e| e.slot != slot);

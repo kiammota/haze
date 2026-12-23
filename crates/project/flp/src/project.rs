@@ -1978,20 +1978,20 @@ const MX_EQ_GAIN: u8 = 0xD0;
 const MX_EQ_FREQ: u8 = 0xD8;
 const MX_EQ_WIDTH: u8 = 0xE0;
 
-/// Per mixer track, the plugin-state event (213) of each slot 0-9 that holds a plugin (spec: flp/events/mixer.md
+/// Per mixer track, the plugin-state event (213) of each slot that holds a plugin (spec: flp/events/mixer.md
 /// "Slot sub-block": a slot's plugin events come before its 98 marker). Track ranges as in `load_mixer`.
-fn slot_state_events(events: &[Event], l: &Layout) -> Vec<[Option<usize>; 10]> {
+fn slot_state_events(events: &[Event], l: &Layout) -> Vec<Vec<Option<usize>>> {
     slot_events(events, l, id::PLUGIN_STATE)
 }
 
 /// Per stored track, per slot: the slot plugin's event `want` (its state 213 or window record 212).
-fn slot_events(events: &[Event], l: &Layout, want: u8) -> Vec<[Option<usize>; 10]> {
+fn slot_events(events: &[Event], l: &Layout, want: u8) -> Vec<Vec<Option<usize>>> {
     let starts: Vec<usize> =
         l.mixer.iter().map(|m| m.color.or(m.color_flag).or(m.name).or(m.flags).unwrap_or(0)).collect();
     (0..l.mixer.len())
         .map(|n| {
             let to = starts.get(n + 1).copied().or(l.mixer_params).unwrap_or(events.len());
-            let mut out = [None; 10];
+            let mut out = vec![None; 10];
             let mut pending: Option<Option<usize>> = None;
             for (i, e) in events.iter().enumerate().take(to).skip(starts[n]) {
                 match e.id {
@@ -2002,7 +2002,11 @@ fn slot_events(events: &[Event], l: &Layout, want: u8) -> Vec<[Option<usize>; 10
                         }
                     }
                     id::MX_SLOT => {
-                        if let (Some(o), Some(p)) = (out.get_mut(slot_number(e)), pending.take()) {
+                        let k = slot_number(e);
+                        if k >= out.len() && k < model::MAX_MIXER_SLOTS {
+                            out.resize(k + 1, None);
+                        }
+                        if let (Some(o), Some(p)) = (out.get_mut(k), pending.take()) {
                             *o = p;
                         }
                     }
@@ -2190,7 +2194,7 @@ fn with_flags5(b: u8, m: &MixerTrack) -> u8 {
 struct SlotArea {
     from: usize,
     to: usize,
-    runs: [Option<(usize, usize)>; 10],
+    runs: Vec<Option<(usize, usize)>>,
 }
 
 fn slot_areas(events: &[Event], l: &Layout) -> Vec<Option<SlotArea>> {
@@ -2201,13 +2205,17 @@ fn slot_areas(events: &[Event], l: &Layout) -> Vec<Option<SlotArea>> {
             if t <= f {
                 return None;
             }
-            let mut runs = [None; 10];
+            let mut runs = vec![None; 10];
             let mut start = None;
             for (i, e) in events.iter().enumerate().take(t).skip(f + 1) {
                 match e.id {
                     id::PLUGIN_NAME => start = Some(i),
                     id::MX_SLOT => {
-                        if let (Some(r), Some(s)) = (runs.get_mut(slot_number(e)), start.take()) {
+                        let k = slot_number(e);
+                        if k >= runs.len() && k < model::MAX_MIXER_SLOTS {
+                            runs.resize(k + 1, None);
+                        }
+                        if let (Some(r), Some(s)) = (runs.get_mut(k), start.take()) {
                             *r = Some((s, i));
                         }
                     }
@@ -2403,9 +2411,9 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         let from = starts[n];
         // Parameters (225) out of place, before the last track, leave it no events (as `slot_events` reads it).
         let to = starts.get(n + 1).copied().or(l.mixer_params).unwrap_or(events.len()).max(from);
-        let mut slots: [Option<SlotPlugin>; 10] = Default::default();
+        let mut slots: Vec<Option<SlotPlugin>> = vec![None; 10];
         let mut pending_plugin: Option<SlotPlugin> = None;
-        let mut slot_cpu = [model::PluginCpu::default(); 10];
+        let mut slot_cpu = vec![model::PluginCpu::default(); 10];
         let mut pending_cpu = None;
         let mut routes = Vec::new();
         for e in &events[from..to] {
@@ -2427,6 +2435,10 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
                 }
                 id::MX_SLOT => {
                     let k = slot_number(e);
+                    if k >= slots.len() && k < model::MAX_MIXER_SLOTS {
+                        slots.resize_with(k + 1, || None);
+                        slot_cpu.resize(k + 1, model::PluginCpu::default());
+                    }
                     if let Some(s) = slots.get_mut(k) {
                         *s = pending_plugin.take();
                         if let (Some(c), Some(_)) = (pending_cpu.take(), s.as_ref()) {
@@ -2449,14 +2461,16 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         }
         let custom = m.color_flag.is_some_and(|i| int(&events[i]) != 0);
         // Slot LED and mix (spec: flp/events/plugins.md §5).
-        let mut slot_on = [true; 10];
-        let mut slot_mix = [1.0; 10];
+        let slot_count = slots.len();
+        let mut slot_on = vec![true; slot_count];
+        let mut slot_mix = vec![1.0; slot_count];
         let rt = record_track(index, l.mixer.len());
         let base = mixer_location(rt, 0);
+        let param_slots = slot_count.min(64) as u16;
         // The stored switch and mix level; the initial values' records for them are set by the app on opening in song
         // mode (spec: flp/engine-events.md "Event 216").
         for (_, pid, kind, loc, v) in mixer_param_records(params) {
-            if kind == MX_KIND_PARAM && (base..base + 10).contains(&loc) {
+            if kind == MX_KIND_PARAM && (base..base + param_slots).contains(&loc) {
                 let s = usize::from(loc - base);
                 match pid {
                     MX_SLOT_ON => slot_on[s] = v != 0,
@@ -2524,6 +2538,9 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
             latency_in,
             icon: m.icon.map(|i| int(&events[i]) as u16),
             slot_cpu,
+            slot_names: vec![None; slot_count],
+            slot_colors: vec![None; slot_count],
+            slot_icons: vec![None; slot_count],
             origin: Some(index),
             ..io_of(events, m, fresh)
         });
@@ -3678,21 +3695,23 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             inserts.extend(block.into_iter().rev().map(|e| (area.to, e)));
         }
     }
+    let empty_slot_refs: Vec<Option<usize>> = Vec::new();
     for (t, (((((m, old), ml), states), recs), &rewritten)) in project
         .mixer
         .iter()
         .zip(&current.mixer)
         .zip(&l.mixer)
-        .zip(slot_states.iter().chain(std::iter::repeat(&[None; 10])))
-        .zip(slot_recs.iter().chain(std::iter::repeat(&[None; 10])))
+        .zip(slot_states.iter().chain(std::iter::repeat(&empty_slot_refs)))
+        .zip(slot_recs.iter().chain(std::iter::repeat(&empty_slot_refs)))
         .zip(rewrite.iter())
         .enumerate()
     {
         let last = t > 0 && t + 1 == n;
         // A plugin kept in its slot gets its CPU switches in its window record (212, flp/events/plugins.md §3).
         for (k, &at) in recs.iter().enumerate().filter(|_| !rewritten) {
-            if let Some(i) = at.filter(|_| m.slot_cpu[k] != old.slot_cpu[k] && m.slots[k].is_some()) {
-                patch_cpu(&mut events[i], m.slot_cpu[k]);
+            if let Some(i) = at.filter(|_| m.slot_cpu(k) != old.slot_cpu(k) && m.slots.get(k).is_some_and(Option::is_some))
+            {
+                patch_cpu(&mut events[i], m.slot_cpu(k));
             }
         }
         // spec: flp/events/mixer.md "Slot sub-block": a plugin kept in its slot gets its new state (213).
@@ -3705,19 +3724,21 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
             }
         }
         // Slot LED and mix level (spec: flp/events/plugins.md §5): kind 0x1F records ID 0 / 1 at the slot's location.
+        // Only slots 0..64 fit FLP's `track * 64 + slot` record location; extra slots persist in `LMex`.
         if let Some(data) = params.as_mut() {
-            for k in 0..10u16 {
+            let max_param_slots = m.slots.len().max(old.slots.len()).min(64);
+            for k in 0..max_param_slots as u16 {
                 let loc = mixer_location(record_track(m.index, project.mixer.len()), k);
                 let s = usize::from(k);
-                if m.slot_on[s] != old.slot_on[s] {
-                    set_param_record(data, loc, MX_SLOT_ON, i32::from(m.slot_on[s]));
+                if m.slot_on(s) != old.slot_on(s) {
+                    set_param_record(data, loc, MX_SLOT_ON, i32::from(m.slot_on(s)));
                 }
-                if m.slot_mix[s] != old.slot_mix[s] {
+                if m.slot_mix(s) != old.slot_mix(s) {
                     set_param_record(
                         data,
                         loc,
                         MX_SLOT_MIX,
-                        (m.slot_mix[s].clamp(0.0, 1.0) * SLOT_MIX_FULL).round() as i32,
+                        (m.slot_mix(s).clamp(0.0, 1.0) * SLOT_MIX_FULL).round() as i32,
                     );
                 }
             }
@@ -4561,14 +4582,14 @@ fn track_records(t: u16, m: Option<&MixerTrack>) -> Vec<u8> {
     let d = MixerTrack::new(t);
     let m = m.unwrap_or(&d);
     let mut out = Vec::new();
-    for k in 0..10u16 {
+    for k in 0..m.slots.len().min(64) as u16 {
         let s = usize::from(k);
-        out.extend(param_rec(MX_SLOT_ON, MX_KIND_PARAM, mixer_location(t, k), i32::from(m.slot_on[s])));
+        out.extend(param_rec(MX_SLOT_ON, MX_KIND_PARAM, mixer_location(t, k), i32::from(m.slot_on(s))));
         out.extend(param_rec(
             MX_SLOT_MIX,
             MX_KIND_PARAM,
             mixer_location(t, k),
-            (m.slot_mix[s].clamp(0.0, 1.0) * SLOT_MIX_FULL).round() as i32,
+            (m.slot_mix(s).clamp(0.0, 1.0) * SLOT_MIX_FULL).round() as i32,
         ));
     }
     for (pid, v) in TRACK_PARAM_DEFAULTS {
@@ -6565,7 +6586,7 @@ mod tests {
         let tracks: Vec<u16> =
             mixer_param_records(params).filter(|r| r.3 >= 0x7000).map(|r| (r.3 - 0x7000) / 64).collect();
         assert!(tracks.windows(2).all(|w| w[0] <= w[1]), "records stay in track order");
-        assert_eq!(tracks.iter().filter(|&&t| t == 19).count(), 32);
+        assert_eq!(tracks.iter().filter(|&&t| t == 19).count(), model::DEFAULT_MIXER_SLOTS * 2 + 12);
         // Fewer tracks (spec: flp/events/mixer.md "Removing tracks"): inserts 18 and 19 go with their records, the
         // current track comes back as 18 with everything it had.
         let mut fewer = back.clone();

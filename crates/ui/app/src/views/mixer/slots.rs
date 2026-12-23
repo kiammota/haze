@@ -73,15 +73,41 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         ui.hover_ink(hov, clock, if lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xd4dade) }, ui.t.tx(0xffffff));
     ui.c.glyph(ink, &g);
 
-    // Ten effect slots.
-    for i in 0..10 {
-        let row = Rect::new(r.x + 1.0, r.y + 61.0 + 33.0 * kp * i as f32, r.w - 2.0, 28.0 * kp);
+    // Independently scrollable effect slot chain (initially 30 slots, dynamically extensible via "+").
+    let slots_y = r.y + 61.0;
+    let slots_h = 330.0 * kp;
+    let slots_rect = Rect::new(r.x, slots_y, r.w, slots_h);
+    let row_h = 28.0 * kp;
+    let pitch = 33.0 * kp;
+    let sb_w = 8.0;
+    let row_w = r.w - sb_w - 3.0;
+    let n_slots = track.map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len());
+    let can_add = n_slots < model::MAX_MIXER_SLOTS;
+    let content_h = if can_add { pitch * n_slots as f32 + row_h + 4.0 * kp } else { pitch * n_slots as f32 };
+    let max_scroll = (content_h - slots_rect.h).max(0.0);
+    let scroll = s.mixer.slot_scroll(n).clamp(0.0, max_scroll);
+    let hit_clip = |ui: &mut Ui, rect: Rect, act: Action, hint: String| -> bool {
+        let vis = rect.intersect(&slots_rect);
+        if vis.w > 0.0 && vis.h > 0.0 {
+            ui.hit(vis, act, hint)
+        } else {
+            false
+        }
+    };
+
+    ui.hit(slots_rect, Action::Mix(MHit::SlotsArea), "");
+    ui.c.push_clip(slots_rect);
+    for i in 0..n_slots {
+        let row = Rect::new(r.x + 1.0, slots_rect.y + pitch * i as f32 - scroll, row_w, row_h);
+        if row.bottom() <= slots_rect.y || row.y >= slots_rect.bottom() {
+            continue;
+        }
         let k = i as u8;
         let plugin = mx::slot_name(&s.session, n, k);
         let fs = (18.0 * kp.max(0.62)).round() as u16;
         let hint = format!("FX slot {} options", i + 1);
-        let ha = ui.hit(Rect::new(row.x, row.y, 19.0, row.h), Action::Mix(MHit::SlotArrow(k)), hint.clone());
-        let hn = ui.hit(Rect::new(row.x + 19.0, row.y, row.w - 64.0, row.h), Action::Mix(MHit::SlotName(k)), hint);
+        let ha = hit_clip(ui, Rect::new(row.x, row.y, 19.0, row.h), Action::Mix(MHit::SlotArrow(k)), hint.clone());
+        let hn = hit_clip(ui, Rect::new(row.x + 19.0, row.y, row.w - 64.0, row.h), Action::Mix(MHit::SlotName(k)), hint);
         let grabbed = s.mixer.wheel_grab.is_some_and(|(gt, g, _)| gt == n && g == k);
         let hov = ha || hn || grabbed;
         // The row lights by fading and its arrow brightens; an empty slot's arrow turns to point down, a filled slot's
@@ -119,7 +145,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         if grabbed {
             ui.c.stroke_rrect(row.inset(0.5), 0.0, 1.0, t.accent.with_alpha(180));
         }
-        let slot_active = track.is_none_or(|m| m.slot_on[i]);
+        let slot_active = track.is_none_or(|m| m.slot_on(i));
         // Active processing bar: custom slot colour if set, otherwise theme accent while enabled.
         if let Some(c) = mx::slot_color(&s.session, n, k) {
             let col = if slot_active { crate::views::rgb(c) } else { crate::views::rgb(c).mix(ui.t.s(0x2a2d2f), 0.65) };
@@ -144,9 +170,9 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             icons::draw(ui.c, ic, Rect::new(row.x + 19.0 + shift, row.cy() - sz / 2.0, sz, sz), ink);
         }
         let lead = if icon.is_some() { (16.0 * kp.max(0.62)).round() } else { 0.0 };
-        ui.c.text_clip(f, row.x + 19.0 + lead + shift, ty, 140.0 - lead, ink, &name);
+        ui.c.text_clip(f, row.x + 19.0 + lead + shift, ty, (row.w - 66.0 - lead).max(0.0), ink, &name);
         let mix = KnobId::SlotMix(n, k);
-        ui.hit(Rect::new(row.right() - 46.0, row.y, 26.0, row.h), Action::Knob(mix), s.knob_text(mix));
+        hit_clip(ui, Rect::new(row.right() - 46.0, row.y, 26.0, row.h), Action::Knob(mix), s.knob_text(mix));
         mixer_knob(
             ui,
             row.right() - 33.0,
@@ -157,14 +183,46 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             Some(false),
         );
         ui.c.stroke_circle(row.right() - 33.0, row.cy(), 11.8 * q, 1.5, ui.t.s(0x55595c));
-        ui.hit(
+        hit_clip(
+            ui,
             Rect::new(row.right() - 18.0, row.y, 18.0, row.h),
             Action::Mix(MHit::SlotLed(k)),
-            "Mute / solo  (ctrl)0..9",
+            "Mute / solo  (ctrl)0..9".into(),
         );
-        led(ui, row.right() - 10.0, row.cy(), track.is_none_or(|m| m.slot_on[i]));
+        led(ui, row.right() - 10.0, row.cy(), slot_active);
     }
-    let sep = r.y + 61.0 + 330.0 * kp;
+    if can_add {
+        let add_row = Rect::new(r.x + 1.0, slots_rect.y + pitch * n_slots as f32 - scroll, row_w, row_h);
+        if add_row.bottom() > slots_rect.y && add_row.y < slots_rect.bottom() {
+            let hov = hit_clip(
+                ui,
+                add_row,
+                Action::Mix(MHit::AddSlot),
+                "Add effect slot".into(),
+            );
+            let face = if hov { ui.t.s(0x313639) } else { ui.t.s(0x25282a) };
+            if t.style.borderless {
+                ui.c.fill_rect(add_row.inset(0.5), face);
+            } else {
+                ui.c.fill_rect(add_row, ui.t.s(0x1f2224));
+                ui.c.fill_rect(add_row.inset(1.0), face);
+            }
+            let arm = (5.0 * kp.max(0.75)).round();
+            let ink = ui.hover_ink(hov, add_row, ui.t.tx(0xc4ccd0), ui.t.tx(0xffffff));
+            let mut g = Glyph::new();
+            g.rect(add_row.cx() - arm, add_row.cy() - 1.0, arm * 2.0, 2.0).rect(
+                add_row.cx() - 1.0,
+                add_row.cy() - arm,
+                2.0,
+                arm * 2.0,
+            );
+            ui.c.glyph(ink, &g);
+        }
+    }
+    ui.c.pop_clip();
+    let sb = Rect::new(r.right() - sb_w - 1.0, slots_rect.y, sb_w - 1.0, (slots_rect.h - 4.0).max(12.0));
+    crate::views::scrollbar(ui, sb, true, scroll, slots_rect.h, content_h, crate::app::Scroll::MixerSlots);
+    let sep = slots_y + slots_h;
     ui.c.fill_rect(Rect::new(r.x, sep, r.w, 1.0), ui.t.s(0x1f2224));
 
     // Equalizer: response graph, three band gain faders (±18 dB), band frequency and width knobs (spec: ui/mixer.md §8).

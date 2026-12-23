@@ -228,7 +228,7 @@ impl Engine {
                 .iter()
                 .map(|m| {
                     let mut effects = Vec::new();
-                    for (k, slot) in m.slots.iter().enumerate() {
+                    for (k, slot) in m.slots.iter().enumerate().take(model::MAX_MIXER_SLOTS) {
                         let Some(slot) = slot else { continue };
                         match crate::effects::from_slot(&slot.name, &slot.state, rate) {
                             Some(mut fx) => {
@@ -236,9 +236,9 @@ impl Engine {
                                 effects.push(
                                     FxSlot::new(
                                         k,
-                                        m.slot_on[k],
-                                        mix_level(m.slot_mix[k]),
-                                        m.slot_cpu[k].smart_disable,
+                                        m.slot_on(k),
+                                        mix_level(m.slot_mix(k)),
+                                        m.slot_cpu(k).smart_disable,
                                         Fx::Own(fx),
                                     )
                                     .with_own_source(slot),
@@ -262,6 +262,18 @@ impl Engine {
                             })
                             .collect()
                     };
+                    let mut slot_on = [true; model::MAX_MIXER_SLOTS];
+                    let mut slot_mix = [12800; model::MAX_MIXER_SLOTS];
+                    let mut slot_smart = [false; model::MAX_MIXER_SLOTS];
+                    for (k, on) in m.slot_on.iter().copied().enumerate().take(model::MAX_MIXER_SLOTS) {
+                        slot_on[k] = on;
+                    }
+                    for (k, mix) in m.slot_mix.iter().copied().enumerate().take(model::MAX_MIXER_SLOTS) {
+                        slot_mix[k] = mix_level(mix);
+                    }
+                    for (k, cpu) in m.slot_cpu.iter().copied().enumerate().take(model::MAX_MIXER_SLOTS) {
+                        slot_smart[k] = cpu.smart_disable;
+                    }
                     let mut t = MixTrack {
                         wave: Box::default(),
                         vol: (m.volume.unwrap_or(0.8) * 16000.0).round() as i32,
@@ -275,9 +287,9 @@ impl Engine {
                         threaded: m.threaded,
                         eq: dsp::mixer::TrackEq::new(m.eq, rate),
                         effects,
-                        slot_on: m.slot_on,
-                        slot_mix: m.slot_mix.map(mix_level),
-                        slot_smart: m.slot_cpu.map(|c| c.smart_disable),
+                        slot_on,
+                        slot_mix,
+                        slot_smart,
                         routes,
                         latency: m.latency(),
                         input: if m.monitored() { m.audio_in } else { -1 },

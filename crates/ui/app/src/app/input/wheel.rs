@@ -11,6 +11,7 @@ impl App {
             Scroll::PlaylistX => s.playlist_scroll.0,
             Scroll::PlaylistY => s.playlist_scroll.1,
             Scroll::MixerX => s.mixer_scroll,
+            Scroll::MixerSlots => s.mixer.slot_scroll(s.selected_mixer),
             Scroll::RackX => s.rack_scroll_x,
             Scroll::RackY => s.rack_scroll,
             Scroll::PlPick => s.playlist.pick_scroll,
@@ -42,6 +43,10 @@ impl App {
             Scroll::PlaylistX => s.playlist_scroll.0 = v,
             Scroll::PlaylistY => s.playlist_scroll.1 = v,
             Scroll::MixerX => s.mixer_scroll = v,
+            Scroll::MixerSlots => {
+                let t = s.selected_mixer;
+                s.mixer.set_slot_scroll(t, v);
+            }
             Scroll::RackX => s.rack_scroll_x = v,
             Scroll::RackY => s.rack_scroll = v,
             Scroll::PlPick => s.playlist.pick_scroll = v,
@@ -625,15 +630,35 @@ impl App {
             self.hint = Cow::Owned(crate::mixer::level_text("Volume", v));
             return None;
         }
-        // The wheel over a mixer effect slot moves its effect up or down the track's chain (spec: ui/mixer.md §7).
+        // Over a filled mixer slot (without Shift), the wheel moves the effect up or down the chain (spec: ui/mixer.md
+        // §7). Over empty slots, background, '+', LED, or with Shift, the wheel scrolls the effect slot list vertically.
         if let Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) = area
             && dy + dx != 0.0
         {
-            let notches = self.notches(area.as_ref(), dy + dx);
-            if notches != 0 {
-                crate::mixer::slot_wheel(self, k, notches);
+            let t = self.state.selected_mixer;
+            let active_grab = self.state.mixer.wheel_grab.is_some_and(|(gt, _, m)| gt == t && m == (x, y));
+            let filled = crate::edit::mixer::slot_name(&self.state.session, t, k).is_some();
+            if !shift && (filled || active_grab) {
+                let notches = self.notches(area.as_ref(), dy + dx);
+                if notches != 0 {
+                    crate::mixer::slot_wheel(self, k, notches);
+                }
+                return None;
             }
-            return None;
+            let (_, sy) = crate::scroll_speed::scaled(dx, dy);
+            let step = self.bar(Scroll::MixerSlots).map_or(33.0, |b| (b.view / 10.0).max(16.0));
+            self.scroll_set(Scroll::MixerSlots, self.scroll_get(Scroll::MixerSlots) - sy * step);
+            return Some(Win::Mixer);
+        }
+        if matches!(
+            area,
+            Some(Action::Mix(crate::mixer::MHit::SlotsArea | crate::mixer::MHit::AddSlot | crate::mixer::MHit::SlotLed(_)))
+        ) && dy + dx != 0.0
+        {
+            let (_, sy) = crate::scroll_speed::scaled(dx, dy);
+            let step = self.bar(Scroll::MixerSlots).map_or(33.0, |b| (b.view / 10.0).max(16.0));
+            self.scroll_set(Scroll::MixerSlots, self.scroll_get(Scroll::MixerSlots) - sy * step);
+            return Some(Win::Mixer);
         }
         // Channel rack value boxes (spec: ui/channel-rack.md §7, §12, §15): one per notch.
         let moves = shift && matches!(area, Some(Action::ChannelSelect(_)));

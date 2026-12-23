@@ -291,8 +291,10 @@ pub enum EditorEvent {
     Clear(Vec<usize>),
 }
 
-/// Keys from here up are mixer slots, not rack rows: `FX_KEY + track * 16 + slot` (spec: ui/mixer.md §7).
+/// Keys from here up are mixer slots, not rack rows: `FX_KEY + track * FX_STRIDE + slot` (spec: ui/mixer.md §7).
 pub const FX_KEY: usize = 1 << 24;
+/// Stride per mixer track in hosted key space (`u8::MAX` slots + headroom).
+pub const FX_STRIDE: usize = 256;
 
 /// Keys from here up are the effects inside containers (`crate::container`), numbered in the order they were made
 /// (`Plugins::next_member`): neither rack rows nor slots, hosted for their windows, parameters, presets and
@@ -305,12 +307,12 @@ pub const MAX_EDITORS: usize = 25;
 
 /// The `hosted` key of mixer track `track`'s slot `slot`.
 pub fn fx_key(track: u16, slot: u8) -> usize {
-    FX_KEY + usize::from(track) * 16 + usize::from(slot)
+    FX_KEY + usize::from(track) * FX_STRIDE + usize::from(slot)
 }
 
 /// The mixer (track, slot) of a `hosted` key, `None` for rack rows and container members.
 pub fn fx_of(key: usize) -> Option<(u16, u8)> {
-    (FX_KEY..MEMBER_KEY).contains(&key).then(|| (((key - FX_KEY) / 16) as u16, ((key - FX_KEY) % 16) as u8))
+    (FX_KEY..MEMBER_KEY).contains(&key).then(|| (((key - FX_KEY) / FX_STRIDE) as u16, ((key - FX_KEY) % FX_STRIDE) as u8))
 }
 
 #[derive(Default)]

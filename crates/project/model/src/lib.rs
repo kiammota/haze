@@ -192,13 +192,9 @@ impl ControllerLink {
         u16::from_le_bytes([self.bytes[2], self.bytes[3]])
     }
 
-    /// The controller's mixer track and slot, when it sits in a mixer slot (FL 24.2 places).
+    /// The controller's mixer track and slot, when it sits in a mixer slot.
     pub fn source_slot(&self) -> Option<(u16, u8)> {
-        let s = self.source();
-        (0x7000..0x7000 + 128 * 64)
-            .contains(&s)
-            .then(|| ((s - 0x7000) / 64, ((s - 0x7000) % 64) as u8))
-            .filter(|&(_, k)| k < 10)
+        target::decode_slot_place(self.source())
     }
 
     /// The driven target, as an automation target id ([`target`]).
@@ -1533,6 +1529,11 @@ impl Note {
     }
 }
 
+/// Default number of effect slots per mixer track in Haze.
+pub const DEFAULT_MIXER_SLOTS: usize = 30;
+/// Maximum supported number of effect slots per mixer track (`u8` slot index).
+pub const MAX_MIXER_SLOTS: usize = u8::MAX as usize;
+
 #[derive(Debug, Clone)]
 pub struct MixerTrack {
     /// The track's stable identity ([`Id`]).
@@ -1542,8 +1543,8 @@ pub struct MixerTrack {
     pub name: Option<String>,
     pub color: Option<Rgb>,
     pub enabled: bool,
-    /// Effects by slot (0..10); `None` = empty slot.
-    pub slots: [Option<SlotPlugin>; 10],
+    /// Effects by slot (`0..slots.len()`); `None` = empty slot.
+    pub slots: Vec<Option<SlotPlugin>>,
     /// Destination tracks this track sends to.
     pub routes: Vec<u16>,
     /// Explicit send levels `(destination, level 0..=1)`; routes without an entry send at unity
@@ -1571,8 +1572,8 @@ pub struct MixerTrack {
     /// is (spec: ui/mixer-selection.md §4).
     pub mute_lock: bool,
     /// Per slot: enabled (the slot LED) and mix level 0..=1 (spec: ui/mixer.md §7).
-    pub slot_on: [bool; 10],
-    pub slot_mix: [f64; 10],
+    pub slot_on: Vec<bool>,
+    pub slot_mix: Vec<f64>,
     /// The three-band equaliser as stored, per band `[gain, frequency, width]`: gain -1800..=1800 in 0.01 dB,
     /// frequency and width 0..=65536 (spec: audio/mixer.md "Equaliser"). Band 1 low shelf, 2 peaking, 3 high shelf.
     pub eq: [[i32; 3]; 3],
@@ -1600,12 +1601,12 @@ pub struct MixerTrack {
     pub rec_source: u8,
     pub monitor: u8,
     /// Per slot: the slot plugin's CPU switches (event 212 flags; they follow the plugin when it moves).
-    pub slot_cpu: [PluginCpu; 10],
+    pub slot_cpu: Vec<PluginCpu>,
     /// Haze's own per slot: a name typed for it, its colour and its icon (by name), kept in `.lemon` (FL's file
     /// has none); they follow the slot's track when it moves.
-    pub slot_names: [Option<String>; 10],
-    pub slot_colors: [Option<Rgb>; 10],
-    pub slot_icons: [Option<String>; 10],
+    pub slot_names: Vec<Option<String>>,
+    pub slot_colors: Vec<Option<Rgb>>,
+    pub slot_icons: Vec<Option<String>>,
     /// Haze's icon for the track (by name), kept in `.lemon`; FL's own is [`MixerTrack::icon`].
     pub lemon_icon: Option<String>,
     /// Armed for disk recording (the strip's record button). Not saved, and not part of the track: tracks that differ
@@ -1724,15 +1725,17 @@ impl MixerTrack {
         (ok(self.latency_out), ok(self.latency_in))
     }
 
-    /// A default track: unnamed, enabled, unity volume, centred, empty slots, routed to the master (except the master).
+    /// A default track: unnamed, enabled, unity volume, centred, `DEFAULT_MIXER_SLOTS` empty slots, routed to the
+    /// master (except the master).
     pub fn new(index: u16) -> Self {
+        let count = DEFAULT_MIXER_SLOTS;
         MixerTrack {
             id: Id::NONE,
             index,
             name: None,
             color: None,
             enabled: true,
-            slots: Default::default(),
+            slots: vec![None; count],
             routes: if index == 0 { Vec::new() } else { vec![0] },
             send_levels: Vec::new(),
             volume: Some(0.8),
@@ -1745,8 +1748,8 @@ impl MixerTrack {
             dock: if index == 0 { DOCK_LEFT } else { DOCK_MIDDLE },
             threaded: true,
             mute_lock: false,
-            slot_on: [true; 10],
-            slot_mix: [1.0; 10],
+            slot_on: vec![true; count],
+            slot_mix: vec![1.0; count],
             eq: EQ_DEFAULT,
             latency_out: 0.0,
             latency_in: 0.0,
@@ -1757,14 +1760,71 @@ impl MixerTrack {
             audio_out: if index == 0 { 0 } else { -1 },
             rec_source: REC_POST_EQ,
             monitor: MONITOR_ARMED,
-            slot_cpu: [PluginCpu::default(); 10],
-            slot_names: Default::default(),
-            slot_colors: Default::default(),
-            slot_icons: Default::default(),
+            slot_cpu: vec![PluginCpu::default(); count],
+            slot_names: vec![None; count],
+            slot_colors: vec![None; count],
+            slot_icons: vec![None; count],
             lemon_icon: None,
             armed: false,
             origin: None,
         }
+    }
+
+    /// Number of effect slots on this track.
+    pub fn slot_count(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// Ensures all per-slot vectors have at least `len` elements (up to [`MAX_MIXER_SLOTS`]), filling added slots
+    /// with default empty values.
+    pub fn ensure_slots(&mut self, len: usize) {
+        let target = len.min(MAX_MIXER_SLOTS);
+        if self.slots.len() < target {
+            self.slots.resize_with(target, || None);
+        }
+        if self.slot_on.len() < target {
+            self.slot_on.resize(target, true);
+        }
+        if self.slot_mix.len() < target {
+            self.slot_mix.resize(target, 1.0);
+        }
+        if self.slot_cpu.len() < target {
+            self.slot_cpu.resize(target, PluginCpu::default());
+        }
+        if self.slot_names.len() < target {
+            self.slot_names.resize(target, None);
+        }
+        if self.slot_colors.len() < target {
+            self.slot_colors.resize(target, None);
+        }
+        if self.slot_icons.len() < target {
+            self.slot_icons.resize(target, None);
+        }
+    }
+
+    /// Appends one empty slot to this track and returns its index, or `None` at [`MAX_MIXER_SLOTS`].
+    pub fn add_slot(&mut self) -> Option<u8> {
+        let idx = self.slots.len();
+        if idx >= MAX_MIXER_SLOTS {
+            return None;
+        }
+        self.ensure_slots(idx + 1);
+        Some(idx as u8)
+    }
+
+    /// Safe lookup of whether slot `slot` is switched on (`true` if unallocated).
+    pub fn slot_on(&self, slot: usize) -> bool {
+        self.slot_on.get(slot).copied().unwrap_or(true)
+    }
+
+    /// Safe lookup of slot `slot`'s wet/dry mix level (`1.0` if unallocated).
+    pub fn slot_mix(&self, slot: usize) -> f64 {
+        self.slot_mix.get(slot).copied().unwrap_or(1.0)
+    }
+
+    /// Safe lookup of slot `slot`'s CPU switches.
+    pub fn slot_cpu(&self, slot: usize) -> PluginCpu {
+        self.slot_cpu.get(slot).copied().unwrap_or_default()
     }
 
     /// The track's input is heard: one is chosen, and the monitor mode is On, or When armed with the track armed
@@ -2485,10 +2545,17 @@ impl Project {
             }
             l.set_target(t);
             match l.source_slot() {
-                Some((tr, k)) => slot(tr, k).map(|(tr, k)| l.set_source(0x7000 + tr * 64 + u16::from(k))).is_some(),
+                Some((tr, k)) => slot(tr, k).map(|(tr, k)| l.set_source(target::slot_place(tr, k))).is_some(),
                 None => true,
             }
         });
+    }
+
+    /// Ensures every mixer track has at least `min_slots` effect slots.
+    pub fn ensure_mixer_slots(&mut self, min_slots: usize) {
+        for m in &mut self.mixer {
+            m.ensure_slots(min_slots);
+        }
     }
 
     /// Every track link's channel follows `m` (`None`: the channel is gone, and an instrument track's link with it).
@@ -2742,9 +2809,32 @@ pub mod target {
         u32::from(0x7000 + track * 64) << 16 | 0x1F00 | u32::from(id)
     }
 
-    /// Setting `id` ([`SLOT_ON`], [`SLOT_MIX`]) of mixer track `track`'s slot `slot` (0..9).
+    /// Encodes a mixer `(track, slot)` into the 16-bit target place word (`0x7000..0x9000` for slots `0..64`,
+    /// `0x9000..0xF000` for Haze's extended slots `64..=255`).
+    pub fn slot_place(track: u16, slot: u8) -> u16 {
+        if slot < 64 {
+            0x7000 + track * 64 + u16::from(slot)
+        } else {
+            0x9000 + track * 192 + u16::from(slot - 64)
+        }
+    }
+
+    /// Decodes a 16-bit target place word back to `(track, slot)` for mixer slots `0..=255`.
+    pub fn decode_slot_place(hi: u16) -> Option<(u16, u8)> {
+        if (0x7000..0x7000 + 128 * 64).contains(&hi) {
+            let loc = hi - 0x7000;
+            Some((loc / 64, (loc % 64) as u8))
+        } else if (0x9000..0x9000 + 128 * 192).contains(&hi) {
+            let loc = hi - 0x9000;
+            Some((loc / 192, (64 + loc % 192) as u8))
+        } else {
+            None
+        }
+    }
+
+    /// Setting `id` ([`SLOT_ON`], [`SLOT_MIX`]) of mixer track `track`'s slot `slot`.
     pub fn slot(track: u16, slot: u8, id: u8) -> u32 {
-        u32::from(0x7000 + track * 64 + u16::from(slot)) << 16 | 0x1F00 | u32::from(id)
+        u32::from(slot_place(track, slot)) << 16 | 0x1F00 | u32::from(id)
     }
 
     /// The level of track `track`'s send to track `dest`.
@@ -2761,9 +2851,9 @@ pub mod target {
         channel(ch, PLUGIN_PARAM | (k & 0x7FFF))
     }
 
-    /// Parameter `k` of the plugin in mixer track `track`'s slot `slot` (0..9).
+    /// Parameter `k` of the plugin in mixer track `track`'s slot `slot`.
     pub fn slot_param(track: u16, slot: u8, k: u16) -> u32 {
-        u32::from(0x7000 + track * 64 + u16::from(slot)) << 16 | u32::from(PLUGIN_PARAM | (k & 0x7FFF))
+        u32::from(slot_place(track, slot)) << 16 | u32::from(PLUGIN_PARAM | (k & 0x7FFF))
     }
 
     /// Haze's targets inside a container (spec: plugins/patcher/README.md §4.2): parameter `k` of a container
@@ -2911,23 +3001,21 @@ pub mod target {
         }
         let hi = (t >> 16) as u16;
         let lo = t as u16;
-        if (0x7000..0x7000 + 128 * 64).contains(&hi) && lo >= PLUGIN_PARAM {
-            let loc = hi - 0x7000;
-            if loc % 64 < 10 {
-                return Target::SlotParam(loc / 64, (loc % 64) as u8, lo - PLUGIN_PARAM);
-            }
+        if lo >= PLUGIN_PARAM
+            && let Some((track, slot)) = decode_slot_place(hi)
+        {
+            return Target::SlotParam(track, slot, lo - PLUGIN_PARAM);
         }
         if hi < 0x4000 && lo >= PLUGIN_PARAM {
             return Target::ChannelParam(hi, lo - PLUGIN_PARAM);
         }
         // Mixer places from FL 24.2 on (spec: flp/layouts.md "Mixer places", "Parameter ids in an automation link").
-        if (0x7000..0x7000 + 127 * 64).contains(&hi) && (hi - 0x7000) % 64 < 10 {
-            let (track, slot) = ((hi - 0x7000) / 64, ((hi - 0x7000) % 64) as u8);
+        if let Some((track, slot)) = decode_slot_place(hi).filter(|&(tr, _)| tr < 127 || hi >= 0x9000) {
             let id = lo as u8;
             return match lo >> 8 {
                 0x1F if id == SLOT_ON => Target::SlotOn(track, slot),
                 0x1F if id == SLOT_MIX => Target::SlotMix(track, slot),
-                _ if slot != 0 => Target::Other(t),
+                _ if slot != 0 || hi >= 0x9000 => Target::Other(t),
                 // Send levels: 0x2000 + d, and 0x1F00 + 64 + d as in the mixer's records.
                 0x20 if lo - SEND < 127 => Target::MixerSend(track, lo - SEND),
                 0x1F => match id {
@@ -3081,6 +3169,9 @@ pub mod target {
             assert_eq!(slot(0, 1, SLOT_MIX), 0x7001_1F01);
             assert_eq!(decode(slot(3, 9, SLOT_ON)), Target::SlotOn(3, 9));
             assert_eq!(decode(slot(3, 0, SLOT_ON)), Target::SlotOn(3, 0));
+            assert_eq!(decode(slot(3, 29, SLOT_MIX)), Target::SlotMix(3, 29));
+            assert_eq!(decode(slot(3, 75, SLOT_ON)), Target::SlotOn(3, 75));
+            assert_eq!(decode(slot_param(3, 75, 42)), Target::SlotParam(3, 75, 42));
             assert_eq!(decode(0x7280_1FC0), Target::MixerVolume(10), "Insert 10 volume");
             assert_eq!(decode(mixer(4, MIXER_SEPARATION)), Target::MixerSeparation(4));
             assert_eq!(decode(mixer(2, EQ_GAIN + 1)), Target::MixerEq(2, 1, 0));
@@ -3368,5 +3459,21 @@ mod scale_tests {
         assert_eq!(TimeMarker::key(0, 4, -2).light_keys(), Some(scale_keys(0, 0)));
         assert_eq!(TimeMarker::key(0, 4, -1).light_keys(), Some(0xFFF));
         assert_eq!(TimeMarker::new(0, "x").light_keys(), None);
+    }
+
+    #[test]
+    fn mixer_track_dynamic_slots_and_targets() {
+        let mut t = MixerTrack::new(2);
+        assert_eq!(t.slot_count(), DEFAULT_MIXER_SLOTS);
+        assert_eq!(DEFAULT_MIXER_SLOTS, 30);
+        assert_eq!(t.add_slot(), Some(30));
+        assert_eq!(t.slot_count(), 31);
+        t.ensure_slots(70);
+        assert_eq!(t.slot_count(), 70);
+        assert!(t.slot_on(69));
+        assert_eq!(t.slot_mix(69), 1.0);
+        let link = ControllerLink::new(target::slot_place(2, 68), 0, target::slot(2, 68, target::SLOT_MIX));
+        assert_eq!(link.source_slot(), Some((2, 68)));
+        assert_eq!(target::decode(link.target()), target::Target::SlotMix(2, 68));
     }
 }

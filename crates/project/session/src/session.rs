@@ -182,8 +182,10 @@ impl View {
     ) -> View {
         let n = p.mixer.len() as u16 + 1;
         let tracks = (0..n).map(track).collect();
-        let slots = (0..n)
-            .flat_map(|t| (0..10u8).map(move |k| (t, k)))
+        let slots = p
+            .mixer
+            .iter()
+            .flat_map(|m| (0..m.slots.len().min(model::MAX_MIXER_SLOTS) as u8).map(move |k| (m.index, k)))
             .map(|(t, k)| ((t, k), slot(t, k)))
             .filter(|&(at, to)| to != Some(at))
             .collect();

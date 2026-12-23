@@ -30,7 +30,7 @@ pub fn icons(p: &model::Project) -> HashMap<IconOwner, crate::icons::Icon> {
         if let Some(i) = icon_of(p, IconOwner::Track(m.index)) {
             v.insert(IconOwner::Track(m.index), i);
         }
-        for k in 0..10u8 {
+        for k in 0..m.slots.len() as u8 {
             if let Some(i) = icon_of(p, IconOwner::Slot(m.index, k)) {
                 v.insert(IconOwner::Slot(m.index, k), i);
             }
