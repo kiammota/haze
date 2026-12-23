@@ -120,16 +120,16 @@ impl Locked {
 
     /// Access while restoring Haze's saved project data.
     #[track_caller]
-    pub(crate) fn for_lemon_load(&mut self, _: &crate::lemon_state::LemonLoad) -> &mut Project {
+    pub(crate) fn for_haze_load(&mut self, _: &crate::haze_state::HazeLoad) -> &mut Project {
         self.mark_written();
         &mut self.0
     }
 
     /// Restore optional Haze data, marking the project only when it changed.
     #[track_caller]
-    pub(crate) fn write_for_lemon_load(
+    pub(crate) fn write_for_haze_load(
         &mut self,
-        _: &crate::lemon_state::LemonLoad,
+        _: &crate::haze_state::HazeLoad,
         f: impl FnOnce(&mut Project) -> bool,
     ) -> bool {
         self.write_if_internal(f)

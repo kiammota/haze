@@ -160,9 +160,9 @@ impl App {
                 // A .lemon file's own state (icons, slot names and colours, Performance settings); its channel icons
                 // name channels by position, which the ids given on opening follow.
                 if let Some(f) = self.state.session.file.take() {
-                    crate::lemon_state_ui::apply(&mut self.state, &f);
+                    crate::haze_state_ui::apply(&mut self.state, &f);
                     // Saved by a version that has features this one does not: those parts do not play.
-                    let unknown = crate::lemon_state::unknown_features(&f);
+                    let unknown = crate::haze_state::unknown_features(&f);
                     if !unknown.is_empty() {
                         self.state.message = Some(format!(
                             "{}. This version doesn't play: {}",

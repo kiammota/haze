@@ -19,7 +19,7 @@ fn reopen(path: &std::path::Path) -> Session {
     let mut session = new_session();
     let OpenedProject { file, project, metadata, .. } = project_io::read_with_metadata(path).unwrap();
     project_io::open_in_with_metadata(&mut session, file.clone(), project, path.to_path_buf(), metadata);
-    session::lemon_state::apply_session(&mut session, &file);
+    session::haze_state::apply_session(&mut session, &file);
     session
 }
 

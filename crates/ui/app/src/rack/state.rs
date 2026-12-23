@@ -40,14 +40,14 @@ pub struct RackUi {
     /// The selected channel at the last tick (`filter_tick`).
     pub filter_seen: Option<usize>,
     /// The channel each live note source is locked to (§18 Receive notes from ▸), indexed by [`NoteSrc`]; a source
-    /// without one plays the focused channel. Saved in `.lemon` files only (`lemon_state`; the original's file was not
+    /// without one plays the focused channel. Saved in `.lemon` files only (`haze_state`; the original's file was not
     /// measured).
     pub note_lock: [Option<usize>; 2],
     /// Show waveform preview (§18, Haze's design): the channels, by id, whose name button shows their sample's
-    /// waveform. Saved in `.lemon` files only (`lemon_state`; the original's file was not measured).
+    /// waveform. Saved in `.lemon` files only (`haze_state`; the original's file was not measured).
     pub wave_preview: BTreeSet<u32>,
     /// MIDI channel through (§18): the channels, by id, with it unticked; it is ticked by default. Saved in `.lemon` files
-    /// only (`lemon_state`).
+    /// only (`haze_state`).
     pub through_off: BTreeSet<u32>,
 }
 

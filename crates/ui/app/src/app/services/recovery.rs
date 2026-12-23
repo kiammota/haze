@@ -193,7 +193,7 @@ impl App {
         }
         let unsaved = self.unsaved();
         let s = &self.state;
-        let extra = if unsaved { crate::lemon_state_ui::events(s, &s.session.plugins) } else { Vec::new() };
+        let extra = if unsaved { crate::haze_state_ui::events(s, &s.session.plugins) } else { Vec::new() };
         let view = crate::playlist::saved_view(s);
         let work = crate::project_info_ui::saved_work_time(s);
         let folder = crate::data_folder_ui::saved_folder(s);

@@ -10,7 +10,7 @@ impl App {
         ProjectSaveBaseline {
             project: (*self.state.session.project).clone(),
             tempo: self.state.tempo(),
-            form: crate::lemon_state_ui::saved_form(&self.state, &self.state.session.plugins),
+            form: crate::haze_state_ui::saved_form(&self.state, &self.state.session.plugins),
             plugin_revision: self.state.session.plugin_revision,
             generation: self.drop_generation,
         }
@@ -20,7 +20,7 @@ impl App {
         crate::projects::same_as_saved(&baseline.project, &self.state.session.project)
             && baseline.tempo == self.state.tempo()
             && baseline.plugin_revision == self.state.session.plugin_revision
-            && baseline.form == crate::lemon_state_ui::saved_form(&self.state, &self.state.session.plugins)
+            && baseline.form == crate::haze_state_ui::saved_form(&self.state, &self.state.session.plugins)
     }
 
     /// FILE > Save (`choose` = false: to the project's file, when it has one) and Save as.
@@ -230,7 +230,7 @@ impl App {
         let s = &self.state;
         let baseline = self.project_save_baseline();
         let view = crate::playlist::saved_view(s);
-        let extra = crate::lemon_state_ui::events(s, &s.session.plugins);
+        let extra = crate::haze_state_ui::events(s, &s.session.plugins);
         let work = crate::project_info_ui::saved_work_time(s);
         let folder = crate::data_folder_ui::saved_folder(s);
         let mut stamp = |p: &mut model::Project| {
@@ -484,7 +484,7 @@ impl App {
         crate::playlist::store_view(s);
         // Haze's own state goes into `LMex` (a .lemon target only, `lemon_or_flp`); the time spent on the
         // project and its data folder go into the copy written.
-        let extra = crate::lemon_state_ui::events(s, &s.session.plugins);
+        let extra = crate::haze_state_ui::events(s, &s.session.plugins);
         let work = crate::project_info_ui::saved_work_time(s);
         let folder = crate::data_folder_ui::saved_folder(s);
         let mut stamp = |p: &mut model::Project| {
@@ -527,7 +527,7 @@ impl App {
         self.state.session.saved = (
             self.state.session.project.clone(),
             self.state.tempo(),
-            crate::lemon_state_ui::saved_form(&self.state, &self.state.session.plugins),
+            crate::haze_state_ui::saved_form(&self.state, &self.state.session.plugins),
         );
         self.state.session.plugin_edited = false;
     }
@@ -537,7 +537,7 @@ impl App {
         self.has_unsaved_recovery()
             || !same_as_saved(&self.state.session.saved.0, &self.state.session.project)
             || self.state.session.saved.1 != self.state.tempo()
-            || self.state.session.saved.2 != crate::lemon_state_ui::saved_form(&self.state, &self.state.session.plugins)
+            || self.state.session.saved.2 != crate::haze_state_ui::saved_form(&self.state, &self.state.session.plugins)
             || self.state.session.plugin_edited
     }
 

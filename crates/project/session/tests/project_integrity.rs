@@ -54,7 +54,7 @@ fn new_session() -> Session {
 fn open_into(session: &mut Session, path: &Path) {
     let OpenedProject { file, project, metadata, .. } = project_io::read_with_metadata(path).unwrap();
     project_io::open_in_with_metadata(session, file.clone(), project, path.to_path_buf(), metadata);
-    session::lemon_state::apply_session(session, &file);
+    session::haze_state::apply_session(session, &file);
 }
 
 fn save_to(session: &mut Session, path: &Path) {

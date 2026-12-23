@@ -230,9 +230,9 @@ pub fn wrote(ses: &mut crate::session::Session, target: &Path, snap: Box<(Projec
 /// session (`project_io::copy`). Returns what failed.
 pub fn tick_headless(ses: &mut crate::session::Session, now: Instant) -> Option<String> {
     if crate::recovery::due(ses, now) {
-        let looks = crate::lemon_state::Looks::none();
+        let looks = crate::haze_state::Looks::none();
         let unsaved = crate::project_io::unsaved(ses, &looks);
-        let extra = crate::lemon_state::events_in(ses, &ses.plugins, &looks);
+        let extra = crate::haze_state::events_in(ses, &ses.plugins, &looks);
         if let Err(error) = crate::recovery::tick(ses, now, unsaved, extra, &mut |_| {}) {
             hazelog::warn!("Project recovery capture failed: {error}");
         }
@@ -244,7 +244,7 @@ pub fn tick_headless(ses: &mut crate::session::Session, now: Instant) -> Option<
     if ses.loading.is_some() || ses.export.is_some() {
         return None;
     }
-    if changed_since(ses, crate::project_io::unsaved(ses, &crate::lemon_state::Looks::none())) {
+    if changed_since(ses, crate::project_io::unsaved(ses, &crate::haze_state::Looks::none())) {
         match place(ses, chrono::Local::now().naive_local()) {
             Ok(Place::Write(target, snap)) => match crate::project_io::copy(ses, &target) {
                 Ok(()) => wrote(ses, &target, snap),

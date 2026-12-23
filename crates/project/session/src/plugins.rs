@@ -1334,7 +1334,7 @@ impl Plugins {
         self.presets.clear();
         self.stash.clear();
         self.preset_waits.clear();
-        // Scaling ▸ belongs to the project's windows: an opened project brings its own (`lemon_state`).
+        // Scaling ▸ belongs to the project's windows: an opened project brings its own (`haze_state`).
         self.editor_scales.clear();
         self.midi_outs.clear();
     }

@@ -3,7 +3,7 @@
 
 //! Semantic coverage for importing an FLP, editing it and reopening the saved HZ.
 
-use crate::{lemon_state, project_io, projects, session::Session, settings_file::SettingsStore, transport::Transport};
+use crate::{haze_state, project_io, projects, session::Session, settings_file::SettingsStore, transport::Transport};
 
 #[test]
 fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
@@ -54,7 +54,7 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
 
     let mut session = Session::new(imported.clone(), Transport::new(None), settings);
     project_io::open_in(&mut session, file.clone(), imported, dir.join("source.flp"));
-    lemon_state::apply_session(&mut session, &file);
+    haze_state::apply_session(&mut session, &file);
     {
         let project = session.project.project_mut_for_test();
         let clip = &mut project.arrangements[0].clips[0];
@@ -69,7 +69,7 @@ fn flp_to_hz_preserves_sampler_notes_and_clip_edits() {
     let settings = SettingsStore::memory();
     let mut reopened = Session::new(project.clone(), Transport::new(None), settings);
     project_io::open_in(&mut reopened, file.clone(), project, target);
-    lemon_state::apply_session(&mut reopened, &file);
+    haze_state::apply_session(&mut reopened, &file);
     let project = &reopened.project;
     assert_eq!(project.tempo, Some(143.0));
     assert_eq!(project.channels[0].pitch_cents, 300);

@@ -466,7 +466,7 @@ fn save_not_cancelled(cancelled: &impl Fn() -> bool) -> Result<(), String> {
 }
 
 /// Writes the project to `target`; `before` is the project before the interface stored its part, `extra` Lemon
-/// Studio's own events (`lemon_state::events`) and `edit` the interface's change to the copy written. Returns the size
+/// Studio's own events (`haze_state::events`) and `edit` the interface's change to the copy written. Returns the size
 /// written, or why not, and what the status bar says.
 pub fn write_in(
     ses: &mut Session,
@@ -976,13 +976,13 @@ pub fn host_tick(ses: &mut Session) {
 }
 
 /// Saves the project to `target` without an interface (a client of `--serve`): what a `.lemon` file keeps of the
-/// interface's choices is what a new interface starts with (`lemon_state::Looks::none`), and the time spent is the
+/// interface's choices is what a new interface starts with (`haze_state::Looks::none`), and the time spent is the
 /// project's. On success the project counts as saved. Returns the size written, or why not, and what was said.
 pub fn save(ses: &mut Session, target: &Path) -> (Result<u64, String>, String) {
     store_samplers(ses);
     let before = ses.project.clone();
-    let looks = crate::lemon_state::Looks::none();
-    let extra = crate::lemon_state::events_in(ses, &ses.plugins, &looks);
+    let looks = crate::haze_state::Looks::none();
+    let extra = crate::haze_state::events_in(ses, &ses.plugins, &looks);
     let (result, message) = write_in(ses, target, before, extra, &mut |_| {});
     if result.is_ok() {
         mark_saved(ses, &looks);
@@ -995,11 +995,11 @@ pub fn save(ses: &mut Session, target: &Path) -> (Result<u64, String>, String) {
 
 /// The project as it is now counts as saved (or opened, or made), with the interface's choices `looks`: what unsaved
 /// changes are measured against (`App::unsaved`).
-pub fn mark_saved(ses: &mut Session, looks: &crate::lemon_state::Looks) {
+pub fn mark_saved(ses: &mut Session, looks: &crate::haze_state::Looks) {
     // New things get their ids before the copy, so ids alone are no unsaved change.
     let control = &mut ses.control;
     ses.project.write_for_project_io(&PROJECT_IO_WRITE, |p| control.settle(p));
-    ses.saved = (ses.project.clone(), ses.tempo(), crate::lemon_state::saved_form_in(ses, &ses.plugins, looks));
+    ses.saved = (ses.project.clone(), ses.tempo(), crate::haze_state::saved_form_in(ses, &ses.plugins, looks));
     ses.plugin_edited = false;
 }
 
@@ -1017,12 +1017,12 @@ pub fn open_headless(ses: &mut Session, path: &Path) -> Result<String, String> {
         ses.path = None;
     }
     if let Some(f) = ses.file.take() {
-        crate::lemon_state::apply_session(ses, &f);
+        crate::haze_state::apply_session(ses, &f);
         ses.file = Some(f);
     }
     let effects = ses.plugins.effects.clone();
     let patchers = crate::container::open_patchers(ses, &effects);
-    mark_saved(ses, &crate::lemon_state::Looks::none());
+    mark_saved(ses, &crate::haze_state::Looks::none());
     start_loading(ses);
     Ok(format!("Opened {}{}", path.display(), patchers.map_or(String::new(), |m| format!(". {m}"))))
 }
@@ -1078,7 +1078,7 @@ pub fn copy(ses: &mut Session, target: &Path) -> Result<(), String> {
     let kept = Kept::of(ses);
     store_samplers(ses);
     let before = ses.project.clone();
-    let extra = crate::lemon_state::events_in(ses, &ses.plugins, &crate::lemon_state::Looks::none());
+    let extra = crate::haze_state::events_in(ses, &ses.plugins, &crate::haze_state::Looks::none());
     let (result, message) = write_in(ses, target, before, extra, &mut |_| {});
     kept.put(ses);
     result.map(|_| ()).map_err(|_| message.trim_start_matches("Save failed: ").to_string())
@@ -1086,17 +1086,17 @@ pub fn copy(ses: &mut Session, target: &Path) -> Result<(), String> {
 
 /// Whether the project changed since it was last opened, saved or made, with the interface's choices `looks`: the
 /// session's half of `App::unsaved`.
-pub fn unsaved(ses: &Session, looks: &crate::lemon_state::Looks) -> bool {
+pub fn unsaved(ses: &Session, looks: &crate::haze_state::Looks) -> bool {
     !crate::projects::same_as_saved(&ses.saved.0, &ses.project)
         || ses.saved.1 != ses.tempo()
-        || ses.saved.2 != crate::lemon_state::saved_form_in(ses, &ses.plugins, looks)
+        || ses.saved.2 != crate::haze_state::saved_form_in(ses, &ses.plugins, looks)
         || ses.plugin_edited
 }
 
 /// The file just written holds the model's channels and mixer tracks in order: each one's file block is its position
 /// (flp `apply` follows moved channels and the effect slots of moved mixer tracks by these).
 /// Makes the file written to `target` a `.lemon` file (Haze's chunks around the FLP's, saved by this version,
-/// with `extra`: Haze's own state, `crate::lemon_state`), or a plain FLP for a target named `.flp`, which has no
+/// with `extra`: Haze's own state, `crate::haze_state`), or a plain FLP for a target named `.flp`, which has no
 /// place for `extra` (spec: flp/lemon-format.md).
 pub fn lemon_or_flp(
     file: &mut flp::FlpFile,
@@ -2261,7 +2261,7 @@ mod tests {
             p.automations.push(auto);
         }
         crate::control::settle_in(&mut s1);
-        let extra1 = crate::lemon_state::events_in(&s1, &s1.plugins, &crate::lemon_state::Looks::none());
+        let extra1 = crate::haze_state::events_in(&s1, &s1.plugins, &crate::haze_state::Looks::none());
         let snap1 = prepare_save_snapshot_with_mode(&mut s1, &hz_path, 1, extra1, &mut |_| {}, SaveMode::SaveAs).unwrap();
         let saved1 = execute_save_snapshot_tracked(snap1, || false, |_| {}).unwrap();
         adopt_async_save(&mut s1, saved1, true);
@@ -2273,7 +2273,7 @@ mod tests {
         crate::edit::rack::remap_in(&mut s1, &map);
         let _ = crate::edit::mixer::delete_track_in(&mut s1, 1);
         crate::control::settle_in(&mut s1);
-        let extra2 = crate::lemon_state::events_in(&s1, &s1.plugins, &crate::lemon_state::Looks::none());
+        let extra2 = crate::haze_state::events_in(&s1, &s1.plugins, &crate::haze_state::Looks::none());
         let snap2 = prepare_save_snapshot_with_mode(&mut s1, &hz_path, 2, extra2, &mut |_| {}, SaveMode::Save).unwrap();
         let saved2 = execute_save_snapshot_tracked(snap2, || false, |_| {}).unwrap();
         adopt_async_save(&mut s1, saved2, true);

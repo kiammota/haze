@@ -139,7 +139,7 @@ pub struct Project {
     pub controller_links: Vec<ControllerLink>,
     /// Mixer options ▸ Plugin delay compensation ▸ Automatic unticked: the plugins' delays are not compensated, only
     /// the tracks' latency settings are (spec: audio/delay-compensation.md "Automatic"). Not in the FLP (where the
-    /// original keeps it was not found): a `.lemon` file keeps it in its own events (app `lemon_state`).
+    /// original keeps it was not found): a `.lemon` file keeps it in its own events (app `haze_state`).
     pub pdc_off: bool,
 }
 
@@ -2437,7 +2437,7 @@ pub struct PlaylistTrack {
     pub perf: PerfSettings,
     /// The source this track is locked to: Draw and Paint place it here whatever the picker's current source is
     /// (TOOLS ▸ Lock all tracks to their clips). Haze's design: no FLP field stores it, a `.lemon`
-    /// file's own events do (app `lemon_state`; spec: ui/playlist.md "Locking tracks to their clips").
+    /// file's own events do (app `haze_state`; spec: ui/playlist.md "Locking tracks to their clips").
     pub clip_lock: Option<ClipSource>,
     /// The track's link to a mixer track or a channel: the original's audio and instrument tracks (event 238 bytes 49 to
     /// 60; spec: flp/events/playlist.md, ui/playlist.md §6c).

@@ -19,7 +19,7 @@ pub const VERSION: u16 = 1;
 /// `LMex` event: the program and version that saved the file (UTF-8 text).
 pub const SAVED_BY: u8 = 192;
 /// `LMex` event: the icons chosen with Change icon... (channels, mixer tracks, effect slots). The payloads of these
-/// events are Haze's (app `lemon_state`, spec: flp/lemon-format.md "LMex").
+/// events are Haze's (app `haze_state`, spec: flp/lemon-format.md "LMex").
 pub const ICONS: u8 = 193;
 /// `LMex` event: the names given to effect slots.
 pub const SLOT_NAMES: u8 = 194;
@@ -39,7 +39,7 @@ pub const KEY_FOCUS: u8 = 200;
 pub const TRACK_LOCKS: u8 = 201;
 /// `LMex` event: the channels the live note sources are locked to (Receive notes from ▸).
 pub const NOTE_LOCKS: u8 = 202;
-/// `LMex` event: what the project uses that a Haze without it cannot play, by name (app `lemon_state`).
+/// `LMex` event: what the project uses that a Haze without it cannot play, by name (app `haze_state`).
 pub const FEATURES: u8 = 203;
 /// `LMex` event: stable object ids (`model::Id`) for channels, patterns, mixer tracks, arrangements, clips, slots,
 /// notes, controls, markers, playlist tracks and automation points so references survive closing and reopening.

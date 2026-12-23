@@ -223,7 +223,7 @@ pub fn serve_headless(
     // The plugins of the last scan, as the window's app has them before its own scan.
     ses.plugins = crate::project_io::last_scan();
     ses.start_work_time();
-    crate::project_io::mark_saved(&mut ses, &crate::lemon_state::Looks::none());
+    crate::project_io::mark_saved(&mut ses, &crate::haze_state::Looks::none());
     if let Some(p) = project {
         match crate::project_io::open_headless(&mut ses, &p) {
             Ok(m) => eprintln!("Haze: {m}"),

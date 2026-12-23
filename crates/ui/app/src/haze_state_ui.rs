@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! The interface's side of `crate::lemon_state` (step 9: the session's side stays there).
+//! The interface's side of `crate::haze_state` (step 9: the session's side stays there).
 
 use crate::app::State;
 use crate::plugins::Plugins;
 use flp::{Event, FlpFile, lemon};
-use crate::lemon_state::*;
+use crate::haze_state::*;
 
 /// The `LMex` events holding the Haze state of `s` and `plugins`, in ID order. Set keyboard focus of all
 /// plugins to ▸ is written only where it works (Windows and macOS); elsewhere the file's own event is kept.
@@ -124,7 +124,7 @@ mod tests {
     use flp::Value;
 
     fn dir(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("os_lemon_state_{name}_{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("os_haze_state_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -199,6 +199,7 @@ mod tests {
             lemon::CLIP_SUBTICKS,
             lemon::NOTE_LOCKS,
             lemon::FEATURES,
+            lemon::MIXER_SLOTS,
             lemon::OBJECT_IDS,
         ]);
         assert_eq!(ids, want);

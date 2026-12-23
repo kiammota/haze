@@ -10,7 +10,7 @@
 use flp::{Event, Value, lemon};
 use model::{ClipProps, ClipSource, Project};
 
-use crate::lemon_state::{start, Reader};
+use crate::haze_state::{start, Reader};
 
 /// [`lemon::CLIP_PROPS`]: a u32 count, then per clip with settings its arrangement (u16, 0-based), the id its clip
 /// record is written with (u32, `flp::project::clip_file_order`: the file's order is not the project's),
@@ -59,7 +59,7 @@ pub fn used(project: &Project) -> bool {
     project.arrangements.iter().flat_map(|a| a.clips.iter()).any(|c| c.props != ClipProps::default())
 }
 
-/// The feature name a `.lemon` file gives the clips' own settings (`lemon_state::FEATURES`).
+/// The feature name a `.lemon` file gives the clips' own settings (`haze_state::FEATURES`).
 pub const FEATURE: &str = "Audio clip pitch, pan and reverse";
 
 /// The rack rows (channel indexes into `project.channels`) whose clips, in any arrangement, include a reversed one.

@@ -165,29 +165,29 @@ pub fn saved_form_in(s: &crate::session::Session, plugins: &Plugins, looks: &Loo
 }
 
 /// Authority to restore Haze metadata while opening a project. Only the loader creates it.
-pub(crate) struct LemonLoad(());
+pub(crate) struct HazeLoad(());
 
 /// `apply`, the session's half: what of a `.lemon` file's own state belongs to the project and its plugins (plugin
 /// delay compensation, the editors' scaling, the playlist tracks' locks, icons, slot names and colours), or for an FLP
 /// the icons its numbers stand for.
 pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
-    let load = &LemonLoad(());
+    let load = &HazeLoad(());
     if !lemon::is_lemon(file) {
         from_flp(s, load);
-        s.project.for_lemon_load(load).ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
+        s.project.for_haze_load(load).ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
         return;
     }
     let read = |id| lemon::data(file, id).filter(|d| d.first() == Some(&LAYOUT));
     // Restore track slot capacities first so subsequent slot metadata/object ids address every extended slot.
     if let Some(d) = read(lemon::MIXER_SLOTS) {
-        read_mixer_slots(s.project.for_lemon_load(load), &d[1..]);
+        read_mixer_slots(s.project.for_haze_load(load), &d[1..]);
     }
     // Restore stable object ids first so downstream UI state and control-plane clients keep their references.
     if let Some(d) = read(lemon::OBJECT_IDS) {
         read_object_ids(s, &d[1..], load);
     }
     if let Some(&flags) = read(lemon::MIXER).as_deref().and_then(|d| d.get(1)) {
-        s.project.for_lemon_load(load).pdc_off = flags & PDC_AUTO == 0;
+        s.project.for_haze_load(load).pdc_off = flags & PDC_AUTO == 0;
     }
     if let Some(d) = read(lemon::SCALING) {
         let mut r = Reader(&d[1..]);
@@ -214,7 +214,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             };
             if let Some(tr) = s
                 .project
-                .for_lemon_load(load)
+                .for_haze_load(load)
                 .arrangements
                 .get_mut(usize::from(a))
                 .and_then(|a| a.tracks.get_mut(usize::from(t)))
@@ -230,7 +230,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             if opacity <= 100
                 && let Some(track) = s
                     .project
-                    .for_lemon_load(load)
+                    .for_haze_load(load)
                     .arrangements
                     .get_mut(usize::from(a))
                     .and_then(|a| a.tracks.get_mut(usize::from(t)))
@@ -240,10 +240,10 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
         }
     }
     if let Some(d) = read(lemon::CLIP_PROPS) {
-        crate::clip_reverse::read(s.project.for_lemon_load(load), &d[1..]);
+        crate::clip_reverse::read(s.project.for_haze_load(load), &d[1..]);
     }
     if let Some(d) = read(lemon::CLIP_SUBTICKS) {
-        crate::clip_precision::read(s.project.for_lemon_load(load), &d[1..]);
+        crate::clip_precision::read(s.project.for_haze_load(load), &d[1..]);
     }
     if let Some(d) = read(lemon::ICONS) {
         read_icons(s, &d[1..], load);
@@ -254,7 +254,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
             let (Some(t), Some(k), Some(len)) = (r.u16(), r.u8(), r.u16()) else { break };
             let Some(text) = r.take(usize::from(len)) else { break };
             if usize::from(k) < model::MAX_MIXER_SLOTS
-                && let Some(m) = s.project.for_lemon_load(load).mixer.iter_mut().find(|m| m.index == t)
+                && let Some(m) = s.project.for_haze_load(load).mixer.iter_mut().find(|m| m.index == t)
             {
                 m.ensure_slots(usize::from(k) + 1);
                 m.slot_names[usize::from(k)] = Some(String::from_utf8_lossy(text).into_owned());
@@ -266,22 +266,22 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
         for _ in 0..r.u32().unwrap_or(0) {
             let (Some(t), Some(k), Some(c)) = (r.u16(), r.u8(), r.take(3)) else { break };
             if usize::from(k) < model::MAX_MIXER_SLOTS
-                && let Some(m) = s.project.for_lemon_load(load).mixer.iter_mut().find(|m| m.index == t)
+                && let Some(m) = s.project.for_haze_load(load).mixer.iter_mut().find(|m| m.index == t)
             {
                 m.ensure_slots(usize::from(k) + 1);
                 m.slot_colors[usize::from(k)] = Some(model::Rgb::new(c[0], c[1], c[2]));
             }
         }
     }
-    s.project.for_lemon_load(load).ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
+    s.project.for_haze_load(load).ensure_mixer_slots(model::DEFAULT_MIXER_SLOTS);
 }
 
 /// The icons of an opened FLP: each channel's and mixer track's icon number (events 155 and 95) that has a picture in
 /// the Change icon... list ([`crate::edit::playlist::FLP_ICONS`]). A `.lemon` file's icons are its own (event 193), so a
 /// choice made in Haze, None too, wins over the numbers its FLP events keep.
-fn from_flp(s: &mut crate::session::Session, load: &LemonLoad) {
+fn from_flp(s: &mut crate::session::Session, load: &HazeLoad) {
     let name = |i: crate::icon::Icon| ICONS.iter().find(|(_, x)| *x == i).map(|&(n, _)| n.to_string());
-    s.project.write_for_lemon_load(load, |p| {
+    s.project.write_for_haze_load(load, |p| {
         let mut changed = false;
         for c in &mut p.channels {
             if let Some(n) = crate::edit::playlist::flp_icon(c.rack.icon).and_then(name) {
@@ -331,14 +331,14 @@ fn icons(s: &crate::session::Session) -> Event {
     Event::new(lemon::ICONS, Value::var(b))
 }
 
-fn read_icons(s: &mut crate::session::Session, d: &[u8], load: &LemonLoad) {
+fn read_icons(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
     let mut r = Reader(d);
     for _ in 0..r.u32().unwrap_or(0) {
         let (Some(kind), Some(n), Some(k), Some(len)) = (r.u8(), r.u16(), r.u8(), r.u8()) else { break };
         let Some(name) = r.take(usize::from(len)) else { break };
         // A name this version does not know (one added later) is left out.
         let Some(&(name, _)) = ICONS.iter().find(|(nm, _)| nm.as_bytes() == name) else { continue };
-        let p = s.project.for_lemon_load(load);
+        let p = s.project.for_haze_load(load);
         let to = match kind {
             CHANNEL => p.channels.get_mut(usize::from(n)).map(|c| &mut c.lemon_icon),
             TRACK => p.mixer.iter_mut().find(|m| m.index == n).map(|m| &mut m.lemon_icon),
@@ -630,7 +630,7 @@ fn object_ids(s: &crate::session::Session) -> Event {
     Event::new(lemon::OBJECT_IDS, Value::var(b))
 }
 
-fn read_object_ids(s: &mut crate::session::Session, d: &[u8], load: &LemonLoad) {
+fn read_object_ids(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
     let mut r = Reader(d);
     let set = |dst: &mut model::Id, v: u32| {
         if v != 0 {
@@ -638,7 +638,7 @@ fn read_object_ids(s: &mut crate::session::Session, d: &[u8], load: &LemonLoad) 
         }
     };
     {
-        let p = s.project.for_lemon_load(load);
+        let p = s.project.for_haze_load(load);
         // Channels.
         let Some(n_ch) = r.u32() else { return };
         for i in 0..n_ch as usize {
@@ -742,7 +742,7 @@ fn read_object_ids(s: &mut crate::session::Session, d: &[u8], load: &LemonLoad) 
     }
     crate::control::ids::forget(&mut s.control.ids);
     s.control.ids.advance_past(&s.project);
-    s.control.settle(s.project.for_lemon_load(load));
+    s.control.settle(s.project.for_haze_load(load));
 }
 
 /// A payload's layout version and entry count.
@@ -779,14 +779,14 @@ impl<'a> Reader<'a> {
 mod tests {
 
     fn dir(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("os_lemon_state_{name}_{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("os_haze_state_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }
 
     #[test]
-    fn object_ids_survive_lemon_save_and_reopen() {
+    fn object_ids_survive_haze_save_and_reopen() {
         let d = dir("object_ids");
         let path = d.join("song.lemon");
         let st = crate::settings_file::SettingsStore::memory();
