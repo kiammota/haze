@@ -2345,3 +2345,60 @@ fn mixer_master_meter_reflects_main_volume_and_master_mute() {
     assert!((half[0] - unity[0] * g).abs() < 1e-4, "Master meter must reflect main_volume ({half:?} vs {unity:?})");
     assert_eq!(muted, [0.0, 0.0], "Master meter must read 0.0 when Master is muted");
 }
+
+/// Real-time playback stress test: rapid parameter/EQ edits, structural clip moves / undo-like updates,
+/// and live MIDI note triggering across channel switches complete without device underruns or stuck notes.
+#[test]
+fn live_edits_eq_channel_switch_and_undo_keep_audio_running_without_underruns_or_stuck_notes() {
+    let _sim = Sim::new();
+    let mut project = crate::projects::test_project();
+    let tpl = project.channels[0].clone();
+    project.channels.push(model::Channel { index: 1, ..tpl });
+    project.patterns = vec![model::Pattern {
+        number: 1,
+        notes: vec![model::Note { length: 192, key: 60, ..model::Note::step(0, 0) }],
+        ..Default::default()
+    }];
+    if project.arrangements.is_empty() {
+        project.arrangements.push(flp::project::default_arrangement());
+    }
+    project.arrangements[0].clips.push(model::Clip::new(0, 384, 0, model::ClipSource::Pattern(1)));
+    let initial = project.clone();
+
+    let t = Transport::new(None);
+    t.play(&project, PlayMode::Song, 0.0);
+    wait_for(|| t.playing() && t.tick() > 4.0);
+
+    // Rapid live EQ, mixer volume, and pan updates during playback.
+    for step in 0..8 {
+        let mut edited = project.clone();
+        edited.mixer[0].volume = Some(0.5 + f64::from(step) * 0.04);
+        edited.mixer[0].pan = Some(-0.2 + f64::from(step) * 0.05);
+        edited.mixer[0].eq[0][1] = 200 * i32::from(step) - 600;
+        t.update(&edited);
+        std::thread::sleep(Duration::from_millis(8));
+    }
+
+    // Structural clip move followed by revert (simulating live Undo during playback).
+    let mut moved = project.clone();
+    moved.arrangements[0].clips[0].position = 96;
+    t.update(&moved);
+    std::thread::sleep(Duration::from_millis(20));
+    t.update(&initial);
+    std::thread::sleep(Duration::from_millis(20));
+
+    // Trigger live notes on channel 0 and channel 1, then release cleanly (no stuck notes).
+    t.note_on(0, 64, 100);
+    t.note_on(1, 67, 100);
+    std::thread::sleep(Duration::from_millis(30));
+    t.note_off(0, 64);
+    t.note_off(1, 67);
+    std::thread::sleep(Duration::from_millis(60));
+
+    assert_eq!(t.underruns(), 0, "live edits/EQ/undo must not starve the simulated real-time stream");
+    assert!(!t.plugin_late(), "live edits/EQ/undo must not trigger missed plugin deadlines");
+    t.stop();
+    wait_for(|| !t.playing());
+    wait_for(|| t.sounding().is_empty());
+    assert!(t.sounding().is_empty(), "all live and sequence notes must release without stuck voices");
+}

@@ -516,7 +516,6 @@ impl Engine {
         let mut multicore = multicore::Multicore::new(crate::parallel::global());
         multicore.prepare(channels.len(), &tracks, &order, max_frames);
         let late_cap = triggers.len().min(256);
-        let late_cap = triggers.len().min(256);
         let mut engine = Engine {
             instrument_playlist_tracks: vec![None; project.channels.len()],
             wave_frame: None,
