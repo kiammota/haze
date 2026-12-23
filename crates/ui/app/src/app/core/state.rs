@@ -250,6 +250,9 @@ impl State {
             popup.is_none_or(|p| p.sub.is_none()),
             self.menu_open.is_none(),
             !self.shown(Win::PluginPalette),
+            !self.cmd_palette.open,
+            !self.settings.open,
+            false,
         ];
         self.motion.get_mut().menus_closed(closed);
     }

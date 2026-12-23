@@ -99,7 +99,7 @@ impl App {
     }
 
     /// Typing into the monitor's Find box. True when the key was taken.
-    pub(in crate::app) fn perf_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
+    pub(crate) fn perf_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
         use crate::keys::{Key, NamedKey};
         let s = &mut self.state;
         let p = &mut s.perf;

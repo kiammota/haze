@@ -37,3 +37,4 @@ mod playlist_drop_audit;
 mod rack_drop;
 mod kit_browser;
 mod modern_ux_manager;
+mod focus_fuzzy_anim;

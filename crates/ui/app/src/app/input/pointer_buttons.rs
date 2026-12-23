@@ -257,38 +257,14 @@ impl App {
         if self.state.rack.fill.is_some() && !matches!(action, Some(Action::RackFill(_))) {
             return;
         }
-        if self.state.playlist.edit.is_some() {
+        if self.state.playlist.edit.is_some()
+            && !matches!(action, Some(Action::TypeIn(_)))
+        {
             crate::playlist::commit_edit(&mut self.state);
         }
-        // A click anywhere but the Info box being edited accepts it (spec: ui/settings.md "Info").
-        if self
-            .state
-            .settings
-            .info_edit
-            .as_ref()
-            .is_some_and(|e| action != Some(Action::Settings(views::settings::SAct::Info(e.field))))
-        {
-            crate::project_info_ui::accept_info(&mut self.state);
-        }
-        // The same for a cell of File ▸ Browser extra search folders.
-        if self
-            .state
-            .settings
-            .folder_edit
-            .as_ref()
-            .is_some_and(|e| action != Some(Action::Settings(views::settings::SAct::FolderCell(e.row, e.col))))
-        {
-            crate::search_folders::commit(&mut self.state);
-        }
-        // Clicking anywhere but the search field leaves it (spec: ui/browser.md §5).
-        if action != Some(Action::BrowserSearch) {
-            self.state.browser_search_focus = false;
-            self.state.browser_search_anchor = None;
-        }
-        // The same for the monitor's Find box (spec: ui/plugin-performance.md §1).
-        if action != Some(Action::Perf(crate::perf::PerfAct::Find)) {
-            self.state.perf.finding = false;
-        }
+        // Blur inline search/edit boxes unless that exact control was clicked.
+        crate::focus::blur_inline_text_inputs_except(self, action.as_ref());
+        crate::focus::sync_focus_midi_guard(self);
         if self.state.lane_menu && !matches!(action, Some(Action::PianoLanePick(_))) {
             self.state.lane_menu = false;
             return;
@@ -344,6 +320,7 @@ impl App {
             }
         }
         self.rack_pending();
+        crate::focus::sync_focus_midi_guard(self);
     }
 
     /// Press on a scroll bar. Left: a press on an end of a horizontal thumb that zooms drags that end; a press

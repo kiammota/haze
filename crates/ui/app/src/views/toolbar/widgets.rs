@@ -447,22 +447,61 @@ pub(super) fn utilities(ui: &mut Ui, c: &Ctx) -> bool {
 pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
     let (t, a, s) = (ui.t, c.a, c.s);
     let mb = a.span(4.0, 296.0, 45.0, 77.0);
+    let dmg = super::super::scale_rect(mb, super::super::band_k(s));
     ui.c.fill_rect_gradient(mb, t.menu_panel.shade(-0.04), t.menu_panel.shade(0.02), 2.5);
     ui.c.stroke_rrect(mb, 2.5, 1.0, t.toolbar_line.shade(-0.1));
     let layout = menus::bar_layout(ui.c);
+    let mut items = Vec::with_capacity(menus::MENUS.len());
+    let mut glide_target = None;
     for (i, (m, (x0, x1, size))) in menus::MENUS.iter().zip(layout).enumerate() {
         let title = m.title;
         let r = a.r(Rect::new(x0 - 6.0, 48.0, x1 - x0 + 12.0, 26.0));
         let hov = ui.hit(r, Action::Menu(i), title);
         let open = s.menu_open == Some(i) && !c.preview;
         if open {
-            ui.c.fill_rrect(r, 3.0, t.menu_drop_hi);
-            ui.c.fill_rect(Rect::new(r.x + 3.0, r.bottom() - 2.0, r.w - 6.0, 2.0), t.accent);
-        } else if hov {
-            ui.c.fill_rrect(r, 3.0, t.menu_drop_hi.with_alpha(175));
+            glide_target = Some((r, true));
+        } else if hov && glide_target.is_none() {
+            glide_target = Some((r, false));
+        }
+        items.push((i, title, x0, size, r, hov, open));
+    }
+
+    if let Some(pill) = s.motion.borrow_mut().glide(
+        crate::motion::Slot::MenuBar,
+        crate::motion::key("menubar_pill"),
+        glide_target.map(|g| g.0),
+        dmg,
+    ) {
+        let is_open = glide_target.is_some_and(|g| g.1);
+        let alpha = if is_open { 235 } else { 155 };
+        ui.c.fill_rrect(pill, 3.0, t.menu_drop_hi.with_alpha(alpha));
+        if is_open {
+            ui.c.fill_rect(Rect::new(pill.x + 3.0, pill.bottom() - 2.0, pill.w - 6.0, 2.0), t.accent);
+        }
+    }
+
+    for (i, title, x0, size, r, hov, open) in items {
+        let hfade = if c.preview {
+            0.0
+        } else {
+            s.motion.borrow_mut().hover_timed(
+                crate::motion::key(("menubar_hov", i)),
+                hov && !open,
+                dmg,
+                (0.075, 0.145),
+            )
+        };
+        if !open && hfade > 0.01 && glide_target.is_some_and(|g| g.1) {
+            ui.c.fill_rrect(r, 3.0, t.menu_drop_hi.with_alpha((125.0 * hfade).round() as u8));
         }
         let font = Font::new(size as u16);
-        let fg = if open || hov { t.text } else { t.menu_text };
+        let fg = if open || hov {
+            t.text
+        } else if hfade > 0.01 {
+            t.menu_text.mix(t.text, hfade)
+        } else {
+            t.menu_text
+        };
         ui.c.text_mid(font, a.x(x0), r.cy(), fg, title);
     }
 }

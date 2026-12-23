@@ -363,12 +363,24 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
             Action::Settings(SAct::Plug(Plug::Filter(flt))),
             format!("Filter: {}", flt.label()),
         );
+        let pill_fade = s.motion.borrow_mut().hover_timed(
+            crate::motion::key(("plug_flt", flt as usize)),
+            hov || active,
+            pr,
+            (0.07, 0.14),
+        );
         let (bg, fg, border) = if active {
-            (t.accent.with_alpha(48), t.glyph, t.accent)
-        } else if hov {
-            (t.s(0x2a2e31), t.glyph, t.window_border)
+            (
+                t.sunken_dark.mix(t.accent.with_alpha(52), pill_fade.max(0.4)),
+                t.glyph,
+                t.window_border.mix(t.accent, pill_fade.max(0.4)),
+            )
         } else {
-            (t.sunken_dark, t.text_dim, t.window_border.mix(t.window_body, 0.5))
+            (
+                t.sunken_dark.mix(t.s(0x2a2e31), pill_fade),
+                t.text_dim.mix(t.glyph, pill_fade),
+                t.window_border.mix(t.window_body, 0.5 * (1.0 - pill_fade)),
+            )
         };
         ui.c.fill_rrect(pr, 4.0, bg);
         ui.c.stroke_rrect(pr, 4.0, 1.0, border);
@@ -412,22 +424,37 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         };
         ui.c.text(f, x0 + 8.0, ry0 + 1.0, t.text_dim, msg);
     }
+    let pq = (!d.find.trim().is_empty()).then(|| crate::fuzzy::PreparedQuery::new(&d.find));
     for (vi, row) in d.rows.iter().enumerate().skip(d.top).take(TABLE_ROWS) {
         let rr = Rect::new(x0, ry0 + (vi - d.top) as f32 * TABLE_ROW_H, rw, TABLE_ROW_H);
         let selected = d.selected == Some(vi);
+        let row_hov = ui.hit(
+            rr,
+            Action::Settings(SAct::Plug(Plug::Row(vi))),
+            match (row.path.is_empty(), row.note.is_empty()) {
+                (false, false) => format!("{}: {}", row.path, row.note),
+                (false, true) => row.path.clone(),
+                (true, false) => row.note.clone(),
+                (true, true) => String::new(),
+            },
+        );
+        let rfade = s.motion.borrow_mut().hover_timed(
+            crate::motion::key(("plug_row_hov", vi)),
+            row_hov && !selected,
+            rr,
+            (0.06, 0.13),
+        );
         if selected {
             ui.c.fill_rect(rr, t.accent.with_alpha(44));
             ui.c.fill_rect(Rect::new(rr.x, rr.y, 2.0, rr.h), t.accent);
-        } else if (vi - d.top) % 2 == 1 {
-            ui.c.fill_rect(rr, t.s(0x26292b));
+        } else {
+            if (vi - d.top) % 2 == 1 {
+                ui.c.fill_rect(rr, t.s(0x26292b));
+            }
+            if rfade > 0.01 {
+                ui.c.fill_rect(rr, t.window_border.with_alpha((34.0 * rfade).round() as u8));
+            }
         }
-        let hint = match (row.path.is_empty(), row.note.is_empty()) {
-            (false, false) => format!("{}: {}", row.path, row.note),
-            (false, true) => row.path.clone(),
-            (true, false) => row.note.clone(),
-            (true, true) => String::new(),
-        };
-        ui.hit(rr, Action::Settings(SAct::Plug(Plug::Row(vi))), hint);
         let ty = (rr.cy() - lh / 2.0).round();
         if row.toggles {
             let sr = Rect::new(x0 + COLS[0].0, rr.y, COLS[0].1, rr.h);
@@ -475,18 +502,21 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         } else {
             col
         };
-        let cells: [(&str, Color); 6] = [
-            (&row.name, col),
-            (row.format, col),
-            (row.kind, col),
-            (&row.vendor, col),
-            (&row.status, status_col),
-            (&row.file, col),
+        let (name_hi, vendor_hi) = pq
+            .as_ref()
+            .map_or_else(|| (Vec::new(), Vec::new()), |q| db::match_row_indices(q, row));
+        let cells: [(&str, Color, &[usize]); 6] = [
+            (&row.name, col, &name_hi),
+            (row.format, col, &[]),
+            (row.kind, col, &[]),
+            (&row.vendor, col, &vendor_hi),
+            (&row.status, status_col, &[]),
+            (&row.file, col, &[]),
         ];
-        for (k, (text, c)) in cells.iter().enumerate() {
+        for (k, (text, c, hi)) in cells.iter().enumerate() {
             let (cx, cw) = COLS[k + 2];
             let w = (cw - 8.0).min(rr.right() - (x0 + cx) - 6.0);
-            ui.c.text_clip(f, x0 + cx + 4.0, ty, w, *c, text);
+            crate::views::draw_highlighted_text(ui.c, f, x0 + cx + 4.0, ty, w, *c, t.accent, text, hi);
         }
     }
     if scroll {

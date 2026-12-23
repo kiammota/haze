@@ -478,7 +478,10 @@ impl ApplicationHandler for Runtime {
         let det = self.detached_of(id);
         self.key_on = det.map(|i| self.detached[i].win);
         if let Some(i) = det
-            && !matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_))
+            && !matches!(
+                event,
+                WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_) | WindowEvent::Ime(_)
+            )
         {
             return self.detached_event(i, event);
         }
@@ -645,6 +648,7 @@ impl ApplicationHandler for Runtime {
                     self.apply_pending_warp(&window, from);
                 }
                 self.sync_cursor(&window);
+                window.set_ime_allowed(self.app.ime_allowed());
                 self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Right, .. } => {
@@ -687,6 +691,12 @@ impl ApplicationHandler for Runtime {
                 self.gfx.scheduler.mark_pending(true);
             }
             WindowEvent::KeyboardInput { event, .. } => self.handle_keyboard_input(&window, event),
+            WindowEvent::Ime(winit::event::Ime::Commit(text)) => {
+                if self.app.ime_commit(self.key_on, &text) {
+                    self.gfx.scheduler.mark_pending(true);
+                    window.request_redraw();
+                }
+            }
             WindowEvent::DroppedFile(path) => {
                 let at = self.external_pointer_on_screen(&window);
                 let position = at.and_then(|(cx, cy)| {
@@ -720,6 +730,7 @@ impl ApplicationHandler for Runtime {
                 self.app.main_focused(focused);
                 self.app.auto_close.main_focused = focused;
                 self.publish_viewport(&window, ::app::viewport::WindowChange::FocusChanged, None);
+                window.set_ime_allowed(focused && self.app.ime_allowed());
                 if focused {
                     self.occluded = false;
                     if self.deferred_redraw || self.gfx.scheduler.is_pending() || self.app.has_damage() {

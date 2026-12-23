@@ -10,6 +10,28 @@ use crate::keys::{Key, NamedKey};
 use crate::views::{command_palette as view, menus, settings};
 
 #[derive(Debug, Clone, Default)]
+pub struct PaletteCache {
+    catalog_key: (usize, usize, usize, usize),
+    catalog: Vec<CatalogEntry>,
+    last_query: Option<(String, usize)>,
+    last_entries: Vec<PaletteEntry>,
+}
+
+#[derive(Debug, Clone)]
+struct CatalogEntry {
+    id: String,
+    kind: EntryKind,
+    label: String,
+    subtitle: String,
+    shortcut: String,
+    cmd: PaletteCmd,
+    base_bonus: i32,
+    only_when_querying: bool,
+    prep_label: crate::fuzzy::PreparedText,
+    prep_sub: crate::fuzzy::PreparedText,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct CommandPaletteUi {
     pub open: bool,
     pub query: String,
@@ -17,6 +39,9 @@ pub struct CommandPaletteUi {
     pub anchor: Option<usize>,
     pub selected: usize,
     pub top: usize,
+    pub history: crate::fuzzy::UsageHistory,
+    pub cache: std::cell::RefCell<PaletteCache>,
+    pub history_epoch: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,70 +83,20 @@ pub enum PaletteCmd {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PaletteEntry {
+    pub id: String,
     pub kind: EntryKind,
     pub label: String,
     pub subtitle: String,
     pub shortcut: String,
     pub cmd: PaletteCmd,
     pub score: i32,
+    pub label_indices: Vec<usize>,
+    pub sub_indices: Vec<usize>,
 }
 
-/// Fuzzy & multi-word scorer: returns `None` when `query` does not match `title`/`subtitle`.
+/// Shared fuzzy scorer backed by [`crate::fuzzy`].
 pub fn fuzzy_score(query: &str, title: &str, subtitle: &str) -> Option<i32> {
-    let q = query.trim().to_ascii_lowercase();
-    if q.is_empty() {
-        return Some(0);
-    }
-    let tl = title.to_ascii_lowercase();
-    let sl = subtitle.to_ascii_lowercase();
-    if tl == q {
-        return Some(2_000);
-    }
-    if tl.starts_with(&q) {
-        return Some(1_500 - (tl.len() as i32));
-    }
-    if let Some(pos) = tl.find(&q) {
-        let word_start = pos == 0 || !tl.as_bytes()[pos - 1].is_ascii_alphanumeric();
-        return Some(if word_start { 1_100 } else { 850 } - pos as i32 * 2);
-    }
-    let combined = format!("{tl} {sl}");
-    let tokens: Vec<&str> = q.split_whitespace().collect();
-    if tokens.len() > 1 && tokens.iter().all(|t| combined.contains(t)) {
-        return Some(750 + tokens.iter().map(|t| if tl.contains(t) { 40 } else { 10 }).sum::<i32>());
-    }
-    if let Some(pos) = sl.find(&q) {
-        return Some(620 - pos as i32);
-    }
-    subseq_score(&q, &tl).map(|s| s + 200).or_else(|| subseq_score(&q, &sl))
-}
-
-fn subseq_score(needle: &str, hay: &str) -> Option<i32> {
-    let mut nb = needle.chars().filter(|c| !c.is_whitespace());
-    let mut cur = nb.next()?;
-    let mut score = 100i32;
-    let mut last_idx: Option<usize> = None;
-    let hchars: Vec<char> = hay.chars().collect();
-    for (idx, &hc) in hchars.iter().enumerate() {
-        if hc == cur {
-            let boundary = idx == 0 || !hchars[idx - 1].is_ascii_alphanumeric();
-            if boundary {
-                score += 24;
-            }
-            if let Some(prev) = last_idx {
-                if idx == prev + 1 {
-                    score += 18;
-                } else {
-                    score -= (idx - prev) as i32;
-                }
-            }
-            last_idx = Some(idx);
-            match nb.next() {
-                Some(next) => cur = next,
-                None => return Some(score.max(1)),
-            }
-        }
-    }
-    None
+    crate::fuzzy::fuzzy_match(query, title, subtitle).map(|m| m.score)
 }
 
 fn row_searchable_labels(row: &settings::Row, out: &mut Vec<String>) {
@@ -155,28 +130,60 @@ fn row_searchable_labels(row: &settings::Row, out: &mut Vec<String>) {
     }
 }
 
-/// Builds the filtered, ranked list of palette entries from the current application state.
-pub fn collect_entries(s: &crate::app::State, query: &str) -> Vec<PaletteEntry> {
-    let mut entries = Vec::new();
-    let q_trimmed = query.trim();
+fn push_catalog_item(
+    out: &mut Vec<CatalogEntry>,
+    id: String,
+    kind: EntryKind,
+    label: String,
+    subtitle: String,
+    shortcut: String,
+    cmd: PaletteCmd,
+    base_bonus: i32,
+    only_when_querying: bool,
+) {
+    let prep_label = crate::fuzzy::PreparedText::new(&label);
+    let prep_sub = crate::fuzzy::PreparedText::new(&subtitle);
+    out.push(CatalogEntry {
+        id,
+        kind,
+        label,
+        subtitle,
+        shortcut,
+        cmd,
+        base_bonus,
+        only_when_querying,
+        prep_label,
+        prep_sub,
+    });
+}
+
+fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
+    let mut out = Vec::with_capacity(256);
 
     // 1. Direct workspace actions & menu commands across the 6 unified menus.
-    for (menu_title, shortcut, label, act) in [
-        ("Project", "Space", "Play / Pause transport", Action::Play),
-        ("Project", "Ctrl+Space", "Stop transport", Action::Stop),
-        ("Settings", "Ctrl+,", "Open Settings...", Action::OpenSettings),
-        ("Plugins", "", "Install plugin bundle / file...", Action::Settings(settings::SAct::Plug(settings::Plug::Install))),
+    for (id, menu_title, shortcut, label, act) in [
+        ("act:play", "Project", "Space", "Play / Pause transport", Action::Play),
+        ("act:stop", "Project", "Ctrl+Space", "Stop transport", Action::Stop),
+        ("act:settings", "Settings", "Ctrl+,", "Open Settings...", Action::OpenSettings),
+        (
+            "act:install_plugin",
+            "Plugins • VST2 VST3 CLAP",
+            "",
+            "Install plugin bundle / file...",
+            Action::Settings(settings::SAct::Plug(settings::Plug::Install)),
+        ),
     ] {
-        if let Some(score) = fuzzy_score(query, label, menu_title) {
-            entries.push(PaletteEntry {
-                kind: EntryKind::Command,
-                label: label.to_string(),
-                subtitle: menu_title.to_string(),
-                shortcut: shortcut.to_string(),
-                cmd: PaletteCmd::AppAction(act),
-                score: score + if q_trimmed.is_empty() { 40 } else { 80 },
-            });
-        }
+        push_catalog_item(
+            &mut out,
+            id.into(),
+            EntryKind::Command,
+            label.into(),
+            menu_title.into(),
+            shortcut.into(),
+            PaletteCmd::AppAction(act),
+            80,
+            false,
+        );
     }
 
     for menu in menus::bar_model(s) {
@@ -185,100 +192,182 @@ pub fn collect_entries(s: &crate::app::State, query: &str) -> Vec<PaletteEntry> 
             if row.label.starts_with("Command palette") || row.label.starts_with("Settings...") {
                 continue;
             }
-            if let Some(score) = fuzzy_score(query, &row.label, &menu.title) {
-                entries.push(PaletteEntry {
-                    kind: EntryKind::Command,
-                    label: row.label,
-                    subtitle: menu.title.clone(),
-                    shortcut: row.shortcut.to_string(),
-                    cmd: PaletteCmd::MenuPick(mi, i),
-                    score: score + 50,
-                });
-            }
+            let id = format!("menu:{mi}:{i}:{}", row.label);
+            push_catalog_item(
+                &mut out,
+                id,
+                EntryKind::Command,
+                row.label,
+                menu.title.clone(),
+                row.shortcut.into(),
+                PaletteCmd::MenuPick(mi, i),
+                50,
+                false,
+            );
         }
     }
 
     // 2. Unified Settings tabs & groups.
     for (idx, (title, desc, _scope)) in settings::TABS.iter().enumerate() {
         let label = format!("Settings: {title}");
-        if let Some(score) = fuzzy_score(query, &label, desc) {
-            entries.push(PaletteEntry {
-                kind: EntryKind::Setting,
-                label,
-                subtitle: (*desc).to_string(),
-                shortcut: if idx == settings::GENERAL { "Ctrl+," } else { "" }.into(),
-                cmd: PaletteCmd::OpenSettingsTab { tab: idx, find: None },
-                score: score + 30,
-            });
-        }
-        if !q_trimmed.is_empty() {
-            for gr in settings::page(idx, s) {
-                let mut child_labels = Vec::new();
-                for r in &gr.rows {
-                    row_searchable_labels(r, &mut child_labels);
-                }
-                let extra = format!("{title} {}", child_labels.join(" "));
-                if !gr.title.is_empty()
-                    && let Some(score) = fuzzy_score(query, gr.title, &extra)
-                {
-                    entries.push(PaletteEntry {
-                        kind: EntryKind::Setting,
-                        label: format!("Setting: {} › {}", title, gr.title),
-                        subtitle: if child_labels.is_empty() {
-                            (*title).to_string()
-                        } else {
-                            child_labels.into_iter().take(3).collect::<Vec<_>>().join(" • ")
-                        },
-                        shortcut: String::new(),
-                        cmd: PaletteCmd::OpenSettingsTab { tab: idx, find: Some(gr.title.to_string()) },
-                        score: score + 20,
-                    });
+        push_catalog_item(
+            &mut out,
+            format!("set:tab:{idx}"),
+            EntryKind::Setting,
+            label,
+            (*desc).into(),
+            if idx == settings::GENERAL { "Ctrl+," } else { "" }.into(),
+            PaletteCmd::OpenSettingsTab { tab: idx, find: None },
+            30,
+            false,
+        );
+        for gr in settings::page(idx, s) {
+            if gr.title.is_empty() {
+                continue;
+            }
+            let mut child_labels = Vec::new();
+            for r in &gr.rows {
+                row_searchable_labels(r, &mut child_labels);
+            }
+            let sub = if child_labels.is_empty() {
+                (*title).to_string()
+            } else {
+                format!("{title} • {}", child_labels.join(" • "))
+            };
+            push_catalog_item(
+                &mut out,
+                format!("set:group:{idx}:{}", gr.title),
+                EntryKind::Setting,
+                format!("Setting: {} › {}", title, gr.title),
+                sub,
+                String::new(),
+                PaletteCmd::OpenSettingsTab { tab: idx, find: Some(gr.title.to_string()) },
+                20,
+                true,
+            );
+            for cl in child_labels {
+                if !cl.is_empty() && !cl.eq_ignore_ascii_case(gr.title) {
+                    push_catalog_item(
+                        &mut out,
+                        format!("set:opt:{idx}:{}:{cl}", gr.title),
+                        EntryKind::Setting,
+                        format!("Setting: {title} › {cl}"),
+                        format!("{title} • {}", gr.title),
+                        String::new(),
+                        PaletteCmd::OpenSettingsTab { tab: idx, find: Some(cl) },
+                        18,
+                        true,
+                    );
                 }
             }
         }
     }
-    if let Some(score) = fuzzy_score(query, "Settings: About Haze", "Version, updates & links") {
-        entries.push(PaletteEntry {
-            kind: EntryKind::Setting,
-            label: "Settings: About Haze".into(),
-            subtitle: "Version, build info & links".into(),
-            shortcut: String::new(),
-            cmd: PaletteCmd::OpenSettingsTab { tab: settings::ABOUT, find: None },
-            score: score + 25,
-        });
-    }
+    push_catalog_item(
+        &mut out,
+        "set:about".into(),
+        EntryKind::Setting,
+        "Settings: About Haze".into(),
+        "Version, updates & links".into(),
+        String::new(),
+        PaletteCmd::OpenSettingsTab { tab: settings::ABOUT, find: None },
+        25,
+        false,
+    );
 
-    // 3. Installed instruments & effects (respecting Hidden filters; favorites rank higher).
+    // 3. Installed instruments & effects (favorites receive slight boost).
     for g in &s.plugdb.lists.gens {
         let sub = format!("Add instrument to Channel Rack • {} • {}", crate::plugin_db::format_label(g.format), g.vendor);
-        if let Some(score) = fuzzy_score(query, &g.name, &sub) {
-            entries.push(PaletteEntry {
-                kind: EntryKind::Instrument,
-                label: g.name.clone(),
-                subtitle: sub,
-                shortcut: String::new(),
-                cmd: PaletteCmd::AddGenerator(g.index),
-                score: score + if g.favorite { 35 } else { 0 },
-            });
-        }
+        push_catalog_item(
+            &mut out,
+            format!("inst:{}", g.name),
+            EntryKind::Instrument,
+            g.name.clone(),
+            sub,
+            String::new(),
+            PaletteCmd::AddGenerator(g.index),
+            if g.favorite { 35 } else { 0 },
+            false,
+        );
     }
     for fx in &s.plugdb.lists.fx {
         let sub = format!("Add effect to Mixer track • {} • {}", crate::plugin_db::format_label(fx.format), fx.vendor);
-        if let Some(score) = fuzzy_score(query, &fx.name, &sub) {
-            entries.push(PaletteEntry {
-                kind: EntryKind::Effect,
-                label: fx.name.clone(),
-                subtitle: sub,
-                shortcut: String::new(),
-                cmd: PaletteCmd::AddEffect(fx.index),
-                score: score + if fx.favorite { 35 } else { 0 },
-            });
-        }
+        push_catalog_item(
+            &mut out,
+            format!("fx:{}", fx.name),
+            EntryKind::Effect,
+            fx.name.clone(),
+            sub,
+            String::new(),
+            PaletteCmd::AddEffect(fx.index),
+            if fx.favorite { 35 } else { 0 },
+            false,
+        );
     }
 
-    if !q_trimmed.is_empty() {
+    out
+}
+
+/// Returns filtered, ranked, and highlighted Command Palette entries using cached catalog & query memoization.
+pub fn collect_entries(s: &crate::app::State, query: &str) -> Vec<PaletteEntry> {
+    let key = (
+        s.plugdb.lists.gens.len(),
+        s.plugdb.lists.fx.len(),
+        s.plugdb.lists.gens.iter().filter(|g| g.favorite).count(),
+        s.plugdb.lists.fx.iter().filter(|f| f.favorite).count(),
+    );
+    let mut cache = s.cmd_palette.cache.borrow_mut();
+    if cache.catalog_key != key || cache.catalog.is_empty() {
+        cache.catalog = build_catalog(s);
+        cache.catalog_key = key;
+        cache.last_query = None;
+    }
+
+    let q_trimmed = query.trim();
+    if let Some((ref lq, epoch)) = cache.last_query
+        && lq == q_trimmed
+        && epoch == s.cmd_palette.history_epoch
+    {
+        return cache.last_entries.clone();
+    }
+
+    let pq = crate::fuzzy::PreparedQuery::new(q_trimmed);
+    let mut entries = Vec::with_capacity(cache.catalog.len());
+    for item in &cache.catalog {
+        if pq.is_empty() && item.only_when_querying {
+            continue;
+        }
+        let m = if pq.is_empty() {
+            crate::fuzzy::Match::default()
+        } else {
+            let Some(m) = crate::fuzzy::match_prepared(&pq, &item.prep_label, Some(&item.prep_sub)) else {
+                continue;
+            };
+            m
+        };
+        let hist_boost = s.cmd_palette.history.boost(&item.id);
+        let score = if pq.is_empty() {
+            item.base_bonus / 2 + hist_boost
+        } else {
+            m.score + item.base_bonus + hist_boost
+        };
+        entries.push(PaletteEntry {
+            id: item.id.clone(),
+            kind: item.kind,
+            label: item.label.clone(),
+            subtitle: item.subtitle.clone(),
+            shortcut: item.shortcut.clone(),
+            cmd: item.cmd.clone(),
+            score,
+            label_indices: m.title_indices,
+            sub_indices: m.subtitle_indices,
+        });
+    }
+
+    if !pq.is_empty() {
         entries.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.label.cmp(&b.label)));
     }
+    cache.last_query = Some((q_trimmed.to_string(), s.cmd_palette.history_epoch));
+    cache.last_entries = entries.clone();
     entries
 }
 
@@ -292,6 +381,7 @@ impl App {
     }
 
     pub fn open_command_palette(&mut self) {
+        crate::focus::blur_inline_text_inputs_except(self, None);
         let p = &mut self.state.cmd_palette;
         p.open = true;
         p.selected = 0;
@@ -301,11 +391,13 @@ impl App {
         self.state.menu_open = None;
         self.state.menu_sub = None;
         self.state.menu_sel = None;
+        crate::focus::sync_focus_midi_guard(self);
         self.invalidate();
     }
 
     pub fn close_command_palette(&mut self) {
         self.state.cmd_palette.open = false;
+        crate::focus::sync_focus_midi_guard(self);
         self.invalidate();
     }
 
@@ -333,6 +425,9 @@ impl App {
 
     pub fn execute_palette_entry(&mut self, entry: PaletteEntry) {
         self.state.cmd_palette.open = false;
+        self.state.cmd_palette.history.record(&entry.id);
+        self.state.cmd_palette.history_epoch = self.state.cmd_palette.history_epoch.wrapping_add(1);
+        crate::focus::sync_focus_midi_guard(self);
         match entry.cmd {
             PaletteCmd::MenuPick(mi, i) => match menus::pick(mi, i) {
                 Action::MenuItem(m, it) => self.menu_item(m, it),

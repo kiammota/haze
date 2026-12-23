@@ -488,68 +488,93 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
     }
 }
 
-/// Whether `row` matches search query `q` (lowercase).
-fn row_matches(row: &Row, q: &str) -> bool {
-    let has = |s: &str| s.to_lowercase().contains(q);
+fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Option<i32> {
+    let score = |text: &str| crate::fuzzy::match_query(pq, text, ctx).map(|m| m.score);
     match row {
-        Row::Check(l, _) | Row::Off(l, _) | Row::Slider(l, _) | Row::Value(_, l) | Row::ValueR(l, _) => has(l),
-        Row::Check2(a, _, b, _) => has(a) || has(b),
-        Row::Combo(v, _, l) => has(l) || has(v),
-        Row::Buttons(bs) => bs.iter().any(|&(l, _)| has(l)),
-        Row::Text(t, _) | Row::Big(t) => has(t),
-        Row::Pair(a, b) => row_matches(a, q) || row_matches(b, q),
-        Row::Dim(name, r) => has(name) || row_matches(r, q),
-        Row::ShortcutItem(i) => crate::shortcuts::ROWS.get(*i).is_some_and(|c| has(c.label) || has(crate::prefs::choice(c))),
-        Row::ShortcutRef(act, key) => has(act) || has(key),
-        Row::Edit(f, _) => has(f.hint()),
-        Row::Folders(..) => has("plugin search folders"),
-        Row::SearchFolders(_) => has("browser extra search folders"),
-        Row::Prefer(_) => has("combine formats prefer vst2 vst3 clap"),
-        Row::ScanProgress => has("scan progress scanning"),
-        Row::Table => has("plugin list search table vendor format quarantine duplicate architecture"),
-        Row::DataFolder => has("project data folder"),
-        Row::FactoryFolder => has("factory content folder"),
-        Row::Ppi => has("ppi scale inches pixels"),
-        Row::ThemeKnobs => has("hue saturation brightness contrast accent highlight"),
-        Row::ThemeWarn => has("theme readability contrast text"),
-        Row::Tiles(_, names, _) => has("theme") || names.iter().any(|n| has(n)),
-        Row::Midi(_) => has("midi input output port controller sync"),
-        Row::AsioLogo => has("asio steinberg"),
-        Row::InfoFooter(_) => has("working time created"),
-        Row::List(cols, rows, _) => {
-            cols.iter().any(|&(c, _)| has(c)) || rows.iter().any(|r| r.iter().any(|c| has(c)))
-        }
-        Row::Gap(_) => false,
+        Row::Check(l, _) | Row::Off(l, _) | Row::Slider(l, _) | Row::Value(_, l) | Row::ValueR(l, _) => score(l),
+        Row::Check2(a, _, b, _) => [a, b].into_iter().filter_map(|s| score(s)).max(),
+        Row::Combo(v, _, l) => [l, v.as_str()].into_iter().filter_map(score).max(),
+        Row::Buttons(bs) => bs.iter().filter_map(|&(l, _)| score(l)).max(),
+        Row::Text(t, _) | Row::Big(t) => score(t),
+        Row::Pair(a, b) => [row_fuzzy_score(a, pq, ctx), row_fuzzy_score(b, pq, ctx)].into_iter().flatten().max(),
+        Row::Dim(name, r) => [score(name), row_fuzzy_score(r, pq, ctx)].into_iter().flatten().max(),
+        Row::ShortcutItem(i) => crate::shortcuts::ROWS
+            .get(*i)
+            .and_then(|c| score(&format!("{} {}", c.label, crate::prefs::choice(c)))),
+        Row::ShortcutRef(act, key) => score(&format!("{act} {key}")),
+        Row::Edit(f, _) => score(f.hint()),
+        Row::Folders(..) => score("Plugin search folders VST2 VST3 CLAP"),
+        Row::SearchFolders(_) => score("Browser extra search folders"),
+        Row::Prefer(_) => score("Combine formats prefer VST2 VST3 CLAP"),
+        Row::ScanProgress => score("Scan progress scanning plugins"),
+        Row::Table => score("Plugin manager list search table vendor format quarantine duplicate architecture"),
+        Row::DataFolder => score("Project data folder"),
+        Row::FactoryFolder => score("Factory content folder"),
+        Row::Ppi => score("PPI display scale inches pixels"),
+        Row::ThemeKnobs => score("Theme hue saturation brightness contrast accent highlight"),
+        Row::ThemeWarn => score("Theme readability contrast text"),
+        Row::Tiles(_, names, _) => [score("Themes preset"), names.iter().filter_map(|n| score(n)).max()]
+            .into_iter()
+            .flatten()
+            .max(),
+        Row::Midi(_) => score("MIDI input output port controller sync"),
+        Row::AsioLogo => score("ASIO Steinberg"),
+        Row::InfoFooter(_) => score("Working time created"),
+        Row::List(cols, rows, _) => cols
+            .iter()
+            .filter_map(|&(c, _)| score(c))
+            .chain(rows.iter().flat_map(|r| r.iter().filter_map(|c| score(c))))
+            .max(),
+        Row::Gap(_) => None,
     }
 }
 
-/// Active groups to paint in the right pane: all groups for the active tab, or filtered across all 8 categories
+/// Active groups to paint in the right pane: all groups for the active tab, or fuzzy-ranked across all 8 categories
 /// when the Settings search field has text. Returns `(category_idx, Group)`.
 pub fn matching_groups(s: &State) -> Vec<(usize, Group)> {
-    let q = s.settings.find.trim().to_lowercase();
-    if q.is_empty() {
+    let pq = crate::fuzzy::PreparedQuery::new(&s.settings.find);
+    if pq.is_empty() {
         return page(s.settings.tab, s).into_iter().map(|gr| (s.settings.tab, gr)).collect();
     }
-    let mut out = Vec::new();
+    let mut ranked: Vec<(i32, usize, usize, (usize, Group))> = Vec::new();
     for tab in 0..TABS.len() {
-        let cat_match = TABS[tab].0.to_lowercase().contains(&q);
-        for mut gr in page(tab, s) {
-            let group_match = cat_match || gr.title.to_lowercase().contains(&q);
-            if group_match {
+        let cat_ctx = format!("{} {}", TABS[tab].0, TABS[tab].1);
+        let cat_score = crate::fuzzy::match_query(&pq, TABS[tab].0, TABS[tab].1).map(|m| m.score);
+        for (gi, mut gr) in page(tab, s).into_iter().enumerate() {
+            let group_ctx = format!("{cat_ctx} {}", gr.title);
+            let title_score = if gr.title.is_empty() {
+                None
+            } else {
+                crate::fuzzy::match_query(&pq, gr.title, &cat_ctx).map(|m| m.score + 40)
+            };
+            let group_match_score = [cat_score, title_score].into_iter().flatten().max();
+            if let Some(gs) = group_match_score {
                 if !gr.title.is_empty() && gr.note.is_empty() {
                     gr.note = TABS[tab].0;
                 }
-                out.push((tab, gr));
+                let best_row = gr.rows.iter().filter_map(|r| row_fuzzy_score(r, &pq, &group_ctx)).max().unwrap_or(0);
+                ranked.push((gs.max(best_row), tab, gi, (tab, gr)));
             } else {
-                gr.rows.retain(|r| row_matches(r, &q));
-                if !gr.rows.is_empty() {
+                let mut best_row: Option<i32> = None;
+                gr.rows.retain(|r| {
+                    if let Some(sc) = row_fuzzy_score(r, &pq, &group_ctx) {
+                        best_row = Some(best_row.map_or(sc, |b| b.max(sc)));
+                        true
+                    } else {
+                        false
+                    }
+                });
+                if let Some(best) = best_row
+                    && !gr.rows.is_empty()
+                {
                     if !gr.title.is_empty() && gr.note.is_empty() {
                         gr.note = TABS[tab].0;
                     }
-                    out.push((tab, gr));
+                    ranked.push((best, tab, gi, (tab, gr)));
                 }
             }
         }
     }
-    out
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)));
+    ranked.into_iter().map(|(_, _, _, item)| item).collect()
 }

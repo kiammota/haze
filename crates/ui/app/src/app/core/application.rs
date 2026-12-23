@@ -58,11 +58,11 @@ pub struct App {
     /// Keys held across a transport transition, ignored until physically released.
     pub(in crate::app) typing_blocked: Vec<KeyCode>,
     /// Keys held now that launched Performance mode slots (spec: ui/performance-mode.md §3), as (physical key, note).
-    pub(in crate::app) perf_typed: Vec<(KeyCode, u8)>,
+    pub(crate) perf_typed: Vec<(KeyCode, u8)>,
     pub typing_octave: i32,
 
     /// The piano-roll key held with the mouse, sounding as a live note until released: (rack row, key, velocity).
-    pub(in crate::app) mouse_note: Option<(usize, u16, u8)>,
+    pub(crate) mouse_note: Option<(usize, u16, u8)>,
     /// The notes the Playback tool's line holds sounding: (rack row, key, velocity).
     pub(in crate::app) scrub_notes: Vec<(usize, u16, u8)>,
     /// When the mixer's cables were last stepped (`None` while they are still).
@@ -188,4 +188,6 @@ pub struct App {
     pub(in crate::app) deferred_drop_results: Vec<crate::file_drop::Completed>,
     /// True when the Master monitor updated since the last frame was taken (`monitor_dirty`).
     pub(in crate::app) monitor_dirty: bool,
+    /// Last canonical focus/MIDI-guard snapshot to release held voices across focus switches.
+    pub(crate) focus_guard: Option<crate::focus::FocusSnapshot>,
 }

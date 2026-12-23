@@ -12,14 +12,25 @@ use crate::icons::Icon;
 use super::list_dir;
 use super::row_model::*;
 
-/// Whether `row` matches the search text `q` (lower case), spec §5.
+/// Whether `row` matches the search text `q`, spec §5 (using shared fuzzy search + Haze kits matcher).
 pub fn matches(s: &State, row: &Row, q: &str) -> bool {
+    let pq = crate::fuzzy::PreparedQuery::new(q);
+    matches_prepared(s, row, &pq, q)
+}
+
+fn matches_prepared(s: &State, row: &Row, pq: &crate::fuzzy::PreparedQuery, raw_q: &str) -> bool {
+    if pq.is_empty() {
+        return false;
+    }
+    if !(opt(s, OPT_FOLDERS) || row.open.is_none()) {
+        return false;
+    }
     let kit_match = row
         .key
         .strip_prefix(&format!("0:{HAZE_KITS}/"))
         .and_then(|key| key.rsplit_once('/'))
-        .is_some_and(|(_, id)| session::haze_kits::matches(id, q));
-    !q.is_empty() && (opt(s, OPT_FOLDERS) || row.open.is_none()) && (row.label.to_lowercase().contains(q) || kit_match)
+        .is_some_and(|(_, id)| session::haze_kits::matches(id, raw_q));
+    kit_match || crate::fuzzy::match_query(pq, &row.label, "").is_some()
 }
 
 /// A node is open when the user opened it, or always while searching (search covers the whole tree).
@@ -34,7 +45,8 @@ pub fn rows(s: &State) -> Vec<Row> {
         return all;
     }
     let q = s.browser_search.to_lowercase();
-    let hit: Vec<bool> = all.iter().map(|r| matches(s, r, &q)).collect();
+    let pq = crate::fuzzy::PreparedQuery::new(&s.browser_search);
+    let hit: Vec<bool> = all.iter().map(|r| matches_prepared(s, r, &pq, &q)).collect();
     // "Expand folders" (§4): what a found folder holds is listed under it; `inside[i]` = the depth of the found folder
     // row i is in.
     let mut inside: Vec<Option<u8>> = vec![None; all.len()];

@@ -283,38 +283,45 @@ pub(super) fn consolidate_place(s: &mut State, a: u32, b: u32, used: &[usize], t
     }
 }
 
+/// Inline text editor key handler for track/marker/channel/clip/type-in inputs.
+pub fn edit_key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
+    use crate::keys::{Key, NamedKey};
+    let shift = app.shift;
+    let Some(e) = app.state.playlist.edit.as_mut() else { return false };
+    match key {
+        Key::Named(NamedKey::Enter) => {
+            commit_edit(&mut app.state);
+            app.invalidate();
+            return true;
+        }
+        Key::Named(NamedKey::Escape) => {
+            app.state.playlist.edit = None;
+            app.invalidate();
+            return true;
+        }
+        _ => {}
+    }
+    if e.sel {
+        let len = crate::line_edit::char_len(&e.text);
+        e.cursor = len;
+        e.anchor = (len > 0).then_some(0);
+    }
+    let outcome = crate::line_edit::handle_key(&mut e.text, &mut e.cursor, &mut e.anchor, key, ctrl, alt, shift);
+    if outcome.handled() {
+        let len = crate::line_edit::char_len(&e.text);
+        e.sel = len > 0 && crate::line_edit::selection(&e.text, e.cursor, e.anchor) == Some((0, len));
+    }
+    app.invalidate();
+    true
+}
+
 /// Keys while the playlist is focused. Returns true when handled.
 pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
     use crate::keys::{Key, NamedKey};
     let shift = app.shift;
     // Inline text box first.
     if app.state.playlist.edit.is_some() {
-        let e = app.state.playlist.edit.as_mut().expect("checked");
-        match key {
-            Key::Named(NamedKey::Enter) => {
-                commit_edit(&mut app.state);
-                app.invalidate();
-                return true;
-            }
-            Key::Named(NamedKey::Escape) => {
-                app.state.playlist.edit = None;
-                app.invalidate();
-                return true;
-            }
-            _ => {}
-        }
-        if e.sel {
-            let len = crate::line_edit::char_len(&e.text);
-            e.cursor = len;
-            e.anchor = (len > 0).then_some(0);
-        }
-        let outcome = crate::line_edit::handle_key(&mut e.text, &mut e.cursor, &mut e.anchor, key, ctrl, alt, shift);
-        if outcome.handled() {
-            let len = crate::line_edit::char_len(&e.text);
-            e.sel = len > 0 && crate::line_edit::selection(&e.text, e.cursor, e.anchor) == Some((0, len));
-        }
-        app.invalidate();
-        return true;
+        return edit_key(app, key, ctrl, alt);
     }
     if app.state.playlist.popup.is_some() && matches!(key, Key::Named(NamedKey::Escape)) {
         app.state.playlist.popup = None;

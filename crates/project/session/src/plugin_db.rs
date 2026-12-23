@@ -1363,10 +1363,55 @@ pub fn sort_filter(rows: &[TableRow], col: Col, rev: bool, find: &str) -> Vec<Ta
     sort_filter_with(rows, col, rev, find, Filter::All)
 }
 
-/// Filters `rows` by `filter` pill and `find` query, then sorts by `col` (`rev`: reversed).
+/// Computes fuzzy highlight indices for a plugin table row's `(name, vendor)` fields.
+pub fn match_row_indices(query: &crate::fuzzy::PreparedQuery, r: &TableRow) -> (Vec<usize>, Vec<usize>) {
+    if query.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let name_m = crate::fuzzy::match_query(query, &r.name, "");
+    let vendor_m = crate::fuzzy::match_query(query, &r.vendor, "");
+    (
+        name_m.map_or_else(Vec::new, |m| m.title_indices),
+        vendor_m.map_or_else(Vec::new, |m| m.title_indices),
+    )
+}
+
+fn row_fuzzy_score(query: &crate::fuzzy::PreparedQuery, r: &TableRow) -> Option<i32> {
+    if query.is_empty() {
+        return Some(0);
+    }
+    let name_p = crate::fuzzy::PreparedText::new(&r.name);
+    let dn = crate::project_plugins::display_name(&r.name);
+    let dn_p = (dn != r.name).then(|| crate::fuzzy::PreparedText::new(&dn));
+    let dv = crate::project_plugins::display_name(&r.vendor);
+    let vendor_p = crate::fuzzy::PreparedText::new(&r.vendor);
+    let dv_p = (dv != r.vendor).then(|| crate::fuzzy::PreparedText::new(&dv));
+    let file_p = crate::fuzzy::PreparedText::new(&r.file);
+    let status_p = crate::fuzzy::PreparedText::new(&r.status);
+    let arch_p = crate::fuzzy::PreparedText::new(&r.arch);
+    let note_p = crate::fuzzy::PreparedText::new(&r.note);
+    let fmt_p = crate::fuzzy::PreparedText::new(r.format);
+    let kind_p = crate::fuzzy::PreparedText::new(r.kind);
+
+    let mut sec: Vec<&crate::fuzzy::PreparedText> =
+        vec![&vendor_p, &file_p, &status_p, &arch_p, &note_p, &fmt_p, &kind_p];
+    if let Some(ref dvp) = dv_p {
+        sec.push(dvp);
+    }
+    let mut best = crate::fuzzy::match_fields(query, &name_p, &sec).map(|m| m.score);
+    if let Some(ref dnp) = dn_p
+        && let Some(m) = crate::fuzzy::match_fields(query, dnp, &sec)
+    {
+        best = Some(best.map_or(m.score, |b| b.max(m.score)));
+    }
+    best
+}
+
+/// Filters `rows` by `filter` pill and `find` query using shared fuzzy search, then sorts by `col` (`rev`: reversed)
+/// or relevance when searching by default name order.
 pub fn sort_filter_with(rows: &[TableRow], col: Col, rev: bool, find: &str, filter: Filter) -> Vec<TableRow> {
-    let find = find.trim().to_lowercase();
-    let mut v: Vec<TableRow> = rows
+    let query = crate::fuzzy::PreparedQuery::new(find);
+    let mut scored: Vec<(i32, TableRow)> = rows
         .iter()
         .filter(|r| match filter {
             Filter::All => true,
@@ -1377,16 +1422,17 @@ pub fn sort_filter_with(rows: &[TableRow], col: Col, rev: bool, find: &str, filt
             Filter::Duplicates => r.duplicate,
             Filter::Incompatible => r.incompatible || r.missing,
         })
-        .filter(|r| {
-            find.is_empty()
-                || [&r.name, &r.vendor, &r.file, &r.note, &r.status, &r.arch]
-                    .iter()
-                    .any(|s| s.to_lowercase().contains(&find))
-                || crate::project_plugins::display_name(&r.name).to_lowercase().contains(&find)
-                || crate::project_plugins::display_name(&r.vendor).to_lowercase().contains(&find)
-        })
-        .cloned()
+        .filter_map(|r| row_fuzzy_score(&query, r).map(|sc| (sc, r.clone())))
         .collect();
+    if !query.is_empty() && col == Col::Name && !rev {
+        scored.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()))
+                .then_with(|| a.1.format.cmp(&b.1.format))
+        });
+        return scored.into_iter().map(|(_, r)| r).collect();
+    }
+    let mut v: Vec<TableRow> = scored.into_iter().map(|(_, r)| r).collect();
     let text = |r: &TableRow| -> String {
         match col {
             Col::Star => (if r.favorite { "0" } else { "1" }).into(),

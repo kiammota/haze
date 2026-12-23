@@ -108,6 +108,7 @@ impl App {
 
     /// Open the settings window on `tab` (spec: ui/settings.md §1); reads the output devices and theme files.
     pub fn open_settings(&mut self, tab: usize) {
+        crate::focus::blur_inline_text_inputs_except(self, None);
         let st = &mut self.state.settings;
         if st.tab != tab {
             st.scroll = 0.0;
@@ -117,6 +118,7 @@ impl App {
         st.finding = false;
         st.feedback = None;
         st.tab = tab;
+        self.state.plugdb.finding = false;
         self.audio_page();
         if tab == views::settings::MIDI {
             self.midi_page_opened();
@@ -128,6 +130,7 @@ impl App {
         self.state.settings.name_edit = None;
         self.theme_list();
         self.sync_preset();
+        crate::focus::sync_focus_midi_guard(self);
         self.invalidate();
     }
 

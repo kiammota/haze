@@ -74,6 +74,52 @@ pub struct FrameInfo {
     pub bar_drag: Option<crate::toolbar::BarDrag>,
 }
 
+/// Draws clipped single-line text, highlighting matched Unicode character `indices` in `highlight` color.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_highlighted_text(
+    c: &mut ui::Canvas,
+    font: ui::Font,
+    x: f32,
+    y: f32,
+    max_w: f32,
+    color: Color,
+    highlight: Color,
+    text: &str,
+    indices: &[usize],
+) {
+    if indices.is_empty() || text.is_empty() {
+        c.text_clip(font, x, y, max_w, color, text);
+        return;
+    }
+    let clip = Rect::new(x, y - 2.0, max_w.max(0.0), c.line_height(font) + 4.0);
+    c.push_clip(clip);
+    let mut cx = x;
+    let mut cur_hi = false;
+    let mut seg_start = 0usize;
+    let mut idx_pos = 0usize;
+    for (ci, (byte_i, _)) in text.char_indices().enumerate() {
+        while idx_pos < indices.len() && indices[idx_pos] < ci {
+            idx_pos += 1;
+        }
+        let is_hi = idx_pos < indices.len() && indices[idx_pos] == ci;
+        if ci == 0 {
+            cur_hi = is_hi;
+        } else if is_hi != cur_hi {
+            let w = c.text(font, cx, y, if cur_hi { highlight } else { color }, &text[seg_start..byte_i]);
+            cx += w;
+            seg_start = byte_i;
+            cur_hi = is_hi;
+        }
+        if cx > x + max_w {
+            break;
+        }
+    }
+    if seg_start < text.len() && cx <= x + max_w {
+        c.text(font, cx, y, if cur_hi { highlight } else { color }, &text[seg_start..]);
+    }
+    c.pop_clip();
+}
+
 /// Standard kit button showing a centred 14 px label or 14×14 icon; `live` gates hit-testing for stacked windows.
 pub(super) fn action_button(
     ui: &mut Ui,

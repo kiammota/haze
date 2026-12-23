@@ -31,7 +31,12 @@ pub enum Slot {
     Sub = 1,
     Dropdown = 2,
     Palette = 3,
+    CommandPalette = 4,
+    Settings = 5,
+    MenuBar = 6,
 }
+
+const SLOT_COUNT: usize = 7;
 
 /// A popup menu opens in 120 ms, a submenu in 100 ms (spec: ui/animations.md §4.2).
 const MENU_OPEN: Duration = Duration::from_millis(120);
@@ -40,6 +45,12 @@ const SUB_OPEN: Duration = Duration::from_millis(100);
 const MENU_SLIDE: f32 = 6.0;
 const SUB_SLIDE: f32 = 8.0;
 const MENU_ZOOM: f32 = 0.97;
+/// Command Palette and Settings overlays open smoothly with fade, vertical lift, and subtle zoom.
+const CMD_PALETTE_OPEN: Duration = Duration::from_millis(150);
+const SETTINGS_OPEN: Duration = Duration::from_millis(160);
+const OVERLAY_SLIDE: f32 = 12.0;
+const OVERLAY_ZOOM_POLISHED: f32 = 0.975;
+const OVERLAY_ZOOM_PLAYFUL: f32 = 0.955;
 /// A menu sent away (Esc, a click elsewhere) fades in 70 ms; one chosen from goes at once and leaves the chosen row
 /// fading with FL's time constant (§4.2). Under 2 % it is gone.
 const MENU_CLOSE: Duration = Duration::from_millis(70);
@@ -135,8 +146,12 @@ pub struct Motion {
     /// Where motions that still move were drawn by the last paint of each window (logical px of that window), and
     /// when.
     live: Vec<Live>,
-    menus: [Option<Opened>; 4],
-    glides: [Option<Glide>; 4],
+    menus: [Option<Opened>; SLOT_COUNT],
+    glides: [Option<Glide>; SLOT_COUNT],
+    /// Horizontal source X of a dropdown when switching directly across menu bar categories.
+    dropdown_switch_x: Option<f32>,
+    /// Keyed content/list transitions (Settings tabs, Command Palette result list, feedback banners).
+    transitions: HashMap<u64, Transition>,
     /// The menu row just chosen: its menu and where it is (window px). It leaves a ghost if that closes the menu.
     chosen: Option<(Slot, Rect)>,
     /// What closed and has its picture taken from the last frame when its window next paints (`before_paint`).
@@ -509,6 +524,21 @@ struct Flash {
     at: Instant,
 }
 
+/// Tokenized fade + settle transition for Settings categories, search result lists, and status banners.
+struct Transition {
+    token: u64,
+    at: Instant,
+    dir: f32,
+}
+
+/// Active transition frame returned by [`Motion::transition_begin`].
+pub struct PaneDraw {
+    layer: Option<Layer>,
+    area: Rect,
+    alpha: f32,
+    dy: f32,
+}
+
 /// How a menu shows this frame (`Motion::menu_begin`, then `menu_end` once it is painted).
 pub struct MenuDraw {
     layer: Option<Layer>,
@@ -587,6 +617,8 @@ impl Motion {
         let level = anim::level();
         !self.live.is_empty()
             || !self.ripples.is_empty()
+            || !self.takes.is_empty()
+            || !self.ghosts.is_empty()
             || self.drag.as_ref().is_some_and(|d| d.is_moving(now, level))
             || self.drag_release.is_some()
     }
@@ -602,7 +634,7 @@ impl Motion {
     /// Which of the `Slot`s are closed now. What was open and painted closes: it opens afresh next time, and unless it
     /// was closed by choosing from it, its picture fades away. Choosing closes a menu and any others open at once, and
     /// only the chosen row fades. At Off everything just goes.
-    pub fn menus_closed(&mut self, closed: [bool; 4]) {
+    pub fn menus_closed(&mut self, closed: [bool; SLOT_COUNT]) {
         let now = anim::now();
         let chosen = self.chosen.take();
         let was_open = |s: &Self, c: Slot| s.menus[c as usize].as_ref().map(|o| o.win);
@@ -612,11 +644,14 @@ impl Motion {
             if !shut {
                 continue;
             }
+            if i == Slot::Dropdown as usize {
+                self.dropdown_switch_x = None;
+            }
             self.glides[i] = None;
             let Some(o) = self.menus[i].take() else { continue };
             if !quiet {
                 let shrink = if anim::level() >= Level::Polished { PALETTE_CLOSE_ZOOM } else { 1.0 };
-                let fade = if i == Slot::Palette as usize {
+                let fade = if matches!(i, x if x == Slot::Palette as usize || x == Slot::CommandPalette as usize || x == Slot::Settings as usize) {
                     Fade::Close(PALETTE_CLOSE, shrink)
                 } else {
                     Fade::Close(MENU_CLOSE, 1.0)
@@ -629,6 +664,23 @@ impl Motion {
         {
             self.takes.push(Take { r, win, fade: Fade::Row, noted: now });
         }
+    }
+
+    /// Normalized opening progress `(0.0..=1.0)` for `slot` (`1.0` when settled or `Off`).
+    pub fn open_progress(&self, slot: Slot) -> f32 {
+        if anim::instant() || anim::level() == Level::Off {
+            return 1.0;
+        }
+        let Some(o) = &self.menus[slot as usize] else { return 0.0 };
+        let full = match slot {
+            Slot::Sub => SUB_OPEN,
+            Slot::Palette => PALETTE_OPEN,
+            Slot::CommandPalette => CMD_PALETTE_OPEN,
+            Slot::Settings => SETTINGS_OPEN,
+            Slot::Popup | Slot::Dropdown | Slot::MenuBar => MENU_OPEN,
+        };
+        let tw = Tween::new(o.at, anim::level().dur(full));
+        if tw.done(anim::now()) { 1.0 } else { tw.eased(anim::now()) as f32 }
     }
 
     /// What a control that is `key` and whose value is `v` (0 to 1) draws this frame (spec: ui/animations.md §4.5): `v`
@@ -832,6 +884,9 @@ impl Motion {
                 o.at
             }
             m => {
+                if slot == Slot::Dropdown {
+                    self.dropdown_switch_x = m.as_ref().map(|prev| prev.rect.x / k.max(0.1));
+                }
                 *m = Some(Opened { key, at: now, rect, win });
                 // A new menu starts opaque, whatever the last one in its place had open.
                 let behind = behind_key(slot);
@@ -843,16 +898,22 @@ impl Motion {
         let full = match slot {
             Slot::Sub => SUB_OPEN,
             Slot::Palette => PALETTE_OPEN,
-            Slot::Popup | Slot::Dropdown => MENU_OPEN,
+            Slot::CommandPalette => CMD_PALETTE_OPEN,
+            Slot::Settings => SETTINGS_OPEN,
+            Slot::Popup | Slot::Dropdown | Slot::MenuBar => MENU_OPEN,
         };
         let tw = Tween::new(at, level.dur(full));
         let pivot = (anchor.0.clamp(r.x, r.right()), anchor.1.clamp(r.y, r.bottom()));
         let mut d = MenuDraw { layer: None, alpha: 1.0, zoom: 1.0, dx: 0.0, dy: 0.0, pivot };
         if anim::instant() || tw.done(now) {
+            if slot == Slot::Dropdown {
+                self.dropdown_switch_x = None;
+            }
             return d;
         }
         let u = tw.eased(now) as f32;
         d.alpha = u;
+        let mut pad = SUB_SLIDE + 2.0;
         match slot {
             // Out of its row: from the left when it opens to the right of it.
             Slot::Sub if level >= Level::Polished => {
@@ -860,6 +921,29 @@ impl Motion {
                 d.dx = -SUB_SLIDE * (1.0 - u) * side;
             }
             Slot::Palette if level >= Level::Polished => d.zoom = PALETTE_ZOOM + (1.0 - PALETTE_ZOOM) * u,
+            Slot::CommandPalette | Slot::Settings => {
+                pad = OVERLAY_SLIDE + 10.0;
+                d.dy = match level {
+                    Level::Off => 0.0,
+                    Level::Subtle => -4.0 * (1.0 - u),
+                    Level::Polished => -OVERLAY_SLIDE * 0.85 * (1.0 - u),
+                    Level::Playful => -OVERLAY_SLIDE * (1.0 - u),
+                };
+                if level == Level::Polished {
+                    d.zoom = OVERLAY_ZOOM_POLISHED + (1.0 - OVERLAY_ZOOM_POLISHED) * u;
+                } else if level == Level::Playful {
+                    d.zoom = OVERLAY_ZOOM_PLAYFUL + (1.0 - OVERLAY_ZOOM_PLAYFUL) * u;
+                }
+            }
+            Slot::Dropdown if self.dropdown_switch_x.is_some() => {
+                let prev_x = self.dropdown_switch_x.unwrap_or(r.x);
+                d.alpha = 0.25 + 0.75 * u;
+                if level >= Level::Polished {
+                    let shift = (prev_x - r.x).clamp(-24.0, 24.0);
+                    d.dx = shift * (1.0 - u);
+                    pad = 26.0;
+                }
+            }
             Slot::Popup | Slot::Dropdown => {
                 // Away from where it was opened: a menu below its anchor starts higher up.
                 if level >= Level::Polished {
@@ -872,9 +956,9 @@ impl Motion {
             }
             _ => {}
         }
-        let reach = r.outset(SUB_SLIDE + 2.0);
+        let reach = r.outset(pad);
         self.live(Rect::new(reach.x * k, reach.y * k, reach.w * k, reach.h * k));
-        d.layer = Some(c.begin_layer(r.outset(1.0), true));
+        d.layer = Some(c.begin_layer(r.outset(if matches!(slot, Slot::CommandPalette | Slot::Settings) { 8.0 } else { 1.0 }), true));
         d
     }
 
@@ -928,6 +1012,61 @@ impl Motion {
             && let Some(s) = c.take_layer(l)
         {
             c.sprite(&s, d.pivot.0, d.pivot.1, 0.0, d.zoom, d.dx, d.dy, d.alpha);
+        }
+    }
+
+    /// Starts a smooth fade + directional settle transition for `key` whenever `token` changes
+    /// (e.g. switching Settings categories, updating Command Palette results, or showing a status banner).
+    #[allow(clippy::too_many_arguments)]
+    pub fn transition_begin(
+        &mut self,
+        c: &mut Canvas,
+        key: u64,
+        token: u64,
+        dir: f32,
+        area: Rect,
+        dur: Duration,
+        slide_px: f32,
+    ) -> PaneDraw {
+        let now = anim::now();
+        let level = anim::level();
+        let t = self.transitions.entry(key).or_insert_with(|| Transition {
+            token,
+            at: now.checked_sub(dur).unwrap_or(now),
+            dir: 0.0,
+        });
+        if t.token != token {
+            t.token = token;
+            t.at = now;
+            t.dir = dir;
+        }
+        let tw = Tween::new(t.at, level.dur(dur));
+        if anim::instant() || level == Level::Off || tw.done(now) {
+            return PaneDraw { layer: None, area, alpha: 1.0, dy: 0.0 };
+        }
+        let u = tw.eased(now) as f32;
+        let alpha = match level {
+            Level::Off => 1.0,
+            Level::Subtle => 0.35 + 0.65 * u,
+            Level::Polished => 0.25 + 0.75 * u,
+            Level::Playful => 0.15 + 0.85 * u,
+        };
+        let dy = match level {
+            Level::Off => 0.0,
+            Level::Subtle => slide_px * 0.3 * (1.0 - u) * t.dir,
+            Level::Polished => slide_px * (1.0 - u) * t.dir,
+            Level::Playful => slide_px * 1.35 * (1.0 - u) * t.dir,
+        };
+        self.live(area.outset(slide_px.abs() * 1.5 + 2.0));
+        PaneDraw { layer: Some(c.begin_layer(area, true)), area, alpha, dy }
+    }
+
+    /// Composites a pane/list transition started by [`Motion::transition_begin`].
+    pub fn transition_end(c: &mut Canvas, d: PaneDraw) {
+        if let Some(l) = d.layer
+            && let Some(s) = c.take_layer(l)
+        {
+            c.sprite(&s, d.area.cx(), d.area.cy(), 0.0, 1.0, 0.0, d.dy, d.alpha);
         }
     }
 

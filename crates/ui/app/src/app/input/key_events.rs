@@ -36,11 +36,28 @@ impl App {
             self.state.overlay_on = on.filter(|&w| self.state.is_detached(w));
             self.invalidate();
         }
+        crate::focus::sync_focus_midi_guard(self);
+    }
+
+    /// Commits OS IME text on the active surface into whichever text widget owns focus.
+    pub fn ime_commit(&mut self, on: Option<Win>, text: &str) -> bool {
+        let mut handled = false;
+        self.on(on, |a| {
+            handled = crate::focus::commit_ime_text(a, text);
+        });
+        crate::focus::sync_focus_midi_guard(self);
+        handled
+    }
+
+    /// Whether OS IME composition should be enabled for the focused widget.
+    pub fn ime_allowed(&self) -> bool {
+        crate::focus::allows_ime(self)
     }
 
     pub fn key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) {
+        use crate::keys::{Key, NamedKey};
         self.invalidate();
-        // A dialog takes every key.
+        // Tier 1: Modal dialogs & blocking modal boxes capture all keyboard input.
         if self.modal_open() {
             if let Key::Character(c) = key
                 && ctrl
@@ -54,30 +71,27 @@ impl App {
             }
             return self.dialog_key(key, ctrl, alt);
         }
-        // So does a box of the settings window's Info page while it is edited, and a cell of File ▸ Browser extra
-        // search folders.
-        if self.info_key(key, ctrl, alt) || self.folder_cell_key(key, ctrl, alt) || self.name_key(key, ctrl, alt) {
+        if crate::remote_ui::is_open(&self.state) {
+            match key {
+                Key::Named(NamedKey::Escape) => self.state.link_box = None,
+                Key::Named(NamedKey::Enter) => self.link_accept(),
+                _ => {}
+            }
             return;
         }
-        // So does the plugin palette's search while the palette is in front (spec: ui/plugin-menu.md §6.1).
-        if self.palette_key(key, ctrl, alt) {
+        if self.state.pat_ui.confirm {
+            if crate::patterns::key(&mut self.state, key, ctrl, alt, self.shift) {
+                self.rack_pending();
+            }
             return;
         }
-        // Return keyboard focus to the workspace without closing the editor.
-        // A text field gets Escape first so it can end its edit.
-        if matches!(key, crate::keys::Key::Named(crate::keys::NamedKey::Escape))
-            && !ctrl
-            && !alt
-            && self.release_hosted_keyboard()
-        {
+        if self.state.rack.fill.is_some() {
+            let _ = crate::rack::key(self, key, ctrl, alt);
             return;
         }
-        // Text fields own editing keys and their repeats before timeline and transport shortcuts.
-        if self.focused_hosted_text() && self.hosted_key(key, ctrl, alt) {
-            return;
-        }
-        // Global Command Palette (Ctrl+Shift+P) and Settings (Ctrl+,).
-        if let crate::keys::Key::Character(c) = key
+
+        // Explicitly permitted global overlay toggles (outside modals).
+        if let Key::Character(c) = key
             && ctrl
             && !alt
         {
@@ -87,15 +101,33 @@ impl App {
             if !self.shift && c == "," {
                 return self.act(Action::OpenSettings);
             }
+            if !self.shift && c.eq_ignore_ascii_case("f") && self.state.settings.open {
+                let _ = self.settings_find_key(key, ctrl, alt, self.shift);
+                crate::focus::sync_focus_midi_guard(self);
+                return;
+            }
         }
-        if self.command_palette_key(key, ctrl, alt, self.shift) {
+
+        // Held-key repeat filter: allow repeats for active text inputs, piano roll motion, and browser navigation.
+        if self.repeat
+            && !crate::focus::text_repeat_allowed(self, key, ctrl, alt)
+            && !(self.piano_keys() && crate::piano_tools::repeats(key, ctrl, alt, self.shift))
+            && !self.browser_repeats(key, ctrl, alt)
+        {
             return;
         }
-        // Keyboard navigation when a menu bar dropdown is open.
+
+        // Tier 2a: Focused text inputs own characters, arrows, Space, Backspace, Delete, and editing shortcuts.
+        if crate::focus::dispatch_active_text_key(self, key, ctrl, alt, self.shift) {
+            crate::focus::sync_focus_midi_guard(self);
+            return;
+        }
+
+        // Tier 2b: Open dropdown menus and popups intercept navigation & Escape ahead of workspace windows.
         if self.menu_key(key, ctrl, alt) {
+            crate::focus::sync_focus_midi_guard(self);
             return;
         }
-        use crate::keys::{Key, NamedKey};
         if matches!(key, Key::Named(NamedKey::Escape)) && self.cancel_timeline_selection() {
             return;
         }
@@ -122,15 +154,21 @@ impl App {
         {
             return;
         }
-        // The Remote control settings box takes Esc (drops it) and Enter (accepts).
-        if crate::remote_ui::is_open(&self.state) {
-            match key {
-                Key::Named(NamedKey::Escape) => self.state.link_box = None,
-                Key::Named(NamedKey::Enter) => self.link_accept(),
-                _ => {}
-            }
+
+        // Tier 3: Focused hosted plugin editor (Escape returns keyboard focus to workspace).
+        if matches!(key, Key::Named(NamedKey::Escape))
+            && !ctrl
+            && !alt
+            && self.release_hosted_keyboard()
+        {
+            crate::focus::sync_focus_midi_guard(self);
             return;
         }
+        if self.hosted_key(key, ctrl, alt) {
+            crate::focus::sync_focus_midi_guard(self);
+            return;
+        }
+
         // Ctrl+J: Multilink to controllers (spec: ui/remote-control.md §4).
         if let Key::Character(c) = key
             && ctrl
@@ -139,17 +177,6 @@ impl App {
             && c.eq_ignore_ascii_case("j")
         {
             return self.toggle_multilink();
-        }
-        // A held key repeats only the piano roll's moving and copying keys and the browser's Up / Down; every other key
-        // acts on its first press (switches would flicker on and off; spec: ui/piano-keys.md §4 rule 1).
-        if self.repeat
-            && !(self.piano_keys() && crate::piano_tools::repeats(key, ctrl, alt, self.shift))
-            && !self.browser_repeats(key, ctrl, alt)
-        {
-            return;
-        }
-        if self.hosted_key(key, ctrl, alt) {
-            return;
         }
         // Shift+Alt+G: Enable groups (spec: ui/enable-groups.md §1), everywhere the main window has the keyboard.
         if let Key::Character(c) = key
@@ -169,20 +196,10 @@ impl App {
         {
             return self.act(Action::MenuItem(0, views::menus::RECENT_PICK + n));
         }
-        if self.plugin_find_key(key, ctrl, alt, self.shift) {
-            return;
-        }
-        if self.settings_find_key(key, ctrl, alt, self.shift) {
-            return;
-        }
-        if self.state.perf.finding && self.perf_key(key, ctrl, alt, self.shift) {
-            return;
-        }
-        if crate::patterns::key(&mut self.state, key, ctrl, alt, self.shift) {
-            self.rack_pending();
-            return;
-        }
+
+        // Tier 4: Hovered/unfocused browser type-to-filter & navigation, plus global/theme undo shortcuts.
         if self.browser_key(key, ctrl, alt) {
+            crate::focus::sync_focus_midi_guard(self);
             return;
         }
         // While Settings > Theme is open, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo theme changes
@@ -251,10 +268,12 @@ impl App {
             return;
         }
         // The playlist's editing keys when it is in front (spec: ui/playlist.md §5).
-        if !detached_piano && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
+        if !detached_piano && !self.state.settings.open && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
             return;
         }
-        if let Some(cmd) = pattern_shortcut(key, ctrl, alt, self.shift) {
+        if !self.state.settings.open
+            && let Some(cmd) = pattern_shortcut(key, ctrl, alt, self.shift)
+        {
             if let Some(m) = self.pattern_cmd(cmd) {
                 self.state.message = Some(m);
             }
@@ -267,6 +286,13 @@ impl App {
             && !s.settings.open
             && s.playlist.edit.is_none()
             && crate::piano_tools::key(self, key, ctrl, alt)
+        {
+            return;
+        }
+        // Settings modal window blocks background transport/workspace shortcuts other than Escape & F-keys.
+        if self.state.settings.open
+            && matches!(key, Key::Named(NamedKey::Space) | Key::Character(_))
+            && !ctrl
         {
             return;
         }

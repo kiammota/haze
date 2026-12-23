@@ -288,7 +288,18 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
             let dx = r.right() - 10.0 - dw;
             ui.c.text_clip(small, dx, (r.cy() - slh / 2.0).round(), dw, t.text_dim, &detail);
             let nx = r.x + 27.0;
-            ui.c.text_clip(name_f, nx, (r.cy() - lh / 2.0).round(), dx - 10.0 - nx, ink, &e.label);
+            let hi = pal::highlight_indices(s, &e.label);
+            super::draw_highlighted_text(
+                ui.c,
+                name_f,
+                nx,
+                (r.cy() - lh / 2.0).round(),
+                dx - 10.0 - nx,
+                ink,
+                t.accent,
+                &e.label,
+                &hi,
+            );
         }
     }
 }

@@ -33,14 +33,28 @@ pub fn paint(ui: &mut Ui, s: &State) {
     }
     let t = ui.t;
     let (sw, sh) = ui.c.size();
-    // Subtle dimmer backdrop; clicking outside dismisses the Command Palette.
-    let screen = Rect::new(0.0, 0.0, sw, sh);
-    ui.hit(screen, Action::CmdPalette(PalCmd::Backdrop), "");
-    ui.c.fill_rect(screen, Color::rgb(0x000000).with_alpha(96));
-
     let entries = collect_entries(s, &p.query);
     let shown_rows = entries.len().min(VISIBLE_ROWS).max(1);
     let card = card_rect(s, shown_rows);
+
+    let open_u = s.motion.borrow().open_progress(crate::motion::Slot::CommandPalette);
+    let dim_alpha = (96.0 * open_u).round().clamp(0.0, 96.0) as u8;
+    // Subtle dimmer backdrop; clicking outside dismisses the Command Palette.
+    let screen = Rect::new(0.0, 0.0, sw, sh);
+    ui.hit(screen, Action::CmdPalette(PalCmd::Backdrop), "");
+    ui.c.fill_rect(screen, Color::rgb(0x000000).with_alpha(dim_alpha));
+    if open_u < 1.0 && !crate::anim::instant() && crate::anim::level() != crate::anim::Level::Off {
+        s.motion.borrow_mut().live(screen);
+    }
+
+    let draw = s.motion.borrow_mut().menu_begin(
+        ui.c,
+        crate::motion::Slot::CommandPalette,
+        crate::motion::key("command_palette"),
+        card,
+        (card.cx(), card.y + SEARCH_H * 0.5),
+        1.0,
+    );
 
     // Depth shadow + crisp Ableton-inspired shell.
     ui.c.fill_rrect(card.outset(6.0), 10.0, Color::rgb(0x000000).with_alpha(56));
@@ -92,11 +106,21 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let div_y = card.y + SEARCH_H;
     ui.c.fill_rect(Rect::new(card.x + 1.0, div_y, card.w - 2.0, 1.0), t.window_border.mix(t.window_body, 0.5));
 
-    // Ranked results list.
+    // Ranked results list with smooth query transition + selection glide.
     let ly0 = div_y + 4.0;
     let total = entries.len();
     let scroll = total > VISIBLE_ROWS;
     let rw = card.w - 16.0 - if scroll { 10.0 } else { 0.0 };
+    let list_area = Rect::new(card.x + 4.0, ly0 - 2.0, card.w - 8.0, shown_rows as f32 * ROW_H + 6.0);
+    let pane_draw = s.motion.borrow_mut().transition_begin(
+        ui.c,
+        crate::motion::key("cmd_pal_results"),
+        crate::motion::key(&p.query),
+        1.0,
+        list_area,
+        std::time::Duration::from_millis(105),
+        5.0,
+    );
     if entries.is_empty() {
         let er = Rect::new(card.x + 12.0, ly0, rw, ROW_H);
         ui.c.text_center(Font::new(13), er, t.text_dim, "No matching commands, settings, or plugins");
@@ -108,16 +132,31 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let tlh = ui.c.line_height(title_f);
         let slh = ui.c.line_height(sub_f);
 
+        let sel_target = (p.selected >= top && p.selected < top + VISIBLE_ROWS)
+            .then(|| Rect::new(card.x + 8.0, ly0 + (p.selected - top) as f32 * ROW_H, rw, ROW_H - 2.0));
+        if let Some(sel_bar) = s.motion.borrow_mut().glide(
+            crate::motion::Slot::CommandPalette,
+            crate::motion::key(("cmd_pal_sel", top)),
+            sel_target,
+            list_area,
+        ) {
+            ui.c.fill_rrect(sel_bar, 4.0, t.accent.with_alpha(44));
+            ui.c.fill_rect(Rect::new(sel_bar.x, sel_bar.y + 4.0, 2.5, sel_bar.h - 8.0), t.accent);
+        }
+
         for (offset, entry) in entries.iter().enumerate().skip(top).take(VISIBLE_ROWS) {
             let ry = ly0 + (offset - top) as f32 * ROW_H;
             let rr = Rect::new(card.x + 8.0, ry, rw, ROW_H - 2.0);
             let selected = offset == p.selected;
             let hov = ui.hit(rr, Action::CmdPalette(PalCmd::Row(offset)), entry.subtitle.clone());
-            if selected {
-                ui.c.fill_rrect(rr, 4.0, t.accent.with_alpha(44));
-                ui.c.fill_rect(Rect::new(rr.x, rr.y + 4.0, 2.5, rr.h - 8.0), t.accent);
-            } else if hov {
-                ui.c.fill_rrect(rr, 4.0, t.window_border.with_alpha(42));
+            let hfade = s.motion.borrow_mut().hover_timed(
+                crate::motion::key(("cmd_pal_hov", offset)),
+                hov && !selected,
+                rr,
+                (0.06, 0.12),
+            );
+            if !selected && hfade > 0.01 {
+                ui.c.fill_rrect(rr, 4.0, t.window_border.with_alpha((44.0 * hfade).round() as u8));
             }
 
             // Category tag pill.
@@ -146,11 +185,42 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
             let tx = tag_r.right() + 10.0;
             let avail = (right_edge - tx).max(20.0);
+            let title_col = if selected { t.glyph } else { t.text };
             if entry.subtitle.is_empty() {
-                ui.c.text_clip(title_f, tx, (rr.cy() - tlh / 2.0).round(), avail, if selected { t.glyph } else { t.text }, &entry.label);
+                super::draw_highlighted_text(
+                    ui.c,
+                    title_f,
+                    tx,
+                    (rr.cy() - tlh / 2.0).round(),
+                    avail,
+                    title_col,
+                    t.accent,
+                    &entry.label,
+                    &entry.label_indices,
+                );
             } else {
-                ui.c.text_clip(title_f, tx, rr.y + 3.0, avail, if selected { t.glyph } else { t.text }, &entry.label);
-                ui.c.text_clip(sub_f, tx, rr.y + 18.0 + (12.0 - slh).max(0.0) * 0.2, avail, t.text_dim, &entry.subtitle);
+                super::draw_highlighted_text(
+                    ui.c,
+                    title_f,
+                    tx,
+                    rr.y + 3.0,
+                    avail,
+                    title_col,
+                    t.accent,
+                    &entry.label,
+                    &entry.label_indices,
+                );
+                super::draw_highlighted_text(
+                    ui.c,
+                    sub_f,
+                    tx,
+                    rr.y + 18.0 + (12.0 - slh).max(0.0) * 0.2,
+                    avail,
+                    t.text_dim,
+                    t.accent.mix(t.text_dim, 0.25),
+                    &entry.subtitle,
+                    &entry.sub_indices,
+                );
             }
         }
         if scroll {
@@ -166,6 +236,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             );
         }
     }
+    crate::motion::Motion::transition_end(ui.c, pane_draw);
 
     // Footer bar.
     let fy = card.bottom() - FOOT_H;
@@ -176,4 +247,5 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let matches_txt = if total == 1 { "1 match".to_string() } else { format!("{total} matches") };
     ui.c.text(foot_f, card.x + 12.0, fty, t.text_dim, &matches_txt);
     ui.c.text_right(foot_f, card.right() - 12.0, fty, t.text_dim, "Up/Down Navigate   Enter Run   Esc Close");
+    crate::motion::Motion::menu_end(ui.c, draw);
 }

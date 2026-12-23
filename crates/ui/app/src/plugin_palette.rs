@@ -182,23 +182,21 @@ fn format_text(e: &Entry) -> &'static str {
     e.format.as_str()
 }
 
-/// How well `e` matches the search (§6.3): `None` when a word is missing; else 0 (the label starts with the text) to 3
-/// (only another field holds it).
-fn rank(e: &Entry, effect: bool, q: &str, words: &[&str]) -> Option<u8> {
-    let label = e.label.to_lowercase();
-    let fields = [label.as_str(), &e.vendor.to_lowercase(), &category_text(e, effect).to_lowercase(), format_text(e)];
-    if !words.iter().all(|w| fields.iter().any(|f| f.contains(w))) {
-        return None;
+fn rank(e: &Entry, effect: bool, pq: &crate::fuzzy::PreparedQuery) -> Option<i32> {
+    let title = crate::fuzzy::PreparedText::new(&e.label);
+    let vendor = crate::fuzzy::PreparedText::new(&e.vendor);
+    let cat_s = if e.category == db::OTHER { "" } else { category_text(e, effect) };
+    let cat = crate::fuzzy::PreparedText::new(cat_s);
+    let fmt = crate::fuzzy::PreparedText::new(format_text(e));
+    crate::fuzzy::match_fields(pq, &title, &[&vendor, &cat, &fmt]).map(|m| m.score)
+}
+
+/// Matched Unicode character indices for `label` given the current Plugin Palette query.
+pub fn highlight_indices(s: &State, label: &str) -> Vec<usize> {
+    if s.palette.query.trim().is_empty() {
+        return Vec::new();
     }
-    Some(if label.starts_with(q) {
-        0
-    } else if label.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(q)) {
-        1
-    } else if label.contains(q) {
-        2
-    } else {
-        3
-    })
+    crate::fuzzy::fuzzy_match(&s.palette.query, label, "").map_or_else(Vec::new, |m| m.title_indices)
 }
 
 /// The list's rows (§6.2, §6.3).
@@ -206,21 +204,20 @@ pub fn rows(s: &State) -> Vec<Row> {
     let p = &s.palette;
     let (gens, fx) = shown_kinds(p);
     let lists = &s.plugdb.lists;
-    let q = p.query.trim().to_lowercase();
-    if !q.is_empty() {
-        let words: Vec<&str> = q.split_whitespace().collect();
-        let mut hits: Vec<(u8, bool, String, Row)> = Vec::new();
+    let pq = crate::fuzzy::PreparedQuery::new(&p.query);
+    if !pq.is_empty() {
+        let mut hits: Vec<(i32, bool, String, Row)> = Vec::new();
         for (effect, list, on) in [(false, &lists.gens, gens), (true, &lists.fx, fx)] {
             if !on {
                 continue;
             }
             for (at, e) in list.iter().enumerate() {
-                if let Some(r) = rank(e, effect, &q, &words) {
-                    hits.push((r, !e.favorite, e.label.to_lowercase(), Row::Plugin { effect, at }));
+                if let Some(sc) = rank(e, effect, &pq) {
+                    hits.push((sc, e.favorite, e.label.to_lowercase(), Row::Plugin { effect, at }));
                 }
             }
         }
-        hits.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
+        hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)).then_with(|| a.2.cmp(&b.2)));
         if hits.is_empty() {
             return vec![Row::Note("No plugin matches")];
         }
@@ -413,6 +410,9 @@ impl App {
         let s = &mut self.state;
         s.menu_open = None;
         s.playlist.popup = None;
+        s.settings.open = false;
+        s.settings.finding = false;
+        s.plugdb.finding = false;
         let work = s.work_rect();
         let h = height(work.h);
         let x = at.0.min(work.right() - W).max(work.x);
@@ -426,6 +426,7 @@ impl App {
         p.query_anchor = None;
         reset(s);
         s.raise(Win::PluginPalette);
+        crate::focus::sync_focus_midi_guard(self);
         self.invalidate();
     }
 

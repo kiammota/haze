@@ -206,36 +206,57 @@ impl App {
             }
             Action::GlobalSnapToggle => s.message = Some(crate::snap::toggle(s)),
             Action::Menu(i) => {
+                crate::focus::blur_inline_text_inputs_except(self, None);
+                let s = &mut self.state;
                 s.pat_ui.menu_at = None;
                 s.menu_open = if s.menu_open == Some(i) { None } else { Some(i) };
                 s.menu_sub = None;
                 s.menu_sel = None;
+                crate::focus::sync_focus_midi_guard(self);
             }
             Action::MenuItem(m, i) => {
                 s.menu_open = None;
                 s.menu_sub = None;
                 s.menu_sel = None;
                 self.menu_item(m, i);
+                crate::focus::sync_focus_midi_guard(self);
             }
             Action::MenuSub(m, i) => self.open_menu_sub(m, i),
             Action::OpenSettings => {
+                crate::focus::blur_inline_text_inputs_except(self, None);
                 if self.state.settings.open {
                     self.state.settings.open = false;
+                    self.state.settings.finding = false;
+                    self.state.plugdb.finding = false;
                 } else {
                     self.open_settings(views::settings::GENERAL);
                 }
+                crate::focus::sync_focus_midi_guard(self);
             }
             Action::CommandPalette => self.toggle_command_palette(),
-            Action::CmdPalette(p) => return self.command_palette_act(p),
+            Action::CmdPalette(p) => {
+                self.command_palette_act(p);
+                crate::focus::sync_focus_midi_guard(self);
+                return;
+            }
             // Show a hidden window, bring a covered one to the front, hide one already in front
             // (spec: ui/channel-rack.md §5).
             Action::ToggleWin(Win::Browser) => {
                 s.show_browser = !s.show_browser;
                 if !s.show_browser {
+                    s.browser_search_focus = false;
+                    s.browser_search_anchor = None;
                     self.stop_browser_preview();
                 }
+                crate::focus::sync_focus_midi_guard(self);
             }
-            Action::ToggleWin(Win::Perf) => self.toggle_perf(),
+            Action::ToggleWin(Win::Perf) => {
+                self.toggle_perf();
+                if !self.state.shown(Win::Perf) {
+                    self.state.perf.finding = false;
+                }
+                crate::focus::sync_focus_midi_guard(self);
+            }
             Action::ToggleWin(Win::Tapper) => self.toggle_tapper(),
             Action::ToggleWin(Win::Touch) => self.toggle_touch(),
             Action::ToggleWin(w) => {

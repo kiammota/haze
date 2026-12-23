@@ -68,6 +68,7 @@ impl App {
                     self.drag = Some(Drag::BrowserSearchSelect { anchor });
                 }
                 self.invalidate();
+                crate::focus::sync_focus_midi_guard(self);
                 return true;
             }
             // The cross that stands in for the magnifier while there is text (spec §5).

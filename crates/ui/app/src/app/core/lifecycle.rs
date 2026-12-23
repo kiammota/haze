@@ -242,6 +242,7 @@ impl App {
             drop_generation: 0,
             deferred_drop_results: Vec::new(),
             monitor_dirty: false,
+            focus_guard: None,
         };
         // The snap settings are program settings, kept in the user folder (spec: ui/global-snap.md §6).
         let snap = crate::snap::load();

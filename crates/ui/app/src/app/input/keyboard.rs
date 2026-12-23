@@ -76,27 +76,16 @@ impl App {
             }
             return true;
         }
-        // A playlist text box (track / marker name, point value) takes the letters.
-        if pressed
-            && (self.modal_open()
-                || self.state.playlist.edit.is_some()
-                || self.state.plugdb.finding
-                || self.state.pat_ui.name_box.is_some()
-                || self.state.pat_ui.confirm
-                || self.browser_takes_typing()
-                || self.state.perf.finding
-                || crate::plugin_palette::has_keys(&self.state))
-        {
-            return false;
-        }
-        // So does a box of the settings window's Info page, and a browser folder cell.
-        if pressed && (self.info_editing() || self.folder_cell_editing() || self.name_editing()) {
-            return false;
-        }
-        // An editor may want shortcuts without editing text. In that case the
-        // computer piano still owns its note keys. Releases always pass through.
-        if pressed && self.focused_hosted_text() {
-            return false;
+        if pressed {
+            crate::focus::sync_focus_midi_guard(self);
+            if !crate::focus::allows_typing_midi(self) {
+                return false;
+            }
+            // An editor may want shortcuts without editing text. In that case the
+            // computer piano still owns its note keys. Releases always pass through.
+            if self.focused_hosted_text() {
+                return false;
+            }
         }
         if !pressed {
             if let Some(i) = self.perf_typed.iter().position(|h| h.0 == code) {
@@ -289,7 +278,7 @@ impl App {
     /// The piano roll gets the editing keys: it is shown, no menu, popup, Settings or playlist text box is open,
     /// and (unless its own detached surface has focus) neither the channel rack, mixer, events editor nor playlist
     /// is in front of it (`App::key` asks those first).
-    pub(in crate::app) fn piano_keys(&self) -> bool {
+    pub(crate) fn piano_keys(&self) -> bool {
         let s = &self.state;
         s.shown(Win::PianoRoll)
             && s.menu_open.is_none()

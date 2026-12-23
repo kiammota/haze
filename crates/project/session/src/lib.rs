@@ -33,6 +33,7 @@ pub mod export;
 pub mod factory_folder;
 pub mod flam;
 pub mod flip;
+pub mod fuzzy;
 pub mod history;
 pub mod haze_kits;
 pub mod icon;

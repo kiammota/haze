@@ -447,6 +447,7 @@ impl Runtime {
         let (key, c, alt) = (&crate::winit_keys::key(&event.logical_key), ctrl(self.mods), self.mods.alt_key());
         let tools = (self.app.state.piano.tool, self.app.state.playlist.tool);
         self.app.key_on(self.key_on, key, c, alt);
+        window.set_ime_allowed(self.app.ime_allowed());
         self.dispatch_clipboard_requests(self.key_on);
         if tools != (self.app.state.piano.tool, self.app.state.playlist.tool) {
             self.sync_tool_cursors(window);

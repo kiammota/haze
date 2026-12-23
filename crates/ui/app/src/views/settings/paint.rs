@@ -9,6 +9,14 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let st = &s.settings;
     let r = rect(s);
     let t = ui.t;
+    let draw = s.motion.borrow_mut().menu_begin(
+        ui.c,
+        crate::motion::Slot::Settings,
+        crate::motion::key("settings_window"),
+        r,
+        (r.cx(), r.y + HEADER_H * 0.5),
+        1.0,
+    );
     ui.hit(r, Action::Settings(SAct::Body), "");
     // Frame & backdrop using semantic palette colors.
     ui.c.fill_rrect(r.outset(5.0), 8.0, t.window_border.with_alpha(65));
@@ -97,20 +105,45 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
     let searching = !st.find.trim().is_empty();
     let cat_font = Font::new(13);
+    let about_r = Rect::new(side.x + 8.0, side.bottom() - 40.0, side.w - 16.0, 30.0);
+    let nav_target = if searching {
+        None
+    } else if st.tab == ABOUT {
+        Some(about_r)
+    } else if st.tab < TABS.len() {
+        Some(Rect::new(side.x + 8.0, side.y + 10.0 + st.tab as f32 * 36.0, side.w - 16.0, 32.0))
+    } else {
+        None
+    };
+    if let Some(nav) = s.motion.borrow_mut().glide(
+        crate::motion::Slot::Settings,
+        crate::motion::key("settings_nav"),
+        nav_target,
+        side,
+    ) {
+        ui.c.fill_rrect(nav, 4.0, t.accent.with_alpha(38));
+        ui.c.fill_rrect(Rect::new(nav.x, nav.y + 6.0, 3.0, nav.h - 12.0), 1.5, t.accent);
+    }
+
     for (i, &(label, desc, _)) in TABS.iter().enumerate() {
         let tr = Rect::new(side.x + 8.0, side.y + 10.0 + i as f32 * 36.0, side.w - 16.0, 32.0);
         let hov = ui.hit(tr, Action::Settings(SAct::Tab(i)), desc);
         let on = !searching && st.tab == i;
-        if on {
-            ui.c.fill_rrect(tr, 4.0, t.accent.with_alpha(38));
-            ui.c.fill_rrect(Rect::new(tr.x, tr.y + 6.0, 3.0, tr.h - 12.0), 1.5, t.accent);
-        } else if hov {
-            ui.c.fill_rrect(tr, 4.0, t.window_border.with_alpha(45));
+        let hfade = s.motion.borrow_mut().hover_timed(
+            crate::motion::key(("settings_tab_hov", i)),
+            hov && !on,
+            tr,
+            (0.07, 0.14),
+        );
+        if !on && hfade > 0.01 {
+            ui.c.fill_rrect(tr, 4.0, t.window_border.with_alpha((46.0 * hfade).round() as u8));
         }
         let fg = if on {
             t.glyph
         } else if hov {
             t.text
+        } else if hfade > 0.01 {
+            t.text_dim.mix(t.text, hfade)
         } else {
             t.text_dim
         };
@@ -118,19 +151,27 @@ pub fn paint(ui: &mut Ui, s: &State) {
     }
 
     // Sidebar footer: About Haze (accessible without crowding the 8 primary categories).
-    let about_r = Rect::new(side.x + 8.0, side.bottom() - 40.0, side.w - 16.0, 30.0);
     ui.c.fill_rect(Rect::new(side.x + 12.0, about_r.y - 8.0, side.w - 24.0, 1.0), divider);
     let ahov = ui.hit(about_r, Action::Settings(SAct::Tab(ABOUT)), "About Haze & licence");
     let aon = !searching && st.tab == ABOUT;
-    if aon {
-        ui.c.fill_rrect(about_r, 4.0, t.accent.with_alpha(38));
-        ui.c.fill_rrect(Rect::new(about_r.x, about_r.y + 6.0, 3.0, about_r.h - 12.0), 1.5, t.accent);
-    } else if ahov {
-        ui.c.fill_rrect(about_r, 4.0, t.window_border.with_alpha(45));
+    let ahfade = s.motion.borrow_mut().hover_timed(
+        crate::motion::key("settings_about_hov"),
+        ahov && !aon,
+        about_r,
+        (0.07, 0.14),
+    );
+    if !aon && ahfade > 0.01 {
+        ui.c.fill_rrect(about_r, 4.0, t.window_border.with_alpha((46.0 * ahfade).round() as u8));
     }
-    ui.c.text_mid(Font::new(12), about_r.x + 12.0, about_r.cy(), if aon || ahov { t.text } else { t.text_dim }, "About Haze");
+    ui.c.text_mid(
+        Font::new(12),
+        about_r.x + 12.0,
+        about_r.cy(),
+        if aon || ahov { t.text } else { t.text_dim.mix(t.text, ahfade) },
+        "About Haze",
+    );
 
-    // Main content pane.
+    // Main content pane with smooth category / search transitions.
     let feedback_h = if st.feedback.is_some() { 28.0 } else { 0.0 };
     let area = Rect::new(
         r.x + SIDEBAR_W + 1.0,
@@ -141,6 +182,16 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let groups = matching_groups(s);
     let total = content_h(s);
     let scroll = st.scroll.min((total - area.h).max(0.0)).max(0.0);
+    let pane_tok = crate::motion::key((st.tab, st.find.trim()));
+    let pane_draw = s.motion.borrow_mut().transition_begin(
+        ui.c,
+        crate::motion::key("settings_pane"),
+        pane_tok,
+        1.0,
+        area,
+        std::time::Duration::from_millis(125),
+        7.0,
+    );
     ui.c.push_clip(area);
     let mut y = area.y + 10.0 - scroll;
     if groups.is_empty() && searching {
@@ -162,6 +213,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
         }
     }
     ui.c.pop_clip();
+    crate::motion::Motion::transition_end(ui.c, pane_draw);
 
     if total > area.h {
         let track = Rect::new(area.right() - 10.0, area.y + 6.0, 6.0, area.h - 12.0);
@@ -170,10 +222,20 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
     if let Some(msg) = st.feedback.as_deref() {
         let bar = Rect::new(area.x, area.bottom(), area.w, feedback_h);
+        let fb_draw = s.motion.borrow_mut().transition_begin(
+            ui.c,
+            crate::motion::key("settings_feedback"),
+            crate::motion::key(msg),
+            -1.0,
+            bar,
+            std::time::Duration::from_millis(140),
+            5.0,
+        );
         ui.c.fill_rect(bar, t.sunken.mix(t.window_body, 0.35));
         ui.c.fill_rect(Rect::new(bar.x, bar.y, bar.w, 1.0), divider);
         ui.c.fill_circle(bar.x + 18.0, bar.cy(), 3.5, t.accent);
         ui.c.text_clip(Font::new(12), bar.x + 28.0, bar.y + 6.0, bar.w - 38.0, t.text, msg);
+        crate::motion::Motion::transition_end(ui.c, fb_draw);
     }
 
     if let Some(p) = st.picker.as_ref().filter(|_| st.tab == APPEARANCE) {
@@ -185,6 +247,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
     if let Some(e) = s.midi.curve.as_ref().filter(|_| st.tab == MIDI) {
         crate::views::midi_page::paint_curve(ui, e, r);
     }
+    crate::motion::Motion::menu_end(ui.c, draw);
 }
 
 /// The name panel over Appearance > Themes: a title, the name box (not for Delete), OK and Cancel.
@@ -334,7 +397,23 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
     if !gr.title.is_empty() {
         let f = Font::new(13).bold();
         let tw = ui.c.text_width(f, gr.title);
-        ui.c.text(f, r.x + 12.0, r.y + 6.0, t.accent, gr.title);
+        if !s.settings.find.trim().is_empty() {
+            let pq = crate::fuzzy::PreparedQuery::new(&s.settings.find);
+            let indices = crate::fuzzy::match_query(&pq, gr.title, "").map_or_else(Vec::new, |m| m.title_indices);
+            crate::views::draw_highlighted_text(
+                ui.c,
+                f,
+                r.x + 12.0,
+                r.y + 6.0,
+                (r.w - 96.0).max(40.0),
+                t.accent,
+                t.glyph,
+                gr.title,
+                &indices,
+            );
+        } else {
+            ui.c.text(f, r.x + 12.0, r.y + 6.0, t.accent, gr.title);
+        }
         if !gr.note.is_empty() {
             ui.c.text(Font::new(12), r.x + 20.0 + tw, r.y + 7.0, t.text_dim, gr.note);
         }

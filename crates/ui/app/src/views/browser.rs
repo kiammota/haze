@@ -474,7 +474,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             continue;
         }
         let label = if row.path.is_some() { middle_cut(ui, f, &row.label, w) } else { row.label.clone() };
-        ui.c.text_clip(f, x + 25.0, ty, w, c, &label);
+        if !s.browser_search.trim().is_empty() && label == row.label {
+            let pq = crate::fuzzy::PreparedQuery::new(&s.browser_search);
+            let hi = crate::fuzzy::match_query(&pq, &label, "").map_or_else(Vec::new, |m| m.title_indices);
+            super::draw_highlighted_text(ui.c, f, x + 25.0, ty, w, c, t.accent, &label, &hi);
+        } else {
+            ui.c.text_clip(f, x + 25.0, ty, w, c, &label);
+        }
     }
     *s.browser_marquee.borrow_mut() = marquee;
     let indexing = opt(s, OPT_INDEX) && s.browser_index.building();
