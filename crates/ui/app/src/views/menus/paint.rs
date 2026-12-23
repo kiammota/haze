@@ -75,7 +75,7 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
     let (ax, ay) = match (menu == PROJECT_MENU, s.pat_ui.menu_at) {
         (true, Some(at)) => at,
         _ => {
-            let at = super::super::band_rect(s, Rect::new(x0 - 6.0, 78.0, 0.0, 0.0));
+            let at = super::super::band_rect(s, Rect::new(x0, MENU_BAR_HOME.bottom() + 1.0, 0.0, 0.0));
             (at.x, at.y)
         }
     };

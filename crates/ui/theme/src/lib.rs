@@ -284,7 +284,7 @@ tokens! {
     grid_gap = 0x1a1e1f, "Gap between playlist tracks / beat lines.";
     grid_bar = 0x0b0e11, "Bar lines.";
     scrollbar = 0x232729, "Scroll bar track.";
-    playhead = 0x9fe05a, "Playback position line.";
+    playhead = 0xf5b338, "Playback position line.";
     mixer_bg = 0x232527, "Mixer strip area.";
     mixer_strip = 0x25282b, "Mixer strip body.";
     mixer_strip_dark = 0x1d1f22, "Fader well / strip lower body.";

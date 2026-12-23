@@ -140,7 +140,21 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         .iter()
         .map(|m| (m.position, super::super::playlist::marker_label(m)))
         .collect();
-    ruler(ui, &l, &g, range, s.session.pat_pos, &markers);
+    let active_head = if !f.playing {
+        None
+    } else if f.song {
+        piano::pattern_tick_in_song(&s.session, f.tick)
+    } else {
+        Some(f.tick)
+    };
+    let ruler_tick = active_head
+        .or_else(|| {
+            (!f.playing && s.song_mode())
+                .then(|| piano::pattern_tick_in_song(&s.session, f64::from(s.session.song_pos)))
+                .flatten()
+        })
+        .unwrap_or_else(|| f64::from(s.session.pat_pos));
+    ruler(ui, &l, &g, range, ruler_tick as f32, active_head.is_some(), &markers);
     // Lit keys: the one held with the mouse and this channel's notes playing now (§4).
     let mut lit: Vec<i32> = s.piano.held.into_iter().collect();
     lit.extend(s.piano.typed.iter().filter(|&&(c, _)| Some(c) == ch).map(|&(_, k)| k));
@@ -288,31 +302,29 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
         None => {}
     }
-    // Playhead: the pattern's own in pattern mode; in song mode where the song is in this pattern, while a clip of
-    // it plays there.
-    let head = if !f.playing {
-        None
-    } else if f.song {
-        piano::pattern_tick_in_song(&s.session, f.tick)
-    } else {
-        Some(f.tick)
-    };
-    if let Some(tick) = head {
+    // Canonical playhead: identical asset across playlist, piano roll, and previews.
+    if let Some(tick) = active_head {
         let x = g.x_of(tick as f32);
-        ui.c.fill_rect(Rect::new(x, l.grid.y, 1.5, l.grid.h), t.playhead);
-    } else if let Some(tick) = (!f.playing && s.song_mode())
-        .then(|| piano::pattern_tick_in_song(&s.session, f64::from(s.session.song_pos)))
-        .flatten()
-    {
-        // Stopped in song mode on a place where this pattern plays: a grey line there.
-        let x = g.x_of(tick as f32).round();
-        ui.c.fill_rect(Rect::new(x - 1.0, l.grid.y, 3.0, l.grid.h), ui.t.s(0x38373b));
-        ui.c.fill_rect(Rect::new(x, l.grid.y, 1.0, l.grid.h), ui.t.s(0x53585c));
+        ui::kit::playhead::draw_line(
+            ui.c,
+            t,
+            x,
+            l.grid.y,
+            l.grid.bottom(),
+            true,
+            ui::kit::playhead::phase(tick),
+        );
     } else if !f.playing {
-        // Stopped: a grey line at the play-start marker (§10).
-        let x = g.x_of(s.session.pat_pos as f32).round();
-        ui.c.fill_rect(Rect::new(x - 1.0, l.grid.y, 3.0, l.grid.h), ui.t.s(0x38373b));
-        ui.c.fill_rect(Rect::new(x, l.grid.y, 1.0, l.grid.h), ui.t.s(0x53585c));
+        let x = g.x_of(ruler_tick as f32);
+        ui::kit::playhead::draw_line(
+            ui.c,
+            t,
+            x,
+            l.grid.y,
+            l.grid.bottom(),
+            false,
+            ui::kit::playhead::phase(ruler_tick),
+        );
     }
     ui.c.pop_clip();
 

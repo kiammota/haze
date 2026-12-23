@@ -300,9 +300,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     // Playhead. Keep the stopped song position visible in both PAT and SONG modes. While a song is playing, the
     // transport tick takes over from the stored position.
-    let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
-    let x = g.x_of(tick);
-    ui.c.fill_rect(pixel_rect(x - 1.0, x + 1.0, grid.y, grid.bottom(), scale), t.playhead);
+    let playing_song = f.playing && f.song;
+    let tick = if playing_song { f.tick } else { f64::from(s.session.song_pos) };
+    let x = g.x_of(tick as f32);
+    ui::kit::playhead::draw_line(
+        ui.c,
+        t,
+        x,
+        grid.y,
+        grid.bottom(),
+        playing_song,
+        ui::kit::playhead::phase(tick),
+    );
     if let Some(clip) = f.clip_gain_drag
         && let Some(c) = pl::clips(&s.session).get(clip)
     {

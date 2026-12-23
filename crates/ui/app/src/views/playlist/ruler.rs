@@ -72,37 +72,12 @@ pub(super) fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &Fr
         pixel_rect(ruler.x, ruler.right(), ruler.bottom() - 1.0 / scale, ruler.bottom(), scale),
         t.grid_gap.with_alpha(180),
     );
-    // Song position: a bold handle on the playhead while playing the song, else on the start position (§7).
-    let tick = if f.playing && f.song { f.tick as f32 } else { s.session.song_pos as f32 };
+    // Song position: canonical playhead head on the active tick while playing, else on the start position (§7).
+    let active = f.playing && f.song;
+    let tick = if active { f.tick as f32 } else { s.session.song_pos as f32 };
     let x = g.x_of(tick);
-    playhead_handle(ui, x, ruler.y + 1.0 / scale, t.playhead);
+    ui::kit::playhead::draw_head(ui.c, t, x, ruler.y + 1.0 / scale, active);
     ui.c.pop_clip();
-}
-
-/// A square-shouldered, down-pointing playhead handle with a dark rim.
-fn playhead_handle(ui: &mut Ui, x: f32, y: f32, color: Color) {
-    let scale = ui.c.scale();
-    let point = |dx: f32, dy: f32| (pixel_snap(x + dx, scale), pixel_snap(y + dy, scale));
-    let rim = [
-        point(-7.0, 0.0),
-        point(7.0, 0.0),
-        point(7.0, 6.0),
-        point(3.0, 6.0),
-        point(0.0, 10.0),
-        point(-3.0, 6.0),
-        point(-7.0, 6.0),
-    ];
-    let face = [
-        point(-5.0, 1.0),
-        point(5.0, 1.0),
-        point(5.0, 5.0),
-        point(2.0, 5.0),
-        point(0.0, 8.0),
-        point(-2.0, 5.0),
-        point(-5.0, 5.0),
-    ];
-    ui.c.fill_polygon(&rim, ui.t.s(0x0b1114));
-    ui.c.fill_polygon(&face, color);
 }
 
 /// Label every n bars so numbers stay clean and never crowd at low zoom.

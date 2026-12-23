@@ -251,29 +251,57 @@ pub use paint::*;
 /// Clean non-condensed menu bar font (Ableton Live-inspired clarity).
 pub const BAR_FONT: Font = Font::new(13);
 
-/// Menu bar item layout: (x0, x1, font_size) across the 6 top-level menus inside `Panel::Menu` (`x: 8..292`).
-/// Computes natural widths first and distributes balanced spacing so labels never look cramped or condensed.
-pub fn bar_layout(c: &mut ui::Canvas) -> [(f32, f32, f32); 6] {
-    const START: f32 = 10.0;
-    const END: f32 = 290.0;
-    const DEFAULT_GAP: f32 = 18.0;
-    let mut out = [(0.0, 0.0, f32::from(BAR_FONT.size)); 6];
-    for size in [BAR_FONT.size, 12] {
+/// Home rectangle of the menu bar container inside `Panel::Menu`.
+pub const MENU_BAR_HOME: Rect = Rect::new(4.0, 45.0, 292.0, 32.0);
+
+/// Anchors the 6 top-level menu buttons symmetrically inside `container`, returning `(button_rect, font_size)`
+/// for each menu item. Padding and vertical alignment are derived directly from `container` rather than fixed pixels.
+pub fn bar_layout_in(c: &mut ui::Canvas, container: Rect) -> [(Rect, f32); 6] {
+    const PAD_X: f32 = 4.0;
+    const PAD_Y: f32 = 3.0;
+    const ITEM_GAP: f32 = 2.0;
+    let inner_x = container.x + PAD_X;
+    let inner_w = (container.w - PAD_X * 2.0).max(0.0);
+    let btn_y = container.y + PAD_Y;
+    let btn_h = (container.h - PAD_Y * 2.0).max(16.0);
+
+    let mut chosen_size = BAR_FONT.size;
+    let mut widths = [0.0_f32; 6];
+    for size in [BAR_FONT.size, 12, 11] {
         let f = Font::new(size);
-        let widths: [f32; 6] = std::array::from_fn(|i| c.text_width(f, MENUS[i].title));
-        let sum: f32 = widths.iter().sum();
-        let avail = (END - START - sum).max(0.0);
-        let gap = (avail / 5.0).min(DEFAULT_GAP);
-        let mut x = START;
-        for (i, w) in widths.into_iter().enumerate() {
-            out[i] = (x, x + w, f32::from(size));
-            x += w + gap;
-        }
-        if x - gap <= END + 0.5 {
+        widths = std::array::from_fn(|i| c.text_width(f, MENUS[i].title));
+        chosen_size = size;
+        let min_need: f32 = widths.iter().sum::<f32>() + 6.0 * 8.0 + 5.0 * ITEM_GAP;
+        if min_need <= inner_w + 0.5 {
             break;
         }
     }
+
+    let text_sum: f32 = widths.iter().sum();
+    let total_gaps = ITEM_GAP * 5.0;
+    let extra_per_item = ((inner_w - text_sum - total_gaps) / 6.0).max(4.0);
+
+    let mut out = [(Rect::new(0.0, 0.0, 0.0, 0.0), f32::from(chosen_size)); 6];
+    let mut x = inner_x;
+    for (i, w) in widths.into_iter().enumerate() {
+        let cell_w = if i == 5 {
+            (inner_x + inner_w - x).max(w + 4.0)
+        } else {
+            (w + extra_per_item).round()
+        };
+        out[i] = (Rect::new(x, btn_y, cell_w, btn_h), f32::from(chosen_size));
+        x += cell_w + ITEM_GAP;
+    }
     out
+}
+
+/// Menu bar item layout: `(text_x0, text_x1, font_size)` in home coordinates for compatibility with dropdown placement.
+pub fn bar_layout(c: &mut ui::Canvas) -> [(f32, f32, f32); 6] {
+    let items = bar_layout_in(c, MENU_BAR_HOME);
+    std::array::from_fn(|i| {
+        let (r, size) = items[i];
+        (r.x, r.right(), size)
+    })
 }
 
 /// Whether an entry does something in this build.

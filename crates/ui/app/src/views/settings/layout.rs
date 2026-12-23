@@ -12,12 +12,10 @@ pub(super) fn row_h(r: &Row) -> f32 {
         Row::Buttons(..) => 36.0,
         Row::Slider(..) | Row::Ppi => 28.0,
         Row::List(c, _, n) => (if c.iter().any(|c| !c.0.is_empty()) { 18.0 } else { 0.0 }) + 17.0 * *n as f32 + 10.0,
-        Row::Text(_, dim) => {
-            if *dim {
-                16.0
-            } else {
-                20.0
-            }
+        Row::Text(text, dim) => {
+            let lines = text_lines(text);
+            let per = if *dim { 16.0 } else { 18.0 };
+            lines as f32 * per + 4.0
         }
         Row::Big(_) => 28.0,
         Row::Tiles(_, t, _) => t.len().div_ceil(TILES_PER_ROW) as f32 * TILE_PITCH_Y + 4.0,
@@ -46,6 +44,37 @@ pub(super) fn row_h(r: &Row) -> f32 {
         Row::ShortcutItem(_) => 29.0,
         Row::ShortcutRef(..) => 24.0,
     }
+}
+
+/// Conservative line count estimate for a `Row::Text` inside a `GW`-wide settings card (`GW - 24` px).
+/// Keeps wrapped status lines from overflowing the card or colliding with following rows.
+pub(super) fn text_lines(text: &str) -> usize {
+    if text.is_empty() {
+        return 1;
+    }
+    const MAX_CHARS_PER_LINE: usize = 84;
+    let mut lines = 0usize;
+    for raw in text.split('\n') {
+        let mut col = 0usize;
+        let mut line_started = false;
+        for word in raw.split_whitespace() {
+            let wlen = word.chars().count();
+            if !line_started {
+                lines += 1;
+                col = wlen;
+                line_started = true;
+            } else if col + 1 + wlen <= MAX_CHARS_PER_LINE {
+                col += 1 + wlen;
+            } else {
+                lines += 1;
+                col = wlen;
+            }
+        }
+        if !line_started {
+            lines += 1;
+        }
+    }
+    lines.clamp(1, 6)
 }
 
 pub(super) fn group_h(gr: &Group, open: bool) -> f32 {

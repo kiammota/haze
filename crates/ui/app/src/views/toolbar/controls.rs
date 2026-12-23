@@ -12,21 +12,24 @@ pub(super) fn shown_on_band(ui: &Ui, s: &State, id: crate::knobs::KnobId, cx: f3
     s.knob_in(id, Rect::new((cx - r) * k, (cy - r) * k, 2.0 * r * k, 2.0 * r * k))
 }
 
-/// Main volume (project value; spec: audio/mixer.md "Main volume").
+/// Main volume (project value; spec: audio/mixer.md "Main volume"), anchored to its panel slot centre.
 pub(super) fn volume(ui: &mut Ui, c: &Ctx) {
     use crate::knobs::KnobId;
     let (a, s) = (c.a, c.s);
-    ui.hit(a.span(303.0, 337.0, 45.0, 77.0), Action::Knob(KnobId::MasterVol), s.knob_text(KnobId::MasterVol));
-    let shown = shown_on_band(ui, s, KnobId::MasterVol, a.x(319.0), a.y(61.0));
-    super::super::knob(ui, a.x(319.0), a.y(61.0), 14.0, shown, false);
+    let slot = a.span(300.0, 339.0, 41.0, 82.0);
+    let (cx, cy) = (slot.cx().round(), slot.cy().round());
+    ui.hit(slot.inset(2.0), Action::Knob(KnobId::MasterVol), s.knob_text(KnobId::MasterVol));
+    let shown = shown_on_band(ui, s, KnobId::MasterVol, cx, cy);
+    super::super::knob(ui, cx, cy, 14.0, shown, false);
 }
 
-/// Main pitch (project value; spec: audio/voice-levels.md).
+/// Main pitch (project value; spec: audio/voice-levels.md), anchored to its panel slot centre.
 pub(super) fn pitch(ui: &mut Ui, c: &Ctx) {
     use crate::knobs::KnobId;
     let (t, a, s) = (ui.t, c.a, c.s);
-    ui.hit(a.span(340.0, 376.0, 45.0, 77.0), Action::Knob(KnobId::MasterPitch), s.knob_text(KnobId::MasterPitch));
-    let (cx, cy) = (a.x(358.0), a.y(61.0));
+    let slot = a.span(339.0, 378.0, 41.0, 82.0);
+    let (cx, cy) = (slot.cx().round(), slot.cy().round());
+    ui.hit(slot.inset(2.0), Action::Knob(KnobId::MasterPitch), s.knob_text(KnobId::MasterPitch));
     let shown = shown_on_band(ui, s, KnobId::MasterPitch, cx, cy);
     super::super::knob(ui, cx, cy, 14.0, shown, true);
     for k in 0..20 {
@@ -118,7 +121,7 @@ pub(super) fn snap(ui: &mut Ui, c: &Ctx) {
     ui.c.text_mid(font, snap.x + 5.0, snap.cy(), t.glyph, label);
     // The arrow points down while the mouse is over the combo (§1).
     let dir = if hov { ui::kit::Dir::Down } else { ui::kit::Dir::Right };
-    ui::kit::triangle(ui.c, snap.right() - 8.0, a.y(61.0), 3.5, dir, t.glyph_dim);
+    ui::kit::triangle(ui.c, snap.right() - 8.0, snap.cy(), 3.5, dir, t.glyph_dim);
 }
 
 /// Pattern selector (to the "+", x 962).
@@ -144,7 +147,7 @@ pub(super) fn pattern(ui: &mut Ui, c: &Ctx) {
     let pf = Font::condensed(21, 7);
     let end = pb.right() - 11.0;
     // Level with the + after it (the box and the button share y 50..72, middle 61.5).
-    let ty = a.y(61.5) - ui.c.cap_mid(pf);
+    let ty = pb.cy() - ui.c.cap_mid(pf);
     if ui.c.text_width(pf, &name) <= end - (pb.x + 2.0) {
         ui.c.push_clip(pb.inset(2.0));
         ui.c.text_right(pf, end, ty, t.glyph, &name);
@@ -152,9 +155,10 @@ pub(super) fn pattern(ui: &mut Ui, c: &Ctx) {
     } else {
         ui.c.text_clip(pf, pb.x + 4.0, ty, end - (pb.x + 4.0), t.glyph, &name);
     }
-    let add = a.span(951.0, 962.0, 50.0, 72.0);
+    let add = Rect::new(pb.right() + 3.0, pb.y, 14.0, pb.h);
     ui.hit(add, Action::PatternAdd, "New pattern (find first / next empty)");
-    icons::draw(ui.c, Icon::Plus, add, t.glyph);
+    let plus_r = Rect::new((add.cx() - 6.0).round(), (add.cy() - 6.0).round(), 12.0, 12.0);
+    icons::draw(ui.c, Icon::Plus, plus_r, t.glyph);
 }
 
 /// Window buttons `which` of the row of nine (spec: ui/toolbar-buttons.md §2; right clicks in `App::toolbar_right`):

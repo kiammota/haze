@@ -63,9 +63,14 @@ impl App {
                 // The playhead line and the ruler's song-position triangle (and the marker lane between them).
                 let top = g.y - 22.0 - crate::playlist::MARKER_H;
                 for t in [old.tick, now.tick] {
-                    // The flag's outline reaches x + 10.5 (views/playlist.rs ruler_paint).
+                    // Cover the full canonical playhead head, directional glow trail, and beam.
                     let x = pg.x_of(t as f32);
-                    self.damage_rect(Rect::new(x - 8.0, top, 20.0, g.bottom() - top));
+                    self.damage_rect(Rect::new(
+                        x - ui::kit::playhead::DAMAGE_LEFT,
+                        top,
+                        ui::kit::playhead::DAMAGE_WIDTH,
+                        g.bottom() - top,
+                    ));
                 }
             }
             if piano && let Some(g) = self.piano_geom() {
@@ -74,8 +79,14 @@ impl App {
                 let at = |t: f64| if now.song { piano::pattern_tick_in_song(&self.state.session, t) } else { Some(t) };
                 let xs: Vec<f32> =
                     [at(old.tick), at(now.tick)].into_iter().flatten().map(|t| g.x_of(t as f32)).collect();
+                let ruler_top = grid.y - 22.0;
                 for &x in &xs {
-                    self.damage_rect(Rect::new(x - 2.0, grid.y, 5.0, grid.h));
+                    self.damage_rect(Rect::new(
+                        x - ui::kit::playhead::DAMAGE_LEFT,
+                        ruler_top,
+                        ui::kit::playhead::DAMAGE_WIDTH,
+                        grid.bottom() - ruler_top,
+                    ));
                 }
                 // A note held while recording grows from the old playhead to the new one (spec: ui/recording.md Â§2).
                 if let [a, b] = xs[..]

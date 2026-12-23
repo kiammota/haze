@@ -132,21 +132,21 @@ fn paint_wave(ui: &mut Ui, s: &State, sample: &str, slot: Rect, list: Rect) {
             ui.c.fill_polygon(&[(x - 3.5, y), (x + 3.5, y), (x, y + 4.5)], t.h(0xea9049));
         }
     }
-    // The play cursor, with a trail fading behind it, while the preview of this sample sounds.
+    // Canonical playhead cursor while the preview of this sample sounds.
     let play = s.browser_play.as_ref().filter(|p| p.path == sample);
     let at = play.and_then(|p| p.at(crate::anim::now()).map(|t| (t, p.file_secs)));
     if let Some((secs, len)) = at.filter(|(_, len)| *len > 0.0) {
-        let x = (inner.x + secs / len * inner.w).floor().min(inner.right() - 1.0);
+        let x = (inner.x + secs / len * inner.w).clamp(inner.x + 1.0, inner.right() - 1.0);
         ui.c.push_clip(inner);
-        const TRAIL: usize = 24;
-        for k in 1..=TRAIL {
-            let u = 1.0 - k as f32 / (TRAIL + 1) as f32;
-            ui.c.fill_rect(
-                Rect::new(x - k as f32, inner.y, 1.0, inner.h),
-                t.h(0x9d7a54).with_alpha((u * u * 150.0) as u8),
-            );
-        }
-        ui.c.fill_rect(Rect::new(x, inner.y, 1.0, inner.h), t.h(0xf8bc7e));
+        ui::kit::playhead::draw_compact(
+            ui.c,
+            t,
+            x,
+            inner.y,
+            inner.bottom(),
+            true,
+            ui::kit::playhead::phase(f64::from(secs) * 96.0),
+        );
         ui.c.pop_clip();
     }
     // The button: ▶, or a square while the preview sounds.
@@ -304,45 +304,43 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     // The panel left of the splitter: 201 px measured, wider as the splitter is dragged (§9).
     let bw = r.w - SPLITTER;
     ui.hit(r, Action::Swallow, "");
-    // Title bar.
-    ui.c.fill_rect(Rect::span(0.0, bw - 1.0, 83.0 + dy, 105.0 + dy), t.browser_title);
+    // Title bar (anchored to the browser top rect, uniform non-overlapping action buttons).
+    let title_bar = Rect::new(0.0, 83.0 + dy, (bw - 1.0).max(0.0), 22.0);
+    ui.c.fill_rect(title_bar, t.browser_title);
     let at = menu_at(s);
     let menu_open = s.playlist.popup.as_ref().is_some_and(|p| p.x == at.0 && p.y == at.1);
-    let mhov = ui.hit(Rect::new(2.0, 85.0 + dy, 16.0, 18.0), Action::BrowserMenu, "Browser options");
-    if mhov || menu_open {
-        ui.c.stroke_rrect(Rect::new(3.0, 86.0 + dy, 15.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
-    }
-    icons::draw(
-        ui.c,
-        Icon::ArrowRight,
-        Rect::new(5.0, 87.0 + dy, 12.0, 14.0),
-        if mhov || menu_open { t.glyph } else { t.text_dim },
-    );
-    // Collapse structure and Reread structure (spec §4, "Title-bar icons"): outlined like the ▸ while hovered.
-    for (r, icon, action, hint) in [
-        (
-            Rect::new(17.0, 85.0 + dy, 16.0, 18.0),
-            Icon::ArrowUp,
-            Action::BrowserCollapse,
-            "Collapse structure (Ctrl+Up)",
-        ),
-        (Rect::new(33.0, 85.0 + dy, 15.0, 18.0), Icon::Back, Action::BrowserReread, "Reread structure (Ctrl+R)"),
-    ] {
-        let hov = ui.hit(r, action, hint);
-        if hov {
-            ui.c.stroke_rrect(Rect::new(r.x + 1.0, 86.0 + dy, r.w - 1.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
+    let btn_size = 18.0;
+    let btn_y = (title_bar.cy() - btn_size * 0.5).round();
+    let title_btns = [
+        (Icon::ArrowRight, Action::BrowserMenu, "Browser options", menu_open),
+        (Icon::ArrowUp, Action::BrowserCollapse, "Collapse structure (Ctrl+Up)", false),
+        (Icon::Back, Action::BrowserReread, "Reread structure (Ctrl+R)", false),
+    ];
+    let mut bx = title_bar.x + 4.0;
+    for (icon, action, hint, forced_on) in title_btns {
+        let br = Rect::new(bx, btn_y, btn_size, btn_size);
+        let hov = ui.hit(br, action, hint);
+        if hov || forced_on {
+            ui.c.fill_rrect(br.inset(1.0), 3.0, t.browser_tab_outline.with_alpha(38));
+            ui.c.stroke_rrect(br.inset(1.0), 3.0, 1.0, t.browser_tab_outline);
         }
-        icons::draw(ui.c, icon, Rect::new(r.x + 1.0, 87.0 + dy, 12.0, 14.0), if hov { t.glyph } else { t.text_dim });
+        let icon_r = Rect::new((br.cx() - 6.0).round(), (br.cy() - 6.0).round(), 12.0, 12.0);
+        icons::draw(ui.c, icon, icon_r, if hov || forced_on { t.glyph } else { t.text_dim });
+        bx += btn_size + 2.0;
     }
-    // Level with the arrows before it (their middle is y 94).
-    ui.c.text_mid(ui::Font::new(14), 52.0, 94.0 + dy, t.text_dim, "Browser");
-    // Tabs (spec ui/browser.md §1): FL's five without Online content, sharing the strip.
-    ui.c.fill_rect(Rect::span(0.0, bw - 1.0, 106.0 + dy, 141.0 + dy), t.browser_tabs);
+    let title_x = bx + 4.0;
+    let title_w = (title_bar.right() - title_x - 4.0).max(0.0);
+    let title_font = ui::Font::new(14);
+    let title_y = (title_bar.cy() - ui.c.line_height(title_font) * 0.5).round();
+    ui.c.text_clip(title_font, title_x, title_y, title_w, t.text_dim, "Browser");
+
+    // Tabs (spec ui/browser.md §1): evenly anchored across the browser strip width in both icon and label modes.
+    let tabs_bar = Rect::new(0.0, 106.0 + dy, (bw - 1.0).max(0.0), 35.0);
+    ui.c.fill_rect(tabs_bar, t.browser_tabs);
     const TIPS: [&str; 4] = ["All", "Current project", "Plugin library", "Favorites"];
-    // Show icons and text on tabs ▸ (§4): names share the strip's width; Auto shows them once every name fits its
-    // tab, icons otherwise.
     let tab_font = ui::Font::new(13);
-    let tab_w = (bw - 4.0) / 4.0;
+    let tab_pad_x = 4.0;
+    let tab_w = ((tabs_bar.w - tab_pad_x * 2.0) / 4.0).max(16.0);
     let fits = TIPS.iter().all(|n| ui.c.text_width(tab_font, n) + 10.0 <= tab_w);
     let names = match tabs_mode(s) {
         1 => false,
@@ -350,24 +348,29 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         _ => fits,
     };
     for (i, icon) in [Icon::Wave, Icon::Page, Icon::Speaker, Icon::Star].into_iter().enumerate() {
-        let cx = if names { 2.0 + tab_w * (i as f32 + 0.5) } else { 25.0 + 50.0 * i as f32 };
+        let cell = Rect::new(tabs_bar.x + tab_pad_x + tab_w * i as f32, tabs_bar.y + 3.0, tab_w, tabs_bar.h - 6.0);
         let rr = if names {
-            Rect::new(cx - tab_w / 2.0 + 1.0, 108.0 + dy, tab_w - 2.0, 30.0)
+            cell.inset(1.0)
         } else {
-            Rect::new(cx - 18.0, 108.0 + dy, 36.0, 30.0)
+            let w = (tab_w - 6.0).clamp(28.0, 40.0);
+            Rect::new((cell.cx() - w * 0.5).round(), cell.y, w, cell.h)
         };
         let hov = ui.hit(rr, Action::BrowserTab(i), TIPS[i]);
-        if i == s.browser_tab {
+        let selected = i == s.browser_tab;
+        if selected {
+            ui.c.fill_rrect(rr, 4.0, t.browser_tab_outline.with_alpha(30));
             ui.c.stroke_rrect(rr, 4.0, 1.5, t.browser_tab_outline);
+        } else if hov {
+            ui.c.fill_rrect(rr, 4.0, t.browser_row_hi.with_alpha(130));
         }
-        let c = if hov || i == s.browser_tab { t.glyph } else { t.glyph.shade(-0.1) };
+        let c = if hov || selected { t.glyph } else { t.glyph.shade(-0.1) };
         if names {
-            let w = ui.c.text_width(tab_font, TIPS[i]).min(rr.w - 6.0);
             ui.c.push_clip(rr.inset(2.0));
-            ui.c.text_mid(tab_font, cx - w / 2.0, 123.0 + dy, c, TIPS[i]);
+            ui.c.text_center(tab_font, rr, c, TIPS[i]);
             ui.c.pop_clip();
         } else {
-            icons::draw(ui.c, icon, Rect::new(cx - 9.0, 114.0 + dy, 18.0, 18.0), c);
+            let ir = Rect::new((rr.cx() - 9.0).round(), (rr.cy() - 9.0).round(), 18.0, 18.0);
+            icons::draw(ui.c, icon, ir, c);
         }
     }
     // List.

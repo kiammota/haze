@@ -59,9 +59,10 @@ pub(in crate::views) fn led(ui: &mut Ui, x: f32, cy: f32, on: bool, hov: bool) {
     );
 }
 
-/// Greys out what was just drawn in `r` on a group body.
+/// Greys out what was just drawn in `r` on a group body using the exact card surface colour
+/// so disabled controls blend seamlessly without dark mismatched boxes.
 pub(in crate::views) fn grey(ui: &mut Ui, r: Rect) {
-    let bg = ui.t.s(0x25272a);
+    let bg = ui.t.sunken.mix(ui.t.window_body, 0.55);
     ui.veil(r, bg);
 }
 

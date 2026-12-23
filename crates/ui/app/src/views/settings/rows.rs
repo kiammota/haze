@@ -52,7 +52,10 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let b = Rect::new(x0, y + 3.0, *w, 21.0);
             ui.hit(b, Action::Settings(SAct::Body), MODE_ASIO);
             kit::combo(ui.c, t, b, v, f, kit::State::NORMAL);
-            let lw = ui.c.text(f, b.right() + 8.0, ty, t.text, label);
+            let lx = b.right() + 8.0;
+            let max_lw = (g.right() - 12.0 - lx).max(0.0);
+            let lw = ui.c.text_width(f, label).min(max_lw);
+            ui.c.text_clip(f, lx, ty, max_lw, t.text, label);
             grey(ui, Rect::new(b.x, b.y, b.w + 8.0 + lw, b.h));
         }
         Row::Combo(v, w, label) if live_combo(label) || crate::prefs::find_combo(label).is_some() => {
@@ -66,7 +69,9 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             kit::combo(ui.c, t, b, v, f, kit::State::hover(hov));
             // Project's "Set as" combo has no label beside it.
             if *label != SET_AS {
-                ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, label);
+                let lx = b.right() + 8.0;
+                let max_lw = (g.right() - 12.0 - lx).max(0.0);
+                ui.c.text_clip(f, lx, ty, max_lw, if hov { t.glyph } else { t.text }, label);
             }
         }
         // Other combos and value boxes do not work yet. A combo keeps showing its value, greyed out.
@@ -74,7 +79,10 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let b = Rect::new(x0, y + 3.0, *w, 21.0);
             ui.off(b, name_of(label, group));
             kit::combo(ui.c, t, b, v, f, kit::State::NORMAL);
-            let lw = ui.c.text(f, b.right() + 8.0, ty, t.text, label);
+            let lx = b.right() + 8.0;
+            let max_lw = (g.right() - 12.0 - lx).max(0.0);
+            let lw = ui.c.text_width(f, label).min(max_lw);
+            ui.c.text_clip(f, lx, ty, max_lw, t.text, label);
             grey(ui, Rect::new(b.x, b.y, b.w + 8.0 + lw, b.h));
         }
         // Project ▸ Time settings as a time division, General ▸ Undo history ▸ Maximum undo levels: the wheel changes
@@ -157,27 +165,44 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         }
         Row::List(cols, rows, n) => {
             let b = Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0);
-            ui.c.fill_rect(b, t.s(0x161819));
-            ui.c.fill_rect(b.inset(1.0), t.s(0x222527));
-            let mut ry = b.y + 2.0;
+            let edge = t.window_border.mix(t.window_body, 0.45);
+            ui.c.fill_rrect(b, 4.0, edge);
+            ui.c.fill_rrect(b.inset(1.0), 3.0, t.sunken_dark);
+            let mut ry = b.y + 3.0;
             if cols.iter().any(|c| !c.0.is_empty()) {
                 for (c, cx) in cols {
-                    ui.c.text(Font::new(13), b.x + 6.0 + cx, ry, t.text_dim, c);
+                    let max_w = (b.right() - 8.0 - (b.x + 8.0 + cx)).max(0.0);
+                    ui.c.text_clip(Font::new(12), b.x + 8.0 + cx, ry, max_w, t.text_dim, c);
                 }
                 ry += 18.0;
             }
             for (i, cells) in rows.iter().take(*n).enumerate() {
-                let rr = Rect::new(b.x + 2.0, ry + i as f32 * 17.0, b.w - 4.0, 17.0);
+                let rr = Rect::new(b.x + 3.0, ry + i as f32 * 17.0, b.w - 6.0, 17.0);
                 if i % 2 == 1 {
-                    ui.c.fill_rect(rr, t.s(0x26292b));
+                    ui.c.fill_rrect(rr, 2.0, t.window_body.with_alpha(70));
                 }
                 for (c, (_, cx)) in cells.iter().zip(cols.iter()) {
-                    ui.c.text_clip(Font::new(13), rr.x + 4.0 + cx, rr.y + 1.0, rr.w - cx - 8.0, t.text, c);
+                    let max_w = (rr.w - cx - 10.0).max(0.0);
+                    ui.c.text_clip(Font::new(13), rr.x + 5.0 + cx, rr.y + 1.0, max_w, t.text, c);
                 }
             }
         }
         Row::Text(v, dim) => {
-            ui.c.text(if *dim { Font::new(13) } else { f }, x0, ty, if *dim { t.text_dim } else { t.text }, v);
+            let font = if *dim { Font::new(13) } else { f };
+            let col = if *dim { t.text_dim } else { t.text };
+            let max_w = (g.right() - 12.0 - x0).max(40.0);
+            let per = if *dim { 16.0 } else { 18.0 };
+            let spans = wrap(ui, font, v, max_w);
+            let chars: Vec<char> = v.chars().collect();
+            let mut ly = y + 2.0;
+            for (start, len) in spans {
+                if ly + per * 0.5 > y + h + 2.0 {
+                    break;
+                }
+                let line: String = chars[start..start + len].iter().collect();
+                ui.c.text_clip(font, x0, ly, max_w, col, line.trim_end());
+                ly += per;
+            }
         }
         Row::Big(v) => {
             let b = Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, 24.0);

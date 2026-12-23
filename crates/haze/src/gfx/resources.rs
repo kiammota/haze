@@ -87,11 +87,7 @@ impl ResourceManager {
     }
 
     pub fn surface_bytes(&self) -> usize {
-        if self.memory.gpu_texture_bytes > 0 {
-            self.memory.gpu_texture_bytes
-        } else {
-            self.memory.main_surface_bytes
-        }
+        if self.memory.gpu_texture_bytes > 0 { self.memory.gpu_texture_bytes } else { self.memory.main_surface_bytes }
     }
 
     pub fn breakdown(&self) -> MemoryBreakdown {

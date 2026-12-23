@@ -17,6 +17,7 @@ pub mod eq;
 pub mod inst;
 pub mod lemon;
 pub mod menu;
+pub mod playhead;
 pub mod scroll;
 pub mod state;
 pub mod waveform;
@@ -118,6 +119,9 @@ mod tests {
             combo(&mut c, &t, Rect::new(2.0, 60.0, 100.0, 23.0), "All", Font::new(15), st);
             scrollbar(&mut c, &t, Rect::new(110.0, 2.0, 10.0, 100.0), true, 5.0, 10.0, 40.0, st);
             fader_handle(&mut c, &t, 150.0, 50.0, st.on, st);
+            playhead::draw_head(&mut c, &t, 90.0, 2.0, st.on);
+            playhead::draw_line(&mut c, &t, 90.0, 12.0, 110.0, st.on, playhead::phase(48.0));
+            playhead::draw_compact(&mut c, &t, 120.0, 4.0, 80.0, st.on, 0.4);
             arrow_button(&mut c, &t, Rect::new(130.0, 90.0, 18.0, 18.0), Dir::Up, st);
             scroll_arrow_button(&mut c, &t, Rect::new(150.0, 90.0, 18.0, 18.0), Dir::Down, st);
         }

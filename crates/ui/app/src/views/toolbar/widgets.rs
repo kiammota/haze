@@ -4,37 +4,50 @@
 
 use super::*;
 
-/// Caption buttons.
+/// Caption buttons anchored vertically to the toolbar row centre.
 pub(super) fn caption(ui: &mut Ui, c: &Ctx) {
     let (t, a) = (ui.t, c.a);
-    for (x, icon, action, hint) in [
-        (4.0, Icon::Minimize, Action::Minimize, "Minimize"),
-        (24.0, Icon::Restore, Action::Maximize, "Restore / maximize"),
-        (44.0, Icon::Close, Action::Close, "Exit Haze"),
-    ] {
-        let r = a.r(Rect::new(x, 11.0, 19.0, 19.0));
+    let slot = a.span(0.0, 68.0, 0.0, ROW_H);
+    let btn_s = 19.0;
+    let gap = 2.0;
+    let total_w = btn_s * 3.0 + gap * 2.0;
+    let start_x = (slot.cx() - total_w * 0.5).round();
+    let y = (slot.cy() - btn_s * 0.5).round();
+    for (i, (icon, action, hint)) in [
+        (Icon::Minimize, Action::Minimize, "Minimize"),
+        (Icon::Restore, Action::Maximize, "Restore / maximize"),
+        (Icon::Close, Action::Close, "Exit Haze"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let r = Rect::new(start_x + i as f32 * (btn_s + gap), y, btn_s, btn_s);
         let hov = ui.hit(r, action, hint);
         super::super::button_face(ui, r, if hov { super::super::Look::Hover } else { super::super::Look::Off });
-        icons::draw(ui.c, icon, r.inset(3.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
+        let icon_r = Rect::new((r.cx() - 6.0).round(), (r.cy() - 6.0).round(), 12.0, 12.0);
+        icons::draw(ui.c, icon, icon_r, if hov { ui.t.tx(0xffffff) } else { t.glyph });
     }
 }
 
-/// Hint panel: project title + hint / message.
+/// Hint panel: project title + hint / message, anchored to `hp` bounds so text never overflows.
 pub(super) fn hint_panel(ui: &mut Ui, c: &Ctx) {
     let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
     let hp = a.span(72.0, 376.0, 4.0, 36.0);
     sunken(ui, hp, t.sunken);
     ui.hit(hp, Action::DragWindow, "Status bar");
-    ui.c.text_clip(Font::new(13), a.x(76.0), a.y(6.0), 280.0, t.text_dim.shade(-0.05), &f.title);
+    let icon_r = Rect::new(hp.right() - 18.0, hp.bottom() - 17.0, 14.0, 14.0);
+    let text_x = hp.x + 6.0;
+    let max_text_w = (icon_r.x - 4.0 - text_x).max(0.0);
+    ui.c.text_clip(Font::new(13), text_x, hp.y + 2.0, max_text_w, t.text_dim.shade(-0.05), &f.title);
     let hint: &str = if !f.hint.is_empty() { &f.hint } else { s.message.as_deref().unwrap_or("") };
     // The detected chord at the panel's right, the hint giving way to it.
     let chord = chord_shown(s);
     let cw = chord.map_or(0.0, |c| ui.c.text_width(Font::new(14), c) + 8.0);
     if let Some(c) = chord {
-        ui.c.text_right(Font::new(14), a.x(356.0), a.y(19.0), t.accent, c);
+        ui.c.text_right(Font::new(14), icon_r.x - 4.0, hp.y + 15.0, t.accent, c);
     }
-    ui.c.text_clip(Font::new(14), a.x(77.0), a.y(19.0), 280.0 - cw, t.text, hint);
-    icons::draw(ui.c, Icon::MidiControl, a.span(360.0, 374.0, 17.0, 32.0), ui.t.s(0x515457));
+    ui.c.text_clip(Font::new(14), text_x, hp.y + 15.0, (max_text_w - cw).max(0.0), t.text, hint);
+    icons::draw(ui.c, Icon::MidiControl, icon_r, ui.t.s(0x515457));
 }
 
 /// Transport group: PAT / SONG, play, stop, record and the tempo (to the tempo box's right edge, x 570).
@@ -58,7 +71,7 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         }
         ui.c.text_center(
             Font::condensed(10, 5),
-            Rect::new(r.x + 1.0, r.y, r.w, r.h),
+            r,
             if active { t.pill_text } else { t.glyph_dim },
             label,
         );
@@ -84,7 +97,8 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
             ui.c.pop_clip();
             ui.c.end_layer(l, glow);
         }
-        let g = Rect::new(r.x + 8.0, r.y + 8.0, r.w - 16.0, r.h - 16.0);
+        let gs = (r.w.min(r.h) - 14.0).clamp(12.0, 16.0);
+        let g = Rect::new((r.cx() - gs * 0.5).round(), (r.cy() - gs * 0.5).round(), gs, gs);
         let c = if on { t.on_glyph } else { t.glyph };
         if icon == Icon::Play && s.session.rec.waiting {
             // Waiting for input (spec: ui/recording.md §3): three dots.
@@ -153,9 +167,9 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     ui.c.text(Font::condensed(19, 6), x0, a.y(9.0), digits, &whole);
     ui.c.text(Font::condensed(13, 5), x0 + ww, a.y(16.0), t.glyph_dim.shade(0.3), &frac);
     ui.c.pop_clip();
-    let (r, y) = (tb.right(), |v: f32| a.y(v));
-    ui.c.fill_polygon(&[(r - 9.0, y(17.0)), (r - 6.0, y(13.0)), (r - 3.0, y(17.0))], t.glyph_dim);
-    ui.c.fill_polygon(&[(r - 9.0, y(22.0)), (r - 6.0, y(26.0)), (r - 3.0, y(22.0))], t.glyph_dim);
+    let (rx, cy) = (tb.right() - 6.0, tb.cy());
+    ui.c.fill_polygon(&[(rx - 3.0, cy - 2.5), (rx, cy - 6.5), (rx + 3.0, cy - 2.5)], t.glyph_dim);
+    ui.c.fill_polygon(&[(rx - 3.0, cy + 2.5), (rx, cy + 6.5), (rx + 3.0, cy + 2.5)], t.glyph_dim);
 }
 
 /// Recording options. The metronome works (spec: ui/metronome.md); the others wait for recording.
@@ -443,19 +457,18 @@ pub(super) fn utilities(ui: &mut Ui, c: &Ctx) -> bool {
     true
 }
 
-/// Menu bar.
+/// Menu bar: items are anchored symmetrically inside `mb` and centred within their button bounds.
 pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
     let (t, a, s) = (ui.t, c.a, c.s);
-    let mb = a.span(4.0, 296.0, 45.0, 77.0);
+    let mb = a.r(menus::MENU_BAR_HOME);
     let dmg = super::super::scale_rect(mb, super::super::band_k(s));
-    ui.c.fill_rect_gradient(mb, t.menu_panel.shade(-0.04), t.menu_panel.shade(0.02), 2.5);
-    ui.c.stroke_rrect(mb, 2.5, 1.0, t.toolbar_line.shade(-0.1));
-    let layout = menus::bar_layout(ui.c);
+    ui.c.fill_rect_gradient(mb, t.menu_panel.shade(-0.04), t.menu_panel.shade(0.02), 3.0);
+    ui.c.stroke_rrect(mb, 3.0, 1.0, t.toolbar_line.shade(-0.1));
+    let layout = menus::bar_layout_in(ui.c, mb);
     let mut items = Vec::with_capacity(menus::MENUS.len());
     let mut glide_target = None;
-    for (i, (m, (x0, x1, size))) in menus::MENUS.iter().zip(layout).enumerate() {
+    for (i, (m, (r, size))) in menus::MENUS.iter().zip(layout).enumerate() {
         let title = m.title;
-        let r = a.r(Rect::new(x0 - 6.0, 48.0, x1 - x0 + 12.0, 26.0));
         let hov = ui.hit(r, Action::Menu(i), title);
         let open = s.menu_open == Some(i) && !c.preview;
         if open {
@@ -463,7 +476,7 @@ pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
         } else if hov && glide_target.is_none() {
             glide_target = Some((r, false));
         }
-        items.push((i, title, x0, size, r, hov, open));
+        items.push((i, title, size, r, hov, open));
     }
 
     if let Some(pill) = s.motion.borrow_mut().glide(
@@ -480,7 +493,7 @@ pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
         }
     }
 
-    for (i, title, x0, size, r, hov, open) in items {
+    for (i, title, size, r, hov, open) in items {
         let hfade = if c.preview {
             0.0
         } else {
@@ -502,6 +515,6 @@ pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
         } else {
             t.menu_text
         };
-        ui.c.text_mid(font, a.x(x0), r.cy(), fg, title);
+        ui.c.text_center(font, r, fg, title);
     }
 }

@@ -555,7 +555,9 @@ pub fn tool_button(ui: &mut Ui, r: Rect, icon: Icon, on: bool, action: Action, h
         if !ui.flat {
             kit::button(ui.c, ui.t, r, st);
         }
-        icons::draw(ui.c, icon, Rect::new(r.x + 5.0, r.y + 6.5, 20.0, 20.0), kit::ink(ui.t, st));
+        let sz = (r.w.min(r.h) - 10.0).clamp(14.0, 20.0);
+        let place = Rect::new((r.cx() - sz * 0.5).round(), (r.cy() - sz * 0.5).round(), sz, sz);
+        icons::draw(ui.c, icon, place, kit::ink(ui.t, st));
         return;
     }
     let hov = ui.hit(r, action.clone(), hint);
@@ -572,7 +574,8 @@ pub fn tool_button(ui: &mut Ui, r: Rect, icon: Icon, on: bool, action: Action, h
 
 /// A toolbar button in `look`; from rest, the look `hover` comes and goes over that as `lit` says.
 pub fn lit_button(ui: &mut Ui, r: Rect, icon: Icon, look: Look, hover: Look, lit: bool) {
-    let place = Rect::new(r.x + 5.0, r.y + 6.5, 20.0, 20.0);
+    let sz = (r.w.min(r.h) - 10.0).clamp(14.0, 20.0);
+    let place = Rect::new((r.cx() - sz * 0.5).round(), (r.cy() - sz * 0.5).round(), sz, sz);
     let c = tool_face(ui, r, look);
     icons::draw(ui.c, icon, place, c);
     let glow = button_glow(ui, r, lit);

@@ -132,7 +132,7 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
         c.fill_rrect(Rect::new(clip.x, clip.y, clip.w, 2.5), rad_small, p.clip.shade(0.3));
         c.fill_rect(Rect::new(clip.x + 1.0, clip.y + 3.5, clip.w - 2.0, clip.h - 4.5), p.clip);
     }
-    c.fill_rect(Rect::new(grid.x + bar_w * 3.4, grid.y, 1.0, grid.h), p.playhead);
+    ui::kit::playhead::draw_compact(c, p, grid.x + bar_w * 3.4, grid.y, grid.bottom(), false, 0.25);
 
     // Channel rack: rows of name buttons and steps (groups of four, a few lit), over the playlist's corner.
     let rk = Rect::new(br.right() + 12.0, pl.bottom() - 6.0, 106.0, r.bottom() - pl.bottom() + 4.0);

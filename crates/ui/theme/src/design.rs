@@ -102,6 +102,37 @@ impl LedPalette {
     };
 }
 
+/// Semantic colour stops for the canonical playhead asset (head bevel, beam, directional glow, and sweep shader).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlayheadPalette {
+    /// Upper crown of the downward-pointing playhead head.
+    pub head_top: u32,
+    /// Primary amber-gold body of the playhead head and beam.
+    pub head_mid: u32,
+    /// Deeper amber lower bevel and base of the beam.
+    pub head_tip: u32,
+    /// Specular highlight along the top crown and animated shader sweep peak.
+    pub specular: u32,
+    /// Warm amber-orange directional glow halo trailing the beam.
+    pub glow: u32,
+    /// Crisp dark outline around the playhead head.
+    pub rim: u32,
+    /// Soft contrast shadow flanking the core beam and head.
+    pub shadow: u32,
+}
+
+impl PlayheadPalette {
+    pub const DEFAULT: Self = Self {
+        head_top: 0xffd85e,
+        head_mid: 0xf2a92e,
+        head_tip: 0xd87c18,
+        specular: 0xfff3bd,
+        glow: 0xe89030,
+        rim: 0x14110d,
+        shadow: 0x090b0d,
+    };
+}
+
 /// The Lemon brand palette used by stock plugin editors.
 pub mod lemon {
     use crate::Color;
@@ -160,5 +191,6 @@ mod tests {
         assert!(AnimationTimings::DEFAULT.signal_light_tau_secs > 0.0);
         assert_ne!(LedPalette::SWITCH.on_outer, LedPalette::SWITCH.off_outer);
         assert_ne!(LedPalette::SETTINGS.on_outer, LedPalette::SETTINGS.off_outer);
+        assert_ne!(PlayheadPalette::DEFAULT.head_top, PlayheadPalette::DEFAULT.rim);
     }
 }

@@ -33,12 +33,14 @@ pub fn paint(ui: &mut Ui, s: &State) {
     ui.c.fill_rect(Rect::new(hdr.x, r.y + HEADER_H, hdr.w, 1.0), divider);
     ui.hit(hdr, Action::Settings(SAct::Caption), "Drag to move Settings");
 
-    // Title on the left over the sidebar header.
-    ui.c.icon(&ui::tabler::SETTINGS, Rect::new(r.x + 14.0, r.y + 15.0, 16.0, 16.0), t.accent);
-    ui.c.text_mid(Font::new(14).bold(), r.x + 36.0, r.y + HEADER_H / 2.0, t.text, "Settings");
+    // Title on the left over the sidebar header, vertically anchored to `hdr.cy()`.
+    let hdr_cy = hdr.cy();
+    ui.c.icon(&ui::tabler::SETTINGS, Rect::new(r.x + 14.0, (hdr_cy - 8.0).round(), 16.0, 16.0), t.accent);
+    ui.c.text_mid(Font::new(14).bold(), r.x + 36.0, hdr_cy, t.text, "Settings");
 
-    // Unified Settings search bar (Ctrl+F / click to filter across all categories).
-    let search = Rect::new(r.x + SIDEBAR_W + 18.0, r.y + 9.0, 310.0, 28.0);
+    // Unified Settings search bar (Ctrl+F / click to filter across all categories), anchored to `hdr.cy()`.
+    let search_h = 28.0;
+    let search = Rect::new(r.x + SIDEBAR_W + 18.0, (hdr_cy - search_h * 0.5).round(), 310.0, search_h);
     let search_hov = ui.hit(search, Action::Settings(SAct::Find), "Search settings across all categories (Ctrl+F)");
     ui.c.fill_rrect(search, 4.0, t.sunken_dark);
     let search_edge = if st.finding {
@@ -81,13 +83,15 @@ pub fn paint(ui: &mut Ui, s: &State) {
         ui.c.icon(&ui::tabler::X, clear.inset(3.0), if chov { t.glyph } else { t.text_dim });
     }
 
-    // Header actions on the right: Reset defaults + Close.
-    let close = Rect::new(r.right() - 32.0, r.y + 11.0, 22.0, 22.0);
+    // Header actions on the right: Reset defaults + Close, vertically anchored to `hdr.cy()`.
+    let close_s = 24.0;
+    let close = Rect::new(r.right() - close_s - 10.0, (hdr_cy - close_s * 0.5).round(), close_s, close_s);
     let chov = crate::views::close_button(ui, close, close, Action::Settings(SAct::Close), "Close (Esc)");
-    ui.c.icon(&ui::tabler::X, close.inset(4.0), if chov { t.glyph } else { t.text });
+    ui.c.icon(&ui::tabler::X, close.inset(5.0), if chov { t.glyph } else { t.text });
 
     if st.tab < TABS.len() {
-        let reset = Rect::new(close.x - 118.0, r.y + 9.0, 108.0, 28.0);
+        let reset_h = 28.0;
+        let reset = Rect::new(close.x - 118.0, (hdr_cy - reset_h * 0.5).round(), 108.0, reset_h);
         let rhov = ui.hit(
             reset,
             Action::Settings(SAct::ResetCategory),
@@ -396,7 +400,16 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
     let mut y = r.y + 8.0;
     if !gr.title.is_empty() {
         let f = Font::new(13).bold();
-        let tw = ui.c.text_width(f, gr.title);
+        // Global vs Project scope pill badge (computed first so title/note never collide with it).
+        let badge_label = match gr.scope {
+            Scope::Global => "Global",
+            Scope::Project => "Project",
+        };
+        let bw = ui.c.text_width(Font::new(11), badge_label) + 12.0;
+        let right_pad = if gr.fold { 24.0 } else { 10.0 };
+        let badge = Rect::new(r.right() - right_pad - bw, r.y + 6.0, bw, 16.0);
+        let title_max_w = (badge.x - 10.0 - (r.x + 12.0)).max(40.0);
+        let tw = ui.c.text_width(f, gr.title).min(title_max_w);
         if !s.settings.find.trim().is_empty() {
             let pq = crate::fuzzy::PreparedQuery::new(&s.settings.find);
             let indices = crate::fuzzy::match_query(&pq, gr.title, "").map_or_else(Vec::new, |m| m.title_indices);
@@ -405,26 +418,22 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
                 f,
                 r.x + 12.0,
                 r.y + 6.0,
-                (r.w - 96.0).max(40.0),
+                title_max_w,
                 t.accent,
                 t.glyph,
                 gr.title,
                 &indices,
             );
         } else {
-            ui.c.text(f, r.x + 12.0, r.y + 6.0, t.accent, gr.title);
+            ui.c.text_clip(f, r.x + 12.0, r.y + 6.0, title_max_w, t.accent, gr.title);
         }
         if !gr.note.is_empty() {
-            ui.c.text(Font::new(12), r.x + 20.0 + tw, r.y + 7.0, t.text_dim, gr.note);
+            let nx = r.x + 20.0 + tw;
+            let nw = (badge.x - 8.0 - nx).max(0.0);
+            if nw > 12.0 {
+                ui.c.text_clip(Font::new(12), nx, r.y + 7.0, nw, t.text_dim, gr.note);
+            }
         }
-        // Global vs Project scope pill badge.
-        let badge_label = match gr.scope {
-            Scope::Global => "Global",
-            Scope::Project => "Project",
-        };
-        let bw = ui.c.text_width(Font::new(11), badge_label) + 12.0;
-        let right_pad = if gr.fold { 24.0 } else { 10.0 };
-        let badge = Rect::new(r.right() - right_pad - bw, r.y + 6.0, bw, 16.0);
         let (badge_bg, badge_fg) = match gr.scope {
             Scope::Project => (t.accent.with_alpha(45), t.accent),
             Scope::Global => (t.window_border.with_alpha(45), t.text_dim),
@@ -443,6 +452,8 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
     if !open {
         return;
     }
+    // Clip all row content strictly inside the card bounds so long status strings or labels can never overflow.
+    ui.c.push_clip(r.inset(1.0));
     for row in &gr.rows {
         let h = row_h(row);
         if y + h > clip.y && y < clip.bottom() {
@@ -450,4 +461,5 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
         }
         y += h;
     }
+    ui.c.pop_clip();
 }

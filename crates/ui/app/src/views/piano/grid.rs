@@ -37,7 +37,8 @@ pub(super) fn ruler(
     l: &Layout,
     g: &Geom,
     range: Option<(f32, f32)>,
-    marker: u32,
+    head_tick: f32,
+    playing: bool,
     markers: &[(u32, String)],
 ) {
     let t = ui.t;
@@ -90,13 +91,9 @@ pub(super) fn ruler(
         ui.c.fill_rect(Rect::new(x, rr.y + 1.0, 1.0, rr.h - 1.0), t.text);
         ui.c.text(Font::new(12), x + 4.0, rr.y + 2.0, t.text, name);
     }
-    // Play-start marker: an orange downward triangle (§10, colours sampled from FL).
-    let mx = g.x_of(marker as f32).round() + 0.5;
-    let tri = [(mx - 7.5, rr.y + 2.0), (mx + 7.5, rr.y + 2.0), (mx, rr.y + 11.0)];
-    ui.c.fill_polygon(&tri, ui.t.s(0x2f1818));
-    let inner = [(mx - 5.5, rr.y + 3.0), (mx + 5.5, rr.y + 3.0), (mx, rr.y + 9.5)];
-    ui.c.fill_polygon(&inner, ui.t.h(0xdd9561));
-    ui.c.fill_rect(Rect::new(mx - 5.0, rr.y + 3.0, 10.0, 1.0), ui.t.h(0xffc08b));
+    // Canonical playhead head in the piano roll ruler (follows active playback tick or stopped start marker).
+    let mx = g.x_of(head_tick);
+    ui::kit::playhead::draw_head(ui.c, t, mx, rr.y + 1.0, playing);
     ui.c.pop_clip();
 }
 
