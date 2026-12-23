@@ -359,9 +359,9 @@ pub fn compute_pipeline_delay(block_frames: usize, sample_rate: u32) -> u32 {
 /// read in callback N was submitted in callback N-1 or earlier while Haze's PDC compensates the
 /// reported latency automatically.
 /// Maximum micro-wait on Haze's render-ahead feeder thread when a slot covering the target
-/// frame range is actively being finished by the worker process (~1.5 ms, well inside Haze's
-/// 6 ms render-ahead margin). Prevents transient scheduling jitter from causing dry-bypass clicks.
-const LIVE_COLLECT_GRACE_US: u64 = 1_500;
+/// frame range is actively being finished by the worker process (~4 ms, inside Haze's render-ahead
+/// margin). Absorbs transient OS scheduling and plugin GUI jitter without dry-bypass clicks.
+const LIVE_COLLECT_GRACE_US: u64 = 4_000;
 
 fn live_pipeline_delay(block_frames: usize, sample_rate: u32) -> u32 {
     let base = compute_pipeline_delay(block_frames, sample_rate);
@@ -1077,8 +1077,12 @@ impl IsolatedPlugin {
             self.pipeline_latched = true;
         }
         let frame_start = self.frame_cursor;
+        let target = frame_start.checked_sub(u64::from(self.pipeline_delay));
+        if let Some(t) = target {
+            self.reclaim_expired_slots(t);
+        }
         self.submit_audio((frame_start, 0), rate, &left[..frames], &right[..frames], sidechain, effect);
-        if let Some(target) = frame_start.checked_sub(u64::from(self.pipeline_delay)) {
+        if let Some(target) = target {
             let mut got_output = self.collect_output(target, frames, left, right, extra, (frames, 0));
             if !got_output && self.has_inflight_work() {
                 let deadline = Instant::now() + Duration::from_micros(LIVE_COLLECT_GRACE_US);
@@ -1151,13 +1155,25 @@ impl IsolatedPlugin {
             let frames = (left.len() - base).min(MAX_FRAMES);
             let seq = self.sequence;
             self.sequence = self.sequence.wrapping_add(1);
-            let slot_index = seq as usize % SLOT_COUNT;
-            let slot = &header.slots[slot_index];
-            if slot.state.compare_exchange(EMPTY, WRITING, Ordering::Acquire, Ordering::Relaxed).is_err() {
+            let base_slot = seq as usize % SLOT_COUNT;
+            let mut claimed = None;
+            for probe in 0..SLOT_COUNT {
+                let idx = (base_slot + probe) % SLOT_COUNT;
+                if header.slots[idx]
+                    .state
+                    .compare_exchange(EMPTY, WRITING, Ordering::Acquire, Ordering::Relaxed)
+                    .is_ok()
+                {
+                    claimed = Some(idx);
+                    break;
+                }
+            }
+            let Some(slot_index) = claimed else {
                 header.dropped_blocks.fetch_add(1, Ordering::Relaxed);
                 submitted = false;
                 continue;
-            }
+            };
+            let slot = &header.slots[slot_index];
             // SAFETY: EMPTY -> WRITING grants exclusive producer access to this slot.
             let data = unsafe { &mut *self.process.state.audio.data_ptr(slot_index) };
             data.sequence = seq;
@@ -1209,6 +1225,21 @@ impl IsolatedPlugin {
             self.process.state.audio.signal_work();
         }
         submitted
+    }
+
+    fn reclaim_expired_slots(&self, target: u64) {
+        let header = self.process.state.audio.header();
+        for (index, slot) in header.slots.iter().enumerate() {
+            if slot.state.load(Ordering::Acquire) != DONE {
+                continue;
+            }
+            // SAFETY: DONE state grants host exclusive read access before releasing back to EMPTY.
+            let data = unsafe { self.process.state.audio.data(index) };
+            let block_end = data.frame.saturating_add(u64::from(data.frames));
+            if block_end <= target {
+                slot.state.store(EMPTY, Ordering::Release);
+            }
+        }
     }
 
     fn has_inflight_work(&self) -> bool {
@@ -2448,7 +2479,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
 
         if let Some(gui) = editor.as_mut() {
             editor::pump_events();
-            if last_editor_tick.elapsed() >= Duration::from_millis(33) && find_ready_slot(&audio).is_none() {
+            if last_editor_tick.elapsed() >= Duration::from_millis(33) && !has_active_audio(&audio) {
                 last_editor_tick = Instant::now();
                 match gui.tick() {
                     Ok(Some(EditorUpdate::Resize(width, height))) => {
@@ -2470,10 +2501,11 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
         let mut automation_requests = Vec::new();
         let mut menu_out = None;
         let mut notes_out = Vec::new();
-        let do_idle = last_idle.elapsed() >= Duration::from_millis(100);
-        let do_poll = editor.as_ref().is_some_and(|e| e.is_open()) && last_poll.elapsed() >= Duration::from_millis(30);
+        let idle_interval = if editor_is_open { Duration::from_millis(100) } else { Duration::from_millis(200) };
+        let do_idle = last_idle.elapsed() >= idle_interval;
+        let do_poll = editor_is_open && last_poll.elapsed() >= Duration::from_millis(33);
         if (do_idle || do_poll)
-            && find_ready_slot(&audio).is_none()
+            && !has_active_audio(&audio)
             && let Ok(mut p) = plugin.try_lock()
         {
             last_poll = Instant::now();
@@ -2734,6 +2766,14 @@ fn send_metadata(plugin: &SharedPlugin, ipc_out: &mut WorkerIpcOut) -> Result<()
         .collect();
     let bytes = encode_metadata(latency, tail, puts_out_notes, help_url.as_deref(), &params, &names)?;
     write_frame(ipc_out, MSG_READY, &bytes)
+}
+
+fn has_active_audio(audio: &SharedMemory) -> bool {
+    audio
+        .header()
+        .slots
+        .iter()
+        .any(|slot| matches!(slot.state.load(Ordering::Acquire), READY | PROCESSING))
 }
 
 fn find_ready_slot(audio: &SharedMemory) -> Option<usize> {

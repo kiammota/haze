@@ -311,13 +311,37 @@ fn send_note(inst: &mut dyn Instrument, off: u32, note: notes::Note, fines: &mut
     }
 }
 
-/// A live tick never waits for a hosted plugin. Its missed events are recovered on the next available tick.
-/// Offline exports can wait for an instance and render every frame synchronously.
+/// Acquires a hosted plugin lock for an audio tick. Offline exports wait synchronously; live ticks
+/// try immediately and absorb microsecond UI lock overlaps with a tiny bounded spin (~250 us) so
+/// brief UI reads/polls never cause dry-bypass or silence clicks.
 pub(super) fn lock_busy<'a, T: ?Sized>(
     m: &'a Mutex<T>,
     _until: &mut Option<Instant>,
-    _wait: Duration,
+    wait: Duration,
     export: bool,
 ) -> Option<MutexGuard<'a, T>> {
-    if export { m.lock().ok() } else { m.try_lock().ok() }
+    if export {
+        return m.lock().ok();
+    }
+    if let Ok(g) = m.try_lock() {
+        return Some(g);
+    }
+    let cap = wait.min(Duration::from_micros(250));
+    if cap.is_zero() {
+        return None;
+    }
+    let deadline = Instant::now() + cap;
+    let mut spins = 0u32;
+    while Instant::now() < deadline {
+        if let Ok(g) = m.try_lock() {
+            return Some(g);
+        }
+        spins = spins.wrapping_add(1);
+        if spins < 32 {
+            std::hint::spin_loop();
+        } else {
+            std::thread::yield_now();
+        }
+    }
+    None
 }

@@ -22,7 +22,7 @@ pub const MAX_FRAMES: usize = 1024;
 pub const MAX_EVENTS: usize = 256;
 pub const INPUT_CHANNELS: usize = 4;
 pub const OUTPUT_CHANNELS: usize = 16;
-pub const SLOT_COUNT: usize = 32;
+pub const SLOT_COUNT: usize = 64;
 /// Initial nominal block estimate used only before `prepare()` or the first audio callback.
 pub const DEFAULT_NOMINAL_BLOCK: u32 = 128;
 
@@ -238,7 +238,7 @@ impl SharedMemory {
     #[inline]
     pub fn signal_work(&self) {
         let header = self.header();
-        header.work_seq.fetch_add(1, Ordering::Release);
+        header.work_seq.fetch_add(1, Ordering::SeqCst);
         if header.worker_waiting.load(Ordering::SeqCst) == 0 {
             return;
         }
