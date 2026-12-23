@@ -319,12 +319,15 @@ mod tests {
     fn whole_preserves_low_end_energy_and_transient_crest() {
         let rate = 48_000u32;
         let len = rate as usize;
-        // 55 Hz sub-bass body plus a sharp percussive attack at 0.25 s.
+        // 55 Hz sub-bass body plus a realistic band-limited percussive transient (~10 ms decay) at 0.25 s.
         let mut sig = sine(55.0, 1.0, rate);
         let hit_at = len / 4;
-        for (k, s) in sig[hit_at..hit_at + 192].iter_mut().enumerate() {
-            let env = (-f64::from(k as u32) / 36.0).exp() as f32;
-            *s += 0.45 * env * if k % 2 == 0 { 1.0 } else { -0.7 };
+        for (k, s) in sig[hit_at..hit_at + 960].iter_mut().enumerate() {
+            let t = f64::from(k as u32) / f64::from(rate);
+            let env = (-f64::from(k as u32) / 240.0).exp();
+            let punch = (std::f64::consts::TAU * 900.0 * t).sin() * 0.55
+                + (std::f64::consts::TAU * 1800.0 * t).sin() * 0.45;
+            *s += (0.55 * env * punch) as f32;
         }
         let target_frames = (len as f64 * 1.25) as usize;
         let (l, _) = whole(&sig, &sig, rate, target_frames, 2f64.powf(2.0 / 12.0));

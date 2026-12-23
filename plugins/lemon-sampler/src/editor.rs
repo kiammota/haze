@@ -1944,7 +1944,7 @@ mod win32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     use super::{Act, Btn, Cmd, Logic, MenuDef, Mods, NearCache, Shown, SpectrumCache, ToneCache};
-    use crate::params::SamplerParams;
+    use crate::params::{self, SamplerParams};
     use crate::view::{self, SampleView, ViewState};
     use crate::Shared;
 

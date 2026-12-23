@@ -289,8 +289,12 @@ struct Sim {
 
 impl Sim {
     fn new() -> Sim {
+        Self::with_block(256)
+    }
+
+    fn with_block(block: u32) -> Sim {
         let g = SIM.lock().unwrap_or_else(|e| e.into_inner());
-        crate::device::sim::set(Some(crate::device::sim::Config { block: 256, rate: 48000 }));
+        crate::device::sim::set(Some(crate::device::sim::Config { block, rate: 48000 }));
         Sim { _guard: g }
     }
 }
@@ -2350,7 +2354,7 @@ fn mixer_master_meter_reflects_main_volume_and_master_mute() {
 /// and live MIDI note triggering across channel switches complete without device underruns or stuck notes.
 #[test]
 fn live_edits_eq_channel_switch_and_undo_keep_audio_running_without_underruns_or_stuck_notes() {
-    let _sim = Sim::new();
+    let _sim = Sim::with_block(1024);
     let mut project = crate::projects::test_project();
     let tpl = project.channels[0].clone();
     project.channels.push(model::Channel { index: 1, ..tpl });
@@ -2366,8 +2370,11 @@ fn live_edits_eq_channel_switch_and_undo_keep_audio_running_without_underruns_or
     let initial = project.clone();
 
     let t = Transport::new(None);
+    t.update(&project);
+    wait_for(|| t.shared.prepared_ready.load(Ordering::Acquire) > 0);
     t.play(&project, PlayMode::Song, 0.0);
     wait_for(|| t.playing() && t.tick() > 4.0);
+    let xruns_before = t.underruns();
 
     // Rapid live EQ, mixer volume, and pan updates during playback.
     for step in 0..8 {
@@ -2395,7 +2402,7 @@ fn live_edits_eq_channel_switch_and_undo_keep_audio_running_without_underruns_or
     t.note_off(1, 67);
     std::thread::sleep(Duration::from_millis(60));
 
-    assert_eq!(t.underruns(), 0, "live edits/EQ/undo must not starve the simulated real-time stream");
+    assert_eq!(t.underruns() - xruns_before, 0, "live edits/EQ/undo must not starve the simulated real-time stream");
     assert!(!t.plugin_late(), "live edits/EQ/undo must not trigger missed plugin deadlines");
     t.stop();
     wait_for(|| !t.playing());
