@@ -145,12 +145,12 @@ fn apply_targets(targets: Vec<TargetFrame>, main: Option<&MainWindow>) {
     for item in targets {
         // Float BEFORE moving so a tiled XWayland window never splits Haze's workspace layout.
         if item.needs_float {
-            ask(&format!("dispatch setfloating address:{}", item.address));
+            float_window(&item.address);
         }
         if item.wrong_ws
             && let Some(m) = main
         {
-            ask(&format!("dispatch movetoworkspacesilent {},address:{}", m.ws_spec, item.address));
+            move_to_workspace(&item.address, m);
         }
         if (item.needs_plain || item.wrong_ws)
             && let Some(m) = main
@@ -312,6 +312,30 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>)> {
         })
         .collect();
     Some((targets, main))
+}
+
+/// Sets a window floating (Hyprland Lua dispatch, else classic syntax).
+fn float_window(address: &str) {
+    let lua = format!("dispatch hl.dsp.window.float({{ action = 'set', window = 'address:{address}' }})");
+    if ask(&lua).as_deref() != Some("ok") {
+        ask(&format!("dispatch setfloating address:{address}"));
+    }
+}
+
+/// Moves a window silently to Haze's workspace (Hyprland Lua dispatch, else classic syntax).
+fn move_to_workspace(address: &str, main: &MainWindow) {
+    let ws_lua = if main.ws_id > 0 {
+        main.ws_id.to_string()
+    } else {
+        let escaped = main.ws_spec.replace('\\', "\\\\").replace('\'', "\\'");
+        format!("'{escaped}'")
+    };
+    let lua = format!(
+        "dispatch hl.dsp.window.move({{ workspace = {ws_lua}, follow = false, window = 'address:{address}' }})"
+    );
+    if ask(&lua).as_deref() != Some("ok") {
+        ask(&format!("dispatch movetoworkspacesilent {},address:{address}", main.ws_spec));
+    }
 }
 
 /// Moves a window to exact Hyprland logical coordinates (Lua dispatch, else classic syntax).
