@@ -5,8 +5,8 @@
 #![cfg(feature = "native-stretch")]
 
 //! Time stretching and pitch shifting: Haze's stretcher wherever a project asks for one of FL Studio's own
-//! stretch methods, which are proprietary. Built on Signalsmith Stretch (MIT licence, Signalsmith Audio) through the
-//! `signalsmith-stretch` binding (MIT licence, Colin Marc).
+//! stretch methods, which are proprietary. Built directly on vendored Signalsmith Stretch C++ headers (MIT licence,
+//! Signalsmith Audio) via a minimal manual C ABI wrapper compiled with `cc` (no `bindgen` or `libclang`).
 //!
 //! - [`whole`]: a whole buffer at once, to a given length and pitch (the methods that stretch a sample before it
 //!   plays).
@@ -14,7 +14,139 @@
 //!
 // spec: audio/time-stretch.md
 
-use signalsmith_stretch::Stretch;
+use ffi::Stretch;
+
+mod ffi {
+    use core::ffi::{c_double, c_float, c_int};
+    use core::ptr::NonNull;
+
+    #[repr(C)]
+    struct RawStretch {
+        _private: [u8; 0],
+    }
+
+    unsafe extern "C" {
+        fn haze_signalsmith_create_preset_default(channel_count: c_int, sample_rate: c_float) -> *mut RawStretch;
+        fn haze_signalsmith_destroy(handle: *mut RawStretch);
+        fn haze_signalsmith_reset(handle: *mut RawStretch);
+        fn haze_signalsmith_input_latency(handle: *const RawStretch) -> usize;
+        fn haze_signalsmith_output_latency(handle: *const RawStretch) -> usize;
+        fn haze_signalsmith_set_transpose_factor(handle: *mut RawStretch, multiplier: c_float, tonality_limit: c_float);
+        fn haze_signalsmith_set_formant_factor(handle: *mut RawStretch, multiplier: c_float, compensate_pitch: c_int);
+        fn haze_signalsmith_seek(
+            handle: *mut RawStretch,
+            input: *const c_float,
+            input_frames: usize,
+            playback_rate: c_double,
+        );
+        fn haze_signalsmith_process(
+            handle: *mut RawStretch,
+            input: *const c_float,
+            input_frames: usize,
+            output: *mut c_float,
+            output_frames: usize,
+        );
+        fn haze_signalsmith_flush(handle: *mut RawStretch, output: *mut c_float, output_frames: usize);
+        #[cfg(test)]
+        fn haze_signalsmith_exact(
+            handle: *mut RawStretch,
+            input: *const c_float,
+            input_frames: usize,
+            output: *mut c_float,
+            output_frames: usize,
+        ) -> bool;
+    }
+
+    pub(super) struct Stretch {
+        inner: NonNull<RawStretch>,
+        channels: usize,
+    }
+
+    // SignalsmithStretch<float> owns only heap buffers and value state with no thread-local state.
+    unsafe impl Send for Stretch {}
+
+    impl Stretch {
+        pub(super) fn preset_default(channels: u32, sample_rate: u32) -> Self {
+            assert!(channels > 0, "channel count must be positive");
+            let ptr = unsafe { haze_signalsmith_create_preset_default(channels as c_int, sample_rate as c_float) };
+            let inner = NonNull::new(ptr).expect("signalsmith stretch allocation failed");
+            Self { inner, channels: channels as usize }
+        }
+
+        pub(super) fn reset(&mut self) {
+            unsafe { haze_signalsmith_reset(self.inner.as_ptr()) }
+        }
+
+        pub(super) fn input_latency(&self) -> usize {
+            unsafe { haze_signalsmith_input_latency(self.inner.as_ptr()) }
+        }
+
+        pub(super) fn output_latency(&self) -> usize {
+            unsafe { haze_signalsmith_output_latency(self.inner.as_ptr()) }
+        }
+
+        pub(super) fn set_transpose_factor(&mut self, multiplier: f32, tonality_limit: Option<f32>) {
+            unsafe {
+                haze_signalsmith_set_transpose_factor(self.inner.as_ptr(), multiplier, tonality_limit.unwrap_or(0.0));
+            }
+        }
+
+        pub(super) fn set_formant_factor(&mut self, multiplier: f32, compensate_pitch: bool) {
+            unsafe {
+                haze_signalsmith_set_formant_factor(self.inner.as_ptr(), multiplier, c_int::from(compensate_pitch));
+            }
+        }
+
+        pub(super) fn seek(&mut self, input: &[f32], playback_rate: f64) {
+            debug_assert_eq!(input.len() % self.channels, 0);
+            unsafe {
+                haze_signalsmith_seek(self.inner.as_ptr(), input.as_ptr(), input.len() / self.channels, playback_rate);
+            }
+        }
+
+        pub(super) fn process(&mut self, input: &[f32], output: &mut [f32]) {
+            debug_assert_eq!(input.len() % self.channels, 0);
+            debug_assert_eq!(output.len() % self.channels, 0);
+            unsafe {
+                haze_signalsmith_process(
+                    self.inner.as_ptr(),
+                    input.as_ptr(),
+                    input.len() / self.channels,
+                    output.as_mut_ptr(),
+                    output.len() / self.channels,
+                );
+            }
+        }
+
+        pub(super) fn flush(&mut self, output: &mut [f32]) {
+            debug_assert_eq!(output.len() % self.channels, 0);
+            unsafe {
+                haze_signalsmith_flush(self.inner.as_ptr(), output.as_mut_ptr(), output.len() / self.channels);
+            }
+        }
+
+        #[cfg(test)]
+        pub(super) fn exact(&mut self, input: &[f32], output: &mut [f32]) -> bool {
+            debug_assert_eq!(input.len() % self.channels, 0);
+            debug_assert_eq!(output.len() % self.channels, 0);
+            unsafe {
+                haze_signalsmith_exact(
+                    self.inner.as_ptr(),
+                    input.as_ptr(),
+                    input.len() / self.channels,
+                    output.as_mut_ptr(),
+                    output.len() / self.channels,
+                )
+            }
+        }
+    }
+
+    impl Drop for Stretch {
+        fn drop(&mut self) {
+            unsafe { haze_signalsmith_destroy(self.inner.as_ptr()) }
+        }
+    }
+}
 
 /// Stretches the stereo buffer `left` / `right` (`rate` Hz) to `frames` frames with its pitch multiplied by
 /// `transpose`. The result starts where the input starts: the stretcher's latency is taken out.

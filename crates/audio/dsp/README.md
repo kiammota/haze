@@ -19,8 +19,8 @@
 
 ## Features & Testing
 
-- Default feature `signalsmith-stretch` enables high-quality pitch/time stretching (requires `libclang` for `bindgen`).
-- All core DSP primitives build and test with `--no-default-features`.
+- Default feature `native-stretch` enables high-quality pitch/time stretching via vendored Signalsmith Stretch C++ headers compiled directly with `cc` (requires a C++14 compiler; no `bindgen` or `libclang` needed).
+- All core DSP primitives build and test with `--no-default-features` (using the portable WSOLA fallback).
 
 ```bash
 cargo test -p dsp

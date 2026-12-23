@@ -25,10 +25,10 @@ Code executing inside an audio callback (`AudioScope::enter()`, `Engine::render_
 ## Testing
 
 ```bash
-# DSP unit tests (all features, requires libclang for signalsmith-stretch)
+# DSP unit tests (all features, compiles vendored Signalsmith Stretch via cc without libclang)
 cargo test -p dsp
 
-# DSP unit tests without signalsmith-stretch
+# DSP unit tests without native-stretch (portable WSOLA fallback)
 cargo test -p dsp --no-default-features
 
 # Engine unit tests + zero-allocation real-time regression suite

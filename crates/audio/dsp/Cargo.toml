@@ -10,8 +10,8 @@ doctest = false
 
 [features]
 default = ["native-stretch"]
-native-stretch = ["dep:signalsmith-stretch"]
+native-stretch = ["dep:cc"]
 
-[dependencies]
-# Time stretching and pitch shifting (MIT).
-signalsmith-stretch = { version = "0.1.3", optional = true }
+[build-dependencies]
+# Compiles vendored Signalsmith Stretch C++ headers (MIT) directly without bindgen or libclang.
+cc = { version = "1", optional = true }
