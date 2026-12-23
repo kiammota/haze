@@ -418,6 +418,20 @@ fn diagnose_project_inner(
     ses.transport.set_live_probe(None);
     ses.transport.set_export_probe(None);
     let title = project_path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let text = format_comparison_report(&title, &live_snap, &export_snap);
+    let mut text = format_comparison_report(&title, &live_snap, &export_snap);
+    let master_out = project.mixer.first().map_or(0, |m| m.audio_out);
+    let overlapping_direct: Vec<u16> = project
+        .mixer
+        .iter()
+        .skip(1)
+        .filter(|m| m.enabled && m.audio_out >= 0 && m.audio_out == master_out && m.routes.contains(&0))
+        .map(|m| m.index)
+        .collect();
+    if !overlapping_direct.is_empty() {
+        let _ = writeln!(
+            text,
+            "note: insert track(s) {overlapping_direct:?} also send direct hardware output to pair {master_out} alongside Master routing (heard in live device output, omitted from stereo Master export)"
+        );
+    }
     Ok(ParityReport { live: live_snap, export: export_snap, exported_files: files, text })
 }

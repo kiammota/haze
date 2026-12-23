@@ -314,4 +314,32 @@ mod tests {
         assert!((f - 660.0).abs() < 4.0, "{f}");
         assert!(rms(&out[20000..40000]) > 0.25, "level kept");
     }
+
+    #[test]
+    fn whole_preserves_low_end_energy_and_transient_crest() {
+        let rate = 48_000u32;
+        let len = rate as usize;
+        // 55 Hz sub-bass body plus a sharp percussive attack at 0.25 s.
+        let mut sig = sine(55.0, 1.0, rate);
+        let hit_at = len / 4;
+        for (k, s) in sig[hit_at..hit_at + 192].iter_mut().enumerate() {
+            let env = (-f64::from(k as u32) / 36.0).exp() as f32;
+            *s += 0.45 * env * if k % 2 == 0 { 1.0 } else { -0.7 };
+        }
+        let target_frames = (len as f64 * 1.25) as usize;
+        let (l, _) = whole(&sig, &sig, rate, target_frames, 2f64.powf(2.0 / 12.0));
+        assert_eq!(l.len(), target_frames);
+        assert!(l.iter().all(|v| v.is_finite() && v.abs() <= 1.25), "finite and bounded output");
+        // Verify low-end RMS remains within 2 dB during pitch+time stretch.
+        let sub_in = rms(&sig[rate as usize / 2..rate as usize * 3 / 4]);
+        let sub_out = rms(&l[target_frames / 2..target_frames * 3 / 4]);
+        let sub_db = 20.0 * (sub_out / sub_in).log10();
+        assert!(sub_db.abs() < 2.0, "sub-bass level shift {sub_db:+.2} dB");
+        // Verify transient peak near scaled attack timestamp exceeds sustained bass floor.
+        let scaled_hit = (hit_at as f64 * 1.25) as usize;
+        let attack_peak = l[scaled_hit.saturating_sub(1536)..(scaled_hit + 1536).min(l.len())]
+            .iter()
+            .fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!(attack_peak > 0.65, "transient crest too attenuated: {attack_peak}");
+    }
 }
