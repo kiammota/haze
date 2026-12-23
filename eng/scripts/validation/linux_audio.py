@@ -46,6 +46,7 @@ def private_environment(root, sink, inherited):
     env.setdefault("RUSTUP_HOME", str(home / ".rustup"))
     env.update(HOME=str(root / "home"), XDG_RUNTIME_DIR=str(root / "runtime"),
                XDG_CONFIG_HOME=str(root / "config"), XDG_STATE_HOME=str(root / "state"),
+               PIPEWIRE_RUNTIME_DIR=str(root / "runtime"),
                PULSE_RUNTIME_PATH=str(root / "runtime"), PULSE_STATE_PATH=str(root / "state"),
                PULSE_CONFIG_PATH=str(root / "config"), PULSE_COOKIE=str(cookie),
                PULSE_SERVER="unix:" + str(root / "native"),
@@ -145,6 +146,91 @@ def validate(executable, module_path, timeout):
                 stop_group(server)
 
 
+def validate_pipewire(pipewire, wireplumber, pipewire_pulse, pactl, timeout):
+    """Run the private null-sink round trip against an isolated PipeWire + pipewire-pulse session."""
+    with tempfile.TemporaryDirectory(prefix="haze-audio-", dir="/tmp") as directory:
+        root = Path(directory)
+        sink = "haze_probe_" + secrets.token_hex(8)
+        env = private_environment(root, sink, os.environ)
+        (root / "config/pipewire/pipewire.conf.d").mkdir(parents=True, mode=0o700)
+        (root / "config/wireplumber/wireplumber.conf.d").mkdir(parents=True, mode=0o700)
+        (root / "config/pipewire/pipewire.conf.d/90-priv.conf").write_text(
+            "context.properties = { support.dbus = false }\n", encoding="utf-8"
+        )
+        (root / "config/wireplumber/wireplumber.conf.d/90-virtual-only.conf").write_text(
+            "wireplumber.profiles = {\n"
+            "    main = {\n"
+            "        support.dbus = disabled\n"
+            "        hardware.audio = disabled\n"
+            "        hardware.bluetooth = disabled\n"
+            "        hardware.video-capture = disabled\n"
+            "    }\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        pulse_conf = root / "pw-pulse.conf"
+        pulse_conf.write_text(
+            f"context.properties = {{ support.dbus = false }}\n"
+            f"context.spa-libs = {{\n"
+            f"    audio.convert.* = audioconvert/libspa-audioconvert\n"
+            f"    audio.adapt     = audioconvert/libspa-audioconvert\n"
+            f"    support.*       = support/libspa-support\n"
+            f"}}\n"
+            f"context.modules = [\n"
+            f"    {{ name = libpipewire-module-protocol-native }}\n"
+            f"    {{ name = libpipewire-module-client-node }}\n"
+            f"    {{ name = libpipewire-module-adapter }}\n"
+            f"    {{ name = libpipewire-module-metadata }}\n"
+            f"    {{ name = libpipewire-module-protocol-pulse }}\n"
+            f"]\n"
+            f"pulse.properties = {{\n"
+            f'    server.address = [ "unix:{root / "native"}" ]\n'
+            f"}}\n"
+            f"pulse.cmd = [\n"
+            f'    {{ cmd = "load-module" args = "module-null-sink sink_name={sink} rate=48000 channels=2" }}\n'
+            f"]\n",
+            encoding="utf-8",
+        )
+        server_env = {k: env[k] for k in (
+            "PATH", "HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_STATE_HOME",
+            "PIPEWIRE_RUNTIME_DIR", "PULSE_RUNTIME_PATH", "PULSE_STATE_PATH",
+            "PULSE_CONFIG_PATH", "PULSE_COOKIE", "PULSE_SERVER",
+        ) if k in env}
+        if "LD_LIBRARY_PATH" in env:
+            server_env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH"]
+        with (root / "server.log").open("w+", encoding="utf-8") as log:
+            pw = wp = pwp = None
+            try:
+                pw = subprocess.Popen([str(pipewire)], env=server_env, stdin=subprocess.DEVNULL,
+                                      stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                deadline = time.monotonic() + min(15, timeout)
+                while time.monotonic() < deadline and not (root / "runtime/pipewire-0").exists():
+                    if pw.poll() is not None:
+                        raise RuntimeError(f"private PipeWire exited with {pw.returncode}")
+                    time.sleep(0.05)
+                wp = subprocess.Popen([str(wireplumber)], env=server_env, stdin=subprocess.DEVNULL,
+                                      stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                pwp = subprocess.Popen([str(pipewire_pulse), "-c", str(pulse_conf)], env=server_env,
+                                       stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+                wait_for_socket(pwp, root / "native", min(15, timeout))
+                time.sleep(0.2)
+                subprocess.run([str(pactl), "set-default-sink", sink], env=server_env, check=True, timeout=5)
+                subprocess.run([str(pactl), "set-default-source", f"{sink}.monitor"], env=server_env, check=True, timeout=5)
+                code, output = run_test(TEST_COMMAND, env, timeout)
+                print(output, end="", flush=True)
+                verify_output(code, output)
+            except (OSError, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                log.flush()
+                log.seek(0)
+                print("Private PipeWire log:\n" + log.read()[-8000:], file=sys.stderr)
+                raise
+            finally:
+                for proc in (pwp, wp, pw):
+                    if proc is not None:
+                        stop_group(proc)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pulseaudio", help="Path to a PulseAudio daemon executable")
@@ -162,10 +248,15 @@ def main(argv=None):
         if sys.platform != "linux":
             raise RuntimeError("linux_required")
         executable = args.pulseaudio or shutil.which("pulseaudio")
-        if not executable:
-            raise RuntimeError("pulseaudio_missing")
-        validate(executable, args.module_path, args.timeout)
-    except (OSError, RuntimeError, subprocess.TimeoutExpired, KeyboardInterrupt) as error:
+        if executable:
+            validate(executable, args.module_path, args.timeout)
+        else:
+            pw, wp = shutil.which("pipewire"), shutil.which("wireplumber")
+            pwp, pactl = shutil.which("pipewire-pulse"), shutil.which("pactl")
+            if not all((pw, wp, pwp, pactl)):
+                raise RuntimeError("pulseaudio_missing")
+            validate_pipewire(pw, wp, pwp, pactl, args.timeout)
+    except (OSError, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired, KeyboardInterrupt) as error:
         reason = "interrupted" if isinstance(error, KeyboardInterrupt) else str(error)
         report["virtual_audio"]["reason"] = reason
         print(f"VIRTUAL_AUDIO_VALIDATION=FAIL reason={reason}", file=sys.stderr)

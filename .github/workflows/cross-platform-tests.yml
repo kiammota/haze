@@ -1,0 +1,76 @@
+name: Cross-platform native tests
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: cross-platform-native-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  native-tests:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            backend: windows
+          - name: macOS
+            os: macos-latest
+            backend: macos
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: haze-ci
+          cache-bin: "false"
+
+      - name: Fetch
+        run: cargo fetch --locked
+
+      - name: Smoke test native window backend
+        env:
+          HAZE_QA_BACKEND: ${{ matrix.backend }}
+        run: python -m eng.scripts.validation.platform_smoke --backend ${{ matrix.backend }} --report artifacts/window-validation.json
+
+      - name: Build workspace and worker binary
+        run: python -m eng build --workspace --all-targets --timeout 7200
+
+      - name: Bundle plugins
+        run: python -m eng package plugins
+
+      - name: Run native Rust tests with isolated plugin bundles
+        run: python -m eng test --suite rust --workspace --no-fail-fast --bundled-plugins --timeout 7200 --report artifacts/rust-validation.json
+
+      - name: Probe native audio capabilities
+        run: python -m eng.scripts.validation.native_audio --report artifacts/audio-validation.json
+
+      - name: Summarize platform validation
+        if: always()
+        run: python -m eng.scripts.validation.ci_summary --directory artifacts
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cross-platform-validation-${{ matrix.name }}
+          path: |
+            artifacts/rust-validation.json
+            artifacts/window-validation.json
+            artifacts/audio-validation.json
+          if-no-files-found: warn
