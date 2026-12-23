@@ -39,6 +39,11 @@ pub(super) fn run_global(
             ControlFlow::Break(None)
         }
         Cmd::Plugin(c) => ControlFlow::Break(crate::plugin_menu::run(app, c)),
+        Cmd::PluginPalette { target, track, anchor, replacing } => {
+            let at = was.as_ref().map_or(app.mouse, |p| (p.x, p.y));
+            app.open_plugin_palette_anchored(target, at, track, anchor, replacing);
+            ControlFlow::Break(None)
+        }
         Cmd::MergeAutomation => ControlFlow::Break(crate::playlist_merge::merge_automation(app)),
         Cmd::MergeClips(false) => {
             let kinds: Vec<_> = app

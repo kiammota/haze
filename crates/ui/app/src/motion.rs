@@ -209,6 +209,8 @@ struct PaletteList {
     rows: Vec<Row>,
     tops: Vec<f32>,
     scroll: f32,
+    /// Last search query painted: typing or clearing search updates the list immediately without row-glide ghosts.
+    query: String,
     /// Rows on their way: how far from their place they set off (px), or None for one fading in.
     moves: HashMap<u64, Option<f32>>,
     /// Rows fading out, and how far they are below the list's top (px).
@@ -764,13 +766,19 @@ impl Motion {
     }
 
     /// The palette's list is about to be painted as `rows` at `tops`, scrolled by `scroll`, `view` px of it showing.
-    /// A new arrangement sets the rows off from where they are drawn; a scroll doesn't, nor one while it opens.
-    pub fn palette_list(&mut self, rows: &[Row], tops: &[f32], scroll: f32, view: f32) {
+    /// A new arrangement (kind/view toggle with no search query) glides smoothly; typing or clearing `query` snaps
+    /// immediately so search filtering stays crisp without per-keystroke motion or ghost layers.
+    pub fn palette_list(&mut self, rows: &[Row], tops: &[f32], scroll: f32, view: f32, query: &str) {
         let now = anim::now();
         let opening = self.menus[Slot::Palette as usize]
             .as_ref()
             .is_none_or(|o| since(now, o.at) < anim::level().dur(PALETTE_OPEN).as_secs_f64());
         let list = &mut self.list;
+        let searching = !query.is_empty() || list.query != query;
+        if list.query != query {
+            list.query.clear();
+            list.query.push_str(query);
+        }
         if list.at.is_some_and(|(at, len)| now >= at + len) {
             list.at = None;
             list.moves.clear();
@@ -780,7 +788,7 @@ impl Motion {
             list.scroll = scroll;
             return;
         }
-        if anim::instant() || opening {
+        if anim::instant() || opening || searching {
             list.at = None;
             list.moves.clear();
             list.gone.clear();

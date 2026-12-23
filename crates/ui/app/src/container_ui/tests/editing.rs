@@ -389,8 +389,10 @@ fn a_member_windows_menu() {
         !m.items.iter().any(|i| i.col || i.label == "Piano roll" || i.label == "Route to free mixer track"),
         "a slot's set"
     );
-    let replace = m.items.iter().find(|i| i.label == "Replace").unwrap();
-    let lim = replace.children.iter().find(|i| i.label == first).expect("the effects to pick").cmd.clone();
+    let replace = m.items.iter().find(|i| i.label == "Replace").unwrap().clone();
+    assert!(replace.children.is_empty() && replace.mark == crate::playlist::Mark::Icon(crate::icons::Icon::Search));
+    crate::playlist::run(&mut a, replace.cmd);
+    let lim = crate::plugin_palette::cmd_of(&a.state, &first).expect("the effects to pick");
     assert!(matches!(&lim, Cmd::SlotWin(2, c) if matches!(**c, Cmd::Mixer(MCmd::MemberReplace(0, 1, _)))));
     crate::playlist::run(&mut a, lim);
     tick(&mut a);

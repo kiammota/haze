@@ -28,6 +28,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         | Cmd::Pick(..)
         | Cmd::Browser(_)
         | Cmd::Plugin(_)
+        | Cmd::PluginPalette { .. }
         | Cmd::Project(_)
         | Cmd::Rack(_)
         | Cmd::Tempo(_)

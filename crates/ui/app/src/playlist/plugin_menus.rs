@@ -132,9 +132,16 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
         for it in menu.items.iter_mut() {
             match &*it.label {
                 "Replace" => {
-                    let mut replace = crate::plugin_menu::items(s, target, true);
-                    on_track(t, &mut replace);
-                    *it = PItem::sub("Replace", replace);
+                    *it = PItem::new(
+                        "Replace",
+                        Cmd::PluginPalette {
+                            target,
+                            track: Some(t),
+                            anchor: Some(crate::app::Win::Plugin),
+                            replacing: true,
+                        },
+                    )
+                    .mark(Mark::Icon(crate::icons::Icon::Search));
                 }
                 "Delete..." => {
                     set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::Member(k, i, crate::container::Op::Remove)))))
@@ -157,9 +164,16 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
         for it in menu.items.iter_mut() {
             match &*it.label {
                 "Replace" => {
-                    let mut replace = crate::plugin_menu::items(s, crate::plugin_menu::Target::Fx(Some(k)), true);
-                    on_track(t, &mut replace);
-                    *it = PItem::sub("Replace", replace);
+                    *it = PItem::new(
+                        "Replace",
+                        Cmd::PluginPalette {
+                            target: crate::plugin_menu::Target::Fx(Some(k)),
+                            track: Some(t),
+                            anchor: Some(crate::app::Win::Plugin),
+                            replacing: true,
+                        },
+                    )
+                    .mark(Mark::Icon(crate::icons::Icon::Search));
                 }
                 "Delete..." => set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::SlotDelete(k))))),
                 "Rename, color and icon..." => set(it, Cmd::SlotWin(t, Box::new(Cmd::Mixer(MCmd::SlotRename(k))))),

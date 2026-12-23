@@ -26,6 +26,12 @@ const MARGIN: f32 = 16.0;
 pub const ROW_H: f32 = 24.0;
 pub const HEAD_H: f32 = 22.0;
 pub const MAJOR_H: f32 = 28.0;
+/// Full-screen picker card geometry (View All).
+pub const CARD_W: f32 = 180.0;
+pub const CARD_H: f32 = 64.0;
+pub const CARD_GAP: f32 = 8.0;
+/// Maximum number of recently picked plugins surfaced at the top of the palette.
+const MAX_RECENT: usize = 5;
 /// Rows a wheel notch scrolls (§6.4).
 const WHEEL_ROWS: f32 = 3.0;
 
@@ -57,8 +63,12 @@ pub enum PalAct {
     List,
     /// Row `.0` of `rows`: picks its plugin.
     Row(usize),
+    /// Row `.0` of `rows`: toggles favorite star directly in the palette/picker.
+    Star(usize),
     Scan,
     Manage,
+    /// Toggles the full-workspace FL-style Plugin Picker view ("View All" / "Compact").
+    ViewAll,
     /// The browser's Plugin library.
     Library,
 }
@@ -72,6 +82,14 @@ pub struct PaletteUi {
     pub target: Target,
     /// The mixer track a container's pick goes to (the container window's), else the selected one.
     pub track: Option<u16>,
+    /// The window that summoned this palette: dragging or hiding that window moves or closes the palette with it.
+    pub anchor_win: Option<Win>,
+    /// True when opened in Replace mode (e.g. from Replace in Mixer, Channel Rack, or Plugin window).
+    pub replacing: bool,
+    /// True when expanded into the full-workspace FL-style Plugin Picker ("View All").
+    pub expanded: bool,
+    /// Recently picked plugin UIDs (most recent first, capped at `MAX_RECENT`).
+    pub recent: Vec<String>,
     pub query: String,
     pub query_cursor: usize,
     pub query_anchor: Option<usize>,
@@ -88,6 +106,10 @@ impl Default for PaletteUi {
             pos: (0.0, 0.0),
             target: Target::All,
             track: None,
+            anchor_win: None,
+            replacing: false,
+            expanded: false,
+            recent: Vec::new(),
             query: String::new(),
             query_cursor: 0,
             query_anchor: None,
@@ -143,12 +165,16 @@ fn shown_kinds(p: &PaletteUi) -> (bool, bool) {
     }
 }
 
-/// The title (§6.1).
+/// The title (§6.1): reflects Replace mode when replacing an existing plugin.
 pub fn title(p: &PaletteUi) -> &'static str {
-    match kinds_of(p.target) {
-        (true, true) => "Add plugin",
-        (true, false) => "Add instrument",
-        _ => "Add effect",
+    let replace = p.replacing
+        || matches!(p.target, Target::Replace(_) | Target::Member(..) | Target::MemberInst(..));
+    match (kinds_of(p.target), replace) {
+        ((true, true), _) => "Add plugin",
+        ((true, false), true) => "Replace instrument",
+        ((true, false), false) => "Add instrument",
+        (_, true) => "Replace effect",
+        (_, false) => "Add effect",
     }
 }
 
@@ -174,8 +200,8 @@ pub fn detail(s: &State, e: &Entry, effect: bool) -> String {
     }
 }
 
-/// The format a search finds a plugin by (§6.3).
-fn format_text(e: &Entry) -> &'static str {
+/// The format badge text for a plugin entry (`built-in`, `VST3`, `CLAP`, etc.).
+pub fn format_text(e: &Entry) -> &'static str {
     if e.builtin {
         return "built-in";
     }
@@ -224,6 +250,21 @@ pub fn rows(s: &State) -> Vec<Row> {
         return hits.into_iter().map(|h| h.3).collect();
     }
     let mut v = Vec::new();
+    // Surface up to MAX_RECENT recently picked plugins for the currently shown kinds.
+    if !p.recent.is_empty() {
+        let mut rec = Vec::new();
+        for uid in &p.recent {
+            if gens && let Some(at) = lists.gens.iter().position(|e| e.uid == *uid) {
+                rec.push(Row::Plugin { effect: false, at });
+            } else if fx && let Some(at) = lists.fx.iter().position(|e| e.uid == *uid) {
+                rec.push(Row::Plugin { effect: true, at });
+            }
+        }
+        if !rec.is_empty() {
+            v.push(Row::Head { label: "Recent".into(), major: false });
+            v.extend(rec);
+        }
+    }
     for (effect, list, on) in [(false, &lists.gens, gens), (true, &lists.fx, fx)] {
         if !on {
             continue;
@@ -281,18 +322,91 @@ fn plugins(rows: &[Row]) -> usize {
     rows.iter().filter(|r| matches!(r, Row::Plugin { .. })).count()
 }
 
-/// The count at the footer's left (§6.2): "12 plugins", while searching "3 of 12".
-pub fn count_text(s: &State, rows: &[Row]) -> String {
-    let p = &s.palette;
-    let (gens, fx) = shown_kinds(p);
-    let all = if gens { s.plugdb.lists.gens.len() } else { 0 } + if fx { s.plugdb.lists.fx.len() } else { 0 };
-    let unit = if all == 1 { "plugin" } else { "plugins" };
-    if p.query.trim().is_empty() { format!("{all} {unit}") } else { format!("{} of {all}", plugins(rows)) }
+/// Total unique plugins available in the current view (generators + effects as filtered by kind).
+pub fn total_count(s: &State) -> usize {
+    let (gens, fx) = shown_kinds(&s.palette);
+    (if gens { s.plugdb.lists.gens.len() } else { 0 }) + if fx { s.plugdb.lists.fx.len() } else { 0 }
 }
 
-/// The window's rect: its place, its height at most the workspace's less a margin.
+/// Compact footer count (§6.2): "12 plugins", while searching "3 of 12".
+pub fn count_text(s: &State, rows: &[Row]) -> String {
+    let all = total_count(s);
+    let unit = if all == 1 { "plugin" } else { "plugins" };
+    if s.palette.query.trim().is_empty() { format!("{all} {unit}") } else { format!("{} of {all}", plugins(rows)) }
+}
+
+/// Full-screen picker count badge: "Total: 12" (or "Total: 12 · 3 shown" while filtering).
+pub fn total_text(s: &State, rows: &[Row]) -> String {
+    let all = total_count(s);
+    if s.palette.query.trim().is_empty() {
+        format!("Total: {all}")
+    } else {
+        format!("Total: {all}  ·  {} shown", plugins(rows))
+    }
+}
+
+/// Responsive column count for the expanded FL-style Plugin Picker card grid.
+pub fn grid_cols(area_w: f32) -> usize {
+    ((area_w + CARD_GAP) / (CARD_W + CARD_GAP)).floor().max(2.0) as usize
+}
+
+/// Lays out `rows` into a multi-column card grid inside `area_w` px; returns each row's relative rect and total height.
+pub fn grid_layout(rows: &[Row], area_w: f32) -> (Vec<ui::Rect>, f32) {
+    let cols = grid_cols(area_w);
+    let card_w = ((area_w - CARD_GAP * (cols.saturating_sub(1) as f32)) / cols as f32).max(120.0);
+    let mut rects = Vec::with_capacity(rows.len());
+    let mut y = 0.0_f32;
+    let mut col = 0_usize;
+    let finish_row = |y: &mut f32, col: &mut usize| {
+        if *col > 0 {
+            *y += CARD_H + CARD_GAP;
+            *col = 0;
+        }
+    };
+    for r in rows {
+        match r {
+            Row::Head { major, .. } => {
+                finish_row(&mut y, &mut col);
+                if y > 0.0 {
+                    y += if *major { 8.0 } else { 4.0 };
+                }
+                let h = r.height();
+                rects.push(ui::Rect::new(0.0, y, area_w, h));
+                y += h + 4.0;
+            }
+            Row::Note(_) => {
+                finish_row(&mut y, &mut col);
+                let h = ROW_H;
+                rects.push(ui::Rect::new(0.0, y, area_w, h));
+                y += h + 4.0;
+            }
+            Row::Plugin { .. } => {
+                let x = col as f32 * (card_w + CARD_GAP);
+                rects.push(ui::Rect::new(x, y, card_w, CARD_H));
+                col += 1;
+                if col >= cols {
+                    y += CARD_H + CARD_GAP;
+                    col = 0;
+                }
+            }
+        }
+    }
+    finish_row(&mut y, &mut col);
+    (rects, y)
+}
+
+/// The window's rect: full workspace overlay when `expanded` ("View All"), else compact floating palette.
 pub fn rect(s: &State) -> ui::Rect {
     let work = s.work_rect();
+    if s.palette.expanded {
+        let pad = 16.0_f32.min((work.w - W).max(0.0) * 0.5).min((work.h - crate::views::plugin_palette::MIN_H).max(0.0) * 0.5);
+        return ui::Rect::new(
+            (work.x + pad).round(),
+            (work.y + pad).round(),
+            (work.w - 2.0 * pad).max(W).round(),
+            (work.h - 2.0 * pad).max(crate::views::plugin_palette::MIN_H).round(),
+        );
+    }
     ui::Rect::new(s.palette.pos.0, s.palette.pos.1, W, height(work.h))
 }
 
@@ -363,11 +477,28 @@ pub fn reset(s: &mut State) {
     s.palette.scroll = 0.0;
 }
 
-/// The list scrolled to keep the highlighted row in view (a heading right above it comes into view with it).
+/// The list or grid scrolled to keep the highlighted item in view (a heading right above it comes into view too).
 fn reveal(s: &mut State, rows: &[Row]) {
-    let (tops, _) = tops(rows);
     let view = crate::views::plugin_palette::list_h(s);
     let sel = s.palette.sel;
+    if s.palette.expanded {
+        let area_w = crate::views::plugin_palette::list_w(s);
+        let (rects, _) = grid_layout(rows, area_w);
+        let Some(&r) = rects.get(sel) else { return };
+        let from = match sel.checked_sub(1).map(|i| &rows[i]) {
+            Some(Row::Head { .. }) => rects[sel - 1].y,
+            _ => r.y,
+        };
+        let bottom = r.bottom();
+        let p = &mut s.palette;
+        if from < p.scroll {
+            p.scroll = from;
+        } else if bottom > p.scroll + view {
+            p.scroll = bottom - view;
+        }
+        return;
+    }
+    let (tops, _) = tops(rows);
     let Some(&top) = tops.get(sel) else { return };
     let from = match sel.checked_sub(1).map(|i| &rows[i]) {
         Some(Row::Head { .. }) => tops[sel - 1],
@@ -382,13 +513,37 @@ fn reveal(s: &mut State, rows: &[Row]) {
     }
 }
 
+/// Steps up or down by one visual row in the expanded Plugin Picker grid.
+fn step_grid_vertical(rows: &[Row], area_w: f32, from: usize, down: bool) -> usize {
+    let (rects, _) = grid_layout(rows, area_w);
+    let Some(&cur) = rects.get(from) else { return from };
+    let mut best: Option<(f32, f32, usize)> = None;
+    for (i, r) in rows.iter().enumerate() {
+        if !matches!(r, Row::Plugin { .. }) || i == from {
+            continue;
+        }
+        let dy = rects[i].y - cur.y;
+        let valid = if down { dy > 1.0 } else { dy < -1.0 };
+        if !valid {
+            continue;
+        }
+        let vdist = dy.abs();
+        let hdist = (rects[i].cx() - cur.cx()).abs();
+        let cand = (vdist, hdist, i);
+        if best.is_none_or(|b| cand.0 < b.0 - 1.0 || ((cand.0 - b.0).abs() <= 1.0 && cand.1 < b.1)) {
+            best = Some(cand);
+        }
+    }
+    best.map_or(from, |b| b.2)
+}
+
 /// What picking plugin row `row` runs: the plugin menu's pick for the target, on the container's track for a container.
 pub fn pick_cmd(s: &State, row: &Row) -> Option<Cmd> {
     let Row::Plugin { effect, at } = *row else { return None };
     let e = entry(s, effect, at)?;
     let cmd = crate::plugin_menu::pick(s.palette.target, effect, e.index);
     Some(match (s.palette.track, cmd) {
-        (Some(t), c @ Cmd::Mixer(_)) => Cmd::SlotWin(t, Box::new(c)),
+        (Some(t), c @ (Cmd::Mixer(_) | Cmd::Plugin(_))) => Cmd::SlotWin(t, Box::new(c)),
         (_, c) => c,
     })
 }
@@ -403,10 +558,35 @@ fn after_pick(t: Target) -> Option<Target> {
     }
 }
 
+/// Infers the summoning parent window for `target` when no explicit anchor is supplied.
+fn infer_anchor(s: &State, target: Target) -> Option<Win> {
+    let win = match target {
+        Target::Fx(_) => Win::Mixer,
+        Target::Gen(_) | Target::Replace(_) => Win::ChannelRack,
+        Target::Container(_) | Target::Member(..) | Target::MemberInst(..) => Win::Container,
+        Target::Track(_) => Win::Playlist,
+        Target::All => return None,
+    };
+    s.shown(win).then_some(win)
+}
+
 impl App {
     /// Opens the plugin palette for `target` with its top-left at `at` (kept in the workspace); for a container,
-    /// `track` is the container window's mixer track. A palette already open moves there and comes to the front.
+    /// `track` is the container window's mixer track. Automatically anchors to the summoning window when shown.
     pub fn open_plugin_palette(&mut self, target: Target, at: (f32, f32), track: Option<u16>) {
+        let anchor = infer_anchor(&self.state, target);
+        self.open_plugin_palette_anchored(target, at, track, anchor, false);
+    }
+
+    /// Opens the plugin palette anchored to `anchor` so dragging or closing `anchor` moves or closes the palette too.
+    pub fn open_plugin_palette_anchored(
+        &mut self,
+        target: Target,
+        at: (f32, f32),
+        track: Option<u16>,
+        anchor: Option<Win>,
+        replacing: bool,
+    ) {
         let s = &mut self.state;
         s.menu_open = None;
         s.playlist.popup = None;
@@ -417,10 +597,14 @@ impl App {
         let h = height(work.h);
         let x = at.0.min(work.right() - W).max(work.x);
         let y = at.1.min(work.bottom() - h).max(work.y);
+        let anchor = anchor.filter(|&w| w != Win::PluginPalette && s.shown(w));
         let p = &mut s.palette;
         p.pos = (x.round(), y.round());
         p.target = target;
         p.track = track;
+        p.anchor_win = anchor;
+        p.replacing = replacing;
+        p.expanded = false;
         p.query.clear();
         p.query_cursor = 0;
         p.query_anchor = None;
@@ -440,6 +624,7 @@ impl App {
     }
 
     pub fn close_plugin_palette(&mut self) {
+        self.state.palette.expanded = false;
         self.state.hide(Win::PluginPalette);
         self.invalidate();
     }
@@ -465,12 +650,30 @@ impl App {
                 self.prefs_changed();
             }
             PalAct::Row(i) => return self.palette_pick(i, self.shift),
+            PalAct::Star(i) => {
+                let rows = rows(s);
+                if let Some(&Row::Plugin { effect, at }) = rows.get(i)
+                    && let Some(e) = entry(s, effect, at)
+                {
+                    let uid = e.uid.clone();
+                    s.plugdb.prefs.toggle_favorite(&uid);
+                    self.prefs_changed();
+                }
+            }
             PalAct::Scan => {
                 if s.plugdb.progress.is_none() {
                     self.start_scan(db::Mode::Changed);
                 }
             }
             PalAct::Manage => self.open_settings(crate::views::settings::PLUGINS),
+            PalAct::ViewAll => {
+                s.palette.expanded = !s.palette.expanded;
+                s.palette.scroll = 0.0;
+                let r = rows(s);
+                reveal(s, &r);
+                self.invalidate();
+                return;
+            }
             PalAct::Library => {
                 let fx_only = kinds_of(s.palette.target) == (false, true);
                 let jump = if fx_only { crate::browser::Jump::DbEffects } else { crate::browser::Jump::PluginDb };
@@ -483,12 +686,24 @@ impl App {
         self.invalidate();
     }
 
-    /// Picks row `i` (§6.4): adds its plugin and closes the palette; with `keep` (Shift) it stays open where the target
-    /// allows another pick.
+    /// Picks row `i` (§6.4): adds/replaces its plugin, records it in `recent`, and closes the palette; with `keep`
+    /// (Shift) it stays open where the target allows another pick.
     fn palette_pick(&mut self, i: usize, keep: bool) {
         let rows = rows(&self.state);
-        let Some(cmd) = rows.get(i).and_then(|r| pick_cmd(&self.state, r)) else { return };
-        let next = after_pick(self.state.palette.target).filter(|_| keep && self.state.palette.track.is_none());
+        let Some(row) = rows.get(i) else { return };
+        let picked_uid = match *row {
+            Row::Plugin { effect, at } => entry(&self.state, effect, at).map(|e| e.uid.clone()),
+            _ => None,
+        };
+        let Some(cmd) = pick_cmd(&self.state, row) else { return };
+        if let Some(uid) = picked_uid {
+            let rec = &mut self.state.palette.recent;
+            rec.retain(|u| u != &uid);
+            rec.insert(0, uid);
+            rec.truncate(MAX_RECENT);
+        }
+        let next = after_pick(self.state.palette.target)
+            .filter(|_| keep && self.state.palette.track.is_none() && !self.state.palette.replacing);
         if let Some(m) = crate::playlist::run(self, cmd) {
             self.say(m);
         }
@@ -499,17 +714,27 @@ impl App {
                 p.sel = i;
                 self.state.raise(Win::PluginPalette);
             }
-            None => self.state.hide(Win::PluginPalette),
+            None => {
+                self.state.palette.expanded = false;
+                self.state.hide(Win::PluginPalette);
+            }
         }
         self.invalidate();
     }
 
-    /// The wheel over the list: three rows a notch (§6.4).
+    /// The wheel over the list or expanded grid: three rows (or one card row) a notch (§6.4).
     pub fn palette_wheel(&mut self, notches: f32) {
         let s = &mut self.state;
-        let (_, total) = tops(&rows(s));
+        let r = rows(s);
+        let (total, step_px) = if s.palette.expanded {
+            let (_, total) = grid_layout(&r, crate::views::plugin_palette::list_w(s));
+            (total, CARD_H + CARD_GAP)
+        } else {
+            let (_, total) = tops(&r);
+            (total, WHEEL_ROWS * ROW_H)
+        };
         let max = (total - crate::views::plugin_palette::list_h(s)).max(0.0);
-        s.palette.scroll = (s.palette.scroll - notches * WHEEL_ROWS * ROW_H).clamp(0.0, max);
+        s.palette.scroll = (s.palette.scroll - notches * step_px).clamp(0.0, max);
     }
 
     /// The palette's keys while it has the keyboard (§6.1, §6.4); returns whether the key was taken. Typed text goes
@@ -521,6 +746,7 @@ impl App {
         let shift = self.shift;
         let rows = rows(&self.state);
         let page = ((crate::views::plugin_palette::list_h(&self.state) / ROW_H).floor() as usize).max(1);
+        let grid_w = crate::views::plugin_palette::list_w(&self.state);
         let s = &mut self.state;
         let p = &mut s.palette;
         match key {
@@ -539,8 +765,22 @@ impl App {
                 self.palette_pick(sel, shift);
                 return true;
             }
-            Key::Named(NamedKey::ArrowDown) => p.sel = step(&rows, p.sel, 1),
-            Key::Named(NamedKey::ArrowUp) => p.sel = step(&rows, p.sel, -1),
+            Key::Named(NamedKey::ArrowDown) => {
+                p.sel = if p.expanded {
+                    step_grid_vertical(&rows, grid_w, p.sel, true)
+                } else {
+                    step(&rows, p.sel, 1)
+                };
+            }
+            Key::Named(NamedKey::ArrowUp) => {
+                p.sel = if p.expanded {
+                    step_grid_vertical(&rows, grid_w, p.sel, false)
+                } else {
+                    step(&rows, p.sel, -1)
+                };
+            }
+            Key::Named(NamedKey::ArrowRight) if p.expanded && p.query.is_empty() => p.sel = step(&rows, p.sel, 1),
+            Key::Named(NamedKey::ArrowLeft) if p.expanded && p.query.is_empty() => p.sel = step(&rows, p.sel, -1),
             Key::Named(NamedKey::PageDown) => p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, 1)),
             Key::Named(NamedKey::PageUp) => p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, -1)),
             Key::Named(NamedKey::Home) if !ctrl => p.sel = first(&rows),
@@ -739,5 +979,67 @@ mod tests {
         app.key(&Key::Named(NamedKey::End), false, false);
         app.palette_wheel(-1000.0);
         assert!(app.state.palette.scroll > 0.0);
+    }
+
+    #[test]
+    fn search_typing_does_not_animate_list_rows() {
+        let mut app = app();
+        crate::anim::set_clock(true);
+        crate::anim::set_level(crate::anim::Level::Polished);
+        app.open_plugin_palette(Target::All, (100.0, 100.0), None);
+        // Settle past the open animation window.
+        crate::anim::advance(400);
+        let r0 = rows(&app.state);
+        let (t0, _) = tops(&r0);
+        app.state.motion.borrow_mut().palette_list(&r0, &t0, 0.0, 300.0, &app.state.palette.query);
+        type_text(&mut app, "re");
+        let r1 = rows(&app.state);
+        let (t1, _) = tops(&r1);
+        app.state.motion.borrow_mut().palette_list(&r1, &t1, 0.0, 300.0, &app.state.palette.query);
+        assert!(!app.state.motion.borrow().list_moving(), "typing in search must not trigger row glide");
+        crate::anim::set_clock(false);
+    }
+
+    #[test]
+    fn view_all_toggles_expanded_picker_with_total_count_and_star() {
+        let mut app = app();
+        app.open_plugin_palette(Target::All, (100.0, 100.0), None);
+        assert!(is_open(&app.state) && !app.state.palette.expanded);
+        app.palette_act(PalAct::ViewAll);
+        assert!(is_open(&app.state) && app.state.palette.expanded);
+        assert!(!app.state.settings.open, "View All opens the giant plugin picker, not Settings");
+        let r = rows(&app.state);
+        assert!(total_text(&app.state, &r).starts_with("Total: "));
+        // Direct star toggle inside the palette/picker.
+        let idx = r.iter().position(|row| matches!(row, Row::Plugin { .. })).unwrap();
+        let Row::Plugin { effect, at } = r[idx] else { unreachable!() };
+        let uid = entry(&app.state, effect, at).unwrap().uid.clone();
+        assert!(!app.state.plugdb.prefs.is_favorite(&uid));
+        app.palette_act(PalAct::Star(idx));
+        assert!(app.state.plugdb.prefs.is_favorite(&uid));
+        // Compact toggle restores compact palette.
+        app.palette_act(PalAct::ViewAll);
+        assert!(is_open(&app.state) && !app.state.palette.expanded);
+    }
+
+    #[test]
+    fn replace_mode_sets_replace_title() {
+        let mut app = app();
+        app.open_plugin_palette_anchored(Target::Fx(Some(0)), (100.0, 100.0), None, Some(Win::Mixer), true);
+        assert_eq!(title(&app.state.palette), "Replace effect");
+        app.open_plugin_palette_anchored(Target::Replace(0), (100.0, 100.0), None, Some(Win::ChannelRack), true);
+        assert_eq!(title(&app.state.palette), "Replace instrument");
+    }
+
+    #[test]
+    fn anchored_palette_follows_parent_window_hide() {
+        let mut app = app();
+        app.state.raise(Win::Mixer);
+        app.open_plugin_palette(Target::Fx(Some(0)), (200.0, 200.0), None);
+        assert_eq!(app.state.palette.anchor_win, Some(Win::Mixer));
+        app.state.raise(Win::Mixer);
+        assert_eq!(app.state.z.last(), Some(&Win::PluginPalette), "palette stays above anchored parent");
+        app.state.hide(Win::Mixer);
+        assert!(!is_open(&app.state), "closing parent closes anchored palette");
     }
 }

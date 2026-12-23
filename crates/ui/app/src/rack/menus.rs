@@ -268,8 +268,26 @@ pub fn channel_menu(s: &State, r: usize, x: f32, y: f32) -> Popup {
             .mark(Mark::Check(s.session.project.channels.get(r).is_some_and(|c| cuts_itself(&c.misc)))),
         wave_item(s, r),
         PItem::sep(),
-        PItem::sub("Insert", crate::plugin_menu::items(s, crate::plugin_menu::Target::Gen(Some(r)), true)),
-        PItem::sub("Replace", crate::plugin_menu::items(s, crate::plugin_menu::Target::Replace(r), true)),
+        PItem::new(
+            "Insert",
+            Cmd::PluginPalette {
+                target: crate::plugin_menu::Target::Gen(Some(r)),
+                track: None,
+                anchor: Some(crate::app::Win::ChannelRack),
+                replacing: false,
+            },
+        )
+        .mark(Mark::Icon(crate::icons::Icon::Search)),
+        PItem::new(
+            "Replace",
+            Cmd::PluginPalette {
+                target: crate::plugin_menu::Target::Replace(r),
+                track: None,
+                anchor: Some(crate::app::Win::ChannelRack),
+                replacing: true,
+            },
+        )
+        .mark(Mark::Icon(crate::icons::Icon::Search)),
         // Patcherize: the channel's plugin goes into a container that plays the channel's notes (spec plugins/patcher/
         // README.md §2.8, §3.3, §4.4).
         {

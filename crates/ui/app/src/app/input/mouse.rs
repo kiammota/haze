@@ -219,7 +219,27 @@ impl App {
                     // The window keeps its part in the workspace, whatever "Don't limit windows to screen" says.
                     crate::win_clamp::drag_to(&mut self.state, win, (x - dx, y - dy));
                     let new = self.win_bounds(win);
-                    self.damage_rect(old.union(&new));
+                    let mut dmg = old.union(&new);
+                    // Keep an anchored plugin palette moving in lockstep with its summoning window.
+                    if win != Win::PluginPalette
+                        && self.state.shown(Win::PluginPalette)
+                        && !self.state.palette.expanded
+                        && self.state.palette.anchor_win == Some(win)
+                    {
+                        let (move_dx, move_dy) = (new.x - old.x, new.y - old.y);
+                        if move_dx != 0.0 || move_dy != 0.0 {
+                            let pal_old = self.win_bounds(Win::PluginPalette);
+                            let pos = self.state.palette.pos;
+                            crate::win_clamp::drag_to(
+                                &mut self.state,
+                                Win::PluginPalette,
+                                (pos.0 + move_dx, pos.1 + move_dy),
+                            );
+                            let pal_new = self.win_bounds(Win::PluginPalette);
+                            dmg = dmg.union(&pal_old).union(&pal_new);
+                        }
+                    }
+                    self.damage_rect(dmg);
                 }
                 Drag::WinResize { win, edges, m0, r0 } => {
                     let old = self.win_bounds(win);

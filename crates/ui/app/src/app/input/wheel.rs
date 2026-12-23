@@ -457,7 +457,11 @@ impl App {
         if matches!(
             area,
             Some(
-                Action::Palette(crate::plugin_palette::PalAct::List | crate::plugin_palette::PalAct::Row(_))
+                Action::Palette(
+                    crate::plugin_palette::PalAct::List
+                        | crate::plugin_palette::PalAct::Row(_)
+                        | crate::plugin_palette::PalAct::Star(_),
+                )
                     | Action::Scrollbar(Scroll::Palette)
             )
         ) {

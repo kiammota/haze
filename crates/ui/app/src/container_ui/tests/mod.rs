@@ -32,13 +32,6 @@ fn cmd_of(items: &[PItem], label: &str) -> Cmd {
     items.iter().find(|i| i.label == label).unwrap_or_else(|| panic!("no {label:?}")).cmd.clone()
 }
 
-/// The first leaf of `items` (and their submenus) labelled `label`.
-fn leaf(items: &[PItem], label: &str) -> Option<Cmd> {
-    items.iter().find_map(|i| {
-        if i.children.is_empty() { (i.label == label).then(|| i.cmd.clone()) } else { leaf(&i.children, label) }
-    })
-}
-
 /// The original's Patcher state built by hand (spec: plugins/patcher/state.md §1 to §5): `nodes` as (plugin, the
 /// node's own name, its state), node k with id 1002 + 3k, its audio input 1003 + 3k and output 1004 + 3k; Audio
 /// input 1000 and Audio output 1001; then `links` as (to, from, level).

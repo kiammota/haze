@@ -77,12 +77,20 @@ pub(super) fn effect_palette(app: &mut App, slot: u8, at: (f32, f32)) {
 pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
     let s = &app.state;
     let mx = |c: MCmd| Cmd::Mixer(c);
-    let replace = crate::plugin_menu::items(s, crate::plugin_menu::Target::Fx(Some(slot)), true);
     // CPU: the plugin's switches, as in its window menu (spec: ui/plugin-window.md "CPU", audio/auto-bypass.md).
     let key = crate::plugins::fx_key(s.selected_mixer, slot);
     let cpu = crate::edit::playlist::plugin_cpu(&s.session, key).unwrap_or_default();
     let items = vec![
-        PItem::sub("Replace", replace),
+        PItem::new(
+            "Replace",
+            Cmd::PluginPalette {
+                target: crate::plugin_menu::Target::Fx(Some(slot)),
+                track: None,
+                anchor: Some(crate::app::Win::Mixer),
+                replacing: true,
+            },
+        )
+        .mark(Mark::Icon(crate::icons::Icon::Search)),
         PItem::new("Delete...", mx(MCmd::SlotDelete(slot))),
         PItem::sep(),
         // Haze's Patcher, slice 1 (`crate::container`).

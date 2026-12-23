@@ -314,14 +314,16 @@ impl App {
                         // mixer's slot menu has its own Replace Ã¢â€“Â¸).
                         if row < self.state.session.project.channels.len() {
                             if let Some(i) = menu.items.iter_mut().find(|i| i.label == "Replace") {
-                                *i = crate::playlist::PItem::sub(
+                                *i = crate::playlist::PItem::new(
                                     "Replace",
-                                    crate::plugin_menu::items(
-                                        &self.state,
-                                        crate::plugin_menu::Target::Replace(row),
-                                        true,
-                                    ),
-                                );
+                                    crate::playlist::Cmd::PluginPalette {
+                                        target: crate::plugin_menu::Target::Replace(row),
+                                        track: None,
+                                        anchor: Some(crate::app::Win::Plugin),
+                                        replacing: true,
+                                    },
+                                )
+                                .mark(crate::playlist::Mark::Icon(crate::icons::Icon::Search));
                             }
                             // Outputs Ã¢â€“Â¸: where a multi-output plugin's extra outputs play (spec: audio/multi-output.md).
                             if let Some(outs) = crate::rack::outputs_menu(self, row) {

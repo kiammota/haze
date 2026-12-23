@@ -147,11 +147,13 @@ fn wrap_a_channels_instrument() {
     assert_eq!(crate::control::command::key_owner(&a.state.session, key), Some(owner));
     assert_eq!(crate::control::command::owner_key(&a.state.session, owner), Some(key));
     assert_eq!(a.state.session.plugins.hosted[&key].owner.0, owner);
-    // A member window's Replace ▸ lists instruments for an instrument.
+    // A member window's Replace opens the plugin palette listing instruments for an instrument.
     let mut m = crate::playlist::plugin_window_menu(key, false, 0.0, 0.0);
     crate::playlist::fill_plugin_window_menu(&a.state, key, &mut m);
-    let replace = m.items.iter().find(|i| i.label == "Replace").unwrap();
-    let pick = leaf(&replace.children, crate::osc3::LEMON_TRIO).expect("instruments");
+    let replace = m.items.iter().find(|i| i.label == "Replace").unwrap().clone();
+    assert!(replace.children.is_empty() && replace.mark == crate::playlist::Mark::Icon(crate::icons::Icon::Search));
+    crate::playlist::run(&mut a, replace.cmd);
+    let pick = crate::plugin_palette::cmd_of(&a.state, crate::osc3::LEMON_TRIO).expect("instruments");
     assert!(matches!(&pick, Cmd::SlotWin(0, c) if matches!(**c, Cmd::Mixer(MCmd::MemberReplaceInst(CHANNEL, 0, _)))));
 
     // Saved and opened again.

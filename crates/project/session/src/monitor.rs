@@ -57,22 +57,22 @@ pub mod k {
 
 pub const PARAMS: [Param; 18] = [
     p("Refresh rate", 120.0, 5.0, 240.0, 0, "Hz"),
-    p("FFT size (2^n)", 14.0, 9.0, 14.0, 0, ""),
+    p("FFT size (2^n)", 11.0, 9.0, 14.0, 0, ""),
     p("Low frequency", 23.0, 5.0, 200.0, 0, "Hz"),
     p("High frequency", 24000.0, 4000.0, 24000.0, 0, "Hz"),
     p("Analyzer floor", -78.0, -140.0, -30.0, 0, "dB"),
     p("Analyzer top", -30.0, -60.0, 12.0, 0, "dB"),
     p("Tilt", 5.5, 0.0, 9.0, 1, "dB/oct"),
     p("Rise (1 = instant)", 1.0, 0.05, 1.0, 2, ""),
-    p("Bar fall", 2000.0, 5.0, 2000.0, 0, "dB/s"),
+    p("Bar fall", 85.0, 5.0, 2000.0, 0, "dB/s"),
     p("Column blur", 1.0, 0.0, 4.0, 0, "cols"),
     p("Bin: max(0) / avg(1)", 1.0, 0.0, 1.0, 0, ""),
     p("Scope window", 25.0, 2.0, 170.0, 0, "ms"),
     p("Scope gain", 1.0, 0.25, 4.0, 2, "x"),
     p("Scope trigger", 1.0, 0.0, 1.0, 0, "on/off"),
     p("Meter range", 45.0, 20.0, 120.0, 0, "dB"),
-    p("Meter fall", 241.0, 3.0, 300.0, 0, "dB/s"),
-    p("Meter peak hold", 2018.0, 0.0, 3000.0, 0, "ms"),
+    p("Meter fall", 65.0, 3.0, 300.0, 0, "dB/s"),
+    p("Meter peak hold", 1500.0, 0.0, 3000.0, 0, "ms"),
     p("Silence after", 499.0, 50.0, 1000.0, 0, "ms"),
 ];
 
@@ -149,8 +149,11 @@ pub struct Monitor {
     /// What `ranges` / `window` were built for: (rate, fft, lo, hi, tilt).
     built: (u32, usize, f32, f32, f32),
     window: Vec<f32>,
-    /// FFT bin range (inclusive start, exclusive end) per column and the tilt (dB) applied to it.
-    ranges: Vec<(usize, usize, f32)>,
+    /// Coherent gain normalization factor (`2.0 / sum(window)`) so a full-scale sine reads 0 dB.
+    window_norm: f32,
+    /// Per-column FFT mapping: `(a, b, frac_bin, tilt)`. When `a < b`, aggregates bins `a..b`;
+    /// when `a == b` (narrow sub-bass columns), linearly interpolates around `frac_bin`.
+    ranges: Vec<(usize, usize, f32, f32)>,
     re: Vec<f32>,
     im: Vec<f32>,
     /// Each bin's power, and the twiddles that split a half-size FFT of the real input (`real_power`).
@@ -179,6 +182,7 @@ impl Default for Monitor {
             rate: 0,
             built: (0, 0, 0.0, 0.0, 0.0),
             window: Vec::new(),
+            window_norm: 0.0,
             ranges: Vec::new(),
             re: Vec::new(),
             im: Vec::new(),
@@ -271,7 +275,8 @@ impl Monitor {
         }
     }
 
-    /// Updates the monitor immediately with the latest Master Bus peaks and samples (no smoothing or artificial delay).
+    /// Updates the monitor with the latest Master Bus peaks and samples using FL-style ballistics:
+    /// instant attack for zero transient lag, paired with smooth dB/s release and subtle column smoothing.
     /// Returns true when the displayed state changed.
     pub fn update(
         &mut self,
@@ -280,13 +285,25 @@ impl Monitor {
         peaks: impl FnOnce() -> (f32, f32),
         tap: impl FnOnce(&mut [f32]) -> u64,
     ) -> bool {
+        let dt = self
+            .last_step
+            .map_or(0.0, |prev| now.saturating_duration_since(prev).as_secs_f32().min(0.1));
         self.last_step = Some(now);
         let before = (self.wave, self.bars_db, self.meter_db, self.hold, self.clip);
         if rate > 0 {
             self.rate = rate;
         }
 
-        let total = tap(&mut self.input);
+        let need = match self.mode {
+            Mode::Spectrum => self.cfg.fft().min(MAX_FFT),
+            Mode::Scope => {
+                let r = self.rate.max(8000) as f32;
+                let n = ((self.cfg.v[k::SCOPE_MS] / 1000.0 * r) as usize).clamp(COLS, MAX_FFT / 2);
+                (n + n.max(r as usize / 20) + 1).min(MAX_FFT)
+            }
+        };
+        let start = self.input.len() - need;
+        let total = tap(&mut self.input[start..]);
         if total != self.last_total {
             self.last_total = total;
             self.last_audio = Some(now);
@@ -302,19 +319,47 @@ impl Monitor {
                 self.clip[ch] = None;
             }
         }
-        self.meter(if live { [db(pl), db(pr)] } else { [SILENT_DB; 2] });
+        self.meter(now, if live { [db(pl), db(pr)] } else { [SILENT_DB; 2] }, dt);
         match self.mode {
             Mode::Scope => self.scope(live),
-            Mode::Spectrum => self.spectrum(live),
+            Mode::Spectrum => self.spectrum(live, dt),
         }
         before != (self.wave, self.bars_db, self.meter_db, self.hold, self.clip)
     }
 
-    fn meter(&mut self, new: [f32; 2]) {
+    fn meter(&mut self, now: Instant, new: [f32; 2], dt: f32) {
         let range = self.cfg.v[k::METER_RANGE];
-        for (ch, level) in new.into_iter().enumerate() {
-            self.meter_db[ch] = if level < -range || level <= SILENT_DB { SILENT_DB } else { level };
-            self.hold[ch] = (SILENT_DB, None);
+        let floor = -range;
+        let fall = self.cfg.v[k::METER_FALL] * dt;
+        let hold_dur = Duration::from_secs_f32((self.cfg.v[k::METER_HOLD] / 1000.0).max(0.0));
+        for (ch, raw) in new.into_iter().enumerate() {
+            let target = if raw < floor || raw <= SILENT_DB { SILENT_DB } else { raw };
+            let cur = self.meter_db[ch];
+            let next = if target >= cur {
+                target
+            } else if cur <= floor {
+                SILENT_DB
+            } else {
+                let fallen = (cur - fall).max(target);
+                if fallen < floor { SILENT_DB } else { fallen }
+            };
+            self.meter_db[ch] = next;
+
+            // Peak hold tick: latches on new peaks, holds for `METER_HOLD`, then glides down cleanly.
+            if hold_dur.is_zero() {
+                self.hold[ch] = (SILENT_DB, None);
+            } else if next > SILENT_DB && (self.hold[ch].1.is_none() || next >= self.hold[ch].0) {
+                self.hold[ch] = (next, Some(now));
+            } else if let Some(since) = self.hold[ch].1
+                && now.saturating_duration_since(since) >= hold_dur
+            {
+                let fallen = self.hold[ch].0 - fall;
+                if fallen < floor || fallen <= next {
+                    self.hold[ch] = if next > SILENT_DB { (next, Some(now)) } else { (SILENT_DB, None) };
+                } else {
+                    self.hold[ch].0 = fallen;
+                }
+            }
         }
     }
 
@@ -359,7 +404,17 @@ impl Monitor {
             return;
         }
         self.built = key;
-        self.window = (0..fft).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f32 / fft as f32).cos()).collect();
+        // Right-weighted raised-cosine window: peaks at ~65% of the window (closest to the newest audio)
+        // so transients show up in ~15 ms instead of waiting for the midpoint of a symmetric window, while
+        // still tapering smoothly to zero at both ends to suppress spectral leakage.
+        self.window = (0..fft)
+            .map(|i| {
+                let u = (i as f32 / fft as f32).powf(1.6);
+                0.5 - 0.5 * (2.0 * PI * u).cos()
+            })
+            .collect();
+        let wsum: f32 = self.window.iter().sum();
+        self.window_norm = if wsum > 0.0 { 2.0 / wsum } else { 4.0 / fft as f32 };
         self.re = vec![0.0; fft / 2];
         self.im = vec![0.0; fft / 2];
         self.power = vec![0.0; fft / 2];
@@ -374,37 +429,81 @@ impl Monitor {
         self.ranges = (0..COLS)
             .map(|c| {
                 let (f0, f1) = (self.edge(c as f32), self.edge(c as f32 + 1.0));
-                let a = ((f0 / bin_hz).round() as usize).min(fft / 2 - 1);
-                let b = ((f1 / bin_hz).round() as usize).max(a + 1).min(fft / 2);
+                let a = ((f0 / bin_hz).ceil() as usize).min(fft / 2 - 1);
+                let b = (((f1 / bin_hz).floor() as usize) + 1).min(fft / 2);
+                let frac_bin = (self.column_freq(c) / bin_hz).clamp(0.0, (fft / 2 - 1) as f32);
                 // A level tilt per octave around 1 kHz makes music look level, as analyzers usually do.
-                (a, b, tilt * (self.column_freq(c) / 1000.0).log2())
+                let col_tilt = tilt * (self.column_freq(c) / 1000.0).log2();
+                if a < b { (a, b, frac_bin, col_tilt) } else { (a, a, frac_bin, col_tilt) }
             })
             .collect();
     }
 
-    fn spectrum(&mut self, live: bool) {
+    fn spectrum(&mut self, live: bool, dt: f32) {
         self.build();
         let floor = self.cfg.v[k::DB_FLOOR];
+        let fall = self.cfg.v[k::FALL] * dt;
         if !live || self.ranges.is_empty() {
-            self.bars_db.fill(SILENT_DB);
+            for bar in &mut self.bars_db {
+                if *bar <= floor {
+                    *bar = SILENT_DB;
+                } else {
+                    let fallen = *bar - fall;
+                    *bar = if fallen < floor { SILENT_DB } else { fallen };
+                }
+            }
             return;
         }
         let fft = self.window.len();
         let s = &self.input[self.input.len() - fft..];
         real_power(s, &self.window, &self.twiddle, &mut self.re, &mut self.im, &mut self.power);
-        // A full-scale sine reads 0 dB: amplitude = 2 |X| / sum(window) = 2 |X| / (N / 2).
-        let norm = 4.0 / fft as f32;
+        // A full-scale sine reads 0 dB: amplitude = 2 |X| / sum(window).
+        let norm = self.window_norm;
         let avg = self.cfg.v[k::PEAK_MODE] >= 0.5;
-        for (c, &(a, b, tilt)) in self.ranges.iter().enumerate() {
-            let mut m = 0.0f32;
-            for &p in &self.power[a..b] {
-                m = if avg { m + p } else { m.max(p) };
-            }
-            if avg {
-                m /= (b - a) as f32;
-            }
+        let mut raw = [floor; COLS];
+        for (c, &(a, b, frac_bin, tilt)) in self.ranges.iter().enumerate() {
+            let m = if a < b {
+                let mut acc = 0.0f32;
+                for &p in &self.power[a..b] {
+                    acc = if avg { acc + p } else { acc.max(p) };
+                }
+                if avg { acc / (b - a) as f32 } else { acc }
+            } else {
+                let lo = frac_bin.floor() as usize;
+                let hi = (lo + 1).min(self.power.len() - 1);
+                let frac = frac_bin - lo as f32;
+                self.power[lo] * (1.0 - frac) + self.power[hi] * frac
+            };
             let val = db(m.sqrt() * norm) + tilt;
-            self.bars_db[c] = if val < floor { SILENT_DB } else { val };
+            raw[c] = val.max(floor);
+        }
+        // Subtle FL-style spatial smoothing across adjacent columns so 1 px spikes read as a fluid contour.
+        let passes = (self.cfg.v[k::SMOOTH].round() as usize).min(4);
+        let mut shaped = raw;
+        for _ in 0..passes {
+            let prev = shaped;
+            for c in 0..COLS {
+                let l = prev[c.saturating_sub(1)];
+                let r = prev[(c + 1).min(COLS - 1)];
+                shaped[c] = 0.2 * l + 0.6 * prev[c] + 0.2 * r;
+            }
+        }
+        let rise = self.cfg.v[k::ATTACK].clamp(0.05, 1.0);
+        for (bar, &target) in self.bars_db.iter_mut().zip(&shaped) {
+            let target = if target <= floor + 0.01 { SILENT_DB } else { target };
+            let cur = *bar;
+            *bar = if target >= cur {
+                if cur <= floor || rise >= 0.999 {
+                    target
+                } else {
+                    cur + (target - cur) * rise
+                }
+            } else if cur <= floor {
+                SILENT_DB
+            } else {
+                let fallen = (cur - fall).max(target);
+                if fallen < floor { SILENT_DB } else { fallen }
+            };
         }
     }
 }
@@ -603,8 +702,9 @@ mod tests {
     }
 
     #[test]
-    fn silence_clears_immediately_without_decay() {
+    fn silence_decays_smoothly_and_settles() {
         let mut m = Monitor::default();
+        m.cfg.set(k::METER_HOLD, 0.0);
         let t0 = Instant::now();
         m.update(
             t0,
@@ -615,21 +715,31 @@ mod tests {
                 1
             },
         );
-        assert!(m.active());
-        m.update(t0 + Duration::from_millis(1), 48000, || (0.0, 0.0), |_| 1);
-        assert!(!m.active(), "clears immediately to silence");
+        let peak_before = m.bars_db.iter().copied().fold(SILENT_DB, f32::max);
+        assert!(m.active() && peak_before > -40.0);
+        // 50 ms after silence: bars glide smoothly down instead of vanishing in a single frame.
+        m.update(t0 + Duration::from_millis(50), 48000, || (0.0, 0.0), |_| 1);
+        let peak_after_50ms = m.bars_db.iter().copied().fold(SILENT_DB, f32::max);
+        assert!(peak_after_50ms < peak_before && peak_after_50ms > m.cfg.v[k::DB_FLOOR]);
+        // After ~1.5 s of silence in 50 ms steps, everything settles cleanly to SILENT_DB.
+        for i in 2..=35u32 {
+            m.update(t0 + Duration::from_millis(50 * u64::from(i)), 48000, || (0.0, 0.0), |_| 1);
+        }
+        assert!(!m.active(), "decays smoothly to rest");
         assert_eq!(m.meter_db, [SILENT_DB; 2]);
     }
 
     #[test]
-    fn meter_tracks_real_level_without_smoothing() {
+    fn meter_rises_instantly_and_releases_smoothly() {
         let mut m = Monitor::default();
         let t0 = Instant::now();
         m.update(t0, 48000, || (1.0, 0.5), |_| 1);
         assert!(m.meter_db[0].abs() < 0.01 && (m.meter_db[1] + 6.02).abs() < 0.05);
-        m.update(t0 + Duration::from_millis(1), 48000, || (0.25, 0.0), |_| 2);
-        assert!((m.meter_db[0] + 12.04).abs() < 0.05, "{}", m.meter_db[0]);
-        assert_eq!(m.meter_db[1], SILENT_DB);
+        assert!(m.hold[0].1.is_some() && m.hold[0].0.abs() < 0.01);
+        // 100 ms later at lower signal: falls by ~METER_FALL * 0.1 s (~6.5 dB), not an abrupt jump.
+        m.update(t0 + Duration::from_millis(100), 48000, || (0.1, 0.0), |_| 2);
+        assert!((m.meter_db[0] + 6.5).abs() < 0.5, "got {}", m.meter_db[0]);
+        assert!(m.meter_db[1] < -12.0 && m.meter_db[1] > -13.5, "got {}", m.meter_db[1]);
     }
 
     #[test]
@@ -649,6 +759,28 @@ mod tests {
         assert!(hi > 0.7 && lo < -0.7);
         // Triggered: the trace starts at a rising zero crossing.
         assert!(m.wave[0].0.abs() < 0.1, "{:?}", m.wave[0]);
+    }
+
+    #[test]
+    fn spectrum_reacts_immediately_to_recent_transient() {
+        let mut m = Monitor::default();
+        m.cfg.set(k::TILT, 0.0);
+        // Signal only in the newest 20 ms (960 samples at 48 kHz); older history is silent.
+        let changed = m.update(
+            Instant::now(),
+            48000,
+            || (0.8, 0.8),
+            |b| {
+                b.fill(0.0);
+                let n = b.len();
+                let burst = 960.min(n);
+                sine(1000.0, 48000, 0.8, &mut b[n - burst..]);
+                1
+            },
+        );
+        assert!(changed);
+        let peak_bar = (0..COLS).map(|c| m.bar(c)).fold(0.0f32, f32::max);
+        assert!(peak_bar > 0.5, "recent 20 ms transient must clearly register (bar={peak_bar})");
     }
 
     #[test]

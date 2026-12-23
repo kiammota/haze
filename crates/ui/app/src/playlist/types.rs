@@ -168,6 +168,7 @@ pub enum Mark {
     None,
     Check(bool),
     Radio(bool),
+    Icon(crate::icons::Icon),
 }
 
 /// Commands of the playlist's popup menus (§10).
@@ -376,6 +377,13 @@ pub enum Cmd {
     Browser(crate::browser::BCmd),
     /// Plugin menus (spec: ui/plugin-menu.md).
     Plugin(crate::plugin_menu::PlugCmd),
+    /// Opens the plugin palette for `target` (e.g. Replace/Insert in mixer/rack/plugin menus), anchored to `anchor`.
+    PluginPalette {
+        target: crate::plugin_menu::Target,
+        track: Option<u16>,
+        anchor: Option<crate::app::Win>,
+        replacing: bool,
+    },
     /// The project picker (spec: ui/project-picker.md).
     Project(crate::project_picker::ProjCmd),
     /// Channel rack menus (spec: ui/channel-rack.md §17-21).

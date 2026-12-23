@@ -654,15 +654,12 @@ fn slot_window_menu_entries() {
     run(&mut app, entry(&m, "Random color").cmd.clone());
     assert!(crate::mixer::slot_colors_of(&app.state.session.project).get(&(t, k)).is_some_and(|&r| Some(r) != c));
     app.state.selected_mixer = 5;
-    // Replace ▸: the effects, into this slot.
-    fn leaf(items: &[PItem]) -> Option<&PItem> {
-        items.iter().find_map(|i| {
-            if i.children.is_empty() { matches!(i.cmd, Cmd::SlotWin(..)).then_some(i) } else { leaf(&i.children) }
-        })
-    }
-    let replace = entry(&m, "Replace");
-    assert!(replace.enabled && !replace.children.is_empty());
-    let Some(Cmd::SlotWin(3, inner)) = leaf(&replace.children).map(|i| i.cmd.clone()) else {
+    // Replace: direct magnifying-glass item opening the plugin palette for this slot.
+    let replace = entry(&m, "Replace").clone();
+    assert!(replace.enabled && replace.children.is_empty() && replace.mark == Mark::Icon(crate::icons::Icon::Search));
+    run(&mut app, replace.cmd);
+    let first_fx = app.state.plugdb.lists.fx.first().expect("an effect").label.clone();
+    let Some(Cmd::SlotWin(3, inner)) = crate::plugin_palette::cmd_of(&app.state, &first_fx) else {
         panic!("an effect to pick")
     };
     assert!(matches!(*inner, Cmd::Plugin(crate::plugin_menu::PlugCmd::Effect { slot: Some(2), .. })), "{inner:?}");

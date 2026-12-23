@@ -280,6 +280,9 @@ fn popup_list(
             }
             Mark::Radio(true) => ui.c.fill_circle(mx, my, 3.0, color),
             Mark::Radio(false) => ui.c.stroke_circle(mx, my, 3.5, 1.0, t.menu_pop_dim),
+            Mark::Icon(icon) => {
+                crate::icons::draw(ui.c, icon, Rect::new(mx - 6.0, my - 6.0, 12.0, 12.0), color);
+            }
             _ => {}
         }
         // At Playful the captions enter one after another; the rest of a row is there at once.

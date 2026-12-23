@@ -43,6 +43,9 @@ opt-level = 2
 [profile.dev.package.engine]
 opt-level = 2
 
+[profile.dev.package.session]
+opt-level = 2
+
 [profile.dev.package.hazeum]
 opt-level = 2
 
