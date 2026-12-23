@@ -398,6 +398,30 @@ impl App {
                     self.state.settings.at = Some((x - dx, y - dy));
                     self.invalidate();
                 }
+                Drag::SettingsResize { edges, m0, r0 } => {
+                    let (sw, sh) = self.state.screen;
+                    let max_w = (sw - 16.0).max(320.0);
+                    let max_h = (sh - 20.0).max(200.0);
+                    let min_w = views::settings::MIN_W.min(max_w);
+                    let min_h = views::settings::MIN_H.min(max_h);
+                    let (dx, dy) = (x - m0.0, y - m0.1);
+                    let (mut nx, mut ny, mut nw, mut nh) = (r0.x, r0.y, r0.w, r0.h);
+                    if edges & EDGE_L != 0 {
+                        nw = (r0.w - dx).clamp(min_w, max_w);
+                        nx = r0.right() - nw;
+                    } else if edges & EDGE_R != 0 {
+                        nw = (r0.w + dx).clamp(min_w, max_w);
+                    }
+                    if edges & EDGE_T != 0 {
+                        nh = (r0.h - dy).clamp(min_h, max_h);
+                        ny = r0.bottom() - nh;
+                    } else if edges & EDGE_B != 0 {
+                        nh = (r0.h + dy).clamp(min_h, max_h);
+                    }
+                    self.state.settings.at = Some((nx.round(), ny.round()));
+                    self.state.settings.size = Some((nw.round(), nh.round()));
+                    self.invalidate();
+                }
                 Drag::DialogBar { y0, s0, ratio } => self.dialog_scroll(s0 + (y - y0) * ratio),
                 Drag::PatternBox { y0, p0 } => {
                     let (y0, p0): (f32, u16) = (y0.to_owned(), p0.to_owned());

@@ -83,9 +83,26 @@ fn plain_steps(notes: &[model::Note], ch: u16) -> bool {
     notes.iter().filter(|n| n.channel == ch).all(|n| n.length == 0 && n.key == 60)
 }
 
-/// The window's outer rectangle.
+/// The window's outer rectangle, clamped non-destructively into the available workspace when docked
+/// so shrinking the main window never clips the Instrument Rack off-screen while preserving `s.rack_size`.
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.rack_pos.0, s.rack_pos.1, s.rack_size.0, s.rack_size.1)
+    if s.is_detached(Win::ChannelRack) {
+        return Rect::new(s.rack_pos.0, s.rack_pos.1, s.rack_size.0, s.rack_size.1);
+    }
+    let work = s.work_rect();
+    if work.w <= 1.0 || work.h <= 1.0 {
+        return Rect::new(s.rack_pos.0, s.rack_pos.1, s.rack_size.0, s.rack_size.1);
+    }
+    let min_w_clamped = (base_w(s) + STEP_W * 4.0).min(work.w);
+    crate::viewport::clamp_rect_in_bounds(
+        s.rack_pos.0,
+        s.rack_pos.1,
+        s.rack_size.0,
+        s.rack_size.1,
+        work,
+        min_w_clamped,
+        MIN_H.min(work.h),
+    )
 }
 
 /// Where the window paints: its rect and the graph editor, which hangs below it (§14).
@@ -111,9 +128,9 @@ pub fn panel(win: Rect) -> Rect {
     Rect::span(win.x + 5.0, win.right() - 6.0, win.y + 30.0, win.bottom() - 30.0)
 }
 
-/// Steps that fit the window width (§3: 16 at the default width, 36 at 819 px).
+/// Steps that fit the visible window width (§3: 16 at the default width, 36 at 819 px).
 pub fn visible_steps(s: &State) -> u32 {
-    (((s.rack_size.0 - base_w(s)) / STEP_W).floor() as i32 + 1).max(1) as u32
+    (((rect(s).w - base_w(s)) / STEP_W).floor() as i32 + 1).max(1) as u32
 }
 
 /// A shown row: its channel, the content offset of its name button top, and whether it is zipped (§17).

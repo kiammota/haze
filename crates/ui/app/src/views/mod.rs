@@ -187,10 +187,21 @@ pub fn band_k(s: &State) -> f32 {
     toolbar_scale(main) * responsive_scale(s) / main
 }
 
-/// Height of the top band in the window's px (shown or not): its rows' (`toolbar::Layout::band_h`, `WORK_Y` for two)
-/// at its scale.
+/// Active row count of the top toolbar band after responsive wrapping for the current window width.
+pub fn band_rows(s: &State) -> usize {
+    crate::toolbar::place_responsive(
+        &s.bar.layout,
+        s.screen.0 / band_k(s),
+        s.bar.editing,
+        hide_caption_controls(s) && !s.bar.editing,
+    )
+    .1
+}
+
+/// Height of the top band in the window's px (shown or not): adapts dynamically when narrow windows wrap
+/// toolbar panels onto additional rows.
 pub fn band_h(s: &State) -> f32 {
-    s.bar.layout.band_h() * band_k(s)
+    crate::toolbar::responsive_band_h(band_rows(s)) * band_k(s)
 }
 
 /// `r` in px `k` times as big.
@@ -206,12 +217,13 @@ pub(super) fn hide_caption_controls(s: &State) -> bool {
 }
 
 fn placed(s: &State) -> Vec<crate::toolbar::Placed> {
-    crate::toolbar::place_filtered(
+    crate::toolbar::place_responsive(
         &s.bar.layout,
         s.screen.0 / band_k(s),
         s.bar.editing,
         hide_caption_controls(s) && !s.bar.editing,
     )
+    .0
 }
 
 /// How far toolbar panel `p` is from its home (`toolbar::Panel::home`); `None` when it is not on the toolbar.
@@ -251,11 +263,13 @@ pub fn palette_rect(s: &State) -> Option<Rect> {
 /// Width of the docked browser incl. the splitter (§4): the default, and the least its splitter drags it to.
 pub const BROWSER_W: f32 = 209.0;
 
-/// Width of the docked browser incl. the splitter, as dragged (`State::browser_w`), at most half the window (spec:
-/// ui/browser.md §9).
+/// Width of the docked browser incl. the splitter, as dragged (`State::browser_w`), adapting proportionally
+/// on narrow windows so the workspace never gets crushed.
 pub fn browser_w(s: &State) -> f32 {
-    let min = BROWSER_W * responsive_scale(s);
-    s.browser_w.min(s.screen.0 / 2.0).max(min)
+    let sw = s.screen.0.max(1.0);
+    let max_ratio = if sw < 960.0 { 0.36 } else { 0.50 };
+    let min = (BROWSER_W * responsive_scale(s)).min(sw * 0.42);
+    s.browser_w.min(sw * max_ratio).max(min).min(sw * 0.50)
 }
 
 /// Paints the frame; returns the number of hits registered before the overlays (menus, popups, picker...), which cover

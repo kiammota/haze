@@ -609,6 +609,10 @@ impl App {
                 let (x, y) = self.mouse;
                 self.drag = Some(Drag::Settings { dx: x - r.x, dy: y - r.y });
             }
+            SAct::Resize(edges) => {
+                let r0 = views::settings::rect(&self.state);
+                self.drag = Some(Drag::SettingsResize { edges, m0: self.mouse, r0 });
+            }
             // The name panel (`crate::theme_library`).
             SAct::NameOk => return self.name_ok(),
             SAct::NameCancel => return self.name_close(),

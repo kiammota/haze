@@ -33,14 +33,43 @@ pub fn paint(ui: &mut Ui, s: &State) {
     ui.c.fill_rect(Rect::new(hdr.x, r.y + HEADER_H, hdr.w, 1.0), divider);
     ui.hit(hdr, Action::Settings(SAct::Caption), "Drag to move Settings");
 
+    let sw = sidebar_w(r.w);
+    let (gx, gw) = card_geom(r);
+
     // Title on the left over the sidebar header, vertically anchored to `hdr.cy()`.
     let hdr_cy = hdr.cy();
     ui.c.icon(&ui::tabler::SETTINGS, Rect::new(r.x + 14.0, (hdr_cy - 8.0).round(), 16.0, 16.0), t.accent);
-    ui.c.text_mid(Font::new(14).bold(), r.x + 36.0, hdr_cy, t.text, "Settings");
+    ui.c.text_clip(Font::new(14).bold(), r.x + 36.0, (hdr_cy - 8.5).round(), (sw - 42.0).max(40.0), t.text, "Settings");
 
-    // Unified Settings search bar (Ctrl+F / click to filter across all categories), anchored to `hdr.cy()`.
+    // Header actions on the right: Reset defaults + Close, vertically anchored to `hdr.cy()`.
+    let close_s = 24.0;
+    let close = Rect::new(r.right() - close_s - 10.0, (hdr_cy - close_s * 0.5).round(), close_s, close_s);
+    let chov = crate::views::close_button(ui, close, close, Action::Settings(SAct::Close), "Close (Esc)");
+    ui.c.icon(&ui::tabler::X, close.inset(5.0), if chov { t.glyph } else { t.text });
+
+    let reset_left = if st.tab < TABS.len() {
+        let reset_w = if r.w >= 620.0 { 108.0 } else { 78.0 };
+        let reset_label = if r.w >= 620.0 { "Reset defaults" } else { "Reset" };
+        let reset_h = 28.0;
+        let reset = Rect::new(close.x - reset_w - 10.0, (hdr_cy - reset_h * 0.5).round(), reset_w, reset_h);
+        let rhov = ui.hit(
+            reset,
+            Action::Settings(SAct::ResetCategory),
+            "Restore default global settings for this category",
+        );
+        ui.c.fill_rrect(reset, 4.0, if rhov { t.button_hi } else { t.button });
+        ui.c.stroke_rrect(reset, 4.0, 1.0, divider);
+        ui.c.text_center(Font::new(12), reset, if rhov { t.glyph } else { t.text }, reset_label);
+        reset.x - 10.0
+    } else {
+        close.x - 10.0
+    };
+
+    // Unified Settings search bar (Ctrl+F / click to filter across all categories), responsive to `r.w`.
     let search_h = 28.0;
-    let search = Rect::new(r.x + SIDEBAR_W + 18.0, (hdr_cy - search_h * 0.5).round(), 310.0, search_h);
+    let search_x = gx;
+    let search_w = (reset_left - search_x).clamp(110.0, 340.0);
+    let search = Rect::new(search_x, (hdr_cy - search_h * 0.5).round(), search_w, search_h);
     let search_hov = ui.hit(search, Action::Settings(SAct::Find), "Search settings across all categories (Ctrl+F)");
     ui.c.fill_rrect(search, 4.0, t.sunken_dark);
     let search_edge = if st.finding {
@@ -56,9 +85,10 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let slh = ui.c.line_height(sf);
     let sy = (search.cy() - slh / 2.0).round();
     let clear_w = if st.find.is_empty() { 0.0 } else { 24.0 };
-    let text_inner = Rect::new(search.x + 26.0, search.y + 3.0, search.w - 30.0 - clear_w, search.h - 6.0);
+    let text_inner = Rect::new(search.x + 26.0, search.y + 3.0, (search.w - 30.0 - clear_w).max(0.0), search.h - 6.0);
     if st.find.is_empty() && !st.finding {
-        ui.c.text_clip(sf, text_inner.x, sy, text_inner.w, t.text_dim, "Search settings... (Ctrl+F)");
+        let placeholder = if search.w >= 210.0 { "Search settings... (Ctrl+F)" } else { "Search..." };
+        ui.c.text_clip(sf, text_inner.x, sy, text_inner.w, t.text_dim, placeholder);
     } else {
         let style = crate::line_edit::Style {
             font: sf,
@@ -83,50 +113,35 @@ pub fn paint(ui: &mut Ui, s: &State) {
         ui.c.icon(&ui::tabler::X, clear.inset(3.0), if chov { t.glyph } else { t.text_dim });
     }
 
-    // Header actions on the right: Reset defaults + Close, vertically anchored to `hdr.cy()`.
-    let close_s = 24.0;
-    let close = Rect::new(r.right() - close_s - 10.0, (hdr_cy - close_s * 0.5).round(), close_s, close_s);
-    let chov = crate::views::close_button(ui, close, close, Action::Settings(SAct::Close), "Close (Esc)");
-    ui.c.icon(&ui::tabler::X, close.inset(5.0), if chov { t.glyph } else { t.text });
-
-    if st.tab < TABS.len() {
-        let reset_h = 28.0;
-        let reset = Rect::new(close.x - 118.0, (hdr_cy - reset_h * 0.5).round(), 108.0, reset_h);
-        let rhov = ui.hit(
-            reset,
-            Action::Settings(SAct::ResetCategory),
-            "Restore default global settings for this category",
-        );
-        ui.c.fill_rrect(reset, 4.0, if rhov { t.button_hi } else { t.button });
-        ui.c.stroke_rrect(reset, 4.0, 1.0, divider);
-        ui.c.text_center(Font::new(12), reset, if rhov { t.glyph } else { t.text }, "Reset defaults");
-    }
-
     // Left category sidebar (8 main categories + bottom About Haze).
-    let side = Rect::new(r.x + 1.0, r.y + HEADER_H + 1.0, SIDEBAR_W - 1.0, r.h - HEADER_H - 2.0);
+    let side = Rect::new(r.x + 1.0, r.y + HEADER_H + 1.0, sw - 1.0, r.h - HEADER_H - 2.0);
     ui.c.fill_rect(side, sidebar_bg);
-    ui.c.fill_rect(Rect::new(r.x + SIDEBAR_W, side.y, 1.0, side.h), divider);
+    ui.c.fill_rect(Rect::new(r.x + sw, side.y, 1.0, side.h), divider);
 
     let searching = !st.find.trim().is_empty();
     let cat_font = Font::new(13);
     let about_r = Rect::new(side.x + 8.0, side.bottom() - 40.0, side.w - 16.0, 30.0);
-    let nav_target = if searching {
+    // Track highlight glide in sidebar-local coordinates so dragging or resizing Settings moves it 1:1
+    // with zero trailing lag, while switching categories still glides smoothly.
+    let nav_local_target = if searching {
         None
     } else if st.tab == ABOUT {
-        Some(about_r)
+        Some(Rect::new(about_r.x - side.x, about_r.y - side.y, about_r.w, about_r.h))
     } else if st.tab < TABS.len() {
-        Some(Rect::new(side.x + 8.0, side.y + 10.0 + st.tab as f32 * 36.0, side.w - 16.0, 32.0))
+        Some(Rect::new(8.0, 10.0 + st.tab as f32 * 36.0, side.w - 16.0, 32.0))
     } else {
         None
     };
-    if let Some(nav) = s.motion.borrow_mut().glide(
+    if let Some(nav_local) = s.motion.borrow_mut().glide(
         crate::motion::Slot::Settings,
         crate::motion::key("settings_nav"),
-        nav_target,
+        nav_local_target,
         side,
     ) {
-        ui.c.fill_rrect(nav, 4.0, t.accent.with_alpha(38));
-        ui.c.fill_rrect(Rect::new(nav.x, nav.y + 6.0, 3.0, nav.h - 12.0), 1.5, t.accent);
+        let nav = Rect::new(side.x + nav_local.x, side.y + nav_local.y, nav_local.w, nav_local.h);
+        ui.c.fill_rrect(nav, 5.0, t.accent.with_alpha(34));
+        ui.c.stroke_rrect(nav, 5.0, 1.0, t.accent.with_alpha(95));
+        ui.c.fill_rrect(Rect::new(nav.x + 2.0, nav.y + 6.0, 3.0, (nav.h - 12.0).max(6.0)), 1.5, t.accent);
     }
 
     for (i, &(label, desc, _)) in TABS.iter().enumerate() {
@@ -178,9 +193,9 @@ pub fn paint(ui: &mut Ui, s: &State) {
     // Main content pane with smooth category / search transitions.
     let feedback_h = if st.feedback.is_some() { 28.0 } else { 0.0 };
     let area = Rect::new(
-        r.x + SIDEBAR_W + 1.0,
+        r.x + sw + 1.0,
         r.y + HEADER_H + 1.0,
-        r.w - SIDEBAR_W - 2.0,
+        r.w - sw - 2.0,
         r.h - HEADER_H - 2.0 - feedback_h,
     );
     let groups = matching_groups(s);
@@ -199,19 +214,20 @@ pub fn paint(ui: &mut Ui, s: &State) {
     ui.c.push_clip(area);
     let mut y = area.y + 10.0 - scroll;
     if groups.is_empty() && searching {
-        ui.c.text(
+        ui.c.text_clip(
             Font::new(13),
-            r.x + GX,
+            gx,
             area.y + 24.0,
+            gw,
             t.text_dim,
             &format!("No settings matched \"{}\"", st.find.trim()),
         );
     } else {
         for (_, gr) in &groups {
             let open = group_open(st, gr);
-            let h = group_h(gr, open);
+            let h = group_h(gr, open, gw);
             if y + h > area.y && y < area.bottom() {
-                paint_group(ui, s, gr, Rect::new(r.x + GX, y, GW, h), open, area);
+                paint_group(ui, s, gr, Rect::new(gx, y, gw, h), open, area);
             }
             y += h + 8.0;
         }
@@ -251,6 +267,32 @@ pub fn paint(ui: &mut Ui, s: &State) {
     if let Some(e) = s.midi.curve.as_ref().filter(|_| st.tab == MIDI) {
         crate::views::midi_page::paint_curve(ui, e, r);
     }
+
+    // Subtle bottom-right resize grip + 8-direction edge/corner resize zones.
+    use crate::app::{EDGE_B, EDGE_L, EDGE_R, EDGE_T};
+    let grip_col = t.text_dim.with_alpha(130);
+    for k in 0..3 {
+        let d = 4.0 + k as f32 * 3.5;
+        ui.c.fill_rect(Rect::new(r.right() - d - 2.0, r.bottom() - 4.0, 2.0, 2.0), grip_col);
+        if k > 0 {
+            ui.c.fill_rect(Rect::new(r.right() - 4.0, r.bottom() - d - 2.0, 2.0, 2.0), grip_col);
+        }
+    }
+    let e = 5.0;
+    let c = 10.0;
+    for (zone, edges) in [
+        (Rect::new(r.x - e, r.y + c, e + 2.0, (r.h - c * 2.0).max(0.0)), EDGE_L),
+        (Rect::new(r.right() - 2.0, r.y + c, e + 2.0, (r.h - c * 2.0).max(0.0)), EDGE_R),
+        (Rect::new(r.x + c, r.y - e, (r.w - c * 2.0).max(0.0), e + 2.0), EDGE_T),
+        (Rect::new(r.x + c, r.bottom() - 2.0, (r.w - c * 2.0).max(0.0), e + 2.0), EDGE_B),
+        (Rect::new(r.x - e, r.y - e, c + e, c + e), EDGE_L | EDGE_T),
+        (Rect::new(r.right() - c, r.y - e, c + e, c + e), EDGE_R | EDGE_T),
+        (Rect::new(r.x - e, r.bottom() - c, c + e, c + e), EDGE_L | EDGE_B),
+        (Rect::new(r.right() - c, r.bottom() - c, c + e, c + e), EDGE_R | EDGE_B),
+    ] {
+        ui.hit(zone, Action::Settings(SAct::Resize(edges)), "Drag to resize Settings");
+    }
+
     crate::motion::Motion::menu_end(ui.c, draw);
 }
 
@@ -455,7 +497,7 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
     // Clip all row content strictly inside the card bounds so long status strings or labels can never overflow.
     ui.c.push_clip(r.inset(1.0));
     for row in &gr.rows {
-        let h = row_h(row);
+        let h = row_h(row, r.w);
         if y + h > clip.y && y < clip.bottom() {
             paint_row(ui, s, gr.title, row, r, y, h);
         }

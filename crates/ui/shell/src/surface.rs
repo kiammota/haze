@@ -31,3 +31,20 @@ pub fn resize_nonzero(
 ) -> Result<(), String> {
     surface.resize(width, height).map_err(|error| error.to_string())
 }
+
+/// Resizes `surface` only when the physical pixel dimensions actually changed, avoiding redundant
+/// platform buffer reallocations during rapid real-time window drags across Windows, macOS, and Linux.
+pub fn resize_if_changed(
+    surface: &mut WindowSurface,
+    cached_size: &mut (u32, u32),
+    width: u32,
+    height: u32,
+) -> Result<bool, String> {
+    let target = (width.max(1), height.max(1));
+    if *cached_size == target {
+        return Ok(false);
+    }
+    resize(surface, target.0, target.1)?;
+    *cached_size = target;
+    Ok(true)
+}

@@ -483,6 +483,87 @@ pub fn place_filtered(l: &Layout, width: f32, editing: bool, hide_caption: bool)
     out
 }
 
+/// Height (without bottom 2 px border) of a responsive toolbar with `rows` active rows.
+pub fn responsive_height(rows: usize) -> f32 {
+    ROW_H * rows.max(1) as f32 - 1.0
+}
+
+/// Full height (including bottom 2 px border) of a responsive toolbar with `rows` active rows.
+pub fn responsive_band_h(rows: usize) -> f32 {
+    responsive_height(rows) + 2.0
+}
+
+/// Top and bottom of row `r` inside a responsive toolbar with `total_rows` active rows.
+pub fn responsive_row_span(r: usize, total_rows: usize) -> (f32, f32) {
+    let top = if r == 0 { 0.0 } else { ROW_H * r as f32 + 1.0 };
+    let bottom = if r + 1 >= total_rows.max(1) { responsive_height(total_rows) } else { ROW_H * (r + 1) as f32 };
+    (top, bottom)
+}
+
+/// Responsive toolbar placement: preserves the exact user layout when all rows fit `width` (or while
+/// editing), and smoothly wraps overflowing panels onto additional rows when the window narrows so no
+/// toolbar controls are cut off or lost.
+pub fn place_responsive(l: &Layout, width: f32, editing: bool, hide_caption: bool) -> (Vec<Placed>, usize) {
+    let base_rows = l.rows.len().max(1);
+    if editing || !width.is_finite() || width <= 0.0 {
+        return (place_filtered(l, width, editing, hide_caption), base_rows);
+    }
+    let natural = natural_width_filtered(l, false, hide_caption);
+    if width >= natural - 0.5 {
+        return (place_filtered(l, width, false, hide_caption), base_rows);
+    }
+
+    let pin_caption = !hide_caption && l.rows.first().is_some_and(|r| r.contains(&Panel::Caption));
+    let cap_w = if pin_caption { Panel::Caption.width() } else { 0.0 };
+    let mut out = Vec::new();
+    let mut cur_row = 0usize;
+
+    for (src_idx, row) in l.rows.iter().enumerate() {
+        if src_idx > 0 {
+            cur_row += 1;
+        }
+        let mut x = 0.0_f32;
+        let mut idx = 0usize;
+        for &panel in row {
+            if (hide_caption || pin_caption) && panel == Panel::Caption {
+                continue;
+            }
+            if panel.repeats() {
+                // Skip decorative spacers at the start of a wrapped row or when space is tight.
+                if idx == 0 {
+                    continue;
+                }
+                let w = if panel == Panel::Flex { 0.0 } else { panel.width() };
+                if w > 0.0 && x + w <= width {
+                    out.push(Placed { panel, row: cur_row, idx, x, w });
+                    x += w;
+                    idx += 1;
+                }
+                continue;
+            }
+            let w = panel.width();
+            let row_limit = if cur_row == 0 && pin_caption { (width - cap_w).max(0.0) } else { width };
+            if idx > 0 && x + w > row_limit + 0.5 {
+                cur_row += 1;
+                x = 0.0;
+                idx = 0;
+            }
+            out.push(Placed { panel, row: cur_row, idx, x, w });
+            x += w;
+            idx += 1;
+        }
+    }
+
+    if pin_caption {
+        let w = Panel::Caption.width();
+        let row0_idx = out.iter().filter(|p| p.row == 0).count();
+        out.push(Placed { panel: Panel::Caption, row: 0, idx: row0_idx, x: (width - w).max(0.0), w });
+    }
+
+    let total_rows = out.iter().map(|p| p.row + 1).max().unwrap_or(base_rows).max(base_rows);
+    (out, total_rows)
+}
+
 /// The band width from which every panel shows: the longest row, its flexible spaces as narrow as they get.
 pub fn natural_width(l: &Layout, editing: bool) -> f32 {
     natural_width_filtered(l, editing, false)

@@ -117,6 +117,8 @@ pub struct SettingsUi {
     pub assoc: bool,
     /// Where the window's top-left was dragged to by its title bar (`None`: centred), kept while the program runs.
     pub at: Option<(f32, f32)>,
+    /// User-resized `(width, height)` of the Settings window (`None`: default responsive size).
+    pub size: Option<(f32, f32)>,
     /// Unified Settings search box text, caret, selection anchor, and focus flag.
     pub find: String,
     pub find_cursor: usize,

@@ -48,6 +48,12 @@ pub enum Drag {
         m0: (f32, f32),
         r0: Rect,
     },
+    /// Resize the Settings window from any edge or corner (`r0` = its rect when the drag began).
+    SettingsResize {
+        edges: u8,
+        m0: (f32, f32),
+        r0: Rect,
+    },
     /// Resize the channel rack from its right / bottom edges.
     RackResize {
         edges: u8,

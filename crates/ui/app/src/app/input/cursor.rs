@@ -27,7 +27,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         | Drag::RackChannel { started: true, .. }
         | Drag::EqGraph { .. }
         | Drag::Pl(PlDrag::Move { .. } | PlDrag::Slip { .. } | PlDrag::Point { .. }) => Cursor::Grabbing,
-        Drag::WinResize { edges, .. } => edge_cursor(*edges),
+        Drag::WinResize { edges, .. } | Drag::SettingsResize { edges, .. } => edge_cursor(*edges),
         Drag::RackResize { edges, .. } => match *edges {
             views::rack::EDGE_RIGHT => Cursor::ResizeHorizontal,
             views::rack::EDGE_BOTTOM => Cursor::ResizeVertical,
@@ -127,7 +127,7 @@ impl App {
             // An active drag must never inherit a stale cursor from its original hit.
             return drag_cursor(drag).unwrap_or_default();
         }
-        if let Some(Action::WinResize(_, edges)) = self.hover {
+        if let Some(Action::WinResize(_, edges) | Action::Settings(views::settings::SAct::Resize(edges))) = self.hover {
             return edge_cursor(edges);
         }
         match self.hover {

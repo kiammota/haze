@@ -5,25 +5,50 @@
 
 use super::*;
 
-pub(super) fn row_h(r: &Row) -> f32 {
+/// Width threshold below which two-column rows (`Check2`, `Pair`) stack vertically instead of crowding.
+pub(super) const STACK_THRESHOLD: f32 = 430.0;
+
+pub(super) fn button_rows(bs: &[(&'static str, f32)], gw: f32) -> usize {
+    let avail = (gw - 24.0).max(120.0);
+    let mut rows = 1usize;
+    let mut x = 0.0_f32;
+    for &(_, w) in bs {
+        let bw = w.min(avail);
+        if x > 0.0 && x + bw > avail + 0.5 {
+            rows += 1;
+            x = 0.0;
+        }
+        x += bw + 8.0;
+    }
+    rows
+}
+
+pub(super) fn row_h(r: &Row, gw: f32) -> f32 {
     match r {
-        Row::Check(..) | Row::Check2(..) | Row::Off(..) => 21.0,
+        Row::Check(..) | Row::Off(..) => 21.0,
+        Row::Check2(..) => if gw < STACK_THRESHOLD { 42.0 } else { 21.0 },
         Row::Combo(..) | Row::Value(..) | Row::ValueR(..) => 27.0,
-        Row::Buttons(..) => 36.0,
+        Row::Buttons(bs) => button_rows(bs, gw) as f32 * 34.0 + 2.0,
         Row::Slider(..) | Row::Ppi => 28.0,
         Row::List(c, _, n) => (if c.iter().any(|c| !c.0.is_empty()) { 18.0 } else { 0.0 }) + 17.0 * *n as f32 + 10.0,
         Row::Text(text, dim) => {
-            let lines = text_lines(text);
+            let lines = text_lines(text, gw);
             let per = if *dim { 16.0 } else { 18.0 };
             lines as f32 * per + 4.0
         }
         Row::Big(_) => 28.0,
-        Row::Tiles(_, t, _) => t.len().div_ceil(TILES_PER_ROW) as f32 * TILE_PITCH_Y + 4.0,
+        Row::Tiles(_, t, _) => t.len().div_ceil(tiles_per_row(gw)) as f32 * TILE_PITCH_Y + 4.0,
         Row::ThemeKnobs => 140.0,
         Row::ThemeWarn => 36.0,
         Row::Gap(h) => *h,
-        Row::Pair(a, b) => row_h(a).max(row_h(b)),
-        Row::Dim(_, r) => row_h(r),
+        Row::Pair(a, b) => {
+            if gw < STACK_THRESHOLD {
+                row_h(a, gw) + row_h(b, gw)
+            } else {
+                row_h(a, gw * 0.5).max(row_h(b, gw * 0.5))
+            }
+        }
+        Row::Dim(_, r) => row_h(r, gw),
         Row::Folders(f) => 21.0 * f.len().max(1) as f32 + 10.0,
         Row::SearchFolders(n) => 18.0 + SF_ROW_H * *n as f32 + 10.0,
         Row::Prefer(_) => 27.0,
@@ -46,13 +71,14 @@ pub(super) fn row_h(r: &Row) -> f32 {
     }
 }
 
-/// Conservative line count estimate for a `Row::Text` inside a `GW`-wide settings card (`GW - 24` px).
-/// Keeps wrapped status lines from overflowing the card or colliding with following rows.
-pub(super) fn text_lines(text: &str) -> usize {
+/// Conservative line count estimate for a `Row::Text` inside a `gw`-wide settings card (`gw - 24` px).
+/// Keeps wrapped status lines from overflowing the card or colliding with following rows at any window width.
+pub(super) fn text_lines(text: &str, gw: f32) -> usize {
     if text.is_empty() {
         return 1;
     }
-    const MAX_CHARS_PER_LINE: usize = 84;
+    let max_chars = (((gw - 24.0).max(120.0)) / 6.9).floor() as usize;
+    let max_chars = max_chars.max(18);
     let mut lines = 0usize;
     for raw in text.split('\n') {
         let mut col = 0usize;
@@ -63,7 +89,7 @@ pub(super) fn text_lines(text: &str) -> usize {
                 lines += 1;
                 col = wlen;
                 line_started = true;
-            } else if col + 1 + wlen <= MAX_CHARS_PER_LINE {
+            } else if col + 1 + wlen <= max_chars {
                 col += 1 + wlen;
             } else {
                 lines += 1;
@@ -74,15 +100,15 @@ pub(super) fn text_lines(text: &str) -> usize {
             lines += 1;
         }
     }
-    lines.clamp(1, 6)
+    lines.clamp(1, 8)
 }
 
-pub(super) fn group_h(gr: &Group, open: bool) -> f32 {
+pub(super) fn group_h(gr: &Group, open: bool, gw: f32) -> f32 {
     let head = if gr.title.is_empty() { 8.0 } else { 30.0 };
     if !open {
         return head;
     }
-    head + gr.rows.iter().map(row_h).sum::<f32>() + 8.0
+    head + gr.rows.iter().map(|r| row_h(r, gw)).sum::<f32>() + 8.0
 }
 
 pub(super) fn group_open(st: &SettingsUi, gr: &Group) -> bool {
@@ -91,9 +117,10 @@ pub(super) fn group_open(st: &SettingsUi, gr: &Group) -> bool {
 
 /// Total content height of the current page or filtered search results (for scrolling).
 pub fn content_h(s: &State) -> f32 {
+    let (_, gw) = card_geom(rect(s));
     let mut sum: f32 = matching_groups(s)
         .iter()
-        .map(|(_, gr)| group_h(gr, group_open(&s.settings, gr)) + 8.0)
+        .map(|(_, gr)| group_h(gr, group_open(&s.settings, gr), gw) + 8.0)
         .sum();
     if s.settings.feedback.is_some() {
         sum += 32.0;
@@ -109,12 +136,13 @@ pub fn page_h(s: &State) -> f32 {
 
 /// Vertical scroll offset placing `title`'s group at the top of the current Settings page.
 pub fn scroll_to_group(s: &State, title: &str) -> f32 {
+    let (_, gw) = card_geom(rect(s));
     let mut y = 0.0;
     for (_, gr) in matching_groups(s) {
         if gr.title == title {
             return y;
         }
-        y += group_h(&gr, group_open(&s.settings, &gr)) + 8.0;
+        y += group_h(&gr, group_open(&s.settings, &gr), gw) + 8.0;
     }
     0.0
 }

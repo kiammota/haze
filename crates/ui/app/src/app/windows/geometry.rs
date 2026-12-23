@@ -349,6 +349,35 @@ impl State {
         Rect::new(left, top, (self.screen.0 - left).max(0.0), (self.screen.1 - top).max(0.0))
     }
 
+    /// Keeps floating auxiliary windows and dialogs reachable inside the workspace whenever the main
+    /// window is resized or moved across monitors with different resolutions/scales.
+    pub(crate) fn adapt_layout_to_viewport(&mut self) {
+        let work = self.work_rect();
+        if work.w <= 1.0 || work.h <= 1.0 {
+            return;
+        }
+        let clamp_pos = |pos: &mut (f32, f32)| {
+            let max_x = (work.right() - 120.0).max(work.x);
+            let max_y = (work.bottom() - TITLE_H).max(work.y);
+            pos.0 = pos.0.clamp(work.x, max_x);
+            pos.1 = pos.1.clamp(work.y, max_y);
+        };
+        for pos in [
+            &mut self.plugin_pos,
+            &mut self.perf.pos,
+            &mut self.tapper.pos,
+            &mut self.touch.pos,
+            &mut self.strum.pos,
+            &mut self.arp.pos,
+            &mut self.events.pos,
+        ] {
+            clamp_pos(pos);
+        }
+        for pos in &mut self.piano_dlg.pos {
+            clamp_pos(pos);
+        }
+    }
+
     /// The window's floating rect, kept at least its minimum size and at most the screen's, with its part in the
     /// workspace (`win_clamp::keep`).
     pub fn float_rect(&self, w: Win) -> Rect {

@@ -81,9 +81,31 @@ pub fn compact_scale((width, height): (f32, f32)) -> f32 {
     (width / 1440.0).min(height / 900.0).clamp(0.82, 1.0)
 }
 
+/// Clamps a floating window's `(x, y, w, h)` to fit inside `bounds` without losing its minimum usable
+/// footprint or letting it drift off-screen when the main window or monitor shrinks.
+pub fn clamp_rect_in_bounds(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    bounds: ui::Rect,
+    min_w: f32,
+    min_h: f32,
+) -> ui::Rect {
+    let avail_w = bounds.w.max(1.0);
+    let avail_h = bounds.h.max(1.0);
+    let rw = w.min(avail_w).max(min_w.min(avail_w));
+    let rh = h.min(avail_h).max(min_h.min(avail_h));
+    let max_x = (bounds.right() - rw).max(bounds.x);
+    let max_y = (bounds.bottom() - rh).max(bounds.y);
+    let rx = x.clamp(bounds.x, max_x).round();
+    let ry = y.clamp(bounds.y, max_y).round();
+    ui::Rect::new(rx, ry, rw.round(), rh.round())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::compact_scale;
+    use super::{clamp_rect_in_bounds, compact_scale};
 
     #[test]
     fn compact_layout_tracks_the_available_viewport() {
@@ -91,5 +113,15 @@ mod tests {
         assert!((compact_scale((1280.0, 720.0)) - 0.82).abs() < f32::EPSILON);
         assert!((compact_scale((960.0, 1080.0)) - 0.82).abs() < f32::EPSILON);
         assert_eq!(compact_scale((0.0, 0.0)), 1.0);
+    }
+
+    #[test]
+    fn clamp_rect_keeps_floating_windows_inside_small_workspaces() {
+        let work = ui::Rect::new(160.0, 124.0, 540.0, 480.0);
+        let r = clamp_rect_in_bounds(260.0, 140.0, 819.0, 520.0, work, 320.0, 180.0);
+        assert_eq!(r.x, work.x);
+        assert_eq!(r.y, work.y);
+        assert_eq!(r.w, work.w);
+        assert_eq!(r.h, work.h);
     }
 }

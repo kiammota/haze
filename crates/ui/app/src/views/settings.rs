@@ -25,6 +25,8 @@ pub enum SAct {
     Body,
     /// The title bar: a drag moves the window (issue #481).
     Caption,
+    /// Outer edge / corner resize handle (`EDGE_L | EDGE_R | EDGE_T | EDGE_B`).
+    Resize(u8),
     Close,
     Tab(usize),
     /// A working check (radio LED) by its label (`LIVE`).
@@ -370,32 +372,61 @@ const COLS: [(f32, f32); 8] = [
 ];
 
 pub const W: f32 = 820.0;
+pub const MIN_W: f32 = 520.0;
+pub const MIN_H: f32 = 360.0;
 pub const SIDEBAR_W: f32 = 176.0;
 pub const HEADER_H: f32 = 46.0;
 const LABEL: Font = Font::new(13);
 const TABS_B: f32 = HEADER_H;
-const GX: f32 = SIDEBAR_W + 18.0;
-const GW: f32 = 608.0;
+
+/// Responsive sidebar width for a Settings window `win_w` px wide.
+pub(super) fn sidebar_w(win_w: f32) -> f32 {
+    if win_w >= 680.0 {
+        SIDEBAR_W
+    } else {
+        (win_w * 0.24).clamp(124.0, SIDEBAR_W).round()
+    }
+}
+
+/// Content card `(x, width)` inside a Settings window `r`, leaving symmetric padding and scrollbar clearance.
+pub(super) fn card_geom(r: Rect) -> (f32, f32) {
+    let sw = sidebar_w(r.w);
+    let pad = if r.w >= 680.0 { 18.0 } else { 12.0 };
+    let gx = r.x + sw + pad;
+    let gw = (r.w - sw - pad * 2.0 - 4.0).max(220.0);
+    (gx, gw)
+}
+
+/// Number of theme preview tiles per row that fit inside a `gw`-wide card.
+pub(super) fn tiles_per_row(gw: f32) -> usize {
+    (((gw - 16.0) / TILE_PITCH_X).floor() as usize).clamp(1, 8)
+}
 
 /// The title bar's height: the band above the content pane, which drags the window.
 pub const CAPTION_H: f32 = HEADER_H;
 /// How much of the title bar stays on the screen when the window is dragged aside.
 const KEEP_ON_SCREEN: f32 = 120.0;
 
-/// The window rect: 668 x 900 at (626, 70) on a 1920x1080 screen, centred and shrunk to fit smaller screens. Dragged by
-/// its title bar (`SettingsUi::at`), it may go part way off the left, right and bottom edges, to show what is behind
-/// it (a theme's look, issue #481), but keeps its title bar's top on the screen and a piece of it to take hold of.
+/// The window rect: resizable via edges/corners (`SettingsUi::size`), centred by default, and always
+/// clamped cleanly to the current main window so controls never get lost on smaller screens.
 pub fn rect(s: &State) -> Rect {
     let (sw, sh) = s.screen;
-    let h = 900.0_f32.min(sh - 20.0).max(200.0);
-    let y = 70.0_f32.min(sh - h - 10.0).max(0.0);
+    let max_w = (sw - 16.0).max(320.0);
+    let max_h = (sh - 20.0).max(200.0);
+    let min_w = MIN_W.min(max_w);
+    let min_h = MIN_H.min(max_h);
+    let (pref_w, pref_h) = s.settings.size.unwrap_or((W, 900.0));
+    let w = pref_w.clamp(min_w, max_w).round();
+    let h = pref_h.clamp(min_h, max_h).round();
+    let default_y = 70.0_f32.min(sh - h - 10.0).max(0.0);
     let (x, y) = match s.settings.at {
-        Some((x, y)) => {
-            (x.min(sw - KEEP_ON_SCREEN).max(KEEP_ON_SCREEN - W).round(), y.min(sh - CAPTION_H).max(0.0).round())
-        }
-        None => (((sw - W) / 2.0).max(0.0).round(), y),
+        Some((x, y)) => (
+            x.min(sw - KEEP_ON_SCREEN.min(w)).max(KEEP_ON_SCREEN.min(w) - w).round(),
+            y.min(sh - CAPTION_H).max(0.0).round(),
+        ),
+        None => (((sw - w) / 2.0).max(0.0).round(), default_y.round()),
     };
-    Rect::new(x, y, W, h)
+    Rect::new(x, y, w, h)
 }
 
 /// One control row. Labels double as keys (unique per page).
@@ -478,7 +509,6 @@ const TILE_NAME_H: f32 = 18.0;
 const TILE_H: f32 = TILE_PREVIEW_H + TILE_NAME_H + 4.0;
 const TILE_PITCH_X: f32 = TILE_W + 8.0;
 const TILE_PITCH_Y: f32 = TILE_H + 6.0;
-const TILES_PER_ROW: usize = 5;
 
 pub struct Group {
     pub title: &'static str,

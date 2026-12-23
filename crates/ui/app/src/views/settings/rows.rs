@@ -43,13 +43,21 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         Row::Check(k, d) => check(ui, k, *d, x0 + 10.0, cy, live(k)),
         Row::Off(k, d) => check(ui, k, *d, x0 + 10.0, cy, false),
         Row::Check2(a, da, b, db) => {
-            check(ui, a, *da, g.x + 22.0, cy, live(a));
-            check(ui, b, *db, g.x + 324.0, cy, live(b));
+            if g.w < layout::STACK_THRESHOLD {
+                check(ui, a, *da, g.x + 22.0, y + 10.5, live(a));
+                check(ui, b, *db, g.x + 22.0, y + 31.5, live(b));
+            } else {
+                let col2_x = g.x + (g.w * 0.52).clamp(210.0, 324.0);
+                check(ui, a, *da, g.x + 22.0, cy, live(a));
+                check(ui, b, *db, col2_x, cy, live(b));
+            }
         }
         // The Audio page's device, rate and buffer combos and General's Animations open their menus.
         // An ASIO driver has no Windows mode: the Mode combo shows the one kept, greyed, and its hint says why.
         Row::Combo(v, w, label) if *label == MODE && s.settings.audio.asio_driver().is_some() => {
-            let b = Rect::new(x0, y + 3.0, *w, 21.0);
+            let avail = (g.right() - 12.0 - x0).max(80.0);
+            let bw = w.min((avail - 72.0).max(avail * 0.62)).max(70.0);
+            let b = Rect::new(x0, y + 3.0, bw, 21.0);
             ui.hit(b, Action::Settings(SAct::Body), MODE_ASIO);
             kit::combo(ui.c, t, b, v, f, kit::State::NORMAL);
             let lx = b.right() + 8.0;
@@ -64,7 +72,13 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 Some(c) => crate::prefs::choice(c),
                 None => v,
             };
-            let b = Rect::new(x0, y + 3.0, *w, 21.0);
+            let avail = (g.right() - 12.0 - x0).max(80.0);
+            let bw = if *label == SET_AS {
+                w.min(avail)
+            } else {
+                w.min((avail - 72.0).max(avail * 0.62)).max(70.0)
+            };
+            let b = Rect::new(x0, y + 3.0, bw, 21.0);
             let hov = ui.hit(b, Action::Settings(SAct::Combo(label, b.x, b.bottom())), "");
             kit::combo(ui.c, t, b, v, f, kit::State::hover(hov));
             // Project's "Set as" combo has no label beside it.
@@ -76,7 +90,9 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         }
         // Other combos and value boxes do not work yet. A combo keeps showing its value, greyed out.
         Row::Combo(v, w, label) => {
-            let b = Rect::new(x0, y + 3.0, *w, 21.0);
+            let avail = (g.right() - 12.0 - x0).max(80.0);
+            let bw = w.min((avail - 72.0).max(avail * 0.62)).max(70.0);
+            let b = Rect::new(x0, y + 3.0, bw, 21.0);
             ui.off(b, name_of(label, group));
             kit::combo(ui.c, t, b, v, f, kit::State::NORMAL);
             let lx = b.right() + 8.0;
@@ -115,9 +131,16 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             grey(ui, Rect::span(b.x - 8.0 - lw, b.right(), b.y, b.bottom()));
         }
         Row::Buttons(bs) => {
+            let avail = (g.right() - 12.0 - x0).max(120.0);
             let mut x = x0;
+            let mut by = y + 4.0;
             for &(label, w) in bs {
-                let b = Rect::new(x, y + 4.0, w, 28.0);
+                let bw = w.min(avail);
+                if x > x0 && (x - x0) + bw > avail + 0.5 {
+                    x = x0;
+                    by += 34.0;
+                }
+                let b = Rect::new(x, by, bw, 28.0);
                 // Show ASIO panel works while an ASIO driver is open.
                 let waits = label == SHOW_ASIO_PANEL && !s.settings.asio_open;
                 let on = live(label) && !waits;
@@ -138,7 +161,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 if !on {
                     grey(ui, b);
                 }
-                x += w + 8.0;
+                x += bw + 8.0;
             }
         }
         // A slider declared in `crate::prefs` (General ▸ Display's Smoothing, Input's scrolling speeds): its handle is
@@ -214,8 +237,9 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let previews = match kind {
                 TileList::Themes => &s.settings.theme_previews,
             };
+            let per_row = tiles_per_row(g.w);
             for (i, name) in names.iter().enumerate() {
-                let (col, rowi) = ((i % TILES_PER_ROW) as f32, (i / TILES_PER_ROW) as f32);
+                let (col, rowi) = ((i % per_row) as f32, (i / per_row) as f32);
                 let b = Rect::new(x0 + col * TILE_PITCH_X, y + 4.0 + rowi * TILE_PITCH_Y, TILE_W, TILE_H);
                 let (act, hint) = if i >= s.settings.user_from {
                     (
@@ -356,8 +380,16 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         }
         Row::Gap(_) => {}
         Row::Pair(a, b) => {
-            paint_row_at(ui, s, group, a, g, y, h, 0.0);
-            paint_row_at(ui, s, group, b, g, y, h, 304.0);
+            if g.w < layout::STACK_THRESHOLD {
+                let ha = row_h(a, g.w);
+                let hb = row_h(b, g.w);
+                paint_row_at(ui, s, group, a, g, y, ha, 0.0);
+                paint_row_at(ui, s, group, b, g, y + ha, hb, 0.0);
+            } else {
+                let col2 = (g.w * 0.5).clamp(200.0, 304.0);
+                paint_row_at(ui, s, group, a, g, y, h, 0.0);
+                paint_row_at(ui, s, group, b, g, y, h, col2);
+            }
         }
         Row::Folders(list) => folders(ui, list, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0)),
         Row::Ppi => ppi_ruler(ui, s, x0, cy),

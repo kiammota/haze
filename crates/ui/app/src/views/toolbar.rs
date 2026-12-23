@@ -57,7 +57,13 @@ pub enum Switch {
 /// The toolbar's rows, the bottom edge excepted, in a band `width` px wide: one band, repainted whole while the
 /// separators are off (their contents are moved by a pixel after painting, `paint`).
 pub fn band(s: &State, width: f32) -> Rect {
-    Rect::new(0.0, 0.0, width, s.bar.layout.height())
+    let (_, rows) = crate::toolbar::place_responsive(
+        &s.bar.layout,
+        width,
+        s.bar.editing,
+        super::hide_caption_controls(s) && !s.bar.editing,
+    );
+    Rect::new(0.0, 0.0, width, crate::toolbar::responsive_height(rows))
 }
 
 /// The floating hint bar: 400 x 82 at the window's left edge, its bottom 2 px above the window's (§4).
@@ -126,13 +132,16 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     let t = ui.t;
     let l = &s.bar.layout;
     let editing = s.bar.editing;
-    let fit = fit(s, width);
-    let (rows, h) = (l.rows.len(), l.height());
+    let hide_caption = super::hide_caption_controls(s) && !editing;
+    let pin_caption = !editing && !hide_caption && l.rows.first().is_some_and(|r| r.contains(&Panel::Caption));
+    let cap_w = if pin_caption { Panel::Caption.width() } else { 0.0 };
+    let (placed, rows) = crate::toolbar::place_responsive(l, width, editing, hide_caption);
+    let h = crate::toolbar::responsive_height(rows);
     // Separator lines: off from the Toolbars menu (spec: ui/toolbar-menu.md §2).
     let seps = s.toolbar.separators;
     // Bands.
     for r in 0..rows {
-        let (top, bottom) = l.row_span(r);
+        let (top, bottom) = crate::toolbar::responsive_row_span(r, rows);
         let (a, b) = if r == 0 { (0.025, -0.015) } else { (0.02, -0.02) };
         ui.c.fill_rect_gradient(
             Rect::new(0.0, top, width, bottom - top),
@@ -149,34 +158,13 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     // Empty toolbar areas drag the window (registered first, so controls win).
     ui.hit(Rect::new(0.0, 0.0, width, h), Action::DragWindow, "");
 
-    let hide_caption = super::hide_caption_controls(s) && !editing;
-    let pin_caption = !editing && !hide_caption && l.rows.first().is_some_and(|r| r.contains(&Panel::Caption));
-    let cap_w = if pin_caption { Panel::Caption.width() } else { 0.0 };
-    let placed = crate::toolbar::place_filtered(l, width, editing, hide_caption);
+    let mut any_overflow = false;
     for row in 0..rows {
-        let row_fit = if row == 0 && pin_caption {
-            fit.min((width - cap_w - if fit.is_finite() { MORE_W } else { 0.0 }).max(0.0))
-        } else {
-            fit
-        };
-        let mut row_full = false;
+        let row_limit = if row == 0 && pin_caption { (width - cap_w).max(0.0) } else { width };
         for p in placed.iter().filter(|p| p.row == row) {
             let a = p.at();
             let is_pinned_caption = row == 0 && pin_caption && p.panel == Panel::Caption;
-            if row_full && !is_pinned_caption {
-                continue;
-            }
-            let shows = if is_pinned_caption {
-                true
-            } else if p.panel.repeats() {
-                p.x + p.w <= row_fit
-            } else {
-                a.x(p.panel.first_end()) <= row_fit
-            };
-            if !shows {
-                row_full = true;
-                continue;
-            }
+            let row_fit = if is_pinned_caption { f32::INFINITY } else { row_limit };
             // Group separators (2 px gaps measured in row 1 and row 2), each at the left edge of the panel it comes
             // with, shown with that panel; none at a row's start.
             if seps && p.panel.separator() && p.idx > 0 && !is_pinned_caption {
@@ -189,7 +177,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
                 item_frame(ui, l, p);
             }
             if !all && !is_pinned_caption {
-                row_full = true;
+                any_overflow = true;
             }
         }
     }
@@ -204,10 +192,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         grips(ui, s);
     }
 
-    // Panels left out (spec: ui/ui-scaling.md §1 "Toolbars scaling"): the ▶ arrow at the band's right end
-    // (left of the pinned window controls so they never overlap). Hovering it says why; a click does nothing.
+    // Only show the ▶ overflow indicator if even a single wrapped panel exceeds the entire window width.
     let mid = (h / 2.0).floor();
-    if fit.is_finite() {
+    if any_overflow {
         let r = Rect::new((width - cap_w - MORE_W).max(0.0), 0.0, MORE_W, h);
         ui.hit(r, Action::Swallow, MORE_HINT);
         ui::kit::triangle(ui.c, r.cx(), mid, 5.0, ui::kit::Dir::Right, t.glyph);
