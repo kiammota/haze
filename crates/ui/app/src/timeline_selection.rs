@@ -33,13 +33,15 @@ impl TimelineSelection {
         Rect::span(x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1))
     }
 
-    /// True for a positive-area intersection with a content-space item.
+    /// True for a dragged selection (`anchor != end`) intersecting a content-space item.
+    ///
+    /// Allows axis-aligned sweeps (horizontal across one lane or vertical across one instant) as long as
+    /// the drag moved along at least one axis and falls strictly inside the orthogonal span.
     pub fn intersects(self, start: f64, end: f64, first_lane: f32, last_lane: f32) -> bool {
         self.anchor.tick.min(self.end.tick) < end
             && self.anchor.tick.max(self.end.tick) > start
             && self.anchor.lane.min(self.end.lane) < last_lane
             && self.anchor.lane.max(self.end.lane) > first_lane
-            && self.anchor.tick != self.end.tick
-            && self.anchor.lane != self.end.lane
+            && (self.anchor.tick != self.end.tick || self.anchor.lane != self.end.lane)
     }
 }

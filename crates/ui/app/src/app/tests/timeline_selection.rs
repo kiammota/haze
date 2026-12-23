@@ -67,7 +67,11 @@ fn playlist_box_follows_tracks_and_time_after_viewport_changes() {
     assert!(app.state.playlist.overlay.is_none());
     app.mouse_up();
 
-    begin_box(&mut app, (new_geom.x_of(64.0), new_geom.y_of(0) + 5.0), (new_geom.x_of(400.0), new_geom.y_of(2) + 8.0));
+    begin_box(
+        &mut app,
+        (new_geom.x_of(64.0), new_geom.y_of(0) + 15.0),
+        (new_geom.x_of(400.0), new_geom.y_of(2) + 8.0),
+    );
     app.mouse_up();
     assert!(app.state.playlist.overlay.is_none());
     app.state.playlist_scroll = (500.0, 120.0);

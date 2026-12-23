@@ -506,10 +506,14 @@ pub(super) fn cmd_is_clone(c: &Cmd) -> bool {
 /// Shows arrangement number `n` (event 100, spec: flp/events/playlist.md): selection and undo belong to the one
 /// left; a playing song continues with the new one.
 pub fn show_arrangement(s: &mut State, n: u16) {
+    let changed = s.session.project.current_arrangement != Some(n);
     crate::edit::playlist::show_arrangement_in(&mut s.session, n);
     s.playlist.sel.clear();
     s.playlist.hover_clip = None;
     s.playlist.hover_handle = None;
+    if changed {
+        s.motion.borrow_mut().ripples_over();
+    }
     crate::history::forget_playlist(&mut s.session);
     s.session.dirty = true;
 }

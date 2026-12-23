@@ -386,9 +386,10 @@ mod tests {
         a.state.session.project.project_mut_for_test().mixer[usize::from(t) + 1].slot_mix[4] = 0.5;
         assert_eq!(a.state.session.project.mixer.len(), n + 2);
         assert_eq!(a.state.session.project.mixer[n + 1], model::MixerTrack { index: (n + 1) as u16, ..hidden.clone() });
-        // Deleting an insert keeps the hidden track last.
+        // Deleting an insert shrinks the mixer while keeping the hidden track last.
         crate::mixer::run(&mut a, crate::mixer::MCmd::Delete(1));
-        assert_eq!(a.state.session.project.mixer[n + 1], model::MixerTrack { index: (n + 1) as u16, ..hidden.clone() });
+        assert_eq!(a.state.session.project.mixer.len(), n + 1);
+        assert_eq!(a.state.session.project.mixer[n], model::MixerTrack { index: n as u16, ..hidden.clone() });
         a.save_to(path.clone());
         assert!(
             a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")),

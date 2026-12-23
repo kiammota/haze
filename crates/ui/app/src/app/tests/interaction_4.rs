@@ -573,6 +573,13 @@ fn browser_sample_shows_its_waveform_panel() {
     app.state.browser_play.as_mut().expect("preview starts").since =
         std::time::Instant::now() + std::time::Duration::from_secs(60);
     frame(&mut app, &mut c, None);
+    let sample_path = dir.join("Tone.wav").to_string_lossy().into_owned();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while app.state.session.samples.display_wave(&app.state.session.settings, &sample_path).is_none() {
+        assert!(std::time::Instant::now() < deadline, "timed out waiting for Tone.wav display wave");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    frame(&mut app, &mut c, None);
     assert!(
         app.state
             .browser_play
