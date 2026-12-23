@@ -75,6 +75,16 @@ pub enum SAct {
     FolderPick(usize),
     /// Row i's Folder or Browser name cell: a click selects it for typing (`App::search_folder_cell`).
     FolderCell(usize, crate::search_folders::Col),
+    /// Unified Settings search box (`Ctrl+F` / click to type).
+    Find,
+    /// Clear the active Settings search query.
+    ClearFind,
+    /// Reset the current category's global preferences to their defaults.
+    ResetCategory,
+    /// Inline shortcut combo (`shortcuts::ROWS[row]`) clicked with its dropdown anchor `(x, y)`.
+    ShortcutCombo(usize, f32, f32),
+    /// Reset all configurable shortcuts to defaults.
+    ResetShortcuts,
 }
 
 /// Plugin manager controls. Rows count in `plugin_db::search_dirs` order (folders) or in `Db::rows` (table).
@@ -95,30 +105,56 @@ pub enum Plug {
     Show(usize),
     /// The Find box: typing filters the table.
     Find,
+    /// Quick filter pill (All / Instruments / Effects / Favorites / Quarantined / Duplicates / Incompatible).
+    Filter(db::Filter),
+    /// Cancel the active background plugin scan.
+    CancelScan,
+    /// Open file dialog to install a plugin bundle/library.
+    Install,
+    /// Rescan only the currently selected plugin entry.
+    RescanOne,
+    /// Quarantine or restore the currently selected plugin entry.
+    ToggleQuarantine,
+    /// Safely uninstall a managed plugin or remove an external entry from Haze's index.
+    RemoveSelected,
 }
 
-/// Tabs: label, page title, group (0 system / 1 project / 2 info) (spec §2). Plugins takes the place of FL's Account
-/// tab (spec: ui/plugin-manager.md §2); tabs are laid out from their text widths (`tab_rects`).
-pub const TABS: [(&str, &str, u8); 11] = [
-    ("MIDI", "MIDI input / output devices", 0),
-    ("Audio", "Audio devices / mixer", 0),
-    ("Recording", "Recording options", 0),
-    ("General", "System / miscellaneous", 0),
-    ("File", "Files & folders", 0),
-    ("Plugins", "Plugin manager", 0),
-    ("Theme", "Look and feel", 0),
-    ("Project", "Current project", 1),
-    ("Info", "Project credits", 1),
-    ("Debug", "Debugging log", 2),
-    ("About", "About", 2),
+/// Whether a settings group configures application-wide (`Global`) or project-local (`Project`) behavior.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Global,
+    Project,
+}
+
+/// Primary unified Settings categories (sidebar): label, subtitle, and whether it contains project-level settings.
+pub const TABS: [(&str, &str, Scope); 8] = [
+    ("General", "System, undo, project & info", Scope::Global),
+    ("Audio", "Audio devices, mixer & recording", Scope::Global),
+    ("MIDI", "MIDI controllers, ports & sync", Scope::Global),
+    ("Plugins", "Plugin manager, folders & scanner", Scope::Global),
+    ("Appearance", "Themes, colours, scaling & look", Scope::Global),
+    ("Files", "Data folders, backups & browser", Scope::Global),
+    ("Performance", "CPU, multithreading, GPU & diagnostics", Scope::Global),
+    ("Shortcuts", "Keyboard shortcuts & input modifiers", Scope::Global),
 ];
-pub const MIDI: usize = 0;
+pub const GENERAL: usize = 0;
 pub const AUDIO: usize = 1;
-/// Haze's own page (FL has none): the recording settings, spec ui/settings.md "Recording".
-pub const RECORDING: usize = 2;
-pub const GENERAL: usize = 3;
-pub const FILE: usize = 4;
-pub const PLUGINS: usize = 5;
+pub const MIDI: usize = 2;
+pub const PLUGINS: usize = 3;
+pub const APPEARANCE: usize = 4;
+pub const FILES: usize = 5;
+pub const PERFORMANCE: usize = 6;
+pub const SHORTCUTS: usize = 7;
+/// Dedicated About view (sidebar footer / `Help > About...`), keeping the 8 main categories focused.
+pub const ABOUT: usize = 8;
+
+// Compatibility aliases for direct category routing across menus, shortcuts, and tests.
+pub const RECORDING: usize = AUDIO;
+pub const THEME: usize = APPEARANCE;
+pub const FILE: usize = FILES;
+pub const PROJECT: usize = GENERAL;
+pub const INFO: usize = GENERAL;
+pub const DEBUG: usize = PERFORMANCE;
 
 /// Opt in to the experimental FL native plugin host (spec plugins/fruity-abi.md), on the Plugins page only with
 /// `HAZE_NATIVE_SETTINGS` (`SettingsUi::native`). Labels are the keys for `SAct::Check`; `App::settings_act`
@@ -170,8 +206,10 @@ pub const LIVE: &[&str] = &[
     "Manage messages",
     REFRESH_MIDI,
     "Add folder...",
+    "Install plugin...",
     "Scan for new plugins",
     "Rescan all",
+    "Cancel scan",
     "Load theme...",
     "Reset",
     ASSOCIATE_CHECK,
@@ -180,6 +218,9 @@ pub const LIVE: &[&str] = &[
     WEBSITE,
     WIKI,
     SOURCE_CODE,
+    "Save diagnostics report",
+    "Plugin performance monitor",
+    "Reset shortcuts to defaults",
 ];
 
 /// About: checks the build's channel for a newer build (`App::check_updates_now`, as HELP ▸ Check for updates).
@@ -308,15 +349,14 @@ pub fn buffer_text(frames: u32, rate: u32) -> String {
     format!("{frames} frames ({:.1} ms)", f64::from(frames) * 1000.0 / f64::from(rate.max(1)))
 }
 
-pub const THEME: usize = 6;
-pub const PROJECT: usize = 7;
-pub const INFO: usize = 8;
-pub const DEBUG: usize = 9;
-pub const ABOUT: usize = 10;
-
-/// Plugin table rows shown at once (spec: ui/plugin-manager.md §2).
-pub const TABLE_ROWS: usize = 18;
+/// Plugin table rows shown at once (sized so Search folders, Scanning, Filter pills, Table, Find & Inspector fit cleanly).
+pub const TABLE_ROWS: usize = 8;
 pub const TABLE_ROW_H: f32 = 17.0;
+
+/// Total height reserved for the Plugin Manager table + filter pills + search + inspector card.
+pub fn plugin_table_h() -> f32 {
+    30.0 + (4.0 + 18.0 + TABLE_ROW_H * TABLE_ROWS as f32 + 2.0) + 30.0 + 118.0
+}
 /// Table columns: x from the table's left edge, width.
 const COLS: [(f32, f32); 8] = [
     (0.0, 20.0),
@@ -329,14 +369,16 @@ const COLS: [(f32, f32); 8] = [
     (506.0, 80.0),
 ];
 
-pub const W: f32 = 668.0;
+pub const W: f32 = 820.0;
+pub const SIDEBAR_W: f32 = 176.0;
+pub const HEADER_H: f32 = 46.0;
 const LABEL: Font = Font::new(13);
-const TABS_B: f32 = 64.0;
-const GX: f32 = 30.0;
+const TABS_B: f32 = HEADER_H;
+const GX: f32 = SIDEBAR_W + 18.0;
 const GW: f32 = 608.0;
 
-/// The title bar's height: the band above the tabs, which drags the window.
-pub const CAPTION_H: f32 = 34.0;
+/// The title bar's height: the band above the content pane, which drags the window.
+pub const CAPTION_H: f32 = HEADER_H;
 /// How much of the title bar stays on the screen when the window is dragged aside.
 const KEEP_ON_SCREEN: f32 = 120.0;
 
@@ -398,7 +440,9 @@ pub enum Row {
     SearchFolders(usize),
     /// The preferred-format switch.
     Prefer(Prefer),
-    /// The plugin table with its count and Find box (reads `State::plugdb`).
+    /// Live background scan progress bar and current file indicator.
+    ScanProgress,
+    /// The plugin table with its filter pills, count, Find box, and selected-plugin inspector.
     Table,
     /// An Info text box: field, width (0 = to the panel's right edge). The Genre box has a ▸ after it.
     Edit(InfoField, f32),
@@ -412,9 +456,12 @@ pub enum Row {
     FactoryFolder,
     /// A row of Settings > MIDI drawn by `super::midi_page`.
     Midi(super::midi_page::MRow),
-    /// The ASIO Compatible Logo with Steinberg's trademark notice to its right (`asio_logo`), on Windows, whose build
-    /// includes the ASIO SDK: the SDK's usage guidelines ask for it in the About box and where ASIO is switched on.
+    /// ASIO logo notice on Windows.
     AsioLogo,
+    /// Inline shortcut editor row (`shortcuts::ROWS` index).
+    ShortcutItem(usize),
+    /// Read-only keyboard shortcut reference row: `(action description, key chord)`.
+    ShortcutRef(&'static str, &'static str),
 }
 
 /// The tile list of Settings > Theme.
@@ -436,6 +483,7 @@ const TILES_PER_ROW: usize = 5;
 pub struct Group {
     pub title: &'static str,
     pub note: &'static str,
+    pub scope: Scope,
     /// Has a fold chevron; `closed` = folded by default.
     pub fold: bool,
     pub closed: bool,
@@ -455,9 +503,9 @@ mod paint;
 mod rows;
 mod widgets;
 
-pub use layout::{content_h, page_h};
+pub use layout::{content_h, page_h, scroll_to_group};
 use layout::{group_h, group_open, row_h};
-pub use pages::{page, panning_text};
+pub use pages::{matching_groups, page, panning_text};
 use pages::txt;
 pub use paint::paint;
 use paint::pie;

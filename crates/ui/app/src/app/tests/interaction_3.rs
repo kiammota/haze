@@ -217,7 +217,7 @@ fn wheel_steps_through_menu_rows() {
     assert!(app.state.playlist.popup.is_some());
     app.state.playlist.popup = None;
     // A menu bar dropdown.
-    app.state.menu_open = Some(views::menus::TOOLS_MENU);
+    app.state.menu_open = Some(views::menus::PROJECT_MENU);
     frame(&mut app, &mut c, None);
     let first =
         app.hits.iter().find(|h| h.menu == MENU_DROPDOWN).map(|h| (h.rect, h.action.clone())).expect("dropdown rows");
@@ -388,9 +388,9 @@ fn metronome_button_menu_and_sound() {
     click(&mut app, &mut c, r);
     assert_eq!(crate::metronome::on(), !was);
     let opt = (0..60)
-        .find(|&i| views::menus::item_at(views::menus::OPTIONS_MENU, i).is_some_and(|it| it.label == "Metronome"))
+        .find(|&i| views::menus::item_at(views::menus::EDIT_MENU, i).is_some_and(|it| it.label == "Metronome"))
         .unwrap();
-    app.menu_item(views::menus::OPTIONS_MENU, opt);
+    app.menu_item(views::menus::EDIT_MENU, opt);
     assert_eq!(crate::metronome::on(), was);
     // The sound menu: a header, then the sounds; picking one keeps the switch.
     app.mouse_move(r.cx(), r.cy());
@@ -449,9 +449,9 @@ fn auto_scrolling_button_and_menu() {
     click(&mut app, &mut c, r);
     assert!(crate::autoscroll::on());
     let opt = (0..60)
-        .find(|&i| views::menus::item_at(views::menus::OPTIONS_MENU, i).is_some_and(|it| it.label == "Auto scrolling"))
+        .find(|&i| views::menus::item_at(views::menus::EDIT_MENU, i).is_some_and(|it| it.label == "Auto scrolling"))
         .unwrap();
-    app.menu_item(views::menus::OPTIONS_MENU, opt);
+    app.menu_item(views::menus::EDIT_MENU, opt);
     assert!(!crate::autoscroll::on());
     app.mouse_move(r.cx(), r.cy());
     app.mouse_down_right();

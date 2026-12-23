@@ -8,6 +8,7 @@
 pub mod browser;
 pub mod cabledebug;
 pub mod channel_win;
+pub mod command_palette;
 pub mod container;
 pub mod data_folder;
 pub mod factory_folder;
@@ -363,6 +364,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         remote_box::paint(ui, s, b);
     }
     // Message boxes and file dialogs go over everything (spec: ui/dialogs.md).
+    if s.cmd_palette.open {
+        command_palette::paint(ui, s);
+    }
     dialog::paint(ui, s);
     if over_dialog && here {
         playlist::paint_overlays(ui, s);

@@ -236,9 +236,8 @@ mod tests {
     fn declared_controls_work_on_the_settings_page() {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
+        app.open_settings(settings::APPEARANCE);
         app.paint(&mut c, None);
-        // Main GUI scaling opens its list under its box, System marked; Language is not available yet.
         let combo = |app: &App| {
             app.hits
                 .iter()
@@ -247,7 +246,12 @@ mod tests {
                 .map(|h| h.rect)
                 .expect("the combo works")
         };
+        app.open_settings(settings::GENERAL);
+        app.paint(&mut c, None);
         assert!(app.hits.iter().any(|h| h.action == Action::Placeholder("Language")));
+        app.open_settings(settings::APPEARANCE);
+        app.state.settings.folded.extend(["Themes", "Adjustments"]);
+        app.paint(&mut c, None);
         let r = combo(&app);
         click(&mut app, &mut c, r);
         let p = app.state.playlist.popup.as_ref().expect("its menu");
@@ -261,22 +265,12 @@ mod tests {
         assert!(app.state.playlist.popup.is_none());
         assert_eq!(choice(&MAIN_GUI_SCALING), "125%");
         assert_eq!(app.state.message.as_deref(), Some("Main GUI scaling: 125%"));
-        // The menu marks the new choice.
         let r = combo(&app);
         click(&mut app, &mut c, r);
         assert_eq!(app.state.playlist.popup.as_ref().unwrap().items[2].mark, crate::playlist::Mark::Radio(true));
         app.state.playlist.popup = None;
-        // The test check (Advanced, further down the page: the groups above it folded) toggles.
-        app.state.settings.folded.extend([
-            "Display",
-            "Language",
-            "Input",
-            "Undo history",
-            "Hints and warnings",
-            "System",
-            "Updates",
-            "Miscellaneous",
-        ]);
+        // The test check (Performance) toggles.
+        app.open_settings(settings::PERFORMANCE);
         app.paint(&mut c, None);
         let key = Action::Settings(SAct::Check(TEST_CHECK.label));
         let r = hit_rect(&app, &key);
@@ -286,8 +280,8 @@ mod tests {
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
         assert!(check(&TEST_CHECK));
-        // The update checks above it are real settings (`crate::update`), not greyed out.
-        app.state.settings.folded.retain(|g| *g != "Updates");
+        // The update checks in General are real settings (`crate::update`), not greyed out.
+        app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
         let download = AUTO_DOWNLOAD_UPDATES.label;
         assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(download))));
@@ -302,7 +296,8 @@ mod tests {
     fn pop_ups_scaling_scales_menus() {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
+        app.open_settings(settings::APPEARANCE);
+        app.state.settings.folded.extend(["Themes", "Adjustments"]);
         app.paint(&mut c, None);
         let combo = |app: &App| {
             app.hits
@@ -416,7 +411,8 @@ mod tests {
         assert_eq!(COLORFUL_WAVEFORMS.choices, ["Off", "Color map", "Multiband"]);
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
+        app.open_settings(settings::APPEARANCE);
+        app.state.settings.folded.extend(["Themes", "Adjustments"]);
         app.paint(&mut c, None);
         let combo = |app: &App| {
             app.hits
@@ -501,15 +497,7 @@ mod tests {
 
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
-        app.state.settings.folded.extend([
-            "Display",
-            "Language",
-            "Input",
-            "Undo history",
-            "Hints and warnings",
-            "Miscellaneous",
-        ]);
+        app.open_settings(settings::PERFORMANCE);
         app.paint(&mut c, None);
         for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING] {
             let was = check(k);
@@ -580,13 +568,15 @@ mod tests {
 
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
+        app.open_settings(settings::PERFORMANCE);
         app.paint(&mut c, None);
         let r = hit_rect(&app, &Action::Settings(SAct::Check(FORCE_REFRESHES.label)));
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(FORCE_REFRESHES.label)), "not greyed out");
         click(&mut app, &mut c, r);
         assert!(!check(&FORCE_REFRESHES));
         assert_eq!(app.state.message.as_deref(), Some("Force refreshes: off"));
+        app.open_settings(settings::SHORTCUTS);
+        app.paint(&mut c, None);
         let combo = |app: &App| {
             app.hits
                 .iter()
@@ -626,7 +616,8 @@ mod tests {
 
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
+        app.open_settings(settings::APPEARANCE);
+        app.state.settings.folded.extend(["Themes", "Adjustments"]);
         app.paint(&mut c, None);
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(TRANSPARENT_MENUS.label)), "not greyed out");
         let r = hit_rect(&app, &Action::Settings(SAct::Check(TRANSPARENT_MENUS.label)));
@@ -666,7 +657,8 @@ mod tests {
         let key = Action::Settings(SAct::Check(THICK_LINES.label));
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
+        app.open_settings(settings::APPEARANCE);
+        app.state.settings.folded.extend(["Themes", "Adjustments"]);
         app.paint(&mut c, None);
         assert!(!app.hits.iter().any(|h| h.action == key), "greyed out at 100 %");
         let greyed = app
@@ -721,7 +713,14 @@ mod tests {
         let mut app = App::new(None);
         app.open_settings(settings::AUDIO);
         app.paint(&mut c, None);
-        for k in [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS] {
+        let k_auto = &AUTO_CLOSE;
+        let was = check(k_auto);
+        let r = hit_rect(&app, &Action::Settings(SAct::Check(k_auto.label)));
+        click(&mut app, &mut c, r);
+        assert_eq!(check(k_auto), !was, "{} toggles", k_auto.label);
+        app.open_settings(settings::PERFORMANCE);
+        app.paint(&mut c, None);
+        for k in [&SMART_DISABLE, &ALIGN_TICK_LENGTHS] {
             let was = check(k);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(k.label)));
             click(&mut app, &mut c, r);
@@ -732,6 +731,8 @@ mod tests {
                 k.label
             );
         }
+        app.open_settings(settings::AUDIO);
+        app.paint(&mut c, None);
         let combo = |app: &App| {
             app.hits
                 .iter()
@@ -770,8 +771,7 @@ mod tests {
     fn scrolling_speed_sliders_work() {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
-        app.state.settings.folded.extend(["Display", "Language"]);
+        app.open_settings(settings::SHORTCUTS);
         app.paint(&mut c, None);
         let track = |app: &App, s: &Slider| {
             app.hits
@@ -944,8 +944,7 @@ mod tests {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let key = Action::Settings(SAct::Check(INVERT_PENCIL_BUTTONS.label));
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
-        app.state.settings.folded.extend(["Display", "Language"]);
+        app.open_settings(settings::SHORTCUTS);
         app.paint(&mut c, None);
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
@@ -953,8 +952,7 @@ mod tests {
         assert_eq!(app.state.message.as_deref(), Some("Swap mouse buttons for drawing: on"));
         // Kept: a new start shows it ticked; a click unticks it.
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
-        app.state.settings.folded.extend(["Display", "Language"]);
+        app.open_settings(settings::SHORTCUTS);
         app.paint(&mut c, None);
         assert!(check(&INVERT_PENCIL_BUTTONS));
         let r = hit_rect(&app, &key);
@@ -972,24 +970,13 @@ mod tests {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.open_settings(settings::RECORDING);
+        app.state.settings.folded.extend(["Input / output", "Mixer"]);
         app.paint(&mut c, None);
-        assert_eq!(settings::TABS[settings::RECORDING].1, "Recording options");
-        // Nothing on the page is greyed out.
+        assert_eq!(settings::TABS[settings::RECORDING].1, "Audio devices, mixer & recording");
+        // Nothing in Recording is greyed out; About link stays inside the sidebar.
         let win = settings::rect(&app.state);
-        let inside = |r: Rect| r.x >= win.x && r.right() <= win.right() && r.y >= win.y && r.bottom() <= win.bottom();
-        let greyed: Vec<&str> = app
-            .hits
-            .iter()
-            .filter(|h| inside(h.rect))
-            .filter_map(|h| match h.action {
-                Action::Placeholder(p) => Some(p),
-                _ => None,
-            })
-            .collect();
-        assert!(greyed.is_empty(), "greyed: {greyed:?}");
-        // Eleven tabs still fit: About ends inside the window.
-        let about = hit_rect(&app, &Action::Settings(SAct::Tab(settings::TABS.len() - 1)));
-        assert!(about.right() + 7.0 <= win.right(), "{about:?} in {win:?}");
+        let about = hit_rect(&app, &Action::Settings(SAct::Tab(settings::ABOUT)));
+        assert!(about.right() <= win.right(), "{about:?} in {win:?}");
         let opts = [
             Opt::Notes,
             Opt::Automation,

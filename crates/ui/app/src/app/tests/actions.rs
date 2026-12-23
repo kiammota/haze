@@ -445,13 +445,13 @@ fn enable_groups_switch() {
     assert!(crate::enable_groups::on());
     let opt = (0..60)
         .find(|&i| {
-            views::menus::item_at(views::menus::OPTIONS_MENU, i)
+            views::menus::item_at(views::menus::EDIT_MENU, i)
                 .is_some_and(|it| it.label == "Grouped clips move together")
         })
         .unwrap();
-    app.menu_item(views::menus::OPTIONS_MENU, opt);
+    app.menu_item(views::menus::EDIT_MENU, opt);
     assert!(!crate::enable_groups::on());
-    app.menu_item(views::menus::OPTIONS_MENU, opt);
+    app.menu_item(views::menus::EDIT_MENU, opt);
     assert!(crate::enable_groups::on());
     drag(&mut app, &mut c, at(2 * bar, 2), at(3 * bar, 2));
     assert_eq!((pos(&app, 0).0, pos(&app, 2).0), (2 * bar, 3 * bar), "the group moved together");

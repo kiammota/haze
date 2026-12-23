@@ -4,16 +4,16 @@ use super::*;
 /// channels; it is the only one selected after; saved as a layer and its children; one undo step.
 #[test]
 fn add_layer_channel_with_the_selected_channels_as_children() {
-    use views::menus::{item_at, works, ADD_MENU};
-    let entry = |label: &str| (0..).find(|&i| item_at(ADD_MENU, i).is_some_and(|it| it.label == label)).unwrap();
+    use views::menus::{item_at, works, PLUGINS_MENU};
+    let entry = |label: &str| (0..).find(|&i| item_at(PLUGINS_MENU, i).is_some_and(|it| it.label == label)).unwrap();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
-    assert!(works(ADD_MENU, item_at(ADD_MENU, entry("Layer")).unwrap()));
+    assert!(works(PLUGINS_MENU, item_at(PLUGINS_MENU, entry("Layer")).unwrap()));
     let n = app.state.session.project.channels.len();
     app.state.rack.select_only(1);
     app.state.rack.sel.insert(3);
     let wanted = vec![app.state.session.project.channels[1].index, app.state.session.project.channels[3].index];
-    app.menu_item(ADD_MENU, entry("Layer"));
+    app.menu_item(PLUGINS_MENU, entry("Layer"));
     let s = &app.state;
     let ch = s.session.project.channels.last().unwrap();
     assert_eq!(
@@ -23,7 +23,7 @@ fn add_layer_channel_with_the_selected_channels_as_children() {
     assert_eq!(ch.layer_children, wanted);
     assert_eq!((s.selected_channel, s.rack.sel.iter().copied().collect::<Vec<_>>()), (n, vec![n]));
     // A second one is named apart; with nothing else selected it has the first layer as its only child.
-    app.menu_item(ADD_MENU, entry("Layer"));
+    app.menu_item(PLUGINS_MENU, entry("Layer"));
     let ch = app.state.session.project.channels.last().unwrap();
     assert_eq!(
         (ch.name.as_deref(), ch.layer_children.clone()),
@@ -48,7 +48,7 @@ fn split_by_channel() {
     use crate::patterns::Cmd as PCmd;
     use crate::playlist::{self as pl, Cmd};
     use model::{Clip, ClipSource, ControlPoint, TimeMarker};
-    use views::menus::{item_at, pattern_popup, works, MENUS, PATTERNS};
+    use views::menus::{item_at, pattern_popup, works, MENUS, PROJECT_MENU};
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     // Rack order Kick, Snare, Hat, Clap, Pluck (channel indices 0, 3, 2, 1, 4).
@@ -76,17 +76,17 @@ fn split_by_channel() {
     app.state.playlist.sel = vec![1];
     let before = (app.state.session.project.patterns.clone(), clips.clone());
     app.state.set_pattern(1);
-    let entry = MENUS[PATTERNS]
+    let entry = MENUS[PROJECT_MENU]
         .cols
         .iter()
         .flat_map(|(_, items)| items.iter())
         .position(|it| it.label == "Split by instrument")
         .unwrap();
-    assert!(works(PATTERNS, item_at(PATTERNS, entry).unwrap()));
+    assert!(works(PROJECT_MENU, item_at(PROJECT_MENU, entry).unwrap()));
     let popup = pattern_popup(0.0, 0.0);
     let it = popup.items.iter().find(|i| i.label == "Split by instrument").unwrap();
     assert!(it.enabled && it.cmd == Cmd::Pattern(PCmd::SplitByChannel), "also in the pattern menu");
-    app.menu_item(PATTERNS, entry);
+    app.menu_item(PROJECT_MENU, entry);
     let s = &app.state;
     let pat = |n: u16| s.session.project.pattern(n).unwrap();
     let summary = |n: u16| {

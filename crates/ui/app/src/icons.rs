@@ -49,6 +49,7 @@ fn shape(icon: Icon) -> &'static TablerIcon {
         Icon::Cut => &tb::CUT,
         Icon::Mic => &tb::MICROPHONE,
         Icon::Help => &tb::HELP,
+        Icon::Settings => &tb::SETTINGS,
         Icon::Save => &tb::DEVICE_FLOPPY,
         Icon::SaveRender => &tb::FILE_EXPORT,
         Icon::Info => &tb::INFO_CIRCLE,

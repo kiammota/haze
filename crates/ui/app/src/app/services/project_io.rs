@@ -242,6 +242,11 @@ impl App {
                     self.plugin_folder_chosen(p);
                 }
             }
+            Then::InstallPlugin => {
+                if let Some(p) = file {
+                    self.install_plugin_path(&p);
+                }
+            }
             Then::BrowserFolder(row) => {
                 if let Some(p) = file {
                     self.search_folder_chosen(row, p);

@@ -122,7 +122,7 @@ mod tests {
     use crate::app::{Action, Win};
     use crate::midi_in::Msg;
     use crate::piano;
-    use crate::views::menus::{bar_model, item_at, Mark, OPTIONS_MENU};
+    use crate::views::menus::{bar_model, item_at, Mark, EDIT_MENU};
     use ui::{Canvas, Rect};
     use crate::keys::Key;
 
@@ -280,8 +280,8 @@ mod tests {
         app.paint(&mut c, None);
         assert!(!on(&crate::settings_file::store()), "off at start");
         let ticked = |app: &App| {
-            let rows = &bar_model(&app.state)[OPTIONS_MENU].rows;
-            let row = rows.iter().find(|r| r.label == "Step edit").expect("OPTIONS > Step edit");
+            let rows = &bar_model(&app.state)[EDIT_MENU].rows;
+            let row = rows.iter().find(|r| r.label == "Step edit").expect("EDIT > Step edit");
             assert!(row.enabled && row.shortcut == "Ctrl+E");
             row.mark == Mark::Check(true)
         };
@@ -294,8 +294,8 @@ mod tests {
         app.mouse_up();
         assert!(on(&crate::settings_file::store()) && ticked(&app), "the button");
         assert_ne!(look(&mut app, &mut c, r), unlit, "lit while on");
-        let opt = (0..60).find(|&i| item_at(OPTIONS_MENU, i).is_some_and(|it| it.label == "Step edit")).unwrap();
-        app.menu_item(OPTIONS_MENU, opt);
+        let opt = (0..60).find(|&i| item_at(EDIT_MENU, i).is_some_and(|it| it.label == "Step edit")).unwrap();
+        app.menu_item(EDIT_MENU, opt);
         assert!(!on(&crate::settings_file::store()) && !ticked(&app), "the menu");
         assert_eq!(look(&mut app, &mut c, r), unlit);
         ctrl_e(&mut app);

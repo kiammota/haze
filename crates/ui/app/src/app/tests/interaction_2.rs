@@ -615,6 +615,7 @@ fn settings_scroll_bars_drag() {
         shown: true,
         dim: false,
         toggles: true,
+        ..Default::default()
     };
     app.state.plugdb.rows = (0..80).map(row).collect();
     app.state.plugdb.all_rows = app.state.plugdb.rows.clone();
@@ -648,13 +649,13 @@ fn close_shortcut_closes_dialog_windows_first() {
 
 #[test]
 fn settings_window() {
-    use crate::views::menus::{item_at, OPTIONS_MENU};
+    use crate::views::menus::{item_at, FILE_MENU};
     use crate::views::settings::{SAct, FILE, GENERAL, MIDI, NATIVE_HOST_CHECK, PLUGINS, PROJECT, TABS, THEME};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
-    let audio = (0..40).find(|&i| item_at(OPTIONS_MENU, i).is_some_and(|it| it.label == "Audio settings")).unwrap();
-    app.menu_item(OPTIONS_MENU, audio);
+    let audio = (0..40).find(|&i| item_at(FILE_MENU, i).is_some_and(|it| it.label == "Audio settings...")).unwrap();
+    app.menu_item(FILE_MENU, audio);
     assert!(app.state.settings.open);
     assert_eq!(app.state.settings.tab, 1);
     for i in 0..TABS.len() {
@@ -672,12 +673,23 @@ fn settings_window() {
     assert_eq!(app.state.message.as_deref(), Some("Soft takeover: on"));
     assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Body) && h.hint == "Haze has no MIDI scripts"));
     assert!(app.hits.iter().any(|h| h.action == Action::Settings(SAct::Number("Performance mode MIDI channel"))));
-    let r = hit_rect(&app, &Action::Settings(SAct::Tab(PROJECT)));
+    let r = hit_rect(&app, &Action::Settings(SAct::Tab(FILE)));
     click(&mut app, &mut c, r);
     assert!(
         app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo("Ask for data folder", ..)))),
         "Ask for data folder works"
     );
+    let r = hit_rect(&app, &Action::Settings(SAct::Tab(PROJECT)));
+    click(&mut app, &mut c, r);
+    app.state.settings.folded.extend([
+        "System",
+        "Language",
+        "Undo history",
+        "Hints and warnings",
+        "Updates",
+        "Miscellaneous",
+    ]);
+    frame(&mut app, &mut c, None);
     assert!(
         app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo("Timebase (PPQ)", ..)))),
         "the PPQ combo works"

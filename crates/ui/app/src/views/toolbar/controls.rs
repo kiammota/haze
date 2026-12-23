@@ -171,8 +171,7 @@ pub(super) fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool 
         (Icon::Plug, Action::PickerOpen, "Plugin palette (F8)"),
         (Icon::Kick, Action::ToggleWin(Win::Tapper), "Tap tempo (Ctrl+F5)"),
         (Icon::Touch, Action::ToggleWin(Win::Touch), "Touch controller (Alt+F7)"),
-        // FL's store button is hidden: its stand-in, a repository of free and open-source plugins (spec:
-        // ui/main-window.md §3), had the plugin picker's icon. It is to come back with a shop icon.
+        (Icon::Settings, Action::OpenSettings, "Settings (Ctrl+,)"),
     ];
     for (i, (icon, action, hint)) in wins.into_iter().enumerate().filter(|(i, _)| which.contains(i)) {
         let r = a.r(btn(973.0 + 33.0 * i as f32, 45.0));
@@ -180,14 +179,14 @@ pub(super) fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool 
             return false;
         }
         let hov = ui.hit(r, action.clone(), hint);
-        let down = ui.down(r, &action);
+        let active = (icon == Icon::Settings && c.s.settings.open) || ui.down(r, &action);
         super::super::lit_button(
             ui,
             r,
             icon,
-            if down { super::super::Look::Hot } else { super::super::Look::Off },
+            if active { super::super::Look::Hot } else { super::super::Look::Off },
             super::super::Look::Hot,
-            hov && !down,
+            hov && !active,
         );
     }
     // FL's news panel (x 1304..1470, with its separator) is left out: it suggested an online service Haze

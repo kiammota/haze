@@ -57,9 +57,13 @@ pub enum MenuCmd {
     PluginPalette,
     ClipPalette,
     Rescan,
+    RescanAll,
+    InstallPlugin,
     /// ADD > Pattern: a new empty pattern.
     NewPattern,
     Pattern(crate::patterns::Cmd),
+    CommandPalette,
+    OpenShortcuts,
     /// VIEW's window entries: toggle the window.
     Window(Win),
     CloseAll(crate::app::CloseAll),
@@ -182,6 +186,7 @@ pub struct Menu {
 }
 
 // Flat item indices (columns in order) used by the app; `tests::indices` checks them.
+pub const FILE_MENU: usize = 0;
 pub const FILE_NEW: usize = 0;
 pub const FILE_OPEN: usize = 2;
 pub const FILE_SAVE: usize = 4;
@@ -195,52 +200,47 @@ pub const FILE_EXPORT_MP3: usize = 13;
 pub const FILE_EXPORT_MIDI: usize = 14;
 /// FILE > Export zipped project...: the project and its samples in one .zip (`crate::zipped`).
 pub const EXPORT_ZIP_LABEL: &str = "Export zipped project...";
-pub const FILE_EXIT: usize = 20;
-/// OPTIONS > Theme settings (flat index: header counts).
-#[cfg(test)]
-pub const OPT_THEME: usize = 5;
-/// TOOLS > Set keyboard focus of all plugins to ▸ (`rack::key_focus_items`).
+pub const FILE_SETTINGS: usize = 20;
+pub const FILE_EXIT: usize = 24;
+/// Menu bar indices (6 top-level menus: File, Edit, View, Project, Plugins, Help).
+pub const EDIT_MENU: usize = 1;
+pub const VIEW: usize = 2;
+pub const PROJECT_MENU: usize = 3;
+pub const PLUGINS_MENU: usize = 4;
+pub const HELP_MENU: usize = 5;
+/// PROJECT > Project info (the toolbar's info button, F11).
+pub const PROJECT_INFO: usize = 26;
+/// HELP > About (the toolbar logo, the Help button's right click, the macOS application menu).
+pub const HELP_ABOUT: usize = 13;
+/// Set keyboard focus of all plugins to ▸ (`rack::key_focus_items`).
 pub const KEY_FOCUS_LABEL: &str = "Set keyboard focus of all plugins to";
-/// OPTIONS > Metronome (spec: ui/metronome.md §1).
+/// Metronome (spec: ui/metronome.md §1).
 pub const METRONOME_LABEL: &str = "Metronome";
-/// OPTIONS > the record options (spec: ui/recording.md §3).
+/// Recording options (spec: ui/recording.md §3).
 pub const PRECOUNT_LABEL: &str = "Count-in";
 pub const WAIT_LABEL: &str = "Start on input";
 pub const BLEND_LABEL: &str = "Blend recorded notes";
 pub const LOOP_LABEL: &str = "Loop record";
 
-/// OPTIONS > Auto scrolling (spec: ui/auto-scrolling.md §1).
+/// Auto scrolling (spec: ui/auto-scrolling.md §1).
 pub const AUTOSCROLL_LABEL: &str = "Auto scrolling";
-/// OPTIONS > Enable groups (spec: ui/enable-groups.md §1).
+/// Enable groups (spec: ui/enable-groups.md §1).
 pub const GROUPS_LABEL: &str = "Grouped clips move together";
-/// OPTIONS > Step edit (spec: ui/step-edit.md).
+/// Step edit (spec: ui/step-edit.md).
 pub const STEP_EDIT_LABEL: &str = "Step edit";
-/// OPTIONS ▸ Switches: Multilink to controllers (spec: ui/remote-control.md §4).
+/// Multi MIDI learn (spec: ui/remote-control.md §4).
 pub const MULTILINK_LABEL: &str = "Multi MIDI learn";
 /// VIEW > Into workspace: windows partly outside the workspace move fully back in (`App::move_into_workspace`). A plain
 /// entry after "Arrange windows" (spec: ui/settings-choices.md "Advanced: Don't limit
 /// windows to screen (2026-10-16)").
 pub const INTO_WORKSPACE_LABEL: &str = "Into workspace";
 pub const ALIGN_LABEL: &str = "Align all channel editors";
-/// Index of the OPTIONS menu.
-pub const OPTIONS_MENU: usize = 5;
-/// OPTIONS > Project info (the toolbar's info button).
-pub const OPT_INFO: usize = 9;
-/// HELP > About (the toolbar logo, the Help button's right click, the macOS application menu).
-pub const HELP_MENU: usize = 7;
-pub const HELP_ABOUT: usize = 11;
-/// Index of the ADD and TOOLS menus.
-pub const ADD_MENU: usize = 2;
-pub const TOOLS_MENU: usize = 6;
-/// `MenuItem(PATTERNS, PATTERN_PICK + n)` selects pattern `n` (the pattern list column).
-pub const PATTERNS: usize = 3;
+/// `MenuItem(PROJECT_MENU, PATTERN_PICK + n)` selects pattern `n` (the pattern list column).
 pub const PATTERN_PICK: usize = 1000;
-/// `MenuItem(0, RECENT_PICK + n)` opens recent project `n` (FILE's Recent projects rows, `crate::recent`);
-/// `MenuSub(0, RECENT_MORE)` opens their More ▸.
+/// `MenuItem(FILE_MENU, RECENT_PICK + n)` opens recent project `n` (FILE's Recent projects rows, `crate::recent`);
+/// `MenuSub(FILE_MENU, RECENT_MORE)` opens their More ▸.
 pub const RECENT_PICK: usize = 1000;
 pub const RECENT_MORE: usize = RECENT_PICK + crate::recent::KEEP;
-pub const VIEW: usize = 4;
-pub const EDIT_MENU: usize = 1;
 
 mod data;
 mod paint;
@@ -248,34 +248,35 @@ mod paint;
 pub use data::{item_at, MENUS};
 pub use paint::*;
 
-/// Menu bar font: Cuprum 18 px condensed (spec §3).
-pub const BAR_FONT: Font = Font::condensed(18, 6);
+/// Clean non-condensed menu bar font (Ableton Live-inspired clarity).
+pub const BAR_FONT: Font = Font::new(13);
 
-/// Menu bar item layout: (x0, x1, average character width of the font). Left edges are the measured word
-/// starts. The words are as wide as the font makes them; where a text engine sets them wider than the slots
-/// were measured for, all eight are condensed one step further so that no word runs into the next.
-pub fn bar_layout(c: &mut ui::Canvas) -> [(f32, f32, f32); 8] {
-    const X: [f32; 8] = [8.0, 35.0, 61.0, 88.0, 143.0, 176.0, 226.0, 266.0];
-    const END: f32 = 300.0;
-    let mut out = [(0.0, 0.0, 6.0); 8];
-    for width in [BAR_FONT.width, 5, 4] {
-        let f = Font::condensed(BAR_FONT.size, width);
-        let mut fits = true;
-        for (i, m) in MENUS.iter().enumerate() {
-            let x1 = X[i] + c.text_width(f, m.title);
-            fits &= x1 + 4.0 <= X.get(i + 1).copied().unwrap_or(END);
-            out[i] = (X[i], x1, f32::from(width));
+/// Menu bar item layout: (x0, x1, font_size) across the 6 top-level menus inside `Panel::Menu` (`x: 8..292`).
+/// Computes natural widths first and distributes balanced spacing so labels never look cramped or condensed.
+pub fn bar_layout(c: &mut ui::Canvas) -> [(f32, f32, f32); 6] {
+    const START: f32 = 10.0;
+    const END: f32 = 290.0;
+    const DEFAULT_GAP: f32 = 18.0;
+    let mut out = [(0.0, 0.0, f32::from(BAR_FONT.size)); 6];
+    for size in [BAR_FONT.size, 12] {
+        let f = Font::new(size);
+        let widths: [f32; 6] = std::array::from_fn(|i| c.text_width(f, MENUS[i].title));
+        let sum: f32 = widths.iter().sum();
+        let avail = (END - START - sum).max(0.0);
+        let gap = (avail / 5.0).min(DEFAULT_GAP);
+        let mut x = START;
+        for (i, w) in widths.into_iter().enumerate() {
+            out[i] = (x, x + w, f32::from(size));
+            x += w + gap;
         }
-        if fits {
+        if x - gap <= END + 0.5 {
             break;
         }
     }
     out
 }
 
-/// Whether an entry does something in this build: its static flag, or one of the label-dispatched commands
-/// `App::menu_item` handles (settings tabs, pattern commands, window toggles, plugin picker, undo, the ways into the
-/// browser), or a ▸ entry whose submenu is built.
+/// Whether an entry does something in this build.
 pub fn works(menu: usize, item: &Item) -> bool {
     item.works
         || opens_sub(menu, item)
@@ -287,6 +288,10 @@ pub fn works(menu: usize, item: &Item) -> bool {
             | MenuCmd::ClipPalette
             | MenuCmd::Undo
             | MenuCmd::Redo
+            | MenuCmd::CommandPalette
+            | MenuCmd::OpenShortcuts
+            | MenuCmd::RescanAll
+            | MenuCmd::InstallPlugin
             | MenuCmd::Params(_) => true,
             MenuCmd::Jump(j) => j.available(),
             _ => false,
@@ -297,43 +302,71 @@ pub fn works(menu: usize, item: &Item) -> bool {
 /// "Miscellaneous: seven more checks, Default template and Startup project").
 pub fn label_of(menu: usize, item: &Item) -> std::borrow::Cow<'static, str> {
     match (menu, item.label) {
-        (0, "New") => format!("New ({})", crate::templates::name()).into(),
+        (FILE_MENU, "New") => format!("New ({})", crate::templates::name()).into(),
         (_, l) => l.into(),
     }
 }
 
-/// The key shown beside `item`: the browser's and the pickers' follow General ▸ Input ▸ Manage shortcuts
-/// (`crate::shortcuts::menu_key`).
+/// The key shown beside `item`: the browser's and the pickers' follow Shortcuts settings (`crate::shortcuts::menu_key`).
 pub fn shortcut_now(item: &Item) -> &'static str {
     crate::shortcuts::menu_key(item.label, item.shortcut)
 }
 
-/// `label_of` for the project as it is now: EDIT's entries name the step they act on, "Undo step seq edit" (spec:
-/// ui/settings-choices.md "Undo history: the four checks (2026-10-16)").
+/// `label_of` for the project as it is now: EDIT's Undo/Redo entries name the step they act on,
+/// and PROJECT's audio logger header shows memory usage.
 pub fn label_now(s: &State, menu: usize, item: &Item) -> std::borrow::Cow<'static, str> {
-    match (menu, item.label) {
-        (EDIT_MENU, "Undo") => crate::history::edit_label(&s.session, false).into(),
-        (EDIT_MENU, "Redo") => crate::history::edit_label(&s.session, true).into(),
-        (TOOLS_MENU, LOGGER_HEAD) => format!("{LOGGER_HEAD} (memory used: {}MB)", crate::audio_log::memory_mb()).into(),
+    match (menu, item.cmd, item.label) {
+        (_, MenuCmd::Undo, _) => crate::history::edit_label(&s.session, false).into(),
+        (_, MenuCmd::Redo, _) => crate::history::edit_label(&s.session, true).into(),
+        (PROJECT_MENU, _, LOGGER_HEAD) => {
+            format!("{LOGGER_HEAD} (memory used: {}MB)", crate::audio_log::memory_mb()).into()
+        }
         _ => label_of(menu, item),
     }
 }
 
-/// Whether an entry is in its menu now: EDIT's Redo only with Alternate undo mode on and a history to act on (spec:
-/// ui/menus.md "EDIT": only Undo while the history is empty).
+/// Whether an entry is in its menu now: Redo only with Alternate undo mode on and a history to act on.
 pub fn in_menu(s: &State, menu: usize, item: &Item) -> bool {
-    !(menu == EDIT_MENU && item.label == "Redo") || crate::history::redo_shown(&s.session)
+    !(menu == EDIT_MENU && matches!(item.cmd, MenuCmd::Redo)) || crate::history::redo_shown(&s.session)
 }
 
-/// Whether an entry can be chosen now: it works (`works`), EDIT's have a step to act on, the project file rows
-/// that need a saved project have one (`needs_file`), Save MIDI clipboard to browser has notes to save and Save audio
-/// clipboard to browser audio.
+/// Whether an entry can be chosen now.
 pub fn active(s: &State, menu: usize, item: &Item) -> bool {
     works(menu, item)
-        && (menu != EDIT_MENU || crate::history::edit_enabled(&s.session, item.label == "Redo"))
+        && (!matches!(item.cmd, MenuCmd::Undo | MenuCmd::Redo)
+            || crate::history::edit_enabled(&s.session, matches!(item.cmd, MenuCmd::Redo)))
         && (s.session.path.is_some() || !needs_file(menu, item.label))
         && (!matches!(item.cmd, MenuCmd::SaveMidiClip) || !s.piano.clipboard.is_empty())
         && (!matches!(item.cmd, MenuCmd::SaveAudioClip) || crate::audio_clipboard::has_audio())
+}
+
+/// Next/previous clickable flat index in dropdown `menu` for keyboard navigation (`dir` = +1 or -1).
+pub fn next_selectable(s: &State, menu: usize, current: Option<usize>, dir: isize) -> Option<usize> {
+    let m = MENUS.get(menu)?;
+    let indices: Vec<usize> = m
+        .cols
+        .iter()
+        .flat_map(|(_, items)| items.iter())
+        .enumerate()
+        .filter(|(_, it)| it.kind == Kind::Item && in_menu(s, menu, it) && active(s, menu, it))
+        .map(|(i, _)| i)
+        .collect();
+    if indices.is_empty() {
+        return None;
+    }
+    let pos = current.and_then(|c| indices.iter().position(|&x| x == c));
+    let next = match (pos, dir >= 0) {
+        (Some(p), true) => (p + 1) % indices.len(),
+        (Some(p), false) => (p + indices.len() - 1) % indices.len(),
+        (None, true) => 0,
+        (None, false) => indices.len() - 1,
+    };
+    Some(indices[next])
+}
+
+/// Whether `item` in `menu` opens a built submenu (`submenu`).
+pub fn item_opens_sub(menu: usize, i: usize) -> bool {
+    item_at(menu, i).is_some_and(|it| opens_sub(menu, it))
 }
 
 /// TOOLS ▸ Save MIDI clipboard to browser (`App::save_midi_clipboard`).
@@ -341,16 +374,14 @@ pub const SAVE_MIDI_CLIP_LABEL: &str = "Save MIDI clipboard to browser";
 /// TOOLS ▸ Save audio clipboard to browser (`App::save_audio_clipboard`).
 pub const SAVE_AUDIO_CLIP_LABEL: &str = "Save audio clipboard to browser";
 
-/// FILE / TOOLS ▸ Delete unused files and save project.
+/// FILE / PROJECT ▸ Delete unused files and save project.
 pub const DELETE_UNUSED_LABEL: &str = "Clean up and save";
 
-/// The rows greyed out for a project that was never saved (spec: ui/menu-submenus.md §1): Save to new project
-/// folder..., Delete unused files and save project, and Revert to last backup (Haze rule: a project never
-/// saved has no backups of its own; "untitled" ones may be any other's).
+/// The rows greyed out for a project that was never saved (spec: ui/menu-submenus.md §1).
 pub fn needs_file(menu: usize, label: &str) -> bool {
     match menu {
-        0 => matches!(label, "Save to new project folder..." | DELETE_UNUSED_LABEL | "Restore backup..."),
-        TOOLS_MENU => label == DELETE_UNUSED_LABEL,
+        FILE_MENU => matches!(label, "Save to new project folder..." | DELETE_UNUSED_LABEL | "Restore backup..."),
+        PROJECT_MENU => label == DELETE_UNUSED_LABEL,
         _ => false,
     }
 }
@@ -542,7 +573,7 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                         pick: None,
                     });
                 }
-                if mi == PATTERNS && ci == 0 {
+                if mi == PROJECT_MENU && ci == 0 {
                     for n in crate::patterns::listed(s) {
                         let mark = Mark::Radio(n == s.pattern());
                         rows.push(BarRow {

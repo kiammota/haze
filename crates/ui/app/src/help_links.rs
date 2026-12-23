@@ -139,7 +139,8 @@ mod tests {
     fn about_opens_the_about_page() {
         use crate::views::settings::{ABOUT, TABS};
         let mut app = crate::app::App::new(None);
-        assert_eq!(TABS[ABOUT].0, "About");
+        assert_eq!(TABS.len(), 8);
+        assert_eq!(ABOUT, 8);
         assert!(works(HELP_MENU, item_at(HELP_MENU, HELP_ABOUT).unwrap()));
         app.menu_item(HELP_MENU, HELP_ABOUT);
         assert!(app.state.settings.open);

@@ -1117,19 +1117,19 @@ mod tests {
     /// into a numbered file of the clipboard folder, which the browser then shows.
     #[test]
     fn save_midi_clipboard_to_browser() {
-        use crate::views::menus::{active, item_at, SAVE_MIDI_CLIP_LABEL, TOOLS_MENU};
+        use crate::views::menus::{active, item_at, EDIT_MENU, SAVE_MIDI_CLIP_LABEL};
         let mut app = App::new(None);
-        let at = (0..60).find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == SAVE_MIDI_CLIP_LABEL)).unwrap();
-        assert!(!active(&app.state, TOOLS_MENU, item_at(TOOLS_MENU, at).unwrap()), "nothing copied");
+        let at = (0..60).find(|&i| item_at(EDIT_MENU, i).is_some_and(|it| it.label == SAVE_MIDI_CLIP_LABEL)).unwrap();
+        assert!(!active(&app.state, EDIT_MENU, item_at(EDIT_MENU, at).unwrap()), "nothing copied");
         app.state.piano.clipboard = vec![
             Note { position: 192, length: 96, key: 60, ..Note::step(0, 0) },
             Note { position: 288, length: 48, key: 64, ..Note::step(0, 0) },
         ];
-        assert!(active(&app.state, TOOLS_MENU, item_at(TOOLS_MENU, at).unwrap()));
+        assert!(active(&app.state, EDIT_MENU, item_at(EDIT_MENU, at).unwrap()));
         let dir = clipboard_dir().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
-        app.menu_item(TOOLS_MENU, at);
-        app.menu_item(TOOLS_MENU, at);
+        app.menu_item(EDIT_MENU, at);
+        app.menu_item(EDIT_MENU, at);
         let second = dir.join("MIDI clipboard 2.mid");
         let f = smf::read(&std::fs::read(&second).unwrap()).unwrap();
         let ons: Vec<(u32, u8)> = f.tracks[1]

@@ -477,6 +477,8 @@ pub enum Cmd {
     TimeSig(bool, u8),
     /// A settings page combo declared in `crate::prefs`: that entry of its choices.
     Pref(&'static crate::prefs::Combo, usize),
+    /// Settings > Shortcuts inline row pick: row index into `shortcuts::ROWS` and chosen value index.
+    ShortcutPick(usize, usize),
     /// Settings > Info ▸ the genre menu: a genre, None for "(none)" (spec: ui/settings-choices.md "Info").
     Genre(Option<&'static str>),
     /// Settings > Theme ▸ a Themes tile's right-click menu (`crate::theme_library`).

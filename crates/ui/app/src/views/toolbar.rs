@@ -297,7 +297,7 @@ mod tests {
         let (clock, tab) = (hit(&app, &Action::Clock), hit(&app, &Action::BrowserTab(1)));
         assert_eq!(app.state.win_rect(Win::Playlist).y, 83.0, "docked under the band");
 
-        app.open_settings(crate::views::settings::GENERAL);
+        app.open_settings(crate::views::settings::APPEARANCE);
         app.paint(&mut c, None);
         let combo = app
             .hits

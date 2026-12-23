@@ -333,13 +333,50 @@ pub(super) fn prefer(ui: &mut Ui, cur: Prefer, x0: f32, y: f32, ty: f32) {
 /// A filled star (favourite).
 const STAR_ON: ui::tabler::TablerIcon = ui::tabler::TablerIcon { filled: true, d: ui::tabler::STAR.d };
 
-/// The plugin table (spec: ui/plugin-manager.md §2): sortable column titles, ★ / Show toggles, the count and the Find box.
+/// The plugin table (spec: ui/plugin-manager.md §2): filter pills, sortable columns, ★ / Show toggles, Find box,
+/// and selected-plugin Inspector card.
 pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
     let t = ui.t;
     let d = &s.plugdb;
     let f = Font::new(13);
+    let small = Font::new(11);
     let lh = ui.c.line_height(f);
-    let b = Rect::new(area.x, area.y, area.w, 4.0 + 18.0 + TABLE_ROW_H * TABLE_ROWS as f32 + 2.0);
+    let slh = ui.c.line_height(small);
+
+    // Filter pills strip along the top edge.
+    let mut px = area.x;
+    for flt in db::Filter::ALL {
+        let count = d.filter_count(flt);
+        let label = if flt == db::Filter::All || count > 0 {
+            format!("{} ({count})", flt.label())
+        } else {
+            flt.label().to_string()
+        };
+        let pw = (ui.c.text_width(small, &label) + 12.0).min(116.0);
+        if px + pw > area.right() {
+            break;
+        }
+        let pr = Rect::new(px, area.y + 1.0, pw, 22.0);
+        let active = d.filter == flt;
+        let hov = ui.hit(
+            pr,
+            Action::Settings(SAct::Plug(Plug::Filter(flt))),
+            format!("Filter: {}", flt.label()),
+        );
+        let (bg, fg, border) = if active {
+            (t.accent.with_alpha(48), t.glyph, t.accent)
+        } else if hov {
+            (t.s(0x2a2e31), t.glyph, t.window_border)
+        } else {
+            (t.sunken_dark, t.text_dim, t.window_border.mix(t.window_body, 0.5))
+        };
+        ui.c.fill_rrect(pr, 4.0, bg);
+        ui.c.stroke_rrect(pr, 4.0, 1.0, border);
+        ui.c.text_clip(small, pr.x + 6.0, (pr.cy() - slh / 2.0).round(), pr.w - 12.0, fg, &label);
+        px += pw + 4.0;
+    }
+
+    let b = Rect::new(area.x, area.y + 30.0, area.w, 4.0 + 18.0 + TABLE_ROW_H * TABLE_ROWS as f32 + 2.0);
     list_frame(ui, b);
     ui.hit(b, Action::Settings(SAct::Plug(Plug::Table)), "");
     let x0 = b.x + 2.0;
@@ -368,12 +405,20 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
     let scroll = n > TABLE_ROWS;
     let rw = b.w - 4.0 - if scroll { 10.0 } else { 0.0 };
     if n == 0 {
-        let msg = if d.find.is_empty() { "(no plugins)" } else { "(no plugin matches)" };
+        let msg = if d.find.is_empty() && d.filter == db::Filter::All {
+            "(no plugins)"
+        } else {
+            "(no plugin matches)"
+        };
         ui.c.text(f, x0 + 8.0, ry0 + 1.0, t.text_dim, msg);
     }
     for (vi, row) in d.rows.iter().enumerate().skip(d.top).take(TABLE_ROWS) {
         let rr = Rect::new(x0, ry0 + (vi - d.top) as f32 * TABLE_ROW_H, rw, TABLE_ROW_H);
-        if (vi - d.top) % 2 == 1 {
+        let selected = d.selected == Some(vi);
+        if selected {
+            ui.c.fill_rect(rr, t.accent.with_alpha(44));
+            ui.c.fill_rect(Rect::new(rr.x, rr.y, 2.0, rr.h), t.accent);
+        } else if (vi - d.top) % 2 == 1 {
             ui.c.fill_rect(rr, t.s(0x26292b));
         }
         let hint = match (row.path.is_empty(), row.note.is_empty()) {
@@ -397,11 +442,7 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
             );
             let ir = Rect::new(sr.cx() - 6.5, sr.cy() - 6.5, 13.0, 13.0);
             if row.favorite {
-                ui.c.icon(
-                    &STAR_ON,
-                    ir,
-                    t.h(0xfdc13d),
-                );
+                ui.c.icon(&STAR_ON, ir, t.h(0xfdc13d));
             } else {
                 ui.c.icon(&ui::tabler::STAR, ir, if hov { t.glyph } else { t.s(0x58595a) });
             }
@@ -417,18 +458,29 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
             );
             led(ui, shr.cx(), shr.cy(), row.shown, hov);
         }
-        let col = if row.dim || !row.shown { t.text_dim } else { t.text };
-        // A plugin this program cannot load is listed dimmed, not as an error.
-        let failed = !row.toggles
-            && !row.status.is_empty()
-            && row.status != "ok"
-            && row.status != db::Status::Unsupported.text();
+        let col = if selected {
+            t.glyph
+        } else if row.dim || !row.shown {
+            t.text_dim
+        } else {
+            t.text
+        };
+        let failed = row.quarantined
+            || (!row.toggles && !row.status.is_empty() && row.status != "ok" && row.status != db::Status::Unsupported.text());
+        let warn = row.missing || (row.duplicate && !row.dim);
+        let status_col = if failed {
+            t.h(0xe8502a)
+        } else if warn {
+            t.h(0xf0b240)
+        } else {
+            col
+        };
         let cells: [(&str, Color); 6] = [
             (&row.name, col),
             (row.format, col),
             (row.kind, col),
             (&row.vendor, col),
-            (&row.status, if failed { t.h(0xe8502a) } else { col }),
+            (&row.status, status_col),
             (&row.file, col),
         ];
         for (k, (text, c)) in cells.iter().enumerate() {
@@ -497,6 +549,114 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
             d.finding,
             None,
         );
+    }
+
+    // Selected-plugin Inspector card.
+    let card = Rect::new(area.x, fy + 28.0, area.w, 112.0);
+    ui.c.fill_rrect(card, 5.0, t.sunken_dark);
+    ui.c.stroke_rrect(card, 5.0, 1.0, t.window_border.mix(t.window_body, 0.45));
+    let Some(row) = d.selected_row() else {
+        ui.c.text_center(
+            Font::new(12),
+            card,
+            t.text_dim,
+            "Select a plugin row above to inspect architecture, isolation mode, diagnostics & actions.",
+        );
+        return;
+    };
+
+    let ix = card.x + 10.0;
+    let iw = card.w - 20.0;
+    let mut y = card.y + 8.0;
+    ui.c.text_clip(Font::new(13).bold(), ix, y, iw - 210.0, t.text, &row.name);
+    let badge = if row.path.is_empty() {
+        "Built-in"
+    } else if row.managed {
+        "Managed by Haze"
+    } else {
+        "External"
+    };
+    let origin = format!("{} • {} • {}", row.format, row.kind, badge);
+    ui.c.text_right(Font::new(11), card.right() - 10.0, y + 1.0, t.accent, &origin);
+
+    y += 19.0;
+    let ver = if row.version.is_empty() { "-" } else { &row.version };
+    let vendor = if row.vendor.is_empty() { "-" } else { &row.vendor };
+    let arch = if row.arch.is_empty() { "unknown" } else { &row.arch };
+    let meta = format!("Vendor: {vendor}   •   Version: {ver}   •   Arch: {arch}   •   Isolation: {}", row.isolation);
+    ui.c.text_clip(Font::new(12), ix, y, iw, t.text_dim, &meta);
+
+    y += 17.0;
+    let path_line = if row.path.is_empty() {
+        "Path: Built-in Haze module".to_string()
+    } else {
+        format!("Path: {}", row.path)
+    };
+    ui.c.text_clip(Font::new(12), ix, y, iw, t.text_dim, &path_line);
+
+    y += 17.0;
+    let diag = if row.note.is_empty() {
+        format!("Status: {}", row.status)
+    } else {
+        format!("Status: {} — {}", row.status, row.note)
+    };
+    let bad = row.quarantined || row.missing || row.incompatible || (!row.toggles && row.status != "ok");
+    ui.c.text_clip(
+        Font::new(12),
+        ix,
+        y,
+        iw,
+        if bad { t.h(0xf0b240) } else { t.text_dim },
+        &diag,
+    );
+
+    let by = card.bottom() - 28.0;
+    if row.path.is_empty() {
+        ui.c.text_clip(
+            Font::new(11),
+            ix,
+            by + 4.0,
+            iw,
+            t.text_dim,
+            "Built-in Haze plugin — loaded directly and always available.",
+        );
+        return;
+    }
+
+    let mut bx = ix;
+    let btns: [(&str, f32, Plug, &str); 3] = [
+        ("Rescan", 74.0, Plug::RescanOne, "Rescan this plugin file in the isolated scanner"),
+        (
+            if row.quarantined { "Restore" } else { "Quarantine" },
+            86.0,
+            Plug::ToggleQuarantine,
+            if row.quarantined {
+                "Remove from quarantine and allow loading in menus"
+            } else {
+                "Quarantine this plugin to skip scanning and exclude it from menus"
+            },
+        ),
+        (
+            if row.managed { "Uninstall" } else { "Remove" },
+            84.0,
+            Plug::RemoveSelected,
+            if row.managed {
+                "Delete Haze-managed plugin files from Haze's plugin folder"
+            } else {
+                "Remove from Haze's plugin database without deleting the external file on disk"
+            },
+        ),
+    ];
+    for (label, bw, act, hint) in btns {
+        let r = Rect::new(bx, by, bw, 22.0);
+        let hov = ui.hit(r, Action::Settings(SAct::Plug(act)), hint);
+        if t.style.borderless {
+            ui.c.fill_rrect(r, 3.0, kit::face(t.s(0x313438), kit::State::hover(hov)));
+        } else {
+            kit::bordered(ui.c, r, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(hov)));
+        }
+        ui.c.text_center(Font::new(12), r, if hov { t.glyph } else { t.text }, label);
+        bx += bw + 8.0;
     }
 }
 

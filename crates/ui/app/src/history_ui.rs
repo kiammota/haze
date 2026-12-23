@@ -222,9 +222,14 @@ mod tests {
         app.mouse_up();
     }
 
-    /// EDIT as it shows now: (entry, shortcut, can be chosen).
+    /// EDIT's Undo/Redo entries as shown now: (entry, shortcut, can be chosen).
     fn edit_menu(app: &App) -> Vec<(String, &'static str, bool)> {
-        bar_model(&app.state)[EDIT_MENU].rows.iter().map(|r| (r.label.clone(), r.shortcut, r.enabled)).collect()
+        bar_model(&app.state)[EDIT_MENU]
+            .rows
+            .iter()
+            .take_while(|r| r.label.starts_with("Undo") || r.label.starts_with("Redo"))
+            .map(|r| (r.label.clone(), r.shortcut, r.enabled))
+            .collect()
     }
 
     /// The browser's Current project ▸ History, opened: (name, mirrored arrow, drawn grey, where the project is).

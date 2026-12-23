@@ -344,7 +344,7 @@ mod tests {
     fn the_window_reset_all_apply_and_close() {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(settings::GENERAL);
+        app.open_settings(settings::SHORTCUTS);
         app.paint(&mut c, None);
         let button = hit_rect(&app, &Action::Settings(SAct::Button(settings::MANAGE_SHORTCUTS)));
         click(&mut app, &mut c, button);

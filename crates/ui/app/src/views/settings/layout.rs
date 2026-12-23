@@ -29,7 +29,8 @@ pub(super) fn row_h(r: &Row) -> f32 {
         Row::Folders(f) => 21.0 * f.len().max(1) as f32 + 10.0,
         Row::SearchFolders(n) => 18.0 + SF_ROW_H * *n as f32 + 10.0,
         Row::Prefer(_) => 27.0,
-        Row::Table => 4.0 + 18.0 + TABLE_ROW_H * TABLE_ROWS as f32 + 4.0 + 34.0,
+        Row::ScanProgress => 22.0,
+        Row::Table => plugin_table_h(),
         Row::Edit(f, _) => {
             if f.multiline() {
                 COMMENT_LINE_H * COMMENT_LINES as f32 + 12.0
@@ -42,6 +43,8 @@ pub(super) fn row_h(r: &Row) -> f32 {
         Row::FactoryFolder => crate::views::factory_folder::ROW_H,
         Row::AsioLogo => ASIO_LOGO_H + 4.0,
         Row::Midi(m) => m.height(),
+        Row::ShortcutItem(_) => 29.0,
+        Row::ShortcutRef(..) => 24.0,
     }
 }
 
@@ -54,15 +57,35 @@ pub(super) fn group_h(gr: &Group, open: bool) -> f32 {
 }
 
 pub(super) fn group_open(st: &SettingsUi, gr: &Group) -> bool {
-    !gr.fold || (!gr.closed ^ st.folded.contains(gr.title))
+    !st.find.trim().is_empty() || !gr.fold || (!gr.closed ^ st.folded.contains(gr.title))
 }
 
-/// Total content height of the current page (for scrolling).
+/// Total content height of the current page or filtered search results (for scrolling).
 pub fn content_h(s: &State) -> f32 {
-    page(s.settings.tab, s).iter().map(|gr| group_h(gr, group_open(&s.settings, gr)) + 6.0).sum::<f32>() + 16.0
+    let mut sum: f32 = matching_groups(s)
+        .iter()
+        .map(|(_, gr)| group_h(gr, group_open(&s.settings, gr)) + 8.0)
+        .sum();
+    if s.settings.feedback.is_some() {
+        sum += 32.0;
+    }
+    sum + 18.0
 }
 
 /// Visible page height.
 pub fn page_h(s: &State) -> f32 {
-    rect(s).h - TABS_B - 4.0
+    let banner = if s.settings.feedback.is_some() { 28.0 } else { 0.0 };
+    rect(s).h - TABS_B - 4.0 - banner
+}
+
+/// Vertical scroll offset placing `title`'s group at the top of the current Settings page.
+pub fn scroll_to_group(s: &State, title: &str) -> f32 {
+    let mut y = 0.0;
+    for (_, gr) in matching_groups(s) {
+        if gr.title == title {
+            return y;
+        }
+        y += group_h(&gr, group_open(&s.settings, &gr)) + 8.0;
+    }
+    0.0
 }

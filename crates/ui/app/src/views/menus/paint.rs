@@ -23,37 +23,36 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
     let mt = ui::kit::menu::metrics(ui.c.scale);
     let (row, border) = (mt.row, mt.border);
 
-    // Pattern list column: one row per project pattern (spec: ui/menus.md, PATTERNS).
+    // Pattern list column: one row per project pattern (spec: ui/menus.md, PROJECT > patterns).
     // spec: ui/pattern-menu.md §2: only used patterns, the column as wide as the longest name.
-    let pats: Vec<(u16, String)> = if menu == PATTERNS {
+    let pats: Vec<(u16, String)> = if menu == PROJECT_MENU {
         crate::patterns::listed(s).into_iter().map(|n| (n, crate::patterns::name_of(&s.session, n))).collect()
     } else {
         Vec::new()
     };
-    let list_w = pats.iter().map(|(_, n)| ui.c.text_width(Font::new(14), n) + 28.0).fold(80.0f32, f32::max).ceil();
+    let list_w = pats.iter().map(|(_, n)| ui.c.text_width(Font::new(14), n) + 28.0).fold(88.0f32, f32::max).ceil();
     // FILE's Recent projects section (spec: ui/recent-projects.md §2).
-    let recent = if menu == 0 { recent_rows() } else { Vec::new() };
+    let recent = if menu == FILE_MENU { recent_rows() } else { Vec::new() };
     let recent_h: f32 = recent.iter().map(|r| if *r == Recent::Head { mt.head } else { row }).sum();
     let has_recent = |items: &[Item]| (0..items.len()).any(|i| recent_before(menu, items, i));
-    // A column is FL's width, or wider when an entry needs it in this font: its label, then its shortcut or its ▸
-    // (EDIT grows with the step its entries name, "Undo piano roll delete note  Ctrl+Z").
+    // Each column fits its widest entry label + shortcut/submenu arrow with generous breathing room.
     let mut col_ws = Vec::with_capacity(m.cols.len());
     for (ci, (w, items)) in m.cols.iter().enumerate() {
-        if menu == PATTERNS && ci == 0 {
+        if menu == PROJECT_MENU && ci == 0 {
             col_ws.push(list_w);
             continue;
         }
         let f = Font::new(14);
         let mut need = *w;
         for it in items.iter().filter(|it| matches!(it.kind, Kind::Item) && in_menu(s, menu, it)) {
-            let key = if it.shortcut.is_empty() { 0.0 } else { ui.c.text_width(f.italic(), shortcut_now(it)) + 16.0 };
-            need = need.max(20.0 + ui.c.text_width(f, &label_now(s, menu, it)) + key + if it.sub { 18.0 } else { 8.0 });
+            let key = if it.shortcut.is_empty() { 0.0 } else { ui.c.text_width(f.italic(), shortcut_now(it)) + 18.0 };
+            need = need.max(22.0 + ui.c.text_width(f, &label_now(s, menu, it)) + key + if it.sub { 20.0 } else { 10.0 });
         }
         if has_recent(items) {
             for r in recent.iter().filter(|r| **r != Recent::Head) {
                 let (label, key, sub) = recent_text(r);
-                let key = if key.is_empty() { 0.0 } else { ui.c.text_width(f.italic(), key) + 16.0 };
-                need = need.max(20.0 + ui.c.text_width(f, &label) + key + if sub { 18.0 } else { 8.0 });
+                let key = if key.is_empty() { 0.0 } else { ui.c.text_width(f.italic(), key) + 18.0 };
+                need = need.max(22.0 + ui.c.text_width(f, &label) + key + if sub { 20.0 } else { 10.0 });
             }
         }
         col_ws.push(need.ceil());
@@ -65,7 +64,7 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
         .cols
         .iter()
         .enumerate()
-        .map(|(ci, (_, items))| match (menu == PATTERNS && ci == 0, has_recent(items)) {
+        .map(|(ci, (_, items))| match (menu == PROJECT_MENU && ci == 0, has_recent(items)) {
             (true, _) => pats.len() as f32 * row,
             (false, true) => col_h(items) + recent_h,
             (false, false) => col_h(items),
@@ -73,10 +72,10 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
         .fold(0.0, f32::max);
     // Under its title in the menu bar, wherever the toolbar's layout puts it, at Toolbars scaling (`super::super::band_rect`;
     // spec: ui/ui-scaling.md §1, ui/toolbar-menu.md §8).
-    let (ax, ay) = match (menu == PATTERNS, s.pat_ui.menu_at) {
+    let (ax, ay) = match (menu == PROJECT_MENU, s.pat_ui.menu_at) {
         (true, Some(at)) => at,
         _ => {
-            let at = super::super::band_rect(s, Rect::new(x0 - 4.0, 78.0, 0.0, 0.0));
+            let at = super::super::band_rect(s, Rect::new(x0 - 6.0, 78.0, 0.0, 0.0));
             (at.x, at.y)
         }
     };
@@ -106,7 +105,7 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
                 ui.c.fill_rect(Rect::new(cx - 1.0, col.y, 1.0, body_h), t.menu_pop_head);
             }
             let mut y = col.y;
-            if menu == PATTERNS && ci == 0 {
+            if menu == PROJECT_MENU && ci == 0 {
                 for (n, name) in &pats {
                     let rr = Rect::new(col.x, y, col.w, row);
                     let hov = ui.hit(rr, Action::MenuItem(menu, PATTERN_PICK + *n as usize), "Select pattern");
@@ -138,12 +137,12 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
                     Kind::Head => head_row(ui, rr, &label_now(s, menu, item)),
                     Kind::Item => {
                         let ok = active(s, menu, item);
-                        // Greyed-out entries never light up; they only say they are not available yet (EDIT's without a
-                        // step to act on say nothing).
+                        // Greyed-out entries never light up; they only say they are not available yet.
                         if ok {
                             let hov = ui.hit(rr, item_action(menu, flat, item), item.label);
                             ui.menu_row(crate::app::MENU_DROPDOWN);
-                            lit.row(ui, rr, hov, open == Some(flat));
+                            let selected = open == Some(flat) || s.menu_sel == Some(flat);
+                            lit.row(ui, rr, hov, selected);
                         } else if !works(menu, item) {
                             ui.off(rr, item.label);
                         }
@@ -393,7 +392,7 @@ mod tests {
 
     #[test]
     fn indices() {
-        let l = |i| item_at(0, i).map(|it| it.label);
+        let l = |i| item_at(FILE_MENU, i).map(|it| it.label);
         assert_eq!(l(FILE_NEW), Some("New"));
         assert_eq!(l(FILE_OPEN), Some("Open..."));
         assert_eq!(l(FILE_SAVE), Some("Save"));
@@ -401,34 +400,29 @@ mod tests {
         assert_eq!(l(FILE_EXPORT), Some("Export audio..."));
         assert_eq!(l(FILE_EXPORT_MP3), Some("Export MP3..."));
         assert_eq!(l(FILE_EXPORT_MIDI), Some("Export MIDI..."));
-        assert_eq!(l(FILE_SAVE_VERSION), Some("Save new version"));
-        assert_eq!(item_at(OPTIONS_MENU, OPT_INFO).map(|it| it.label), Some("Project info"));
-        assert_eq!(item_at(HELP_MENU, HELP_ABOUT).map(|it| it.label), Some("About..."));
-        assert_eq!(MENUS[ADD_MENU].title, "ADD");
-        assert_eq!(MENUS[TOOLS_MENU].title, "TOOLS");
+        assert_eq!(l(FILE_SETTINGS), Some("Settings..."));
         assert_eq!(l(FILE_EXIT), Some("Exit"));
-        assert_eq!(MENUS[PATTERNS].title, "PATTERNS");
-        assert_eq!(MENUS[VIEW].title, "VIEW");
-        assert_eq!(MENUS[OPTIONS_MENU].title, "OPTIONS");
-        assert_eq!(item_at(OPTIONS_MENU, OPT_THEME).map(|it| it.label), Some("Theme settings"));
+        assert_eq!(item_at(PROJECT_MENU, PROJECT_INFO).map(|it| it.label), Some("Project info"));
+        assert_eq!(item_at(HELP_MENU, HELP_ABOUT).map(|it| it.label), Some("About..."));
+        assert_eq!(
+            MENUS.iter().map(|m| m.title).collect::<Vec<_>>(),
+            ["File", "Edit", "View", "Project", "Plugins", "Help"]
+        );
     }
 
-    /// The native menu bar (macOS) is the dropdowns: every entry in order, greyed out and ticked alike, choosing one
-    /// doing what the dropdown's does, and the project's patterns in PATTERNS. Its ▸ entries stay greyed out (no native
-    /// submenus yet).
+    /// The native menu bar (macOS) mirrors the 6 dropdowns accurately.
     #[test]
     fn bar_model_follows_the_dropdowns() {
         let mut app = crate::app::App::new(None);
         let bar = bar_model(&app.state);
         assert_eq!(
             bar.iter().map(|m| m.title.as_str()).collect::<Vec<_>>(),
-            ["File", "Edit", "Add", "Patterns", "View", "Options", "Tools", "Help"]
+            ["File", "Edit", "View", "Project", "Plugins", "Help"]
         );
         for (mi, m) in MENUS.iter().enumerate() {
             let items: Vec<&Item> = m.cols.iter().flat_map(|(_, items)| items.iter()).collect();
             let rows: Vec<&BarRow> =
                 bar[mi].rows.iter().filter(|r| r.pick.is_none_or(|(_, i)| i < PATTERN_PICK)).collect();
-            // The columns' separator rows aside, the rows are the items.
             let rows: Vec<&BarRow> = rows
                 .into_iter()
                 .filter(|r| r.kind != Kind::Sep || items.iter().any(|it| it.kind == Kind::Sep))
@@ -445,13 +439,13 @@ mod tests {
             let want: Vec<(&str, bool)> = want.iter().map(|(l, w)| (l.as_str(), *w)).collect();
             assert_eq!(named, want, "{}", m.title);
         }
-        let save = bar[0].rows.iter().find(|r| r.label == "Save").unwrap();
-        assert_eq!((save.shortcut, save.pick), ("Ctrl+S", Some((0, FILE_SAVE))));
+        let save = bar[FILE_MENU].rows.iter().find(|r| r.label == "Save").unwrap();
+        assert_eq!((save.shortcut, save.pick), ("Ctrl+S", Some((FILE_MENU, FILE_SAVE))));
         let playlist = bar[VIEW].rows.iter().find(|r| r.label == "Arranger").unwrap();
         assert_eq!(pick(VIEW, playlist.pick.unwrap().1), Action::ToggleWin(Win::Playlist));
         assert_eq!(playlist.mark, Mark::Check(app.state.shown(Win::Playlist)));
-        // Patterns in use head PATTERNS, the current one marked.
-        assert_eq!(bar[PATTERNS].rows[0].label, "New empty pattern...", "a new project uses no pattern yet");
+        // Patterns in use head PROJECT > patterns column, the current one marked.
+        assert_eq!(bar[PROJECT_MENU].rows[0].label, "New pattern", "a new project uses no pattern yet");
         app.state
             .session
             .project
@@ -461,21 +455,20 @@ mod tests {
             .find(|p| p.number == 1)
             .expect("pattern 1")
             .name = Some("Intro".into());
-        let first = bar_model(&app.state)[PATTERNS].rows[0].clone();
+        let first = bar_model(&app.state)[PROJECT_MENU].rows[0].clone();
         assert_eq!(
             (first.label.as_str(), first.mark, first.pick),
-            ("Intro", Mark::Radio(true), Some((PATTERNS, PATTERN_PICK + 1)))
+            ("Intro", Mark::Radio(true), Some((PROJECT_MENU, PATTERN_PICK + 1)))
         );
         // Live state: hiding the playlist unticks it.
         app.state.hide(Win::Playlist);
         let playlist = bar_model(&app.state)[VIEW].rows.iter().find(|r| r.label == "Arranger").unwrap().clone();
         assert_eq!(playlist.mark, Mark::Check(false));
-        let declick = bar[TOOLS_MENU].rows.iter().find(|r| r.label == DECLICK_LABEL).unwrap();
+        let declick = bar[PROJECT_MENU].rows.iter().find(|r| r.label == DECLICK_LABEL).unwrap();
         assert_eq!((declick.enabled, declick.pick), (false, None), "no native submenus yet");
     }
 
-    /// Every entry that works says what it does (`MenuCmd`), but for those dispatched by their place (FILE's first
-    /// entries): none falls through to "not available yet", whatever its label.
+    /// Every entry that works says what it does (`MenuCmd`), but for FILE's place-dispatched entries.
     #[test]
     fn working_entries_have_their_command() {
         let by_place = [
@@ -500,7 +493,7 @@ mod tests {
         }
     }
 
-    /// The ▸ entries with a built submenu work, and open it; the others stay greyed out (spec: ui/menus.md "Look").
+    /// The ▸ entries with a built submenu work, and open it; the others stay greyed out.
     #[test]
     fn built_submenus_work_the_others_stay_greyed() {
         let app = crate::app::App::new(None);
@@ -520,18 +513,18 @@ mod tests {
             [
                 "New from template",
                 "Import",
-                "Effect",
+                ONE_CLICK_LABEL,
+                DUMP_LOG_LABEL,
                 "Toolbars",
                 "Arrange windows",
                 "Background",
-                ONE_CLICK_LABEL,
-                DUMP_LOG_LABEL,
-                LOGGER_SETTINGS_LABEL,
                 CLIPS_ALL_LABEL,
                 CLIPS_SEL_LABEL,
+                DECLICK_LABEL,
+                LOGGER_SETTINGS_LABEL,
+                "Effect",
                 EDITORS_LABEL,
                 KEY_FOCUS_LABEL,
-                DECLICK_LABEL,
                 "Tutorials"
             ]
         );
@@ -546,34 +539,36 @@ mod tests {
             "Smooth (tail continues)",
             "Crossfade (tail continues)",
         ];
-        assert_eq!(labels(TOOLS_MENU, DECLICK_LABEL), modes, "the six declick modes in order (spec: audio/declick.md)");
-        assert_eq!(labels(TOOLS_MENU, EDITORS_LABEL), ["Attached", "Detached"]);
-        // ADD > Effect: the effect plugin menu as a submenu (spec: ui/plugin-menu.md §1-2).
-        let fx = submenu(ADD_MENU, "Effect").unwrap()(&app.state);
+        assert_eq!(labels(PROJECT_MENU, DECLICK_LABEL), modes, "the six declick modes in order (spec: audio/declick.md)");
+        assert_eq!(labels(PLUGINS_MENU, EDITORS_LABEL), ["Attached", "Detached"]);
+        let fx = submenu(PLUGINS_MENU, "Effect").unwrap()(&app.state);
         assert_eq!(fx, crate::plugin_menu::items(&app.state, crate::plugin_menu::Target::Fx(None), true));
-        assert_eq!(labels(TOOLS_MENU, KEY_FOCUS_LABEL), ["Enabled", "Disabled"]);
+        assert_eq!(labels(PLUGINS_MENU, KEY_FOCUS_LABEL), ["Enabled", "Disabled"]);
     }
 
-    /// ADD's Categories / Simple / By vendor are the plugin menus' display mode: the dot follows it, a pick sets it as
-    /// the plugin menus' own radios do (spec: ui/plugin-menu.md §2-3).
+    /// PLUGINS' Categories / Simple / By vendor are the plugin menus' display mode.
     #[test]
-    fn add_radios_are_the_plugin_menus_display_mode() {
+    fn plugins_radios_are_the_plugin_menus_display_mode() {
         use crate::plugin_db::MenuView;
         let mut app = crate::app::App::new(None);
         let index = |label: &str| {
-            MENUS[ADD_MENU].cols.iter().flat_map(|(_, items)| items.iter()).position(|it| it.label == label).unwrap()
+            MENUS[PLUGINS_MENU]
+                .cols
+                .iter()
+                .flat_map(|(_, items)| items.iter())
+                .position(|it| it.label == label)
+                .unwrap()
         };
         let radios = |app: &crate::app::App| {
-            let add = &bar_model(&app.state)[ADD_MENU];
+            let add = &bar_model(&app.state)[PLUGINS_MENU];
             ["Categories", "Simple", "By vendor"]
                 .map(|l| add.rows.iter().find(|r| r.label == l).map(|r| (r.enabled, r.mark)).unwrap())
         };
         assert_eq!(app.state.plugdb.prefs.menu_view, MenuView::Categories);
         assert_eq!(radios(&app), [(true, Mark::Radio(true)), (true, Mark::Radio(false)), (true, Mark::Radio(false))]);
-        app.menu_item(ADD_MENU, index("By vendor"));
+        app.menu_item(PLUGINS_MENU, index("By vendor"));
         assert_eq!(app.state.plugdb.prefs.menu_view, MenuView::Vendor);
         assert_eq!(radios(&app), [(true, Mark::Radio(false)), (true, Mark::Radio(false)), (true, Mark::Radio(true))]);
-        // The plugin menus show the same choice; their own radio changes ADD's.
         let footer = crate::plugin_menu::items(&app.state, crate::plugin_menu::Target::All, false);
         assert_eq!(
             footer.iter().find(|i| i.label == "By vendor").map(|i| i.mark),
@@ -581,7 +576,7 @@ mod tests {
         );
         crate::plugin_menu::run(&mut app, crate::plugin_menu::PlugCmd::View(MenuView::Simple));
         assert_eq!(radios(&app)[1], (true, Mark::Radio(true)));
-        app.menu_item(ADD_MENU, index("Categories"));
+        app.menu_item(PLUGINS_MENU, index("Categories"));
         assert_eq!(app.state.plugdb.prefs.menu_view, MenuView::Categories);
     }
 }

@@ -177,7 +177,7 @@ fn close_all_windows() {
 #[test]
 fn browser_commands_jump_into_the_browser() {
     use crate::views::browser::{project_root, rows, section_key, PLUGIN_TAB, PROJECT_TAB};
-    use views::menus::{item_at, works, ADD_MENU, MENUS, TOOLS_MENU, VIEW};
+    use views::menus::{item_at, works, MENUS, PLUGINS_MENU, VIEW};
     use crate::keys::{Key, NamedKey};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
@@ -230,7 +230,7 @@ fn browser_commands_jump_into_the_browser() {
             && s.browser_open.contains(&gens)
     );
     app.state.browser_tab = 0;
-    app.menu_item(ADD_MENU, index(ADD_MENU, "Browse plugin library"));
+    app.menu_item(PLUGINS_MENU, index(PLUGINS_MENU, "Browse plugin library"));
     assert_eq!(app.state.browser_tab, PLUGIN_TAB);
     // Shift+F8 (not the plugin menu F8 opens), but not while the search field has the keyboard.
     app.state.browser_tab = 0;
@@ -246,9 +246,9 @@ fn browser_commands_jump_into_the_browser() {
     // Browser find, clicked in the dropdown with the browser hidden: typing then searches.
     app.state.show_browser = false;
     frame(&mut app, &mut c, None);
-    let tools = hit_rect(&app, &Action::Menu(TOOLS_MENU));
-    click(&mut app, &mut c, tools);
-    let find = hit_rect(&app, &Action::MenuItem(TOOLS_MENU, index(TOOLS_MENU, "Browser find...")));
+    let view = hit_rect(&app, &Action::Menu(VIEW));
+    click(&mut app, &mut c, view);
+    let find = hit_rect(&app, &Action::MenuItem(VIEW, index(VIEW, "Browser find...")));
     click(&mut app, &mut c, find);
     assert!(app.state.show_browser && app.state.browser_search_focus && app.state.menu_open.is_none());
     app.key(&Key::Character("k".into()), false, false);
@@ -264,10 +264,10 @@ fn browser_commands_jump_into_the_browser() {
     assert!(!app.state.browser_search_focus);
     // Undo history works: the tree lists History.
     assert!(works(VIEW, item_at(VIEW, index(VIEW, "Undo history")).unwrap()));
-    // ADD > Browse all installed plugins: the Plugin database's Installed opened and selected; Browse presets: the
-    // All tab's Plugin presets (spec: ui/browser-commands.md Â§2).
+    // PLUGINS > Browse all installed plugins: the Plugin database's Installed opened and selected; Browse presets:
+    // the All tab's Plugin presets.
     app.state.show_browser = false;
-    app.menu_item(ADD_MENU, index(ADD_MENU, "Browse all installed plugins"));
+    app.menu_item(PLUGINS_MENU, index(PLUGINS_MENU, "Browse all installed plugins"));
     let installed = format!("{PLUGIN_TAB}:Plugin library/Installed");
     let s = &app.state;
     assert!(
@@ -276,7 +276,7 @@ fn browser_commands_jump_into_the_browser() {
             && s.browser_open.contains(&installed)
             && s.browser_sel.as_ref() == Some(&installed)
     );
-    app.menu_item(ADD_MENU, index(ADD_MENU, "Browse presets"));
+    app.menu_item(PLUGINS_MENU, index(PLUGINS_MENU, "Browse presets"));
     let presets = crate::views::browser::presets_key();
     let s = &app.state;
     assert!(s.browser_tab == 0 && s.browser_open.contains(&presets) && s.browser_sel.as_ref() == Some(&presets));
@@ -305,7 +305,7 @@ fn toolbar_buttons_left_and_right() {
         (Action::Util(Util::Help), "Help index / About..."),
         (Action::Util(Util::Save), "Save as... / Save new version (Shift+Ctrl+S)"),
         (Action::MenuItem(0, views::menus::FILE_EXPORT), "Export audio... (Ctrl+R)"),
-        (Action::MenuItem(views::menus::OPTIONS_MENU, views::menus::OPT_INFO), "Project info (F11)"),
+        (Action::MenuItem(views::menus::PROJECT_MENU, views::menus::PROJECT_INFO), "Project info (F11)"),
         (Action::ToggleWin(Win::Playlist), "Arranger / Maximize arranger (F5)"),
         (Action::ToggleWin(Win::PianoRoll), "Piano roll / Maximize Piano roll (F7)"),
         (Action::ToggleWin(Win::Browser), "Browser / Plugin palette (Alt+F8)"),
@@ -424,7 +424,7 @@ fn the_settings_window_moves_by_its_title_bar() {
         app.mouse_up();
         frame(app, c, None);
     };
-    let grip = (r0.x + 200.0, r0.y + 12.0);
+    let grip = (r0.x + 80.0, r0.y + 16.0);
     assert_eq!(app.top_hit(grip.0, grip.1).map(|h| &h.action), Some(&Action::Settings(SAct::Caption)));
     drag(&mut app, &mut c, grip, (grip.0 - 500.0, grip.1 + 100.0));
     let r = views::settings::rect(&app.state);
@@ -435,7 +435,7 @@ fn the_settings_window_moves_by_its_title_bar() {
         assert_eq!(app.top_hit(h.cx(), h.cy()).map(|h| &h.action), Some(&a));
     }
     // Dragged far off to the top-left: its title bar's top stays on the screen with a piece of it to take hold of.
-    drag(&mut app, &mut c, (r.x + 200.0, r.y + 12.0), (-5000.0, -5000.0));
+    drag(&mut app, &mut c, (r.x + 80.0, r.y + 16.0), (-5000.0, -5000.0));
     let r = views::settings::rect(&app.state);
     assert_eq!((r.right(), r.y), (120.0, 0.0));
 }

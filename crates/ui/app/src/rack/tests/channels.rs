@@ -288,7 +288,7 @@ fn restructuring_keeps_notes_with_their_channel() {
 /// pattern and no playlist clip; purge takes only the unused audio-clip channels, after the delete confirmation.
 #[test]
 fn select_unused_and_purge_audio_clips() {
-    use crate::views::menus::{item_at, works, TOOLS_MENU};
+    use crate::views::menus::{item_at, works, PROJECT_MENU};
     use model::Clip;
     use crate::keys::{Key, NamedKey};
     let mut app = App::new(None);
@@ -301,12 +301,12 @@ fn select_unused_and_purge_audio_clips() {
     let (i0, i2, i3) = (idx(&app, 0), idx(&app, 2), idx(&app, 3));
     crate::edit::patterns::pat_mut(&mut app.state.session, 2).notes = vec![Note::step(i0, 0), Note::step(i2, 3)];
     crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(Clip::new(0, 384, 0, ClipSource::Channel(i3)));
-    let tools = |label: &str| (0..80).find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == label)).unwrap();
+    let tools = |label: &str| (0..80).find(|&i| item_at(PROJECT_MENU, i).is_some_and(|it| it.label == label)).unwrap();
     for label in ["Select unused instruments", "Remove unused audio clips"] {
-        assert!(works(TOOLS_MENU, item_at(TOOLS_MENU, tools(label)).unwrap()), "{label} is not greyed out");
+        assert!(works(PROJECT_MENU, item_at(PROJECT_MENU, tools(label)).unwrap()), "{label} is not greyed out");
     }
 
-    app.menu_item(TOOLS_MENU, tools("Select unused instruments"));
+    app.menu_item(PROJECT_MENU, tools("Select unused instruments"));
     assert_eq!(app.state.rack.sel, BTreeSet::from([1, 4]));
     assert_eq!(app.state.message.as_deref(), Some("2 unused channel(s) selected"));
 
@@ -315,7 +315,7 @@ fn select_unused_and_purge_audio_clips() {
         app.state.session.project.channels.iter().map(|c| c.name.clone().unwrap_or_default()).collect::<Vec<_>>()
     };
     let before = names(&app);
-    app.menu_item(TOOLS_MENU, tools("Remove unused audio clips"));
+    app.menu_item(PROJECT_MENU, tools("Remove unused audio clips"));
     assert_eq!(app.state.rack.pending_delete, Some(vec![4]));
     assert!(app.state.rack.purging && app.state.pat_ui.confirm);
     app.key(&Key::Named(NamedKey::Escape), false, false);

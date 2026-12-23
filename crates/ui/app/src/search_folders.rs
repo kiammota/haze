@@ -318,8 +318,10 @@ mod tests {
                 "an empty row has no cells"
             );
         }
-        // The group is not greyed out any more; External tools still is.
+        // The group is not greyed out any more; scroll to inspect External tools as well.
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("Browser extra search folders")));
+        app.open_settings_group(crate::views::settings::FILES, "External tools");
+        app.paint(&mut c, None);
         assert!(app.hits.iter().any(|h| h.action == Action::Placeholder("External tools")));
         let _ = std::fs::remove_dir_all(&root);
     }

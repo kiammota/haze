@@ -655,11 +655,11 @@ fn double_clicked_clips_flash_only_clicked_instance() {
 /// another pattern the source, so a new pattern is what Draw places (issue #94).
 #[test]
 fn pattern_selector_sets_the_clip_source() {
-    use crate::views::menus::{PATTERNS, PATTERN_PICK};
+    use crate::views::menus::{PATTERN_PICK, PROJECT_MENU};
     use model::ClipSource;
     let mut app = App::new(None);
     app.state.playlist.source = Some(ClipSource::Pattern(1));
-    app.menu_item(PATTERNS, PATTERN_PICK + 2);
+    app.menu_item(PROJECT_MENU, PATTERN_PICK + 2);
     assert_eq!(app.state.pattern(), 2);
     assert_eq!(crate::playlist::source(&app.state), ClipSource::Pattern(2));
     crate::playlist::place(&mut app.state, 0, 0);

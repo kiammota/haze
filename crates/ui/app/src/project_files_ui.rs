@@ -465,7 +465,7 @@ mod tests {
     /// template ▸ are not.
     #[test]
     fn rows_need_a_saved_project() {
-        use crate::views::menus::{active, item_at, DELETE_UNUSED_LABEL, TOOLS_MENU};
+        use crate::views::menus::{active, item_at, DELETE_UNUSED_LABEL, PROJECT_MENU};
         let mut app = App::new(None);
         let row =
             |menu: usize, label: &str| (0..200).find_map(|i| item_at(menu, i).filter(|it| it.label == label)).unwrap();
@@ -473,7 +473,7 @@ mod tests {
             (0, "Restore backup..."),
             (0, "Save to new project folder..."),
             (0, DELETE_UNUSED_LABEL),
-            (TOOLS_MENU, DELETE_UNUSED_LABEL),
+            (PROJECT_MENU, DELETE_UNUSED_LABEL),
         ];
         for (m, l) in rows {
             assert!(!active(&app.state, m, row(m, l)), "{l}: never saved");

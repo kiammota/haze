@@ -557,18 +557,22 @@ fn playlist_keybinds() {
     assert_eq!((before, after), (vec![0, bar], vec![0, 2 * bar]));
 
     // Ctrl+P and Ctrl+Shift+P switch performance mode (spec: ui/performance-mode.md Â§1).
+    // Ctrl+P switches performance mode (spec: ui/performance-mode.md §1), while Ctrl+Shift+P opens Command Palette.
     app.key(&Key::Character("p".into()), true, false);
     assert_eq!(
         (app.state.message.as_deref(), app.state.session.project.performance),
         (Some("Performance mode: on"), Some(true))
     );
-    app.shift = true;
-    app.key(&Key::Character("P".into()), true, false);
-    app.shift = false;
+    app.key(&Key::Character("p".into()), true, false);
     assert_eq!(
         (app.state.message.as_deref(), app.state.session.project.performance),
         (Some("Performance mode: off"), Some(false))
     );
+    app.shift = true;
+    app.key(&Key::Character("P".into()), true, false);
+    app.shift = false;
+    assert!(app.state.cmd_palette.open);
+    app.close_command_palette();
 
     // The track height, time zoom and scroll are saved with the project and come back when it opens.
     app.state.playlist.row_h = 60.0;
@@ -689,13 +693,13 @@ fn playlist_shots() {
 #[test]
 fn automation_clip_window_sets_range_and_lfo() {
     use crate::knobs::{KnobId, LfoKnob};
-    use views::menus::{item_at, ADD_MENU};
+    use views::menus::{item_at, PLUGINS_MENU};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
-    let entry = |label: &str| (0..).find(|&i| item_at(ADD_MENU, i).is_some_and(|it| it.label == label)).unwrap();
+    let entry = |label: &str| (0..).find(|&i| item_at(PLUGINS_MENU, i).is_some_and(|it| it.label == label)).unwrap();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
-    app.menu_item(ADD_MENU, entry("Automation clip"));
+    app.menu_item(PLUGINS_MENU, entry("Automation clip"));
     let row = app.state.session.project.channels.len() - 1;
     let ch = app.state.session.project.channels[row].clone();
     assert_eq!((ch.pan, ch.volume), (-1.0, 1.0), "a new clip's range is 0..1");

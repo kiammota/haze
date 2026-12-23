@@ -149,7 +149,7 @@ fn header(label: String) -> PItem {
 mod tests {
     use super::*;
     use crate::capture::capture;
-    use crate::views::menus::{submenu, TOOLS_MENU};
+    use crate::views::menus::{submenu, EDIT_MENU};
 
     /// The tests that record share the one input capture.
     static RECORDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -176,7 +176,7 @@ mod tests {
             &crate::settings_file::store(),
             &Input { device: "Test ASIO".into(), asio: true, first: 1, stereo: false },
         );
-        let v = submenu(TOOLS_MENU, "Quick record").expect("TOOLS submenu")(&app.state);
+        let v = submenu(EDIT_MENU, "Quick record").expect("EDIT submenu")(&app.state);
         assert_eq!(v[5].mark, Mark::Radio(true), "In 2 dotted");
     }
 

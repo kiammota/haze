@@ -106,7 +106,7 @@ impl App {
         self.check_readable();
     }
 
-    /// Open the settings window on `tab` (spec: ui/settings.md Â§1); reads the output devices and theme files.
+    /// Open the settings window on `tab` (spec: ui/settings.md §1); reads the output devices and theme files.
     pub fn open_settings(&mut self, tab: usize) {
         let st = &mut self.state.settings;
         if st.tab != tab {
@@ -114,6 +114,8 @@ impl App {
         }
         st.open = true;
         st.picker = None;
+        st.finding = false;
+        st.feedback = None;
         st.tab = tab;
         self.audio_page();
         if tab == views::settings::MIDI {
@@ -127,6 +129,18 @@ impl App {
         self.theme_list();
         self.sync_preset();
         self.invalidate();
+    }
+
+    /// Open Settings directly scrolled to `group` on `tab`.
+    pub fn open_settings_group(&mut self, tab: usize, group: &str) {
+        self.open_settings(tab);
+        self.state.settings.scroll = views::settings::scroll_to_group(&self.state, group);
+        self.invalidate();
+    }
+
+    /// Open Settings directly scrolled to the Project credits group (F11 / `Project > Project info`).
+    pub fn open_project_info(&mut self) {
+        self.open_settings_group(views::settings::GENERAL, "Project credits");
     }
 
     /// Fills the Audio page: the output devices, the audio settings and the status (spec: ui/settings.md "Audio").
@@ -653,8 +667,11 @@ impl App {
             SAct::Tab(i) => {
                 st.tab = i;
                 st.scroll = 0.0;
-                // Read again whenever the General page opens (spec: ui/settings-choices.md "System: Associate project
-                // files with application").
+                st.finding = false;
+                st.find.clear();
+                st.find_cursor = 0;
+                st.find_anchor = None;
+                st.feedback = None;
                 #[cfg(windows)]
                 if i == views::settings::GENERAL {
                     self.assoc_read();
@@ -662,6 +679,31 @@ impl App {
                 if i == views::settings::MIDI {
                     self.midi_page_opened();
                 }
+            }
+            SAct::Find => {
+                st.finding = true;
+                let len = crate::line_edit::char_len(&st.find);
+                st.find_cursor = len;
+                st.find_anchor = (len > 0).then_some(0);
+            }
+            SAct::ClearFind => {
+                st.find.clear();
+                st.find_cursor = 0;
+                st.find_anchor = None;
+                st.scroll = 0.0;
+            }
+            SAct::ResetCategory => {
+                let tab = st.tab;
+                self.reset_settings_category(tab);
+                return;
+            }
+            SAct::ShortcutCombo(row, x, y) => {
+                self.open_shortcut_menu(row, x, y);
+                return;
+            }
+            SAct::ResetShortcuts => {
+                self.reset_shortcuts();
+                return;
             }
             // Opt in / out of the experimental native host and scan again so the effect lists follow (spec
             // plugins/fruity-abi.md). Its displayed state comes straight from `session::native::enabled()`.
@@ -754,9 +796,17 @@ impl App {
             SAct::Button("Manage messages") => return self.messages_menu(),
             SAct::Button("Scan for new plugins") => self.start_scan(crate::plugin_db::Mode::Changed),
             SAct::Button("Rescan all") => self.start_scan(crate::plugin_db::Mode::All),
+            SAct::Button("Cancel scan") => self.cancel_scan(),
             SAct::Button("Add folder...") => self.add_plugin_folder(),
+            SAct::Button("Install plugin...") => self.install_plugin_dialog(),
             SAct::Button(views::settings::RESET_WORK_TIME) => self.reset_work_time(),
             SAct::Button(views::settings::MANAGE_SHORTCUTS) => return self.open_shortcuts(),
+            SAct::Button("Reset shortcuts to defaults") => return self.reset_shortcuts(),
+            SAct::Button("Save diagnostics report") => {
+                self.save_diagnostics();
+                self.state.settings.feedback = self.state.message.clone();
+            }
+            SAct::Button("Plugin performance monitor") => self.open_perf(),
             SAct::Button(crate::data_folder::RENAME) => self.open_rename(),
             SAct::Button(crate::data_folder::SET_FOLDER) => self.data_folder_pick(),
             SAct::Button(crate::factory_folder::SET_FOLDER) => self.factory_folder_pick(),
@@ -769,7 +819,178 @@ impl App {
             SAct::FolderCell(i, col) => return self.search_folder_cell(i, col),
             SAct::Genres(x, y) => return self.genre_menu(x, y),
         }
+        if !matches!(a, SAct::Find) {
+            self.state.settings.finding = false;
+        }
         self.invalidate();
+    }
+
+    fn open_shortcut_menu(&mut self, row: usize, x: f32, y: f32) {
+        use crate::playlist::{Cmd, Mark, PItem, Popup};
+        let Some(combo) = crate::shortcuts::ROWS.get(row) else { return };
+        let current = crate::prefs::index(combo);
+        let items = combo
+            .choices
+            .iter()
+            .enumerate()
+            .map(|(i, &label)| PItem::new(label, Cmd::ShortcutPick(row, i)).mark(Mark::Radio(i == current)))
+            .collect();
+        self.state.playlist.popup = Some(Popup { x, y: y + 1.0, items, sub: None, scroll: [0; 2] });
+        self.invalidate();
+    }
+
+    /// Applies an inline shortcut pick with automatic same-group duplicate swapping.
+    pub fn shortcut_pick(&mut self, row: usize, val: usize) -> Option<String> {
+        let Some(combo) = crate::shortcuts::ROWS.get(row) else { return None };
+        let mut form = crate::shortcuts::Form::applied();
+        form.pick(row, val);
+        form.apply();
+        let choice = form.text(row);
+        let msg = format!("{}: {choice}", combo.label);
+        self.state.settings.feedback = Some(msg.clone());
+        self.invalidate();
+        Some(msg)
+    }
+
+    /// Resets all configurable shortcuts to defaults and persists them immediately.
+    pub fn reset_shortcuts(&mut self) {
+        let mut form = crate::shortcuts::Form::applied();
+        form.reset();
+        form.apply();
+        let msg = "Shortcuts reset to defaults".to_string();
+        self.state.settings.feedback = Some(msg.clone());
+        self.state.message = Some(msg);
+        self.invalidate();
+    }
+
+    /// Resets global settings for category `tab` to factory defaults with immediate persistence and feedback.
+    pub fn reset_settings_category(&mut self, tab: usize) {
+        use views::settings::{self as vs, Row};
+        fn walk_reset(r: &Row) {
+            match r {
+                Row::Check(k, _) => {
+                    if let Some(c) = crate::prefs::find_check(k) {
+                        crate::prefs::set_check(c, c.default);
+                    }
+                }
+                Row::Check2(a, _, b, _) => {
+                    if let Some(c) = crate::prefs::find_check(a) {
+                        crate::prefs::set_check(c, c.default);
+                    }
+                    if let Some(c) = crate::prefs::find_check(b) {
+                        crate::prefs::set_check(c, c.default);
+                    }
+                }
+                Row::Combo(_, _, l) => {
+                    if let Some(c) = crate::prefs::find_combo(l) {
+                        crate::prefs::set_choice(c, c.default);
+                    }
+                }
+                Row::Value(_, l) | Row::ValueR(l, _) => {
+                    if let Some(n) = crate::prefs::find_number(l) {
+                        crate::prefs::set_number(n, n.default);
+                    }
+                }
+                Row::Slider(l, _) => {
+                    if let Some(s) = crate::prefs::find_slider(l) {
+                        crate::prefs::set_slider(s, s.default);
+                    }
+                }
+                Row::Pair(a, b) => {
+                    walk_reset(a);
+                    walk_reset(b);
+                }
+                _ => {}
+            }
+        }
+        if tab == vs::SHORTCUTS {
+            self.reset_shortcuts();
+            return;
+        }
+        for gr in vs::page(tab, &self.state) {
+            if gr.scope == vs::Scope::Global {
+                for r in &gr.rows {
+                    walk_reset(r);
+                }
+            }
+        }
+        if tab == vs::GENERAL {
+            let _ = self.set_template("Empty");
+        }
+        if tab == vs::AUDIO {
+            crate::audio_cfg::AudioCfg::default().apply();
+            self.audio_page();
+        }
+        if tab == vs::APPEARANCE {
+            self.settings_act(vs::SAct::Button("Reset"));
+        }
+        if tab == vs::PLUGINS {
+            self.state.plugdb.prefs.startup_scan = false;
+            self.state.plugdb.prefs.rescan_errors = false;
+            self.state.plugdb.prefs.combine = true;
+            self.state.plugdb.prefs.prefer = crate::plugin_db::Prefer::default();
+            self.prefs_changed();
+        }
+        crate::mix_threads::apply(&self.state.session.settings);
+        let name = vs::TABS.get(tab).map_or("Settings", |t| t.0);
+        let msg = format!("Reset {name} global settings to defaults");
+        self.state.settings.feedback = Some(msg.clone());
+        self.state.message = Some(msg);
+        self.invalidate();
+    }
+
+    /// Keyboard input for the unified Settings search bar (`Ctrl+F`, typing, `Esc` clears search first).
+    pub fn settings_find_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
+        use crate::keys::{Key, NamedKey};
+        let st = &mut self.state.settings;
+        if !st.open {
+            st.finding = false;
+            return false;
+        }
+        if let Key::Character(c) = key
+            && ctrl
+            && !alt
+            && !shift
+            && c.eq_ignore_ascii_case("f")
+        {
+            st.finding = true;
+            let len = crate::line_edit::char_len(&st.find);
+            st.find_cursor = len;
+            st.find_anchor = (len > 0).then_some(0);
+            self.invalidate();
+            return true;
+        }
+        if !st.finding {
+            return false;
+        }
+        match key {
+            Key::Named(NamedKey::Enter) => st.finding = false,
+            Key::Named(NamedKey::Escape) => {
+                st.finding = false;
+                if !st.find.is_empty() {
+                    st.find.clear();
+                    st.find_cursor = 0;
+                    st.find_anchor = None;
+                    st.scroll = 0.0;
+                }
+            }
+            _ => {
+                let outcome = crate::line_edit::handle_key(
+                    &mut st.find,
+                    &mut st.find_cursor,
+                    &mut st.find_anchor,
+                    key,
+                    ctrl,
+                    alt,
+                    shift,
+                );
+                if outcome == crate::line_edit::KeyOutcome::Changed {
+                    st.scroll = 0.0;
+                }
+            }
+        }
+        self.invalidate();
+        true
     }
 
     /// The automation target, name and current value of a control, for "Create automation clip" (Â§8).

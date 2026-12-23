@@ -64,6 +64,7 @@ pub mod score_log_ui;
 pub use ::session::clip_colors;
 pub mod clip_colors_ui;
 pub mod clock;
+pub mod command_palette;
 pub mod control;
 pub mod control_ui;
 pub mod cpu;

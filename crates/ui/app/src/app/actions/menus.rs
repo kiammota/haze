@@ -54,7 +54,8 @@ impl App {
                 self.want_close = true;
                 return;
             }
-            (PATTERNS, i) if i >= PATTERN_PICK => {
+            (PROJECT_MENU, PROJECT_INFO) => return self.open_project_info(),
+            (PROJECT_MENU, i) if i >= PATTERN_PICK => {
                 return crate::patterns::select(&mut self.state, (i - PATTERN_PICK) as u16);
             }
             (0, i) if i >= RECENT_PICK => return self.open_recent(i - RECENT_PICK),
@@ -88,6 +89,10 @@ impl App {
                 self.open_plugin_palette(crate::plugin_menu::Target::Gen(None), at, None);
             }
             MenuCmd::Rescan => self.start_scan(crate::plugin_db::Mode::Changed),
+            MenuCmd::RescanAll => self.start_scan(crate::plugin_db::Mode::All),
+            MenuCmd::InstallPlugin => self.install_plugin_dialog(),
+            MenuCmd::CommandPalette => self.act(Action::CommandPalette),
+            MenuCmd::OpenShortcuts => self.open_settings(crate::views::settings::SHORTCUTS),
             // The plugin menus' display mode, as their own radios set it (spec: ui/plugin-menu.md §2-3).
             MenuCmd::View(v) => {
                 self.state.message = crate::plugin_menu::run(self, crate::plugin_menu::PlugCmd::View(v))
@@ -211,5 +216,73 @@ impl App {
         self.state.playlist.popup =
             Some(crate::playlist::Popup { x: at.right(), y: at.y - 2.0, items, sub: None, scroll: [0; 2] });
         self.state.menu_sub = Some(i);
+    }
+
+    /// Keyboard navigation while a main menu dropdown is open (`Up`/`Down`/`Left`/`Right`/`Enter`/`Escape`).
+    pub(in crate::app) fn menu_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
+        use crate::keys::{Key, NamedKey};
+        let Some(menu) = self.state.menu_open else { return false };
+        if self.state.playlist.popup.is_some() {
+            return false;
+        }
+        if ctrl || alt {
+            return false;
+        }
+        let Key::Named(nk) = key else { return false };
+        match nk {
+            NamedKey::Escape => {
+                self.state.menu_open = None;
+                self.state.menu_sub = None;
+                self.state.menu_sel = None;
+                true
+            }
+            NamedKey::ArrowDown | NamedKey::ArrowUp => {
+                let dir = if *nk == NamedKey::ArrowDown { 1 } else { -1 };
+                self.state.menu_sel = views::menus::next_selectable(&self.state, menu, self.state.menu_sel, dir);
+                true
+            }
+            NamedKey::ArrowRight => {
+                if let Some(sel) = self.state.menu_sel
+                    && views::menus::item_opens_sub(menu, sel)
+                {
+                    self.open_menu_sub(menu, sel);
+                    return true;
+                }
+                let next = (menu + 1) % views::menus::MENUS.len();
+                self.state.pat_ui.menu_at = None;
+                self.state.menu_open = Some(next);
+                self.state.menu_sub = None;
+                self.state.menu_sel = views::menus::next_selectable(&self.state, next, None, 1);
+                true
+            }
+            NamedKey::ArrowLeft => {
+                let len = views::menus::MENUS.len();
+                let prev = (menu + len - 1) % len;
+                self.state.pat_ui.menu_at = None;
+                self.state.menu_open = Some(prev);
+                self.state.menu_sub = None;
+                self.state.menu_sel = views::menus::next_selectable(&self.state, prev, None, 1);
+                true
+            }
+            NamedKey::Enter => {
+                if let Some(sel) = self.state.menu_sel {
+                    if let Some(it) = views::menus::item_at(menu, sel)
+                        && let views::menus::MenuCmd::Window(w) = it.cmd
+                    {
+                        self.state.menu_open = None;
+                        self.state.menu_sub = None;
+                        self.state.menu_sel = None;
+                        self.act(Action::ToggleWin(w));
+                    } else if views::menus::item_opens_sub(menu, sel) {
+                        self.open_menu_sub(menu, sel);
+                    } else {
+                        self.act(Action::MenuItem(menu, sel));
+                    }
+                    return true;
+                }
+                false
+            }
+            _ => false,
+        }
     }
 }

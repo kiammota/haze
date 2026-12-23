@@ -111,6 +111,7 @@ pub enum Then {
     /// The Chop dialog's folder button (spec: ui/piano-chop.md §1).
     ChopPattern,
     PluginFolder,
+    InstallPlugin,
     /// The missing files box (`crate::missing`): Find samples... (Yes) or OK.
     MissingFiles,
     /// The folder the missing samples are looked for in.

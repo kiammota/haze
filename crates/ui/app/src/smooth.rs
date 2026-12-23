@@ -917,10 +917,10 @@ mod tests {
     /// end sets 0.
     #[test]
     fn the_smoothing_slider_works() {
-        use crate::views::settings::{SAct, GENERAL};
+        use crate::views::settings::{SAct, APPEARANCE};
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
-        app.open_settings(GENERAL);
+        app.open_settings(APPEARANCE);
         app.paint(&mut c, None);
         let (r, x) = app
             .hits

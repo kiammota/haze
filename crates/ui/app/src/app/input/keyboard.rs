@@ -302,17 +302,20 @@ impl App {
     }
 }
 
-/// PATTERNS menu shortcuts (spec: ui/pattern-menu.md §3).
+/// Pattern menu shortcuts (`Shift+Alt+P` opens in project browser; `Ctrl+Shift+P` is reserved for Command Palette).
 pub(in crate::app) fn pattern_shortcut(
     key: &crate::keys::Key,
     ctrl: bool,
+    alt: bool,
     shift: bool,
 ) -> Option<crate::patterns::Cmd> {
     use crate::patterns::Cmd;
     use crate::keys::{Key, NamedKey};
     let k = match key {
-        // spec: ui/browser-commands.md §4
-        Key::Character(c) if ctrl && shift && c.eq_ignore_ascii_case("p") => return Some(Cmd::OpenInBrowser),
+        // spec: ui/browser-commands.md §4 (moved to Shift+Alt+P to free Ctrl+Shift+P for Command Palette)
+        Key::Character(c) if alt && shift && !ctrl && c.eq_ignore_ascii_case("p") => {
+            return Some(Cmd::OpenInBrowser);
+        }
         Key::Named(k) => k,
         _ => return None,
     };

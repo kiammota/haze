@@ -26,8 +26,15 @@ impl App {
                             | Plug::Remove(_)
                             | Plug::Prefer(_)
                             | Plug::Sort(_)
+                            | Plug::Row(_)
                             | Plug::Star(_)
                             | Plug::Show(_)
+                            | Plug::Filter(_)
+                            | Plug::CancelScan
+                            | Plug::Install
+                            | Plug::RescanOne
+                            | Plug::ToggleQuarantine
+                            | Plug::RemoveSelected
                     )
             ),
             // A filled effect slot's name opens its window; an empty one's opens the effect menu.
@@ -78,6 +85,7 @@ impl App {
             Action::Palette(p) => {
                 !matches!(p, crate::plugin_palette::PalAct::Search | crate::plugin_palette::PalAct::List)
             }
+            Action::CmdPalette(p) => !matches!(p, crate::command_palette::PalCmd::Query),
             Action::Tapper(t) => *t == crate::tapper::TapAct::Apply,
             Action::Touch(t) => !matches!(t, crate::touch::TouchAct::Note(_)),
             Action::Events(a) => matches!(a, crate::events::EvAct::Tool(_)),
@@ -463,7 +471,9 @@ impl App {
             Some(Action::Settings(views::settings::SAct::Midi(m))) if m.is_value() => return self.midi_page_reset(*m),
             Some(Action::PatternNext) => {
                 self.state.pat_ui.menu_at = Some((x, y));
-                self.state.menu_open = Some(views::menus::PATTERNS);
+                self.state.menu_open = Some(views::menus::PROJECT_MENU);
+                self.state.menu_sub = None;
+                self.state.menu_sel = None;
                 return self.invalidate();
             }
             Some(Action::PatternAdd) => {

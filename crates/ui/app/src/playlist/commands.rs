@@ -822,7 +822,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             Some(m)
         }
         // Run above.
-        Cmd::Pref(..) => None,
+        Cmd::Pref(..) | Cmd::ShortcutPick(..) => None,
         Cmd::Genre(_) => None,
         Cmd::Theme(_) => None,
         Cmd::Template(_) | Cmd::NewTemplate(_) => None,

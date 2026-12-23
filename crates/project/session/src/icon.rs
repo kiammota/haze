@@ -23,6 +23,7 @@ pub enum Icon {
     Cut,
     Mic,
     Help,
+    Settings,
     Save,
     SaveRender,
     Info,

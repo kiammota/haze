@@ -254,6 +254,7 @@ pub(super) fn run_global(
         }
         Cmd::Cpu(c) => ControlFlow::Break(app.cpu_cmd(c)),
         Cmd::Pref(c, i) => ControlFlow::Break(app.pref_choose(c, i)),
+        Cmd::ShortcutPick(row, val) => ControlFlow::Break(app.shortcut_pick(row, val)),
         Cmd::Genre(g) => ControlFlow::Break(app.set_genre(g)),
         Cmd::Theme(c) => ControlFlow::Break(app.theme_cmd(c)),
         Cmd::Template(t) => ControlFlow::Break(app.set_template(&t)),

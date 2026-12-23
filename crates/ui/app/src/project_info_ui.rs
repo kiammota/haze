@@ -317,7 +317,7 @@ mod tests {
 
     fn app() -> App {
         let mut app = App::new(None);
-        app.open_settings(settings::INFO);
+        app.open_project_info();
         app
     }
 

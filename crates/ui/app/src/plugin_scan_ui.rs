@@ -21,6 +21,9 @@ impl App {
 
     /// The built-in plugins plus the last scan's, and the user's choices. False when there is no scan cache yet.
     pub fn load_plugins(&mut self) -> bool {
+        if let Some(root) = db::managed_plugins_dir() {
+            let _ = db::recover_managed_installs(&root);
+        }
         let (owner, scale) = (self.state.session.plugins.owner, self.state.session.plugins.scale);
         self.state.session.plugins = crate::plugins::Plugins::builtins();
         (self.state.session.plugins.owner, self.state.session.plugins.scale) = (owner, scale);
@@ -51,20 +54,35 @@ impl App {
         self.invalidate();
     }
 
+    /// Cancels the active background plugin scan cooperatively without blocking audio or UI.
+    pub fn cancel_scan(&mut self) {
+        self.scan_queued = None;
+        if let Some(sw) = &self.sweep {
+            sw.cancel();
+            self.state.message = Some("Cancelling plugin scan...".into());
+            self.invalidate();
+        }
+    }
+
     /// UI tick: the running scan's progress and results.
     pub fn scan_tick(&mut self) {
         let Some(sw) = &self.sweep else { return };
         let mut done = None;
+        let mut cancelled = false;
         let mut moved = false;
         while let Ok(m) = sw.rx.try_recv() {
             match m {
-                Msg::Progress { done, total, file } => {
+                Msg::Progress { done: d, total, file } => {
                     if let Some(p) = &mut self.state.plugdb.progress {
-                        (p.done, p.total, p.file) = (done, total, file);
+                        (p.done, p.total, p.file) = (d, total, file);
                     }
                     moved = true;
                 }
                 Msg::Done(c) => done = Some(c),
+                Msg::Cancelled(c) => {
+                    done = Some(c);
+                    cancelled = true;
+                }
             }
         }
         let Some(cache) = done else {
@@ -74,22 +92,37 @@ impl App {
             return;
         };
         self.sweep = None;
-        self.apply_scan(cache);
-        if let Some(mode) = self.scan_queued.take() {
+        self.apply_scan(cache, cancelled);
+        if !cancelled && let Some(mode) = self.scan_queued.take() {
             self.start_scan(mode);
         }
     }
 
-    /// A scan ended: its results are kept, the lists updated in place, the hint bar says what changed.
-    fn apply_scan(&mut self, cache: Cache) {
+    /// A scan ended: its results are kept, quarantine updated, lists rebuilt in place, and hint bar reports changes.
+    fn apply_scan(&mut self, cache: Cache, cancelled: bool) {
         let report = db::compare(&self.state.plugdb.cache, &cache);
         cache.save();
         self.state.session.plugins.merge(&cache);
         let db = &mut self.state.plugdb;
+        let mut prefs_dirty = false;
+        for f in &cache.files {
+            if f.status.failed() {
+                prefs_dirty |= db.prefs.quarantine(&f.path);
+            } else if f.status == db::Status::Ok {
+                prefs_dirty |= db.prefs.unquarantine(&f.path);
+            }
+        }
+        if prefs_dirty {
+            db.prefs.save();
+        }
         db.cache = cache;
         db.progress = None;
         db.rebuild(&self.state.session.plugins);
-        self.state.message = Some(report.message());
+        self.state.message = Some(if cancelled {
+            "Plugin scan cancelled (partial results kept)".into()
+        } else {
+            report.message()
+        });
         self.invalidate();
     }
 

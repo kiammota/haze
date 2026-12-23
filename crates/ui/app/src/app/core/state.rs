@@ -51,6 +51,8 @@ pub struct State {
     pub container: crate::container::ContainerUi,
     /// The plugin palette: where it is, what it adds, its search (spec: ui/plugin-menu.md §6).
     pub palette: crate::plugin_palette::PaletteUi,
+    /// Global Command Palette (`Ctrl+Shift+P`).
+    pub cmd_palette: crate::command_palette::CommandPaletteUi,
     pub touch: crate::touch::TouchUi,
     /// The event editor: the control it shows, its view, tool and selection.
     pub events: crate::events::EventsUi,
@@ -97,6 +99,8 @@ pub struct State {
     pub menu_open: Option<usize>,
     /// The open dropdown's submenu, shown as `playlist.popup`: the flat index of its ▸ entry.
     pub menu_sub: Option<usize>,
+    /// Keyboard-highlighted item (flat index) in the currently open menu dropdown.
+    pub menu_sel: Option<usize>,
     /// Piano roll event panel Control menu.
     pub lane_menu: bool,
     /// Settings window (OPTIONS > ... settings, F10 / F11).

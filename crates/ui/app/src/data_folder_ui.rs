@@ -464,7 +464,7 @@ mod tests {
         let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let dir = scratch("page");
         let mut app = App::new(None);
-        app.open_settings(settings::PROJECT);
+        app.open_settings(settings::FILES);
         app.paint(&mut c, None);
         let combo = app
             .hits
@@ -710,7 +710,7 @@ mod tests {
         let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let dir = scratch("rename_ui");
         let mut app = saved_with_folder(&dir, "p");
-        app.open_settings(settings::PROJECT);
+        app.open_settings(settings::FILES);
         app.paint(&mut c, None);
         let r = hit(&app, &Action::Settings(SAct::Button(RENAME))).expect("Rename works");
         click(&mut app, &mut c, r);

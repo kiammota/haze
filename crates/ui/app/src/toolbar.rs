@@ -208,7 +208,7 @@ impl Panel {
             Panel::Snap => (1, 743.0, 834.0),
             Panel::Pattern => (1, 834.0, 967.0),
             Panel::Windows => (1, 967.0, 1136.0),
-            Panel::Tools => (1, 1136.0, 1270.0),
+            Panel::Tools => (1, 1136.0, 1303.0),
             Panel::Space => (0, 0.0, SPACE_W),
             Panel::Flex => (0, 0.0, 0.0),
         }

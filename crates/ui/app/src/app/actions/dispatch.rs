@@ -209,12 +209,24 @@ impl App {
                 s.pat_ui.menu_at = None;
                 s.menu_open = if s.menu_open == Some(i) { None } else { Some(i) };
                 s.menu_sub = None;
+                s.menu_sel = None;
             }
             Action::MenuItem(m, i) => {
                 s.menu_open = None;
+                s.menu_sub = None;
+                s.menu_sel = None;
                 self.menu_item(m, i);
             }
             Action::MenuSub(m, i) => self.open_menu_sub(m, i),
+            Action::OpenSettings => {
+                if self.state.settings.open {
+                    self.state.settings.open = false;
+                } else {
+                    self.open_settings(views::settings::GENERAL);
+                }
+            }
+            Action::CommandPalette => self.toggle_command_palette(),
+            Action::CmdPalette(p) => return self.command_palette_act(p),
             // Show a hidden window, bring a covered one to the front, hide one already in front
             // (spec: ui/channel-rack.md §5).
             Action::ToggleWin(Win::Browser) => {
@@ -240,7 +252,9 @@ impl App {
             Action::PatternPrev => {
                 let at = views::band_rect(s, Rect::new(837.0, 75.0, 0.0, 0.0));
                 s.pat_ui.menu_at = Some((at.x, at.y));
-                s.menu_open = Some(views::menus::PATTERNS);
+                s.menu_open = Some(views::menus::PROJECT_MENU);
+                s.menu_sub = None;
+                s.menu_sel = None;
             }
             Action::PatternNext => self.drag = Some(Drag::PatternBox { y0: self.mouse.1, p0: s.pattern().max(1) }),
             Action::PatternAdd => {

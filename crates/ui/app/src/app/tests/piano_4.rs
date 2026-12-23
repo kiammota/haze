@@ -186,7 +186,7 @@ fn piano_shots() {
 fn open_pattern_in_project_browser() {
     use crate::playlist::{self as pl, Cmd};
     use crate::views::browser::{project_root, rows, section_key, Item, PROJECT_TAB};
-    use views::menus::{item_at, works, MENUS, PATTERNS};
+    use views::menus::{item_at, works, MENUS, PROJECT_MENU};
     use crate::keys::Key;
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -207,13 +207,13 @@ fn open_pattern_in_project_browser() {
         s.browser_open.remove(&project_root());
         s.browser_open.insert(fx.clone());
     };
-    let entry = MENUS[PATTERNS]
+    let entry = MENUS[PROJECT_MENU]
         .cols
         .iter()
         .flat_map(|(_, items)| items.iter())
         .position(|it| it.label == "Open in project browser")
         .unwrap();
-    assert!(works(PATTERNS, item_at(PATTERNS, entry).unwrap()));
+    assert!(works(PROJECT_MENU, item_at(PROJECT_MENU, entry).unwrap()));
     let check = |app: &App, want: &str| {
         let s = &app.state;
         assert!(s.show_browser && s.browser_tab == PROJECT_TAB && s.browser_search.is_empty());
@@ -224,20 +224,20 @@ fn open_pattern_in_project_browser() {
     };
     let drums = |app: &App| rows(&app.state).into_iter().find(|r| r.item == Item::Pattern(2)).map(|r| r.key);
     reset(&mut app);
-    app.menu_item(PATTERNS, entry);
+    app.menu_item(PROJECT_MENU, entry);
     let drums = drums(&app).expect("pattern 2 listed");
     check(&app, &drums);
     // A pattern the section does not list: the section is selected.
     reset(&mut app);
     app.state.set_pattern(7);
-    app.menu_item(PATTERNS, entry);
+    app.menu_item(PROJECT_MENU, entry);
     check(&app, &pats);
-    // Shift+Ctrl+P (the playlist in front keeps it for Performance mode, ui/playlist.md).
+    // Shift+Alt+P (moved from Ctrl+Shift+P which is now Command Palette).
     app.state.set_pattern(2);
     reset(&mut app);
     app.state.z.retain(|&w| w != Win::Playlist);
     app.shift = true;
-    app.key(&Key::Character("P".into()), true, false);
+    app.key(&Key::Character("P".into()), false, true);
     app.shift = false;
     check(&app, &drums);
     // The picker's pattern menu.
@@ -287,7 +287,7 @@ fn pattern_time_signature() {
     use crate::playlist::{self as pl, Cmd, Mark};
     use crate::timesig::{form_open, list_open, SigForm};
     use model::TimeMarker;
-    use views::menus::{item_at, works, MENUS, PATTERNS};
+    use views::menus::{item_at, works, MENUS, PROJECT_MENU};
     use crate::keys::{Key, NamedKey};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
@@ -295,13 +295,13 @@ fn pattern_time_signature() {
     app.state.set_pattern(1);
     app.state.session.project.project_mut_for_test().patterns[0].markers = vec![TimeMarker::new(192, "Mid")];
     app.mark_saved();
-    let entry = MENUS[PATTERNS]
+    let entry = MENUS[PROJECT_MENU]
         .cols
         .iter()
         .flat_map(|(_, items)| items.iter())
         .position(|it| it.label == "Set time signature...")
         .unwrap();
-    assert!(works(PATTERNS, item_at(PATTERNS, entry).unwrap()));
+    assert!(works(PROJECT_MENU, item_at(PROJECT_MENU, entry).unwrap()));
     let popup = views::menus::pattern_popup(0.0, 0.0);
     let item = popup.items.iter().find(|i| i.label == "Set time signature...").expect("in the pattern menu");
     assert!(item.enabled && item.cmd == Cmd::Pattern(crate::patterns::Cmd::TimeSignature));
@@ -321,7 +321,7 @@ fn pattern_time_signature() {
             .cloned()
     };
     // The dialog, at 4/4.
-    app.menu_item(PATTERNS, entry);
+    app.menu_item(PROJECT_MENU, entry);
     assert_eq!(form(&app), Some(SigForm { pattern: 1, num: 4, den: 4, song: None }));
     frame(&mut app, &mut c, None);
     // Numerator: 1..16 under the box, 4 marked; 3 picked.
@@ -388,7 +388,7 @@ fn pattern_time_signature() {
     assert!(!app.modal_open());
     assert_eq!(start(&app), Some(want.clone()));
     // Yes: the marker goes at once and the dialog opens at 4/4; closed with its Ã— it leaves no start marker.
-    app.menu_item(PATTERNS, entry);
+    app.menu_item(PROJECT_MENU, entry);
     app.key(&Key::Character("y".into()), false, false);
     assert_eq!(form(&app), Some(SigForm { pattern: 1, num: 4, den: 4, song: None }));
     assert!(start(&app).is_none());
@@ -399,7 +399,7 @@ fn pattern_time_signature() {
     assert_eq!(app.state.session.project.pattern(1).unwrap().markers, [TimeMarker::new(192, "Mid")]);
     // No marker: straight to the dialog; Enter accepts. Another pattern gets its own.
     app.state.set_pattern(2);
-    app.menu_item(PATTERNS, entry);
+    app.menu_item(PROJECT_MENU, entry);
     assert_eq!(form(&app), Some(SigForm { pattern: 2, num: 4, den: 4, song: None }));
     app.key(&Key::Named(NamedKey::Enter), false, false);
     assert!(!app.modal_open());

@@ -9,8 +9,8 @@ fn add_audio_and_automation_clip_channels() {
     use crate::playlist::{self as pl, PickKind};
     use crate::rack::{Filter, Group};
     use model::{AutoMode, ClipSource};
-    use views::menus::{item_at, ADD_MENU};
-    let entry = |label: &str| (0..).find(|&i| item_at(ADD_MENU, i).is_some_and(|it| it.label == label)).unwrap();
+    use views::menus::{item_at, PLUGINS_MENU};
+    let entry = |label: &str| (0..).find(|&i| item_at(PLUGINS_MENU, i).is_some_and(|it| it.label == label)).unwrap();
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
     // A file's groups: Drums, then Unsorted.
@@ -26,7 +26,7 @@ fn add_audio_and_automation_clip_channels() {
     let names =
         |app: &App| crate::rack::groups(&app.state.session.project).iter().map(|g| g.name.clone()).collect::<Vec<_>>();
     // Audio clip.
-    app.menu_item(ADD_MENU, entry("Audio clip"));
+    app.menu_item(PLUGINS_MENU, entry("Audio clip"));
     let s = &app.state;
     let ch = s.session.project.channels.last().unwrap();
     assert_eq!(
@@ -53,7 +53,7 @@ fn add_audio_and_automation_clip_channels() {
     assert!(app.unsaved());
     // Automation clip.
     app.state.session.pending_open = None;
-    app.menu_item(ADD_MENU, entry("Automation clip"));
+    app.menu_item(PLUGINS_MENU, entry("Automation clip"));
     let s = &app.state;
     let ch = s.session.project.channels.last().unwrap();
     assert_eq!(
@@ -79,7 +79,7 @@ fn add_audio_and_automation_clip_channels() {
     );
     assert_eq!((s.playlist.source, s.playlist.picker), (Some(ClipSource::Channel(6)), PickKind::Automation));
     // Another audio clip: a unique name, the same group.
-    app.menu_item(ADD_MENU, entry("Audio clip"));
+    app.menu_item(PLUGINS_MENU, entry("Audio clip"));
     let s = &app.state;
     assert_eq!(s.session.project.channels[7].name.as_deref(), Some("Audio Clip #2"));
     assert_eq!(
@@ -147,7 +147,7 @@ fn switch_audio_clip_channels_stretch_method() {
     use crate::dialog::DHit;
     use crate::playlist::{self as pl, Cmd, Mark};
     use model::stretch_mode as sm;
-    use views::menus::{CLIPS_ALL_LABEL, CLIPS_SEL_LABEL, MENUS, TOOLS_MENU};
+    use views::menus::{CLIPS_ALL_LABEL, CLIPS_SEL_LABEL, MENUS, PROJECT_MENU};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -194,7 +194,7 @@ fn switch_audio_clip_channels_stretch_method() {
         .collect();
     assert_eq!(stored, [0, -1, -2, 1, 2, 3, 4, 5, 6, 7, 8, 9], "event 215 int 27");
     // TOOLS > Switch all audio clip channels to > Stretch Pro asks first.
-    let entry = MENUS[TOOLS_MENU]
+    let entry = MENUS[PROJECT_MENU]
         .cols
         .iter()
         .flat_map(|(_, items)| items.iter())
@@ -202,9 +202,9 @@ fn switch_audio_clip_channels_stretch_method() {
         .unwrap();
     let pick = |app: &mut App, c: &mut Canvas, label: &str| {
         frame(app, c, None);
-        let tools = hit_rect(app, &Action::Menu(TOOLS_MENU));
+        let tools = hit_rect(app, &Action::Menu(PROJECT_MENU));
         click(app, c, tools);
-        let row = hit_rect(app, &Action::MenuSub(TOOLS_MENU, entry));
+        let row = hit_rect(app, &Action::MenuSub(PROJECT_MENU, entry));
         click(app, c, row);
         let i = app
             .state

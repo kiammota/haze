@@ -382,11 +382,11 @@ fn remove_all_audio_editors_asks_first() {
     assert_eq!(run(&mut a, MCmd::RemoveTeslasNow).as_deref(), Some("Removed 3 audio editors"));
     assert!(teslas(&a.state.session).is_empty());
     assert_eq!(a.state.session.fx_requests.iter().filter(|r| matches!(r, FxReq::Delete { .. })).count(), 3);
-    use crate::views::menus::{item_at, REMOVE_HAZE_WAVES_LABEL, TOOLS_MENU};
+    use crate::views::menus::{item_at, PROJECT_MENU, REMOVE_HAZE_WAVES_LABEL};
     let i = (0..200)
-        .find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == REMOVE_HAZE_WAVES_LABEL))
-        .expect("in TOOLS");
-    a.menu_item(TOOLS_MENU, i);
+        .find(|&i| item_at(PROJECT_MENU, i).is_some_and(|it| it.label == REMOVE_HAZE_WAVES_LABEL))
+        .expect("in PROJECT");
+    a.menu_item(PROJECT_MENU, i);
     assert_eq!(a.state.message.as_deref(), Some("No audio editors in the mixer"));
 }
 
@@ -530,11 +530,11 @@ fn auto_bypass_switches_per_slot_and_for_all() {
     // The instrument rack's options menu runs the same command.
     assert_eq!(find(crate::rack::options_menu(&a.state, 0.0, 0.0)), (true, Cmd::Mixer(MCmd::AutoBypassAll)));
     // TOOLS > Switch auto-bypass for all plugins.
-    use crate::views::menus::{self, MENUS, TOOLS_MENU};
-    let items: Vec<_> = MENUS[TOOLS_MENU].cols.iter().flat_map(|(_, items)| items.iter()).collect();
+    use crate::views::menus::{self, MENUS, PROJECT_MENU};
+    let items: Vec<_> = MENUS[PROJECT_MENU].cols.iter().flat_map(|(_, items)| items.iter()).collect();
     let i = items.iter().position(|it| it.label == AUTO_BYPASS_ALL_LABEL).unwrap();
-    assert!(menus::works(TOOLS_MENU, items[i]));
-    a.menu_item(TOOLS_MENU, i);
+    assert!(menus::works(PROJECT_MENU, items[i]));
+    a.menu_item(PROJECT_MENU, i);
     assert!(!smart(&a, 0) && !smart(&a, 1), "TOOLS: all on, so all off");
 }
 

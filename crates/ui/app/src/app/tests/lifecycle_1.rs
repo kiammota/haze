@@ -368,22 +368,34 @@ fn theme_options_toggle_the_applied_theme() {
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
     let saved = || std::fs::read_to_string(dir.join("current.flstheme")).unwrap_or_default();
     let checks = |app: &App| -> Vec<(&'static str, bool)> {
-        let rows = views::settings::page(THEME, &app.state).into_iter().flat_map(|g| g.rows);
-        rows.filter_map(|r| match r {
-            views::settings::Row::Check(k, v) => Some((k, v)),
-            _ => None,
-        })
-        .collect()
+        fn push(r: &views::settings::Row, out: &mut Vec<(&'static str, bool)>) {
+            match r {
+                views::settings::Row::Check(k, v) => out.push((k, *v)),
+                views::settings::Row::Pair(a, b) => {
+                    push(a, out);
+                    push(b, out);
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for g in views::settings::page(THEME, &app.state) {
+            for r in &g.rows {
+                push(r, &mut out);
+            }
+        }
+        out
     };
     let mut app = App::new(None);
     assert_eq!(app.state.fl_text.as_deref(), None);
-    assert_eq!(checks(&app), [(NOTE_COLORS_CHECK, false)], "only the clip note colours check");
+    assert!(checks(&app).contains(&(NOTE_COLORS_CHECK, false)), "clip note colours off by default");
     // Clip note colours: stored and saved; new clips' channels follow it (`App::clip_colors`); the palette stays.
     app.settings_act(SAct::Check(NOTE_COLORS_CHECK));
     assert!(app.state.fl_theme().override_clips && saved().contains("OverrideClips=1"));
     app.tick();
     assert!(app.clip_colors().note_colors && app.state.session.clip_colors.note_colors);
-    assert_eq!((checks(&app), &app.theme.colors), (vec![(NOTE_COLORS_CHECK, true)], &Palette::default()));
+    assert!(checks(&app).contains(&(NOTE_COLORS_CHECK, true)));
+    assert_eq!(app.theme.colors, Palette::default());
     app.settings_act(SAct::Check(NOTE_COLORS_CHECK));
     assert!(!app.state.fl_theme().override_clips && saved().contains("OverrideClips=0"));
     // An imported theme with Lightmode=0 (a BOM, CRLF lines) draws as with Light mode on; a click on the page

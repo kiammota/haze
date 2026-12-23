@@ -52,6 +52,8 @@ pub enum Action {
     Container(crate::container::CAct),
     /// The plugin palette's controls (spec: ui/plugin-menu.md §6).
     Palette(crate::plugin_palette::PalAct),
+    /// Global Command Palette overlay (`Ctrl+Shift+P`).
+    CmdPalette(crate::command_palette::PalCmd),
     /// The Arpeggiate dialog's buttons, switches and menus (spec: ui/piano-arpeggiate.md).
     Arp(crate::arpeggiate::Act),
     /// The Flam, Flip and Scale levels dialogs' switches and buttons (spec: as `Win::PianoDlg`).
@@ -79,6 +81,10 @@ pub enum Action {
     MenuItem(usize, usize),
     /// A ▸ entry of a menu bar dropdown (menu, flat item index): opens its submenu (`views::menus::submenu`).
     MenuSub(usize, usize),
+    /// Opens or focuses the unified Settings panel (`Ctrl+,`, toolbar gear button).
+    OpenSettings,
+    /// Opens or closes the Command Palette (`Ctrl+Shift+P`).
+    CommandPalette,
     ToggleWin(Win),
     PatternPrev,
     PatternNext,

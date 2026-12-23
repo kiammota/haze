@@ -5,10 +5,12 @@
 //! The plugin manager (Settings > Plugins): search folders, scan options, the format preference and the plugin table.
 // spec: ui/plugin-manager.md §2, §3
 
+use std::path::Path;
+
 use crate::keys::{Key, NamedKey};
 
 use crate::app::App;
-use crate::plugin_db::{self as db, DirKind, Mode};
+use crate::plugin_db::{self as db, DirKind, Mode, RemoveOutcome};
 use crate::views::settings::{self, Plug};
 
 impl App {
@@ -54,7 +56,18 @@ impl App {
                 d.sort = if d.sort.0 == c { (c, !d.sort.1) } else { (c, false) };
                 d.refilter();
             }
-            Plug::Table | Plug::Row(_) => {}
+            Plug::Filter(f) => {
+                let d = &mut self.state.plugdb;
+                d.filter = f;
+                d.top = 0;
+                d.refilter();
+            }
+            Plug::Table => {}
+            Plug::Row(i) => {
+                if i < self.state.plugdb.rows.len() {
+                    self.state.plugdb.selected = Some(i);
+                }
+            }
             Plug::Star(i) | Plug::Show(i) => {
                 let d = &mut self.state.plugdb;
                 let Some(uid) = d.rows.get(i).filter(|r| r.toggles).map(|r| r.uid.clone()) else { return };
@@ -66,6 +79,11 @@ impl App {
                 self.prefs_changed();
             }
             Plug::Find => self.state.plugdb.finding = true,
+            Plug::CancelScan => self.cancel_scan(),
+            Plug::Install => self.install_plugin_dialog(),
+            Plug::RescanOne => self.rescan_selected_plugin(),
+            Plug::ToggleQuarantine => self.toggle_selected_quarantine(),
+            Plug::RemoveSelected => self.remove_selected_plugin(),
         }
         self.invalidate();
     }
@@ -90,6 +108,141 @@ impl App {
         } else {
             format!("{} is searched already", path.display())
         });
+    }
+
+    /// Opens the file picker to install a VST2, VST3 or CLAP plugin into Haze's managed plugin directory.
+    pub fn install_plugin_dialog(&mut self) {
+        use crate::filedlg::{FileDlg, Mode};
+        self.file_dialog(
+            FileDlg::new(
+                Mode::Open,
+                "Install plugin (CLAP, VST3, VST2)",
+                "plugins",
+                crate::dialog::Then::InstallPlugin,
+            )
+            .filter("Supported plugins", &["clap", "vst3", "vst", "so", "dll", "dylib"])
+            .filter("CLAP plugins", &["clap"])
+            .filter("VST3 plugins", &["vst3"])
+            .filter("VST2 plugins", &["so", "dll", "dylib", "vst"]),
+        );
+    }
+
+    /// Installs a plugin file or bundle into Haze's managed plugin directory, rejecting external installers with actionable diagnostics.
+    pub fn install_plugin_path(&mut self, src: &Path) {
+        self.install_plugin_in_dir(src, None);
+    }
+
+    /// Installs `src` either into `dest_root` (when `Some`, for tests) or the user managed plugin directory (`None`).
+    pub fn install_plugin_in_dir(&mut self, src: &Path, dest_root: Option<&Path>) {
+        let res = match dest_root {
+            Some(root) => db::install_plugin_to(src, root, &mut self.state.plugdb.prefs),
+            None => db::install_plugin(src, &mut self.state.plugdb.prefs),
+        };
+        match res {
+            Ok(installed) => {
+                let arch = db::detect_arch(&installed.path, installed.format);
+                self.prefs_changed();
+                let msg = format!(
+                    "Installed {} plugin '{}' ({}) to {}",
+                    db::format_label(installed.format),
+                    installed.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+                    arch,
+                    installed.path.display()
+                );
+                self.state.message = Some(msg.clone());
+                if self.state.settings.open {
+                    self.state.settings.feedback = Some(msg);
+                }
+                self.start_scan(Mode::Changed);
+            }
+            Err(err) => {
+                self.state.message = Some(err.clone());
+                if self.state.settings.open {
+                    self.state.settings.feedback = Some(err);
+                }
+                self.invalidate();
+            }
+        }
+    }
+
+    fn rescan_selected_plugin(&mut self) {
+        let Some(row) = self.state.plugdb.selected_row().cloned() else { return };
+        if row.path.is_empty() {
+            self.state.message = Some("Built-in Haze plugins do not require rescanning".into());
+            return;
+        }
+        let cache_idx = row.cache_idx.or_else(|| {
+            self.state.plugdb.cache.files.iter().position(|f| f.path == row.path)
+        });
+        if let Some(idx) = cache_idx {
+            self.state.message = Some(format!("Rescanning {}...", row.name));
+            self.start_scan(Mode::One(idx));
+        } else {
+            self.state.message = Some(format!("Scanning for {}...", row.file));
+            self.start_scan(Mode::Changed);
+        }
+    }
+
+    fn toggle_selected_quarantine(&mut self) {
+        let Some(row) = self.state.plugdb.selected_row().cloned() else { return };
+        if row.path.is_empty() {
+            self.state.message = Some("Built-in Haze plugins cannot be quarantined".into());
+            return;
+        }
+        let now_q = self.state.plugdb.prefs.toggle_quarantine(&row.path);
+        let msg = if now_q {
+            format!("Quarantined '{}' — skipped in scans and hidden from menus", row.name)
+        } else {
+            format!("Restored '{}' from quarantine — click Rescan to re-probe", row.name)
+        };
+        self.state.message = Some(msg.clone());
+        if self.state.settings.open {
+            self.state.settings.feedback = Some(msg);
+        }
+        self.prefs_changed();
+    }
+
+    fn remove_selected_plugin(&mut self) {
+        let Some(row) = self.state.plugdb.selected_row().cloned() else { return };
+        if row.path.is_empty() {
+            self.state.message = Some("Built-in Haze plugins cannot be removed".into());
+            return;
+        }
+        let path = Path::new(&row.path);
+        let outcome = {
+            let d = &mut self.state.plugdb;
+            db::safe_remove_plugin(path, &mut d.prefs, &mut d.cache)
+        };
+        match outcome {
+            Ok(out) => {
+                self.state.plugdb.cache.save();
+                let same = |a: &Path, b: &Path| {
+                    std::fs::canonicalize(a).ok().zip(std::fs::canonicalize(b).ok()).map_or(a == b, |(x, y)| x == y)
+                };
+                self.state.session.plugins.available.retain(|a| !same(&a.desc.path, path));
+                self.state.session.plugins.effects.retain(|a| !same(&a.desc.path, path));
+                self.prefs_changed();
+                let msg = match out {
+                    RemoveOutcome::DeletedManaged => {
+                        format!("Uninstalled Haze-managed plugin '{}' ({})", row.name, row.path)
+                    }
+                    RemoveOutcome::UnlistedExternal => format!(
+                        "Removed '{}' from Haze's index (external file preserved at {})",
+                        row.name, row.path
+                    ),
+                };
+                self.state.message = Some(msg.clone());
+                if self.state.settings.open {
+                    self.state.settings.feedback = Some(msg);
+                }
+            }
+            Err(err) => {
+                self.state.message = Some(err.clone());
+                if self.state.settings.open {
+                    self.state.settings.feedback = Some(err);
+                }
+            }
+        }
     }
 
     /// Typing into the plugin table's Find box (§2). True when the key was taken.

@@ -17,6 +17,7 @@ impl App {
             Scroll::Settings => s.settings.scroll,
             Scroll::PlugTable => s.plugdb.top as f32 * views::settings::TABLE_ROW_H,
             Scroll::Palette => s.palette.scroll,
+            Scroll::CommandPalette => s.cmd_palette.top as f32 * views::command_palette::ROW_H,
             Scroll::Popup | Scroll::PopupSub => {
                 s.playlist.popup.as_ref().map_or(0.0, |p| p.scroll[usize::from(t == Scroll::PopupSub)] as f32)
             }
@@ -44,6 +45,9 @@ impl App {
             Scroll::Settings => s.settings.scroll = v,
             Scroll::PlugTable => s.plugdb.top = (v / views::settings::TABLE_ROW_H).round() as usize,
             Scroll::Palette => s.palette.scroll = v,
+            Scroll::CommandPalette => {
+                s.cmd_palette.top = (v / views::command_palette::ROW_H).round() as usize;
+            }
             Scroll::Popup | Scroll::PopupSub => {
                 let Some(p) = s.playlist.popup.as_mut() else { return };
                 let (k, col) = (usize::from(t == Scroll::PopupSub), v.round() as usize);
@@ -418,6 +422,13 @@ impl App {
             let s = &self.state;
             let max = (views::settings::content_h(s) - views::settings::page_h(s)).max(0.0);
             self.state.settings.scroll = (self.state.settings.scroll - (dy + dx) * 63.0).min(max).max(0.0);
+            return None;
+        }
+        if matches!(
+            area,
+            Some(Action::CmdPalette(crate::command_palette::PalCmd::Row(_)) | Action::Scrollbar(Scroll::CommandPalette))
+        ) {
+            self.command_palette_wheel(dy + dx);
             return None;
         }
         if matches!(

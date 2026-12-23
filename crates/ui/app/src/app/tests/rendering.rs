@@ -83,10 +83,10 @@ fn faint_text_is_warned_and_fixed() {
 fn animations_combo_picks_a_level() {
     use crate::anim::Level;
     use crate::playlist::Mark;
-    use crate::views::settings::{ANIMATIONS, GENERAL, SAct};
+    use crate::views::settings::{ANIMATIONS, APPEARANCE, SAct};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
-    app.open_settings(GENERAL);
+    app.open_settings(APPEARANCE);
     frame(&mut app, &mut c, None);
     assert_eq!(crate::anim::level(), Level::Playful, "the default");
     for (choice, want, swing) in [
@@ -435,7 +435,7 @@ fn moved_panels_paint_the_same() {
 #[test]
 fn header_shot() {
     use crate::views::toolbar::Switch;
-    use views::menus::{ADD_MENU, MENUS, PATTERNS, VIEW};
+    use views::menus::{MENUS, PLUGINS_MENU, PROJECT_MENU, VIEW};
     let Some(out) = std::env::var_os("OS_HEADER_SHOT") else { return };
     let out = std::path::PathBuf::from(out);
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -500,19 +500,19 @@ fn header_shot() {
     save(&mut app, &mut c, "07_clock_menu");
     app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
     app.state.clock = Default::default();
-    // ADD and PATTERNS menus.
+    // PLUGINS and PROJECT menus.
     frame(&mut app, &mut c, None);
-    let add = hit_rect(&app, &Action::Menu(ADD_MENU));
+    let add = hit_rect(&app, &Action::Menu(PLUGINS_MENU));
     click(&mut app, &mut c, add);
     save(&mut app, &mut c, "08_add_menu");
     app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
     frame(&mut app, &mut c, None);
-    let pats = hit_rect(&app, &Action::Menu(PATTERNS));
+    let pats = hit_rect(&app, &Action::Menu(PROJECT_MENU));
     click(&mut app, &mut c, pats);
     save(&mut app, &mut c, "09_patterns_menu");
     app.key(&crate::keys::Key::Named(crate::keys::NamedKey::Escape), false, false);
     // The time signature dialog, then 3/8 in the piano roll.
-    app.menu_item(PATTERNS, entry(PATTERNS, "Set time signature..."));
+    app.menu_item(PROJECT_MENU, entry(PROJECT_MENU, "Set time signature..."));
     save(&mut app, &mut c, "10_timesig_dialog");
     app.state.dialogs.clear();
     crate::timesig::set_start(&mut app.state, 1, 3, 8);
@@ -521,12 +521,12 @@ fn header_shot() {
     app.act(Action::ShowMax(Win::Playlist));
     save(&mut app, &mut c, "11b_playlist_3_8");
     // Split by channel, then the playlist.
-    app.menu_item(PATTERNS, entry(PATTERNS, "Split by instrument"));
+    app.menu_item(PROJECT_MENU, entry(PROJECT_MENU, "Split by instrument"));
     save(&mut app, &mut c, "12_split_playlist");
-    // ADD > Automation clip and Audio clip.
-    app.menu_item(ADD_MENU, entry(ADD_MENU, "Automation clip"));
+    // PLUGINS > Automation clip and Audio clip.
+    app.menu_item(PLUGINS_MENU, entry(PLUGINS_MENU, "Automation clip"));
     save(&mut app, &mut c, "13_automation_clip");
-    app.menu_item(ADD_MENU, entry(ADD_MENU, "Audio clip"));
+    app.menu_item(PLUGINS_MENU, entry(PLUGINS_MENU, "Audio clip"));
     save(&mut app, &mut c, "14_audio_clip");
     // The channel rack with pattern 1 in 3/8 (ui/channel-rack.md Â§23): lit to its length, grouped by the project's
     // beat; its mini roll over the pattern's bars; then the same in a 6/8 project.

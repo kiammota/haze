@@ -9,13 +9,16 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use host::{Descriptor, Format, Kind};
 use serde::{Deserialize, Serialize};
 
 use crate::plugins::Available;
+
+mod install;
+pub use install::*;
 
 /// The format listed when a plugin is found in several (spec: ui/plugin-manager.md §3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +78,12 @@ pub struct Prefs {
     /// Plugin uids (`format:id`).
     pub favorites: Vec<String>,
     pub hidden: Vec<String>,
+    /// Exact paths installed/managed directly by Haze (safe for disk removal).
+    #[serde(default)]
+    pub managed: Vec<String>,
+    /// Plugin file path keys quarantined due to scan/load failures or manual isolation.
+    #[serde(default)]
+    pub quarantined: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -90,6 +99,8 @@ impl Default for Prefs {
             standard_off: Vec::new(),
             favorites: Vec::new(),
             hidden: Vec::new(),
+            managed: Vec::new(),
+            quarantined: Vec::new(),
         }
     }
 }
@@ -100,12 +111,33 @@ const CACHE_FILE: &str = "plugin_cache.json";
 const SCAN_VERSION: u32 = 3;
 
 /// Reads a JSON file from the user folder (nothing under test: tests never see the user's files).
+fn read_json_at<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes)
+        .map_err(|e| eprintln!("haze: {}: {e}", path.display()))
+        .ok()
+}
+
+fn write_json_at<T: Serialize>(path: &Path, v: &T) {
+    if let Some(d) = path.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let tmp = path.with_extension("json.tmp");
+    match serde_json::to_vec_pretty(v) {
+        Ok(text) if std::fs::write(&tmp, &text).is_ok() => {
+            if let Err(e) = std::fs::rename(&tmp, path) {
+                eprintln!("haze: {}: {e}", path.display());
+            }
+        }
+        _ => eprintln!("haze: could not write {}", path.display()),
+    }
+}
+
 fn read_json<T: for<'de> Deserialize<'de>>(name: &str) -> Option<T> {
     if cfg!(any(test, feature = "test-util")) {
         return None;
     }
-    let bytes = std::fs::read(paths::user_file(name)?).ok()?;
-    serde_json::from_slice(&bytes).map_err(|e| eprintln!("haze: {name}: {e}")).ok()
+    read_json_at(&paths::user_file(name)?)
 }
 
 /// Writes a JSON file into the user folder through a temporary file, so a failed write keeps the old one.
@@ -114,18 +146,7 @@ fn write_json<T: Serialize>(name: &str, v: &T) {
         return;
     }
     let Some(p) = paths::user_file(name) else { return };
-    if let Some(d) = p.parent() {
-        let _ = std::fs::create_dir_all(d);
-    }
-    let tmp = p.with_extension("json.tmp");
-    match serde_json::to_vec_pretty(v) {
-        Ok(text) if std::fs::write(&tmp, &text).is_ok() => {
-            if let Err(e) = std::fs::rename(&tmp, &p) {
-                eprintln!("haze: {name}: {e}");
-            }
-        }
-        _ => eprintln!("haze: could not write {name}"),
-    }
+    write_json_at(&p, v);
 }
 
 impl Prefs {
@@ -135,6 +156,16 @@ impl Prefs {
 
     pub fn save(&self) {
         write_json(PREFS_FILE, self);
+    }
+
+    /// Loads `plugins.json` from an explicit directory (used for restart persistence verification).
+    pub fn load_from_dir(dir: &Path) -> Prefs {
+        read_json_at(&dir.join(PREFS_FILE)).unwrap_or_default()
+    }
+
+    /// Atomically writes `plugins.json` into an explicit directory.
+    pub fn save_to_dir(&self, dir: &Path) {
+        write_json_at(&dir.join(PREFS_FILE), self);
     }
 
     pub fn is_favorite(&self, uid: &str) -> bool {
@@ -153,6 +184,51 @@ impl Prefs {
     /// Shows or hides plugin `uid` in the plugin menus.
     pub fn toggle_hidden(&mut self, uid: &str) {
         toggle(&mut self.hidden, uid);
+    }
+
+    pub fn is_quarantined(&self, path: &str) -> bool {
+        let key = path_key(Path::new(path));
+        self.quarantined.iter().any(|p| path_key(Path::new(p)) == key)
+    }
+
+    pub fn quarantine(&mut self, path: &str) -> bool {
+        if path.is_empty() || self.is_quarantined(path) {
+            return false;
+        }
+        self.quarantined.push(path.to_string());
+        true
+    }
+
+    pub fn unquarantine(&mut self, path: &str) -> bool {
+        let key = path_key(Path::new(path));
+        let before = self.quarantined.len();
+        self.quarantined.retain(|p| path_key(Path::new(p)) != key);
+        self.quarantined.len() != before
+    }
+
+    pub fn toggle_quarantine(&mut self, path: &str) -> bool {
+        if self.is_quarantined(path) {
+            self.unquarantine(path);
+            false
+        } else {
+            self.quarantine(path)
+        }
+    }
+
+    pub fn is_managed(&self, path: &Path) -> bool {
+        let key = path_key(path);
+        self.managed.iter().any(|p| path_key(Path::new(p)) == key)
+    }
+
+    pub fn mark_managed(&mut self, path: &Path) {
+        if !self.is_managed(path) {
+            self.managed.push(path.to_string_lossy().into_owned());
+        }
+    }
+
+    pub fn unmark_managed(&mut self, path: &Path) {
+        let key = path_key(path);
+        self.managed.retain(|p| path_key(Path::new(p)) != key);
     }
 
     /// Adds search folder `path` (on); false when it is listed already (added or standard).
@@ -296,11 +372,19 @@ fn kind_label(k: Kind) -> &'static str {
     }
 }
 
+impl Default for Status {
+    fn default() -> Self {
+        Status::Ok
+    }
+}
+
 /// One scanned file (§5).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct FileScan {
     pub path: String,
     pub format: String,
+    #[serde(default)]
+    pub arch: String,
     #[serde(default)]
     pub size: u64,
     /// Nanoseconds since 1970. The cache version changes if the timestamp unit changes.
@@ -314,12 +398,18 @@ pub struct FileScan {
 }
 
 /// The scan results: `plugin_cache.json` (§5).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cache {
     #[serde(default)]
     pub version: u32,
     #[serde(default)]
     pub files: Vec<FileScan>,
+}
+
+impl Default for Cache {
+    fn default() -> Self {
+        Cache { version: SCAN_VERSION, files: Vec::new() }
+    }
 }
 
 impl FileScan {
@@ -336,6 +426,14 @@ impl Cache {
 
     pub fn save(&self) {
         write_json(CACHE_FILE, self);
+    }
+
+    pub fn load_from_dir(dir: &Path) -> Option<Cache> {
+        read_json_at::<Cache>(&dir.join(CACHE_FILE)).filter(|cache| cache.version == SCAN_VERSION)
+    }
+
+    pub fn save_to_dir(&self, dir: &Path) {
+        write_json_at(&dir.join(CACHE_FILE), self);
     }
 
     /// Unique instruments and effects found.
@@ -405,6 +503,11 @@ pub fn search_dirs(p: &Prefs) -> Vec<SearchDir> {
         }
     }
     v.extend(p.folders.iter().map(|f| SearchDir { path: PathBuf::from(&f.path), kind: DirKind::Added, on: f.on }));
+    if let Some(managed) = managed_plugins_dir().filter(|d| d.exists()) {
+        if !v.iter().any(|d| same_path(&d.path, &managed)) {
+            v.push(SearchDir { path: managed, kind: DirKind::Added, on: true });
+        }
+    }
     v
 }
 
@@ -489,6 +592,9 @@ fn walk(
     let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
     entries.sort_by_key(|p| path_key(p));
     for p in entries {
+        if install::is_staging_entry(&p) {
+            continue;
+        }
         let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase());
         let format = match ext.as_deref() {
             Some("clap") if formats.clap && clap::is_plugin(&p) => Some(Format::Clap),
@@ -590,13 +696,32 @@ pub fn sweep(
     scan: &(dyn Fn(&Path, Format) -> Scanned + Sync),
     progress: &(dyn Fn(usize, usize, &Path) + Sync),
 ) -> Cache {
+    sweep_cancellable(found, old, mode, rescan_errors, workers, None, &[], scan, progress).0
+}
+
+/// Scans `found` incrementally with optional cooperative cancellation and quarantine skipping.
+/// Returns `(cache, was_cancelled)`.
+#[allow(clippy::too_many_arguments)]
+pub fn sweep_cancellable(
+    found: &[Found],
+    old: &Cache,
+    mode: Mode,
+    rescan_errors: bool,
+    workers: usize,
+    cancel: Option<&AtomicBool>,
+    quarantined: &[String],
+    scan: &(dyn Fn(&Path, Format) -> Scanned + Sync),
+    progress: &(dyn Fn(usize, usize, &Path) + Sync),
+) -> (Cache, bool) {
     let old_by: HashMap<(String, &str), &FileScan> =
         old.files.iter().map(|f| ((path_key(Path::new(&f.path)), f.format.as_str()), f)).collect();
+    let qkeys: HashSet<String> = quarantined.iter().map(|p| path_key(Path::new(p))).collect();
     let mut files: Vec<Option<FileScan>> = vec![None; found.len()];
     let mut todo = Vec::new();
     for (i, f) in found.iter().enumerate() {
         let (size, modified) = stamp(&f.path, f.format);
-        let prev = old_by.get(&(path_key(&f.path), f.format.as_str()));
+        let pkey = path_key(&f.path);
+        let prev = old_by.get(&(pkey.clone(), f.format.as_str()));
         let selected = match mode {
             Mode::All => true,
             Mode::Changed => false,
@@ -605,13 +730,36 @@ pub fn sweep(
                 .get(index)
                 .is_some_and(|p| same_path(Path::new(&p.path), &f.path) && p.format == f.format.as_str()),
         };
+        let is_quarantined = qkeys.contains(&pkey);
         match prev {
             Some(p)
                 if !selected
                     && (mode != Mode::Changed
-                        || (p.size == size && p.modified == modified && !(p.has_errors() && rescan_errors))) =>
+                        || (p.size == size
+                            && p.modified == modified
+                            && !(p.has_errors() && rescan_errors && !is_quarantined))) =>
             {
-                files[i] = Some((*p).clone());
+                let mut cloned = (*p).clone();
+                if cloned.arch.is_empty() {
+                    cloned.arch = detect_arch(&f.path, f.format);
+                }
+                files[i] = Some(cloned);
+            }
+            _ if mode == Mode::Changed && is_quarantined && !rescan_errors => {
+                if let Some(p) = prev {
+                    files[i] = Some((*p).clone());
+                } else {
+                    files[i] = Some(FileScan {
+                        path: f.path.to_string_lossy().into_owned(),
+                        format: f.format.as_str().into(),
+                        arch: detect_arch(&f.path, f.format),
+                        size,
+                        modified,
+                        status: Status::Error,
+                        error: "Quarantined after previous failure (use Rescan to retry)".into(),
+                        plugins: Vec::new(),
+                    });
+                }
             }
             _ => todo.push((i, size, modified)),
         }
@@ -619,15 +767,24 @@ pub fn sweep(
     let total = todo.len();
     let next = AtomicUsize::new(0);
     let results = Mutex::new(files);
+    let cancelled = AtomicBool::new(false);
     std::thread::scope(|sc| {
         for _ in 0..workers.max(1).min(total) {
             sc.spawn(|| {
                 loop {
+                    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                        cancelled.store(true, Ordering::Relaxed);
+                        break;
+                    }
                     let k = next.fetch_add(1, Ordering::Relaxed);
                     let Some(&(i, size, modified)) = todo.get(k) else { break };
                     let f = &found[i];
                     progress(k + 1, total, &f.path);
                     let r = scan(&f.path, f.format);
+                    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                        cancelled.store(true, Ordering::Relaxed);
+                        break;
+                    }
                     let status = if r.status == Status::Ok && !r.plugins.iter().any(Record::usable) {
                         Status::Empty
                     } else {
@@ -636,6 +793,7 @@ pub fn sweep(
                     let fs = FileScan {
                         path: f.path.to_string_lossy().into_owned(),
                         format: f.format.as_str().into(),
+                        arch: detect_arch(&f.path, f.format),
                         size,
                         modified,
                         status,
@@ -649,7 +807,18 @@ pub fn sweep(
             });
         }
     });
-    Cache { version: SCAN_VERSION, files: results.into_inner().unwrap_or_default().into_iter().flatten().collect() }
+    let was_cancelled = cancelled.load(Ordering::Relaxed) || cancel.is_some_and(|c| c.load(Ordering::Relaxed));
+    let mut final_vec = results.into_inner().unwrap_or_default();
+    if was_cancelled {
+        for (i, slot) in final_vec.iter_mut().enumerate() {
+            if slot.is_none()
+                && let Some(prev) = old_by.get(&(path_key(&found[i].path), found[i].format.as_str()))
+            {
+                *slot = Some((*prev).clone());
+            }
+        }
+    }
+    (Cache { version: SCAN_VERSION, files: final_vec.into_iter().flatten().collect() }, was_cancelled)
 }
 
 /// What changed between two scans (§4 "Results").
@@ -942,8 +1111,45 @@ impl Col {
     }
 }
 
+/// Quick filter tabs in the Plugin Manager table.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Filter {
+    #[default]
+    All,
+    Instruments,
+    Effects,
+    Favorites,
+    Quarantined,
+    Duplicates,
+    Incompatible,
+}
+
+impl Filter {
+    pub const ALL: [Filter; 7] = [
+        Filter::All,
+        Filter::Instruments,
+        Filter::Effects,
+        Filter::Favorites,
+        Filter::Quarantined,
+        Filter::Duplicates,
+        Filter::Incompatible,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Filter::All => "All",
+            Filter::Instruments => "Instruments",
+            Filter::Effects => "Effects",
+            Filter::Favorites => "Favorites",
+            Filter::Quarantined => "Quarantined",
+            Filter::Duplicates => "Duplicates",
+            Filter::Incompatible => "Incompatible",
+        }
+    }
+}
+
 /// One row of the plugin table.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TableRow {
     /// Empty for a file that failed (no ★ / Show).
     pub uid: String,
@@ -951,6 +1157,9 @@ pub struct TableRow {
     pub format: &'static str,
     pub kind: &'static str,
     pub vendor: String,
+    pub version: String,
+    pub arch: String,
+    pub isolation: &'static str,
     pub status: String,
     /// File name; `path` is the whole path (the hint).
     pub file: String,
@@ -963,14 +1172,29 @@ pub struct TableRow {
     pub dim: bool,
     /// Has ★ and Show (instruments and effects).
     pub toggles: bool,
+    pub quarantined: bool,
+    pub duplicate: bool,
+    pub incompatible: bool,
+    pub missing: bool,
+    pub managed: bool,
+    pub cache_idx: Option<usize>,
 }
 
 fn file_name(path: &str) -> String {
     Path::new(path).file_name().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// Every row of the plugin table: the plugins of `available` and `effects` (built-in and found), then the files that
-/// gave no plugin and the plugins of other kinds from the cache.
+fn isolation_label(format: Format, builtin: bool) -> &'static str {
+    if builtin {
+        "In-process (built-in)"
+    } else if format == Format::Clap && !std::env::var_os("HAZE_CLAP_IN_PROCESS").is_some_and(|v| v == "1") {
+        "Out-of-process (isolated)"
+    } else {
+        "In-process (sandboxed scan)"
+    }
+}
+
+/// Every row of the plugin table: built-in and scanned plugins, missing entries, then failed/empty/incompatible files.
 pub fn table(
     available: &[Available],
     effects: &[Available],
@@ -979,50 +1203,103 @@ pub fn table(
     missing: &HashSet<String>,
 ) -> Vec<TableRow> {
     let mut rows = Vec::new();
-    let warnings: HashMap<(&str, &str), &str> = cache
-        .files
-        .iter()
-        .filter(|f| f.status == Status::Ok && !f.error.is_empty())
-        .map(|f| ((f.path.as_str(), f.format.as_str()), f.error.as_str()))
-        .collect();
+    let cache_meta: HashMap<(&str, &str), (usize, &FileScan)> =
+        cache.files.iter().enumerate().map(|(idx, f)| ((f.path.as_str(), f.format.as_str()), (idx, f))).collect();
+    // Count base-name occurrences across live instruments and effects for duplicate identification.
+    let count_dups = |list: &[Available]| -> Vec<bool> {
+        list.iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let bi = base_name(&a.desc.name);
+                list.iter().enumerate().any(|(j, b)| {
+                    j != i
+                        && base_name(&b.desc.name) == bi
+                        && vendors_match(&a.desc.vendor, &b.desc.vendor)
+                        && !missing.contains(&a.desc.uid())
+                        && !missing.contains(&b.desc.uid())
+                })
+            })
+            .collect()
+    };
     for (list, kind) in [(available, Kind::Instrument), (effects, Kind::Effect)] {
         let into = combined_into(list, prefs, missing);
+        let dups = count_dups(list);
         for (i, a) in list.iter().enumerate() {
             let d = &a.desc;
             let uid = d.uid();
-            if missing.contains(&uid) {
-                continue;
-            }
+            let is_missing = missing.contains(&uid);
             let builtin = crate::project_plugins::is_builtin(d);
             let path = d.path.to_string_lossy().into_owned();
-            let mut note = into[i]
-                .map(|j| format!("Listed as {} ({})", list[j].desc.name, format_label(list[j].desc.format)))
-                .unwrap_or_default();
-            if let Some(warning) = warnings.get(&(path.as_str(), d.format.as_str())) {
+            let meta = cache_meta.get(&(path.as_str(), d.format.as_str()));
+            let arch = if builtin {
+                "built in".to_string()
+            } else {
+                meta.map(|(_, f)| f.arch.clone())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| detect_arch(&d.path, d.format))
+            };
+            let quarantined = !builtin && prefs.is_quarantined(&path);
+            let mut note = if is_missing {
+                "Plugin file is missing on disk".into()
+            } else {
+                into[i]
+                    .map(|j| format!("Listed as {} ({})", list[j].desc.name, format_label(list[j].desc.format)))
+                    .unwrap_or_default()
+            };
+            if let Some((_, fs)) = meta
+                && fs.status == Status::Ok
+                && !fs.error.is_empty()
+            {
                 if !note.is_empty() {
                     note.push_str(". ");
                 }
-                note.push_str(warning);
+                note.push_str(&fs.error);
             }
+            let status = if is_missing {
+                "missing"
+            } else if quarantined {
+                "quarantined"
+            } else if builtin {
+                "built in"
+            } else {
+                "ok"
+            };
             rows.push(TableRow {
                 name: d.name.clone(),
                 format: format_label(d.format),
                 kind: kind_label(kind),
                 vendor: if builtin { BUILTIN_VENDOR.into() } else { d.vendor.clone() },
-                status: if builtin { "built in".into() } else { "ok".into() },
+                version: if builtin { "built in".into() } else { d.version.clone() },
+                arch,
+                isolation: isolation_label(d.format, builtin),
+                status: status.into(),
                 file: if builtin { "(built in)".into() } else { file_name(&path) },
-                path: if builtin { String::new() } else { path },
+                path: if builtin { String::new() } else { path.clone() },
                 note,
                 favorite: prefs.is_favorite(&uid),
-                shown: !prefs.is_hidden(&uid),
-                dim: into[i].is_some(),
-                toggles: true,
+                shown: !prefs.is_hidden(&uid) && !is_missing,
+                dim: into[i].is_some() || is_missing,
+                toggles: !is_missing,
+                quarantined,
+                duplicate: dups[i] || into[i].is_some(),
+                incompatible: false,
+                missing: is_missing,
+                managed: !builtin && prefs.is_managed(&d.path),
+                cache_idx: meta.map(|(idx, _)| *idx),
                 uid,
             });
         }
     }
-    for f in &cache.files {
-        let format = Format::parse(&f.format).map_or("?", format_label);
+    for (idx, f) in cache.files.iter().enumerate() {
+        let parsed_format = Format::parse(&f.format);
+        let format = parsed_format.map_or("?", format_label);
+        let arch = if !f.arch.is_empty() {
+            f.arch.clone()
+        } else {
+            parsed_format.map_or_else(String::new, |fmt| detect_arch(Path::new(&f.path), fmt))
+        };
+        let quarantined = prefs.is_quarantined(&f.path) || f.status.failed();
+        let managed = prefs.is_managed(Path::new(&f.path));
         if f.status == Status::Ok {
             for r in f.plugins.iter().filter(|r| !r.usable()) {
                 rows.push(TableRow {
@@ -1031,7 +1308,10 @@ pub fn table(
                     format,
                     kind: kind_label(Kind::Other),
                     vendor: r.vendor.clone(),
-                    status: "ok".into(),
+                    version: r.version.clone(),
+                    arch: arch.clone(),
+                    isolation: parsed_format.map_or("External", |fmt| isolation_label(fmt, false)),
+                    status: if quarantined { "quarantined".into() } else { "ok".into() },
                     file: file_name(&f.path),
                     path: f.path.clone(),
                     note: "Not an instrument or an effect: not listed".into(),
@@ -1039,17 +1319,27 @@ pub fn table(
                     shown: false,
                     dim: true,
                     toggles: false,
+                    quarantined,
+                    duplicate: false,
+                    incompatible: false,
+                    missing: false,
+                    managed,
+                    cache_idx: Some(idx),
                 });
             }
             continue;
         }
+        let status_txt = f.status.text();
         rows.push(TableRow {
             uid: String::new(),
             name: Path::new(&f.path).file_stem().map_or_else(|| f.path.clone(), |s| s.to_string_lossy().into_owned()),
             format,
             kind: "-",
             vendor: String::new(),
-            status: f.status.text().into(),
+            version: String::new(),
+            arch,
+            isolation: parsed_format.map_or("External", |fmt| isolation_label(fmt, false)),
+            status: status_txt.into(),
             file: file_name(&f.path),
             path: f.path.clone(),
             note: f.error.clone(),
@@ -1057,6 +1347,12 @@ pub fn table(
             shown: false,
             dim: f.status == Status::Unsupported,
             toggles: false,
+            quarantined,
+            duplicate: false,
+            incompatible: f.status == Status::Unsupported,
+            missing: false,
+            managed,
+            cache_idx: Some(idx),
         });
     }
     rows
@@ -1064,12 +1360,28 @@ pub fn table(
 
 /// The rows whose name, vendor or file contain `find` (any case), sorted by `col` (`rev`: reversed), then by name.
 pub fn sort_filter(rows: &[TableRow], col: Col, rev: bool, find: &str) -> Vec<TableRow> {
+    sort_filter_with(rows, col, rev, find, Filter::All)
+}
+
+/// Filters `rows` by `filter` pill and `find` query, then sorts by `col` (`rev`: reversed).
+pub fn sort_filter_with(rows: &[TableRow], col: Col, rev: bool, find: &str, filter: Filter) -> Vec<TableRow> {
     let find = find.trim().to_lowercase();
     let mut v: Vec<TableRow> = rows
         .iter()
+        .filter(|r| match filter {
+            Filter::All => true,
+            Filter::Instruments => r.kind == "Instrument",
+            Filter::Effects => r.kind == "Effect",
+            Filter::Favorites => r.favorite,
+            Filter::Quarantined => r.quarantined,
+            Filter::Duplicates => r.duplicate,
+            Filter::Incompatible => r.incompatible || r.missing,
+        })
         .filter(|r| {
             find.is_empty()
-                || [&r.name, &r.vendor, &r.file].iter().any(|s| s.to_lowercase().contains(&find))
+                || [&r.name, &r.vendor, &r.file, &r.note, &r.status, &r.arch]
+                    .iter()
+                    .any(|s| s.to_lowercase().contains(&find))
                 || crate::project_plugins::display_name(&r.name).to_lowercase().contains(&find)
                 || crate::project_plugins::display_name(&r.vendor).to_lowercase().contains(&find)
         })
@@ -1114,11 +1426,14 @@ pub struct Db {
     pub all_rows: Vec<TableRow>,
     pub rows: Vec<TableRow>,
     pub sort: (Col, bool),
+    pub filter: Filter,
     pub find: String,
     /// Typing goes into the Find box.
     pub finding: bool,
     /// First table row shown.
     pub top: usize,
+    /// Currently selected row index in `rows` for the detail inspector.
+    pub selected: Option<usize>,
     /// While a scan runs.
     pub progress: Option<Progress>,
 }
@@ -1132,9 +1447,11 @@ impl Default for Db {
             all_rows: Vec::new(),
             rows: Vec::new(),
             sort: (Col::Name, false),
+            filter: Filter::All,
             find: String::new(),
             finding: false,
             top: 0,
+            selected: None,
             progress: None,
         }
     }
@@ -1148,10 +1465,35 @@ impl Db {
         self.refilter();
     }
 
-    /// Re-sorts and re-filters the table (sort column, Find text).
+    /// Re-sorts and re-filters the table (sort column, filter pill, Find text).
     pub fn refilter(&mut self) {
-        self.rows = sort_filter(&self.all_rows, self.sort.0, self.sort.1, &self.find);
+        let sel_key = self.selected_row().map(|r| (r.path.clone(), r.uid.clone(), r.name.clone()));
+        self.rows = sort_filter_with(&self.all_rows, self.sort.0, self.sort.1, &self.find, self.filter);
         self.top = self.top.min(self.rows.len().saturating_sub(1));
+        self.selected = sel_key.and_then(|(p, u, n)| {
+            self.rows.iter().position(|r| r.path == p && r.uid == u && r.name == n)
+        });
+    }
+
+    /// Currently selected table row, if any.
+    pub fn selected_row(&self) -> Option<&TableRow> {
+        self.selected.and_then(|i| self.rows.get(i))
+    }
+
+    /// Item count for each `Filter` pill across `all_rows`.
+    pub fn filter_count(&self, f: Filter) -> usize {
+        self.all_rows
+            .iter()
+            .filter(|r| match f {
+                Filter::All => true,
+                Filter::Instruments => r.kind == "Instrument",
+                Filter::Effects => r.kind == "Effect",
+                Filter::Favorites => r.favorite,
+                Filter::Quarantined => r.quarantined,
+                Filter::Duplicates => r.duplicate,
+                Filter::Incompatible => r.incompatible || r.missing,
+            })
+            .count()
     }
 
     /// The Scanning group's status line (§2).
@@ -1640,6 +1982,7 @@ mod tests {
                 status: Status::Timeout,
                 error: "x".into(),
                 plugins: vec![],
+                ..FileScan::default()
             }],
         };
         let text = serde_json::to_string(&c).unwrap();
@@ -1682,6 +2025,7 @@ mod tests {
                 status: Status::Error,
                 error: "no factory".into(),
                 plugins: vec![],
+                ..FileScan::default()
             }],
         };
         let rows = table(&gens, &[], &cache, &prefs, &HashSet::new());
@@ -1693,8 +2037,8 @@ mod tests {
         let found = sort_filter(&rows, Col::Name, true, "BROK");
         assert_eq!(found.len(), 1);
         assert_eq!(
-            (found[0].status.as_str(), found[0].note.as_str(), found[0].toggles),
-            ("error", "no factory", false)
+            (found[0].status.as_str(), found[0].note.as_str(), found[0].toggles, found[0].quarantined),
+            ("error", "no factory", false, true)
         );
     }
 }

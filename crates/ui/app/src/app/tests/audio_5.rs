@@ -30,7 +30,7 @@ fn midi_shot() {
     app.state.midi.curve = None;
     app.invalidate();
     frame(&mut app, &mut c, None);
-    let r = hit_rect(&app, &Action::Menu(crate::views::menus::OPTIONS_MENU));
+    let r = hit_rect(&app, &Action::Menu(crate::views::menus::PROJECT_MENU));
     click(&mut app, &mut c, r);
     c.pixmap.save_png(out.join("04_options_menu.png")).unwrap();
     app.state.menu_open = None;

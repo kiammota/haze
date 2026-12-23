@@ -54,6 +54,7 @@ pub(crate) enum Kind {
     ChannelState,
     Preset,
     Theme,
+    PluginPackage,
     Unsupported,
 }
 
@@ -299,6 +300,10 @@ impl Default for Imports {
 /// misleading extension: a WAV renamed to `.bin` is still audio, while a text file renamed to `.wav` is only a
 /// candidate and must still pass the real decoder before it is imported.
 pub(crate) fn classify(path: &Path) -> Kind {
+    if !matches!(crate::plugin_db::classify_install_source(path), crate::plugin_db::InstallClassification::Unsupported(_))
+    {
+        return Kind::PluginPackage;
+    }
     if path.is_dir() {
         return Kind::Directory;
     }

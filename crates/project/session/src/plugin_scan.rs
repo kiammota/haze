@@ -9,7 +9,8 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use host::Format;
@@ -121,8 +122,15 @@ fn parse(line: &str) -> Scanned {
     Scanned::failed(if v["crashed"].as_bool() == Some(true) { Status::Crashed } else { Status::Error }, error)
 }
 
-/// Scans file `path` in a scanner process (§4).
+/// Scans file `path` in a scanner process (§4), polling `cancel` if provided so cancellation kills active processes cleanly.
 pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
+    scan_in_child_cancellable(path, format, None)
+}
+
+pub fn scan_in_child_cancellable(path: &Path, format: Format, cancel: Option<&AtomicBool>) -> Scanned {
+    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Scanned::failed(Status::Error, "Scan cancelled");
+    }
     let Ok(exe) = std::env::current_exe() else { return Scanned::failed(Status::Error, "no scanner program") };
     let mut cmd = std::process::Command::new(exe);
     cmd.arg(ARG)
@@ -154,14 +162,24 @@ pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
             }
         });
     }
-    let line = match rx.recv_timeout(TIMEOUT) {
-        Ok(l) => Some(l),
-        Err(mpsc::RecvTimeoutError::Timeout) => {
+    let deadline = Instant::now() + TIMEOUT;
+    let line = loop {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
             let _ = child.kill();
             let _ = child.wait();
-            return Scanned::failed(Status::Timeout, format!("still loading after {} s", TIMEOUT.as_secs()));
+            return Scanned::failed(Status::Error, "Scan cancelled");
         }
-        Err(mpsc::RecvTimeoutError::Disconnected) => None,
+        let step = deadline.saturating_duration_since(Instant::now()).min(Duration::from_millis(50));
+        match rx.recv_timeout(step) {
+            Ok(l) => break Some(l),
+            Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < deadline => continue,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Scanned::failed(Status::Timeout, format!("still loading after {} s", TIMEOUT.as_secs()));
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break None,
+        }
     };
     // The scanner ends itself after its line; one that does not is ended.
     let end = Instant::now() + Duration::from_secs(5);
@@ -196,12 +214,21 @@ pub fn scan_here(path: &Path, format: Format) -> Scanned {
 }
 
 /// Files known to be incompatible are not loaded. Other files are probed in a scanner process.
-fn scan_file(path: &Path, format: Format) -> Scanned {
+fn scan_file_with(path: &Path, format: Format, cancel: Option<&AtomicBool>) -> Scanned {
     if let Some(why) = unsupported(path, format) {
         return Scanned::failed(Status::Unsupported, why);
     }
     // Tests scan in this process (a test program is no scanner).
-    if cfg!(any(test, feature = "test-util")) { scan_here(path, format) } else { scan_in_child(path, format) }
+    if cfg!(any(test, feature = "test-util")) {
+        scan_here(path, format)
+    } else {
+        scan_in_child_cancellable(path, format, cancel)
+    }
+}
+
+#[cfg(test)]
+fn scan_file(path: &Path, format: Format) -> Scanned {
+    scan_file_with(path, format, None)
 }
 
 /// Why plugin file `path` cannot load in this program, when its file tells without loading it (`vst2::unsupported`).
@@ -235,29 +262,43 @@ pub fn forget_now_loadable(old: Cache) -> Cache {
 pub enum Msg {
     Progress { done: usize, total: usize, file: String },
     Done(Cache),
+    Cancelled(Cache),
 }
 
-/// A running sweep.
+/// A running sweep with cooperative cancellation.
 pub struct Sweep {
     pub rx: mpsc::Receiver<Msg>,
+    cancel: Arc<AtomicBool>,
 }
 
 impl Sweep {
+    /// Signals the background scanner workers to abort cooperatively.
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
     /// A sweep that never reports (tests: "a scan is running").
     #[cfg(any(test, feature = "test-util"))]
     pub fn idle() -> Sweep {
         let (tx, rx) = mpsc::channel();
         std::mem::forget(tx);
-        Sweep { rx }
+        Sweep { rx, cancel: Arc::new(AtomicBool::new(false)) }
     }
 }
 
 /// Starts a sweep on a background thread: finds the plugin files of `prefs`' folders, scans what `mode` asks for
-/// (keeping `old`'s results for the rest) and sends the new cache.
+/// (keeping `old`'s results for the rest) and sends the new cache (or `Msg::Cancelled` on abort).
 pub fn start(prefs: &db::Prefs, old: Cache, mode: Mode) -> Sweep {
     let (tx, rx) = mpsc::channel();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let worker_cancel = Arc::clone(&cancel);
     let mut dirs = db::search_dirs(prefs);
     let rescan_errors = prefs.rescan_errors;
+    let quarantined = prefs.quarantined.clone();
     let mut native = crate::plugins::native_files();
     // Tests never search the machine's own plugin folders, only the folders a test added.
     if cfg!(any(test, feature = "test-util")) {
@@ -270,17 +311,31 @@ pub fn start(prefs: &db::Prefs, old: Cache, mode: Mode) -> Sweep {
             let found = db::discover(&dirs, native);
             let _ = tx.send(Msg::Progress { done: 0, total: 0, file: String::new() });
             let progress = |done: usize, total: usize, p: &Path| {
+                if worker_cancel.load(Ordering::Relaxed) {
+                    return;
+                }
                 let file = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
                 let _ = tx.send(Msg::Progress { done, total, file });
                 host::wake();
             };
             let old = forget_now_loadable(old);
-            let cache = db::sweep(&found, &old, mode, rescan_errors, WORKERS, &scan_file, &progress);
-            let _ = tx.send(Msg::Done(cache));
+            let (cache, cancelled) = db::sweep_cancellable(
+                &found,
+                &old,
+                mode,
+                rescan_errors,
+                WORKERS,
+                Some(&worker_cancel),
+                &quarantined,
+                &|p, f| scan_file_with(p, f, Some(&worker_cancel)),
+                &progress,
+            );
+            let msg = if cancelled { Msg::Cancelled(cache) } else { Msg::Done(cache) };
+            let _ = tx.send(msg);
             host::wake();
         })
         .expect("plugin scan thread");
-    Sweep { rx }
+    Sweep { rx, cancel }
 }
 
 #[cfg(test)]
@@ -317,6 +372,7 @@ mod tests {
             status,
             error: String::new(),
             plugins: Vec::new(),
+            ..db::FileScan::default()
         };
         let old = Cache {
             files: vec![

@@ -458,7 +458,7 @@ fn plugin_palette_adds_plugins_where_they_belong() {
 /// channel, in the channel and its Lemon Sampler, for playback (spec: ui/channel-rack.md Â§17, audio/declick.md).
 #[test]
 fn dropdown_submenu_changes_declicking_of_selected_channels() {
-    use views::menus::{DECLICK_LABEL, TOOLS_MENU};
+    use views::menus::{DECLICK_LABEL, PROJECT_MENU};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -468,24 +468,24 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
     app.mark_saved();
     assert!(app.state.session.hosted_rows.contains(&1), "Lemon Sampler plays the sampler channels");
     app.state.rack.sel = [1, 3].into();
-    let entry = views::menus::MENUS[TOOLS_MENU]
+    let entry = views::menus::MENUS[PROJECT_MENU]
         .cols
         .iter()
         .flat_map(|(_, items)| items.iter())
         .position(|it| it.label == DECLICK_LABEL)
         .unwrap();
     frame(&mut app, &mut c, None);
-    let tools = hit_rect(&app, &Action::Menu(TOOLS_MENU));
+    let tools = hit_rect(&app, &Action::Menu(PROJECT_MENU));
     click(&mut app, &mut c, tools);
-    let row = hit_rect(&app, &Action::MenuSub(TOOLS_MENU, entry));
+    let row = hit_rect(&app, &Action::MenuSub(PROJECT_MENU, entry));
     click(&mut app, &mut c, row);
     let p = app.state.playlist.popup.clone().expect("the submenu opens");
-    assert_eq!((app.state.menu_open, app.state.menu_sub), (Some(TOOLS_MENU), Some(entry)), "over the open dropdown");
+    assert_eq!((app.state.menu_open, app.state.menu_sub), (Some(PROJECT_MENU), Some(entry)), "over the open dropdown");
     assert_eq!((p.x, p.y), (row.right(), row.y - 2.0), "right of its row");
     assert_eq!(p.items, crate::rack::declick_items(&app.state));
     // The entry again closes the submenu only; a click elsewhere closes both.
     click(&mut app, &mut c, row);
-    assert!(app.state.playlist.popup.is_none() && app.state.menu_open == Some(TOOLS_MENU));
+    assert!(app.state.playlist.popup.is_none() && app.state.menu_open == Some(PROJECT_MENU));
     click(&mut app, &mut c, row);
     assert!(app.state.playlist.popup.is_some());
     click(&mut app, &mut c, Rect::new(1500.0, 900.0, 4.0, 4.0));
@@ -538,7 +538,7 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
 #[test]
 fn switch_all_plugin_editors() {
     let _native = crate::app::NativeAllowedOverride::force(true);
-    use views::menus::{submenu, EDITORS_LABEL, TOOLS_MENU};
+    use views::menus::{submenu, EDITORS_LABEL, PLUGINS_MENU};
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
@@ -546,7 +546,7 @@ fn switch_all_plugin_editors() {
     app.sync_samplers(None);
     app.state.session.plugins.create_effect(1, 0, 0, None).expect("an effect in a mixer slot");
     assert!(app.state.session.plugins.hosted.len() >= 2 && app.state.editor_host.editors.values().all(|e| !e.detached));
-    let items = submenu(TOOLS_MENU, EDITORS_LABEL).unwrap()(&app.state);
+    let items = submenu(PLUGINS_MENU, EDITORS_LABEL).unwrap()(&app.state);
     let rack = crate::rack::options_menu(&app.state, 0.0, 0.0);
     assert_eq!(
         rack.items.iter().find(|i| i.label == EDITORS_LABEL).map(|i| &i.children),
@@ -573,7 +573,7 @@ fn switch_all_plugin_editors() {
 fn add_effect_submenu_fills_the_selected_track() {
     use crate::playlist::Cmd;
     use crate::plugin_menu::PlugCmd;
-    use views::menus::ADD_MENU;
+    use views::menus::PLUGINS_MENU;
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -582,7 +582,7 @@ fn add_effect_submenu_fills_the_selected_track() {
     app.state.plugdb.rebuild(&app.state.session.plugins);
     crate::mixer::select(&mut app.state, 2, false);
     let index = app.state.session.plugins.effects.len() - 1;
-    let entry = views::menus::MENUS[ADD_MENU]
+    let entry = views::menus::MENUS[PLUGINS_MENU]
         .cols
         .iter()
         .flat_map(|(_, items)| items.iter())
@@ -590,9 +590,9 @@ fn add_effect_submenu_fills_the_selected_track() {
         .unwrap();
     let pick = |app: &mut App, c: &mut Canvas| {
         frame(app, c, None);
-        let add = hit_rect(app, &Action::Menu(ADD_MENU));
+        let add = hit_rect(app, &Action::Menu(PLUGINS_MENU));
         click(app, c, add);
-        let row = hit_rect(app, &Action::MenuSub(ADD_MENU, entry));
+        let row = hit_rect(app, &Action::MenuSub(PLUGINS_MENU, entry));
         click(app, c, row);
         let p = app.state.playlist.popup.clone().expect("the effect menu opens");
         assert!(!p.items.iter().any(|i| i.label == "Generators"), "effects only");

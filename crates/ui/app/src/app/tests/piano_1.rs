@@ -62,7 +62,7 @@ fn project_settings_time_signature_and_truncated_notes() {
         vec![Note { length: 276, ..Note::step(0, 24) }];
     assert_eq!(crate::edit::notes::pattern_length(&app.state.session, app.state.pattern()), 384);
     app.mark_saved();
-    app.open_settings(PROJECT);
+    app.open_settings_group(PROJECT, "Time settings");
     frame(&mut app, &mut c, None);
     let shown = |app: &App, label: &str| {
         views::settings::page(PROJECT, &app.state).into_iter().flat_map(|g| g.rows).find_map(|r| match r {
@@ -177,7 +177,7 @@ fn project_settings_timebase_rescales() {
     app.state.playlist.range = Some((96, 192));
     app.mark_saved();
     let before = app.state.session.project.clone();
-    app.open_settings(PROJECT);
+    app.open_settings_group(PROJECT, "Time settings");
     frame(&mut app, &mut c, None);
     let r = app
         .hits

@@ -426,6 +426,10 @@ impl App {
                 self.invalidate();
             }
             crate::file_drop::Kind::Theme => self.load_theme_file(&path),
+            crate::file_drop::Kind::PluginPackage => {
+                self.open_settings(views::settings::PLUGINS);
+                self.install_plugin_path(&path);
+            }
             crate::file_drop::Kind::Audio | crate::file_drop::Kind::Unsupported => {
                 if self.hosted_drop_file(&path) {
                     return;

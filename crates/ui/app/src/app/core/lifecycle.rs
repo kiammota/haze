@@ -40,6 +40,8 @@ impl App {
                 mixer: Default::default(),
                 menu_open: None,
                 menu_sub: None,
+                menu_sel: None,
+                cmd_palette: Default::default(),
                 lane_menu: false,
                 settings: crate::settings_window::SettingsUi {
                     native: session::native::settings_shown(),

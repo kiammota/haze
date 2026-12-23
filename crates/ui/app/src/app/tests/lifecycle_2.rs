@@ -17,7 +17,7 @@ fn project_settings_set_as_time_division() {
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
     app.mark_saved();
-    app.open_settings(PROJECT);
+    app.open_settings_group(PROJECT, "Time settings");
     frame(&mut app, &mut c, None);
     let combo = |app: &App, label: &str| {
         project_rows(app).into_iter().find_map(|r| match r {
@@ -175,7 +175,7 @@ fn project_settings_automatic_crossfades() {
     assert!(prefs::check(&AUTO_CROSSFADES_NEW), "on by default");
     assert_eq!(default_project(&crate::settings_file::store()).auto_crossfades, Some(true));
     let mut app = App::new(None);
-    app.open_settings(PROJECT);
+    app.open_settings_group(PROJECT, "Time settings");
     frame(&mut app, &mut c, None);
     // The program setting: a click switches it, and File > New follows it both ways.
     let r = hit_rect(&app, &Action::Settings(SAct::Check(AUTO_CROSSFADES_NEW.label)));
@@ -273,7 +273,7 @@ fn project_settings_panning_law() {
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
     app.mark_saved();
-    app.open_settings(PROJECT);
+    app.open_settings_group(PROJECT, "Time settings");
     frame(&mut app, &mut c, None);
     let r = hit_rect(&app, &Action::Settings(SAct::Group("Advanced")));
     click(&mut app, &mut c, r);

@@ -24,6 +24,8 @@ pub enum Scroll {
     PopupSub,
     /// The plugin palette's list (spec: ui/plugin-menu.md §6.2).
     Palette,
+    /// Global Command Palette results list (`Ctrl+Shift+P`).
+    CommandPalette,
 }
 
 /// A scroll bar painted this frame.
@@ -370,7 +372,7 @@ pub fn scroll_win(t: Scroll) -> Option<Win> {
         Scroll::MixerX => Some(Win::Mixer),
         Scroll::RackX | Scroll::RackY => Some(Win::ChannelRack),
         Scroll::Palette => Some(Win::PluginPalette),
-        Scroll::Settings | Scroll::PlugTable | Scroll::Popup | Scroll::PopupSub => None,
+        Scroll::Settings | Scroll::PlugTable | Scroll::Popup | Scroll::PopupSub | Scroll::CommandPalette => None,
     }
 }
 

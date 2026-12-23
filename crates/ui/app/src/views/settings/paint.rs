@@ -10,79 +10,176 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let r = rect(s);
     let t = ui.t;
     ui.hit(r, Action::Settings(SAct::Body), "");
-    // Shadow, frame, title bar.
-    ui.c.fill_rrect(r.outset(4.0), 6.0, Color::rgb(0).with_alpha(50));
-    if t.style.borderless {
-        ui.c.fill_rect(r, t.s(0x2b2d30));
-        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, TABS_B), t.s(0x25272a));
+    // Frame & backdrop using semantic palette colors.
+    ui.c.fill_rrect(r.outset(5.0), 8.0, t.window_border.with_alpha(65));
+    let frame_bg = t.window_body;
+    let header_bg = t.toolbar.mix(t.window_body, 0.35);
+    let sidebar_bg = t.sunken.mix(t.window_body, 0.45);
+    let divider = t.window_border.mix(t.window_body, 0.55);
+    ui.c.fill_rrect(r, 5.0, divider);
+    ui.c.fill_rrect(r.inset(1.0), 4.0, frame_bg);
+
+    // Header band.
+    let hdr = Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, HEADER_H - 1.0);
+    ui.c.fill_rect(hdr, header_bg);
+    ui.c.fill_rect(Rect::new(hdr.x, r.y + HEADER_H, hdr.w, 1.0), divider);
+    ui.hit(hdr, Action::Settings(SAct::Caption), "Drag to move Settings");
+
+    // Title on the left over the sidebar header.
+    ui.c.icon(&ui::tabler::SETTINGS, Rect::new(r.x + 14.0, r.y + 15.0, 16.0, 16.0), t.accent);
+    ui.c.text_mid(Font::new(14).bold(), r.x + 36.0, r.y + HEADER_H / 2.0, t.text, "Settings");
+
+    // Unified Settings search bar (Ctrl+F / click to filter across all categories).
+    let search = Rect::new(r.x + SIDEBAR_W + 18.0, r.y + 9.0, 310.0, 28.0);
+    let search_hov = ui.hit(search, Action::Settings(SAct::Find), "Search settings across all categories (Ctrl+F)");
+    ui.c.fill_rrect(search, 4.0, t.sunken_dark);
+    let search_edge = if st.finding {
+        t.accent
+    } else if search_hov {
+        t.window_border
     } else {
-        ui.c.fill_rect(r, t.s(0x4a5056));
-        ui.c.fill_rect(r.inset(1.0), t.s(0x2b2d30));
-        ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, TABS_B - 1.0), t.s(0x25272a));
-    }
-    // The title bar drags the window; the close button and the tabs take their clicks above it.
-    ui.hit(Rect::new(r.x, r.y, r.w, CAPTION_H), Action::Settings(SAct::Caption), "Drag to move the window");
-    ui.c.icon(&ui::tabler::SETTINGS, Rect::new(r.x + 7.0, r.y + 7.0, 16.0, 16.0), t.text_dim);
-    let (_, title, _) = TABS[st.tab.min(TABS.len() - 1)];
-    ui.c.text_mid(Font::new(13), r.x + 28.0, r.y + 15.0, t.text, &format!("Settings - {title}"));
-    let x = Rect::new(r.right() - 26.0, r.y + 5.0, 20.0, 20.0);
-    let hov = crate::views::close_button(ui, x, x, Action::Settings(SAct::Close), "Close");
-    ui.c.icon(&ui::tabler::X, x.inset(3.0), if hov { t.tx(0xffffff) } else { t.text });
-    // Tabs (spec §2): active text coloured by group.
-    let font = Font::new(13);
-    let rects = tab_rects(ui, r);
-    for (i, &(label, _, grp)) in TABS.iter().enumerate() {
-        let tr = rects[i];
-        let hov = ui.hit(tr, Action::Settings(SAct::Tab(i)), TABS[i].1);
-        let on = i == st.tab;
-        let body = if on { t.s(0x1d1e1f) } else { t.s(0x222425) };
-        ui.c.fill_rect(tr, body);
-        for k in 0..7 {
-            // slanted right edge
-            let k = k as f32;
-            ui.c.fill_rect(Rect::new(tr.right() + k, tr.y + 2.0 + k * 4.0, 1.0, tr.h - 2.0 - k * 4.0), body);
-        }
-        let col = if on {
-            match grp {
-                0 => t.a(0x2da2ff),
-                1 => t.h(0xfdc13d),
-                _ => t.a(0xbeff3c),
-            }
-        } else if hov {
-            t.glyph
-        } else {
-            t.text
+        divider
+    };
+    ui.c.stroke_rrect(search, 4.0, 1.0, search_edge);
+    crate::icons::draw(ui.c, crate::icons::Icon::Search, Rect::new(search.x + 8.0, search.y + 7.0, 14.0, 14.0), t.text_dim);
+    let sf = Font::new(13);
+    let slh = ui.c.line_height(sf);
+    let sy = (search.cy() - slh / 2.0).round();
+    let clear_w = if st.find.is_empty() { 0.0 } else { 24.0 };
+    let text_inner = Rect::new(search.x + 26.0, search.y + 3.0, search.w - 30.0 - clear_w, search.h - 6.0);
+    if st.find.is_empty() && !st.finding {
+        ui.c.text_clip(sf, text_inner.x, sy, text_inner.w, t.text_dim, "Search settings... (Ctrl+F)");
+    } else {
+        let style = crate::line_edit::Style {
+            font: sf,
+            text: t.text,
+            sel_bg: t.accent.with_alpha(90),
+            sel_text: Some(t.text),
+            caret: t.accent,
+            caret_w: 1.5,
+            sel_pad_x: 1.0,
+            sel_inset_y: 1.0,
+            caret_inset_y: 1.0,
         };
-        let lh = ui.c.line_height(font);
-        let ty = tr.cy();
-        ui.c.text(font, tr.x + 10.0, (ty - lh / 2.0).round(), col, label);
+        let anchor = st.find_anchor.filter(|&a| a != st.find_cursor);
+        crate::line_edit::draw(ui, style, text_inner, sy, &st.find, st.find_cursor, anchor, st.finding, None);
     }
-    if !t.style.borderless {
-        ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + TABS_B, r.w - 2.0, 1.0), t.s(0x4a5056));
+    if !st.find.is_empty() {
+        let clear = Rect::new(search.right() - 22.0, search.y + 5.0, 18.0, 18.0);
+        let chov = ui.hit(clear, Action::Settings(SAct::ClearFind), "Clear search (Esc)");
+        if chov {
+            ui.c.fill_rrect(clear, 3.0, t.window_border.with_alpha(70));
+        }
+        ui.c.icon(&ui::tabler::X, clear.inset(3.0), if chov { t.glyph } else { t.text_dim });
     }
-    // Page.
-    let area = Rect::new(r.x + 1.0, r.y + TABS_B + 1.0, r.w - 2.0, r.h - TABS_B - 3.0);
+
+    // Header actions on the right: Reset defaults + Close.
+    let close = Rect::new(r.right() - 32.0, r.y + 11.0, 22.0, 22.0);
+    let chov = crate::views::close_button(ui, close, close, Action::Settings(SAct::Close), "Close (Esc)");
+    ui.c.icon(&ui::tabler::X, close.inset(4.0), if chov { t.glyph } else { t.text });
+
+    if st.tab < TABS.len() {
+        let reset = Rect::new(close.x - 118.0, r.y + 9.0, 108.0, 28.0);
+        let rhov = ui.hit(
+            reset,
+            Action::Settings(SAct::ResetCategory),
+            "Restore default global settings for this category",
+        );
+        ui.c.fill_rrect(reset, 4.0, if rhov { t.button_hi } else { t.button });
+        ui.c.stroke_rrect(reset, 4.0, 1.0, divider);
+        ui.c.text_center(Font::new(12), reset, if rhov { t.glyph } else { t.text }, "Reset defaults");
+    }
+
+    // Left category sidebar (8 main categories + bottom About Haze).
+    let side = Rect::new(r.x + 1.0, r.y + HEADER_H + 1.0, SIDEBAR_W - 1.0, r.h - HEADER_H - 2.0);
+    ui.c.fill_rect(side, sidebar_bg);
+    ui.c.fill_rect(Rect::new(r.x + SIDEBAR_W, side.y, 1.0, side.h), divider);
+
+    let searching = !st.find.trim().is_empty();
+    let cat_font = Font::new(13);
+    for (i, &(label, desc, _)) in TABS.iter().enumerate() {
+        let tr = Rect::new(side.x + 8.0, side.y + 10.0 + i as f32 * 36.0, side.w - 16.0, 32.0);
+        let hov = ui.hit(tr, Action::Settings(SAct::Tab(i)), desc);
+        let on = !searching && st.tab == i;
+        if on {
+            ui.c.fill_rrect(tr, 4.0, t.accent.with_alpha(38));
+            ui.c.fill_rrect(Rect::new(tr.x, tr.y + 6.0, 3.0, tr.h - 12.0), 1.5, t.accent);
+        } else if hov {
+            ui.c.fill_rrect(tr, 4.0, t.window_border.with_alpha(45));
+        }
+        let fg = if on {
+            t.glyph
+        } else if hov {
+            t.text
+        } else {
+            t.text_dim
+        };
+        ui.c.text_mid(if on { cat_font.bold() } else { cat_font }, tr.x + 12.0, tr.cy(), fg, label);
+    }
+
+    // Sidebar footer: About Haze (accessible without crowding the 8 primary categories).
+    let about_r = Rect::new(side.x + 8.0, side.bottom() - 40.0, side.w - 16.0, 30.0);
+    ui.c.fill_rect(Rect::new(side.x + 12.0, about_r.y - 8.0, side.w - 24.0, 1.0), divider);
+    let ahov = ui.hit(about_r, Action::Settings(SAct::Tab(ABOUT)), "About Haze & licence");
+    let aon = !searching && st.tab == ABOUT;
+    if aon {
+        ui.c.fill_rrect(about_r, 4.0, t.accent.with_alpha(38));
+        ui.c.fill_rrect(Rect::new(about_r.x, about_r.y + 6.0, 3.0, about_r.h - 12.0), 1.5, t.accent);
+    } else if ahov {
+        ui.c.fill_rrect(about_r, 4.0, t.window_border.with_alpha(45));
+    }
+    ui.c.text_mid(Font::new(12), about_r.x + 12.0, about_r.cy(), if aon || ahov { t.text } else { t.text_dim }, "About Haze");
+
+    // Main content pane.
+    let feedback_h = if st.feedback.is_some() { 28.0 } else { 0.0 };
+    let area = Rect::new(
+        r.x + SIDEBAR_W + 1.0,
+        r.y + HEADER_H + 1.0,
+        r.w - SIDEBAR_W - 2.0,
+        r.h - HEADER_H - 2.0 - feedback_h,
+    );
+    let groups = matching_groups(s);
     let total = content_h(s);
     let scroll = st.scroll.min((total - area.h).max(0.0)).max(0.0);
     ui.c.push_clip(area);
-    let mut y = area.y + 7.0 - scroll;
-    for gr in page(st.tab, s) {
-        let open = group_open(st, &gr);
-        let h = group_h(&gr, open);
-        if y + h > area.y && y < area.bottom() {
-            paint_group(ui, s, &gr, Rect::new(r.x + GX, y, GW, h), open, area);
+    let mut y = area.y + 10.0 - scroll;
+    if groups.is_empty() && searching {
+        ui.c.text(
+            Font::new(13),
+            r.x + GX,
+            area.y + 24.0,
+            t.text_dim,
+            &format!("No settings matched \"{}\"", st.find.trim()),
+        );
+    } else {
+        for (_, gr) in &groups {
+            let open = group_open(st, gr);
+            let h = group_h(gr, open);
+            if y + h > area.y && y < area.bottom() {
+                paint_group(ui, s, gr, Rect::new(r.x + GX, y, GW, h), open, area);
+            }
+            y += h + 8.0;
         }
-        y += h + 6.0;
     }
     ui.c.pop_clip();
+
     if total > area.h {
-        let track = Rect::new(area.right() - 10.0, area.y + 4.0, 7.0, area.h - 8.0);
+        let track = Rect::new(area.right() - 10.0, area.y + 6.0, 6.0, area.h - 12.0);
         crate::views::scrollbar(ui, track, true, scroll, area.h, total, crate::app::Scroll::Settings);
     }
-    if let Some(p) = st.picker.as_ref().filter(|_| st.tab == THEME) {
+
+    if let Some(msg) = st.feedback.as_deref() {
+        let bar = Rect::new(area.x, area.bottom(), area.w, feedback_h);
+        ui.c.fill_rect(bar, t.sunken.mix(t.window_body, 0.35));
+        ui.c.fill_rect(Rect::new(bar.x, bar.y, bar.w, 1.0), divider);
+        ui.c.fill_circle(bar.x + 18.0, bar.cy(), 3.5, t.accent);
+        ui.c.text_clip(Font::new(12), bar.x + 28.0, bar.y + 6.0, bar.w - 38.0, t.text, msg);
+    }
+
+    if let Some(p) = st.picker.as_ref().filter(|_| st.tab == APPEARANCE) {
         picker(ui, s, p, r);
     }
-    if let Some(e) = st.name_edit.as_ref().filter(|_| st.tab == THEME) {
+    if let Some(e) = st.name_edit.as_ref().filter(|_| st.tab == APPEARANCE) {
         name_panel(ui, s, e, r);
     }
     if let Some(e) = s.midi.curve.as_ref().filter(|_| st.tab == MIDI) {
@@ -90,18 +187,17 @@ pub fn paint(ui: &mut Ui, s: &State) {
     }
 }
 
-/// The name panel over the Theme page (`crate::theme_library`): a title, the name box (not for Delete), OK and Cancel.
+/// The name panel over Appearance > Themes: a title, the name box (not for Delete), OK and Cancel.
 fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: Rect) {
     let t = ui.t;
     let (panel, field, ok, cancel) = crate::theme_library::name_rects(e, win);
-    let rad = 0.0;
     ui.hit(panel, Action::Settings(SAct::NameBody), "");
-    ui.c.fill_rrect(panel.outset(3.0), rad + 3.0, Color::rgb(0).with_alpha(70));
-    ui.c.fill_rrect(panel, rad, t.s(0x1c1e21));
-    ui.c.fill_rrect(panel.inset(1.0), (rad - 1.0).max(0.0), t.s(0x2b2d30));
+    ui.c.fill_rrect(panel.outset(3.0), 6.0, t.window_border.with_alpha(75));
+    ui.c.fill_rrect(panel, 4.0, t.window_border);
+    ui.c.fill_rrect(panel.inset(1.0), 3.0, t.window_body);
     ui.c.text_clip(Font::new(13).bold(), panel.x + 10.0, panel.y + 9.0, panel.w - 20.0, t.text, &e.target.title(s));
     if e.target.typed() {
-        kit::sunken(ui.c, t, field, t.s(0x141516));
+        kit::sunken(ui.c, t, field, t.sunken_dark);
         let f = LABEL;
         let lh = ui.c.line_height(f);
         let inner = Rect::new(field.x + 6.0, field.y + 2.0, field.w - 12.0, field.h - 4.0);
@@ -109,7 +205,7 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
         let style = crate::line_edit::Style {
             font: f,
             text: t.text,
-            sel_bg: t.a(0x2d5a8c),
+            sel_bg: t.accent.with_alpha(95),
             sel_text: None,
             caret: t.text,
             caret_w: 1.0,
@@ -132,7 +228,7 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
         [(ok, SAct::NameOk, e.target.ok(), "Enter"), (cancel, SAct::NameCancel, "Cancel", "Esc")]
     {
         let hov = ui.hit(b, Action::Settings(act), hint);
-        kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
+        kit::bordered(ui.c, b, 3.0, t.window_border, kit::face(t.button, kit::State::hover(hov)));
         ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, label);
     }
 }
@@ -164,33 +260,31 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     let text = adj::applied_text(s);
     let parts = adj::parts(&text, p.swatch);
     let rr = adj::picker_rects(p, parts.len(), win);
-    let rad = 0.0;
     ui.hit(rr.panel, Action::Settings(SAct::PickBody), "");
-    ui.c.fill_rrect(rr.panel.outset(3.0), rad + 3.0, Color::rgb(0).with_alpha(70));
-    ui.c.fill_rrect(rr.panel, rad, t.s(0x1c1e21));
-    ui.c.fill_rrect(rr.panel.inset(1.0), (rad - 1.0).max(0.0), t.s(0x2b2d30));
+    ui.c.fill_rrect(rr.panel.outset(3.0), 6.0, t.window_border.with_alpha(75));
+    ui.c.fill_rrect(rr.panel, 4.0, t.window_border);
+    ui.c.fill_rrect(rr.panel.inset(1.0), 3.0, t.window_body);
     let title = match parts.get(p.part) {
         Some(part) if parts.len() > 1 => format!("{} colour {}", SWATCHES[p.swatch], part.label.to_lowercase()),
         _ => format!("{} colour", SWATCHES[p.swatch]),
     };
     ui.c.text(Font::new(13).bold(), rr.panel.x + 10.0, rr.panel.y + 9.0, t.text, &title);
     let hov = crate::views::close_button(ui, rr.close, rr.close, Action::Settings(SAct::PickClose), "Close (Esc)");
-    ui.c.icon(&ui::tabler::X, rr.close.inset(3.0), if hov { t.tx(0xffffff) } else { t.text });
+    ui.c.icon(&ui::tabler::X, rr.close.inset(3.0), if hov { t.glyph } else { t.text });
     for (k, (b, part)) in rr.chips.iter().zip(&parts).enumerate() {
         let hov = ui.hit(*b, Action::Settings(SAct::PickPart(k as u8)), "Pick this colour");
         let frame = if k == p.part {
-            t.a(0x2d7cd0)
+            t.accent
         } else if hov {
-            t.s(0x8a8c8e)
+            t.text_dim
         } else {
-            t.s(0x161819)
+            t.window_border
         };
         ui.c.fill_rrect(*b, 4.0, frame);
         ui.c.fill_rrect(b.inset(2.0), 3.0, part.colour);
         let ink = if part.colour.hsl().2 > 0.55 { Color::rgb(0x111111) } else { Color::rgb(0xf2f2f2) };
         ui.c.text_center(Font::new(12), *b, ink, &part.label);
     }
-    // Saturation left to right, brightness bottom to top, at the picked hue; a ring marks the colour.
     let (w, h) = (48usize, 36usize);
     let sv: Vec<u32> = (0..h)
         .flat_map(|y| (0..w).map(move |x| (x, y)))
@@ -215,72 +309,55 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     let hy = (rr.hue.y + p.hsv[0] / 360.0 * rr.hue.h).round();
     ui.c.fill_rect(Rect::new(rr.hue.x - 2.0, hy - 2.0, rr.hue.w + 4.0, 4.0), Color::rgb(0));
     ui.c.fill_rect(Rect::new(rr.hue.x - 1.0, hy - 1.0, rr.hue.w + 2.0, 2.0), Color::rgb(0xffffff));
-    // New colour over the old one (a click goes back to it), the hex value, Revert.
     let new = from_hsv(p.hsv);
     let before = p.before.clone().unwrap_or_else(theme::design::default_text);
     let old = adj::parts(&before, p.swatch).get(p.part).map_or(new, |q| q.colour);
     ui.c.fill_rect(rr.new, new);
     ui.hit(rr.old, Action::Settings(SAct::PickRevert), "The colour before: click to go back to it");
     ui.c.fill_rect(rr.old, old);
-    ui.c.stroke_rrect(Rect::new(rr.new.x, rr.new.y, rr.new.w, rr.old.bottom() - rr.new.y), 0.0, 1.0, t.s(0x161819));
+    ui.c.stroke_rrect(Rect::new(rr.new.x, rr.new.y, rr.new.w, rr.old.bottom() - rr.new.y), 0.0, 1.0, t.window_border);
     let hex = format!("#{:02x}{:02x}{:02x}", new.r, new.g, new.b);
     ui.c.text_center(Font::new(13), Rect::new(rr.new.x, rr.old.bottom() + 4.0, rr.new.w, 20.0), t.text, &hex);
     let b = rr.revert;
     let hov = ui.hit(b, Action::Settings(SAct::PickRevert), "Back to the colours from before the picker opened");
-    kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
+    kit::bordered(ui.c, b, 3.0, t.window_border, kit::face(t.button, kit::State::hover(hov)));
     ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, "Revert");
-}
-
-/// Tab rects in window `r`: text width + 10 px each side, 11 px apart, 15 px more between groups. When that is wider
-/// than the window (eleven tabs since Recording), the sides narrow first, to 4 px, then the gaps, to 8 px (Citrus's
-/// slanted edges need 7), so About stays inside.
-fn tab_rects(ui: &mut Ui, r: Rect) -> Vec<Rect> {
-    let font = Font::new(13);
-    let texts: Vec<f32> = TABS.iter().map(|t| ui.c.text_width(font, t.0)).collect();
-    let n = TABS.len() as f32;
-    let groups = TABS.windows(2).filter(|w| w[0].2 != w[1].2).count() as f32;
-    // 3 px margins, and room for the last tab's slanted edge.
-    let room = r.w - 13.0 - texts.iter().sum::<f32>() - 15.0 * groups;
-    let (side, gap) = {
-        let over = (2.0 * 10.0 * n + 11.0 * (n - 1.0) - room).max(0.0);
-        let side = (10.0 - over / (2.0 * n)).max(4.0);
-        let over = (2.0 * side * n + 11.0 * (n - 1.0) - room).max(0.0);
-        (side, (11.0 - over / (n - 1.0)).max(8.0))
-    };
-    let mut x = r.x + 3.0;
-    let mut v = Vec::new();
-    for (i, &(_, _, grp)) in TABS.iter().enumerate() {
-        if i > 0 && TABS[i - 1].2 != grp {
-            x += 15.0;
-        }
-        let w = texts[i] + 2.0 * side;
-        v.push(Rect::new(x.round(), r.y + 34.0, w.round(), TABS_B - 34.0));
-        x += w + gap;
-    }
-    v
 }
 
 fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Rect) {
     let t = ui.t;
-    if !t.style.borderless {
-        let edge = t.s(0x474d53);
-        ui.c.fill_rect(r, edge);
-        ui.c.fill_rect(r.inset(1.0), t.s(0x25272a));
-    }
+    let card_bg = t.sunken.mix(t.window_body, 0.55);
+    let card_edge = t.window_border.mix(t.window_body, 0.5);
+    ui.c.fill_rrect(r, 4.0, card_edge);
+    ui.c.fill_rrect(r.inset(1.0), 3.0, card_bg);
     let mut y = r.y + 8.0;
     if !gr.title.is_empty() {
         let f = Font::new(13).bold();
         let tw = ui.c.text_width(f, gr.title);
-        ui.c.text(f, r.x + 6.0, r.y + 4.0, t.accent, gr.title);
+        ui.c.text(f, r.x + 12.0, r.y + 6.0, t.accent, gr.title);
         if !gr.note.is_empty() {
-            ui.c.text(Font::new(13), r.x + 4.0 + tw, r.y + 4.0, t.text_dim, gr.note);
+            ui.c.text(Font::new(12), r.x + 20.0 + tw, r.y + 7.0, t.text_dim, gr.note);
         }
+        // Global vs Project scope pill badge.
+        let badge_label = match gr.scope {
+            Scope::Global => "Global",
+            Scope::Project => "Project",
+        };
+        let bw = ui.c.text_width(Font::new(11), badge_label) + 12.0;
+        let right_pad = if gr.fold { 24.0 } else { 10.0 };
+        let badge = Rect::new(r.right() - right_pad - bw, r.y + 6.0, bw, 16.0);
+        let (badge_bg, badge_fg) = match gr.scope {
+            Scope::Project => (t.accent.with_alpha(45), t.accent),
+            Scope::Global => (t.window_border.with_alpha(45), t.text_dim),
+        };
+        ui.c.fill_rrect(badge, 3.0, badge_bg);
+        ui.c.text_center(Font::new(11), badge, badge_fg, badge_label);
         if gr.fold {
-            let bar = Rect::new(r.x, r.y, r.w, 26.0);
+            let bar = Rect::new(r.x, r.y, r.w, 28.0);
             if clip.contains(bar.cx(), bar.cy()) {
                 ui.hit(bar, Action::Settings(SAct::Group(gr.title)), if open { "Fold" } else { "Unfold" });
             }
-            kit::chevron(ui.c, r.right() - 10.0, r.y + 13.0, 4.0, if open { Dir::Up } else { Dir::Down }, t.text_dim);
+            kit::chevron(ui.c, r.right() - 12.0, r.y + 14.0, 4.0, if open { Dir::Up } else { Dir::Down }, t.text_dim);
         }
         y = r.y + 30.0;
     }

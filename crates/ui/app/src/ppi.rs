@@ -149,7 +149,7 @@ mod tests {
 
     /// The second line as the page has it.
     fn shown(app: &App) -> Option<String> {
-        let rows = settings::page(settings::GENERAL, &app.state).into_iter().flat_map(|g| g.rows);
+        let rows = settings::page(settings::APPEARANCE, &app.state).into_iter().flat_map(|g| g.rows);
         rows.into_iter().find_map(|r| match r {
             Row::Text(v, true) if v.contains(" PPI/advised scaling: ") => Some(v),
             _ => None,
@@ -170,7 +170,7 @@ mod tests {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.display_scale = 1.5;
-        app.open_settings(settings::GENERAL);
+        app.open_settings(settings::APPEARANCE);
         app.paint(&mut c, None);
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("Display PPI")), "not greyed out");
         assert_eq!(shown(&app).as_deref(), Some("(144 PPI/advised scaling: 150%)"));
@@ -225,7 +225,7 @@ mod tests {
         let mut c = Canvas::new(3840, 2160, 2.0).expect("create test canvas");
         let mut app = App::new(None);
         app.state.display_scale = 2.0;
-        app.open_settings(settings::GENERAL);
+        app.open_settings(settings::APPEARANCE);
         app.paint(&mut c, None);
         let r = ruler(&app);
         assert_eq!(r.w, 208.0);

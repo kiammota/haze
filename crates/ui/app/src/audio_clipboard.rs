@@ -218,7 +218,7 @@ mod mac {
 #[cfg(test)]
 mod tests {
     use crate::app::App;
-    use crate::views::menus::{active, item_at, works, TOOLS_MENU};
+    use crate::views::menus::{active, item_at, works, EDIT_MENU};
 
     /// A WAV file of `n` silent mono 16-bit frames at 44.1 kHz.
     fn wav(n: u32) -> Vec<u8> {
@@ -258,22 +258,22 @@ mod tests {
     fn save_audio_clipboard_to_browser() {
         let mut app = App::new(None);
         let at = (0..60)
-            .find(|&i| item_at(TOOLS_MENU, i).is_some_and(|it| it.label == crate::views::menus::SAVE_AUDIO_CLIP_LABEL))
+            .find(|&i| item_at(EDIT_MENU, i).is_some_and(|it| it.label == crate::views::menus::SAVE_AUDIO_CLIP_LABEL))
             .unwrap();
-        let entry = item_at(TOOLS_MENU, at).unwrap();
-        assert!(works(TOOLS_MENU, entry));
+        let entry = item_at(EDIT_MENU, at).unwrap();
+        assert!(works(EDIT_MENU, entry));
         super::set_for_test(None);
-        assert!(!active(&app.state, TOOLS_MENU, entry), "nothing copied");
+        assert!(!active(&app.state, EDIT_MENU, entry), "nothing copied");
         super::set_for_test(Some(b"plain text".to_vec()));
-        assert!(!active(&app.state, TOOLS_MENU, entry), "not audio");
+        assert!(!active(&app.state, EDIT_MENU, entry), "not audio");
         let audio = wav(100);
         super::set_for_test(Some(audio.clone()));
-        assert!(active(&app.state, TOOLS_MENU, entry));
+        assert!(active(&app.state, EDIT_MENU, entry));
         let dir = crate::midi_file::clipboard_dir().unwrap();
         let _ = std::fs::remove_file(dir.join("Audio clipboard 1.wav"));
         let _ = std::fs::remove_file(dir.join("Audio clipboard 2.wav"));
-        app.menu_item(TOOLS_MENU, at);
-        app.menu_item(TOOLS_MENU, at);
+        app.menu_item(EDIT_MENU, at);
+        app.menu_item(EDIT_MENU, at);
         assert_eq!(std::fs::read(dir.join("Audio clipboard 2.wav")).unwrap(), audio);
         assert!(dir.join("Audio clipboard 1.wav").exists() && app.state.browser_folders.contains(&dir));
         let _ = std::fs::remove_file(dir.join("Audio clipboard 1.wav"));

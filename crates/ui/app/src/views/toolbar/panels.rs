@@ -39,7 +39,7 @@ pub(super) fn panel(ui: &mut Ui, c: &Ctx, p: Panel) -> bool {
         Panel::Snap => snap(ui, c),
         Panel::Pattern => pattern(ui, c),
         Panel::Windows => return window_buttons(ui, c, 0..5),
-        Panel::Tools => return window_buttons(ui, c, 5..9),
+        Panel::Tools => return window_buttons(ui, c, 5..10),
         Panel::Space | Panel::Flex => {}
     }
     true

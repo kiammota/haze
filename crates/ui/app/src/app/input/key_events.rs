@@ -76,6 +76,25 @@ impl App {
         if self.focused_hosted_text() && self.hosted_key(key, ctrl, alt) {
             return;
         }
+        // Global Command Palette (Ctrl+Shift+P) and Settings (Ctrl+,).
+        if let crate::keys::Key::Character(c) = key
+            && ctrl
+            && !alt
+        {
+            if self.shift && c.eq_ignore_ascii_case("p") {
+                return self.act(Action::CommandPalette);
+            }
+            if !self.shift && c == "," {
+                return self.act(Action::OpenSettings);
+            }
+        }
+        if self.command_palette_key(key, ctrl, alt, self.shift) {
+            return;
+        }
+        // Keyboard navigation when a menu bar dropdown is open.
+        if self.menu_key(key, ctrl, alt) {
+            return;
+        }
         use crate::keys::{Key, NamedKey};
         if matches!(key, Key::Named(NamedKey::Escape)) && self.cancel_timeline_selection() {
             return;
@@ -151,6 +170,9 @@ impl App {
             return self.act(Action::MenuItem(0, views::menus::RECENT_PICK + n));
         }
         if self.plugin_find_key(key, ctrl, alt, self.shift) {
+            return;
+        }
+        if self.settings_find_key(key, ctrl, alt, self.shift) {
             return;
         }
         if self.state.perf.finding && self.perf_key(key, ctrl, alt, self.shift) {
@@ -232,7 +254,7 @@ impl App {
         if !detached_piano && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
             return;
         }
-        if let Some(cmd) = pattern_shortcut(key, ctrl, self.shift) {
+        if let Some(cmd) = pattern_shortcut(key, ctrl, alt, self.shift) {
             if let Some(m) = self.pattern_cmd(cmd) {
                 self.state.message = Some(m);
             }
@@ -281,7 +303,7 @@ impl App {
             Key::Named(NamedKey::F10) => self.open_settings(views::settings::MIDI),
             // Toolbars > Hide (spec: ui/toolbar-menu.md §5).
             Key::Named(NamedKey::F11) if ctrl => self.toolbar_switch(views::toolbar::Switch::Hide),
-            Key::Named(NamedKey::F11) => self.open_settings(views::settings::INFO),
+            Key::Named(NamedKey::F11) => self.open_project_info(),
             // Monitor debug panel (views/mondebug.rs) parked 2026-10-09: its values are now the defaults. Uncomment to tune again.
             // Key::Named(NamedKey::F12) => self.state.monitor.debug = !self.state.monitor.debug,
             // spec: ui/close-windows.md; Shift+F12 is Align all channel editors (arrange.rs).
@@ -300,6 +322,7 @@ impl App {
             Key::Named(NamedKey::Escape) => {
                 self.state.menu_open = None;
                 self.state.menu_sub = None;
+                self.state.menu_sel = None;
                 self.state.playlist.popup = None;
                 self.state.piano.clear_selection();
             }

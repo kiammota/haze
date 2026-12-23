@@ -431,8 +431,8 @@ pub(super) fn utilities(ui: &mut Ui, c: &Ctx) -> bool {
             Icon::Save => Action::Util(Util::Save),
             // spec: plugins/tesla/requests.md #5: Tesla on the master track.
             Icon::Cut => Action::Util(Util::AudioEditor),
-            Icon::SaveRender => Action::MenuItem(0, menus::FILE_EXPORT),
-            Icon::Info => Action::MenuItem(menus::OPTIONS_MENU, menus::OPT_INFO),
+            Icon::SaveRender => Action::MenuItem(menus::FILE_MENU, menus::FILE_EXPORT),
+            Icon::Info => Action::MenuItem(menus::PROJECT_MENU, menus::PROJECT_INFO),
             // spec: ui/one-click-recording.md §2: lit while it records; a click then stops.
             Icon::Mic => Action::OneClick,
             _ => Action::Placeholder(hint),
@@ -450,20 +450,19 @@ pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
     ui.c.fill_rect_gradient(mb, t.menu_panel.shade(-0.04), t.menu_panel.shade(0.02), 2.5);
     ui.c.stroke_rrect(mb, 2.5, 1.0, t.toolbar_line.shade(-0.1));
     let layout = menus::bar_layout(ui.c);
-    for (i, (m, (x0, x1, width))) in menus::MENUS.iter().zip(layout).enumerate() {
+    for (i, (m, (x0, x1, size))) in menus::MENUS.iter().zip(layout).enumerate() {
         let title = m.title;
-        let r = a.r(Rect::new(x0 - 3.0, 47.0, x1 - x0 + 6.0, 29.0));
+        let r = a.r(Rect::new(x0 - 6.0, 48.0, x1 - x0 + 12.0, 26.0));
         let hov = ui.hit(r, Action::Menu(i), title);
         let open = s.menu_open == Some(i) && !c.preview;
-        if hov || open {
-            ui.c.fill_rrect(r, 2.0, t.menu_drop_hi);
+        if open {
+            ui.c.fill_rrect(r, 3.0, t.menu_drop_hi);
+            ui.c.fill_rect(Rect::new(r.x + 3.0, r.bottom() - 2.0, r.w - 6.0, 2.0), t.accent);
+        } else if hov {
+            ui.c.fill_rrect(r, 3.0, t.menu_drop_hi.with_alpha(175));
         }
-        ui.c.text(
-            Font::condensed(menus::BAR_FONT.size, width as u16),
-            a.x(x0),
-            a.y(51.0),
-            t.menu_text,
-            title,
-        );
+        let font = Font::new(size as u16);
+        let fg = if open || hov { t.text } else { t.menu_text };
+        ui.c.text_mid(font, a.x(x0), r.cy(), fg, title);
     }
 }

@@ -338,6 +338,25 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         Row::Ppi => ppi_ruler(ui, s, x0, cy),
         Row::SearchFolders(_) => search_folders(ui, s, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 6.0)),
         Row::Prefer(cur) => prefer(ui, *cur, x0, y, ty),
+        Row::ScanProgress => {
+            let track = Rect::new(x0, y + 3.0, g.w - 24.0, 16.0);
+            kit::sunken(ui.c, t, track, t.s(0x161819));
+            let label = if let Some(p) = &s.plugdb.progress {
+                if p.total > 0 {
+                    let frac = (p.done as f32 / p.total as f32).clamp(0.0, 1.0);
+                    let fill_w = ((track.w - 2.0) * frac).max(4.0);
+                    ui.c.fill_rrect(Rect::new(track.x + 1.0, track.y + 1.0, fill_w, track.h - 2.0), 2.0, t.accent);
+                } else {
+                    let fill_w = (track.w * 0.25).max(12.0);
+                    ui.c.fill_rrect(Rect::new(track.x + 1.0, track.y + 1.0, fill_w, track.h - 2.0), 2.0, t.accent.with_alpha(160));
+                }
+                s.plugdb.status_line()
+            } else {
+                String::new()
+            };
+            let lh12 = ui.c.line_height(Font::new(12));
+            ui.c.text_clip(Font::new(12), track.x + 6.0, (track.cy() - lh12 / 2.0).round(), track.w - 12.0, t.text, &label);
+        }
         Row::Table => table(ui, s, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 4.0)),
         Row::Dim(name, r) => {
             paint_row_at(ui, s, group, r, g, y, h, dx);
@@ -381,6 +400,23 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let ty = (r.cy() - lh).round();
             ui.c.text(small, r.right() + 8.0, ty, t.text_dim, "ASIO is a registered trademark of");
             ui.c.text(small, r.right() + 8.0, ty + lh, t.text_dim, "Steinberg Media Technologies GmbH.");
+        }
+        Row::ShortcutItem(idx) => {
+            if let Some(combo) = crate::shortcuts::ROWS.get(*idx) {
+                let b = Rect::new(x0, y + 4.0, 118.0, 21.0);
+                let val = crate::prefs::choice(combo);
+                let hov = ui.hit(b, Action::Settings(SAct::ShortcutCombo(*idx, b.x, b.bottom())), combo.label);
+                kit::combo(ui.c, t, b, val, f, kit::State::hover(hov));
+                ui.c.text_clip(f, b.right() + 10.0, ty, g.right() - 12.0 - (b.right() + 10.0), if hov { t.glyph } else { t.text }, combo.label);
+            }
+        }
+        Row::ShortcutRef(action, chord) => {
+            let bw = (ui.c.text_width(Font::new(12), chord) + 14.0).max(52.0);
+            let pill = Rect::new(g.right() - 14.0 - bw, y + 3.0, bw, 18.0);
+            ui.c.fill_rrect(pill, 3.0, t.sunken_dark);
+            ui.c.stroke_rrect(pill, 3.0, 1.0, t.window_border.mix(t.window_body, 0.4));
+            ui.c.text_center(Font::new(12), pill, t.text, chord);
+            ui.c.text_clip(f, x0, ty, pill.x - 10.0 - x0, t.text_dim, action);
         }
     }
 }
