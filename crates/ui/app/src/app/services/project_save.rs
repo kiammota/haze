@@ -284,7 +284,7 @@ impl App {
                     crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::AsyncWork);
                 },
             );
-            let _ = tx.send(result.map(|saved| (revision, saved.bytes, saved.target_identity)));
+            let _ = tx.send(result.map(|saved| (revision, saved)));
         });
         if worker.is_err() {
             self.project_save_status = ProjectSaveStatus::Failed;
@@ -324,7 +324,8 @@ impl App {
             return;
         }
         match result {
-            Ok(Ok((revision, bytes, disk_identity))) => {
+            Ok(Ok((revision, saved))) => {
+                let bytes = saved.bytes;
                 let unchanged = revision == self.project_save_revision && self.matches_project_save(&save.baseline);
                 let target = std::path::absolute(&save.target).unwrap_or_else(|_| save.target.clone());
                 let source_flp = save.source_flp.clone();
@@ -340,9 +341,9 @@ impl App {
                 // save is queued. Keep later edits visible against the revision actually written.
                 self.state.session.plugin_edited = self.state.session.plugin_revision != baseline.plugin_revision;
                 self.state.session.saved = (baseline.project, baseline.tempo, baseline.form);
-                // A committed save advances identity even if edits were made during the write.
+                // A committed save advances identity, FLP container state, metadata, and origins.
                 crate::project_io::adopt_project_identity(&mut self.state.session, identity);
-                crate::project_io::adopt_disk_identity(&mut self.state.session, disk_identity);
+                crate::project_io::adopt_async_save(&mut self.state.session, saved, unchanged);
                 let has_pending_save = self.project_save_pending.is_some();
                 crate::templates::remember(&target);
                 crate::recent::add(&target);
@@ -630,6 +631,16 @@ mod tests {
         assert!(app.state.session.path.is_none());
     }
 
+    fn test_saved(bytes: u64) -> crate::project_io::SavedProject {
+        crate::project_io::SavedProject {
+            bytes,
+            target_identity: None,
+            file: flp::FlpFile { chunks: Vec::new(), trailing: Vec::new() },
+            hz_metadata: std::sync::Arc::new(hz::HazeMetadata::default()),
+            project: Box::new(model::Project::default()),
+        }
+    }
+
     #[test]
     fn edits_to_an_already_dirty_project_are_not_marked_saved() {
         let mut app = App::new(None);
@@ -637,7 +648,7 @@ mod tests {
         let (tx, _) = pending_save(&mut app);
         let revision = app.project_save_revision;
         app.state.session.set_tempo(145.0);
-        tx.send(Ok((revision, 128, None))).unwrap();
+        tx.send(Ok((revision, test_saved(128)))).unwrap();
         app.project_save_tick();
         assert_eq!(app.project_save_status, ProjectSaveStatus::Outdated);
         assert!(app.unsaved());
@@ -653,7 +664,7 @@ mod tests {
 
         // Reverting while the worker writes must still be unsaved, since the file will contain 145 BPM.
         app.state.session.set_tempo(original_tempo);
-        tx.send(Ok((revision, 128, None))).unwrap();
+        tx.send(Ok((revision, test_saved(128)))).unwrap();
         app.project_save_tick();
         assert_eq!(app.project_save_status, ProjectSaveStatus::Outdated);
         assert_eq!(app.state.session.saved.1, 145.0);
@@ -670,7 +681,7 @@ mod tests {
         let (tx, _) = pending_save(&mut app);
         let revision = app.project_save_revision;
         app.state.session.mark_plugin_edited();
-        tx.send(Ok((revision, 128, None))).unwrap();
+        tx.send(Ok((revision, test_saved(128)))).unwrap();
         app.project_save_tick();
         assert_eq!(app.project_save_status, ProjectSaveStatus::Outdated);
         assert!(app.state.session.plugin_edited);
@@ -695,7 +706,7 @@ mod tests {
         assert!(cancel.load(Ordering::Acquire));
         let new_path = std::env::temp_dir().join("haze-new-project.hz");
         app.state.session.path = Some(new_path.clone());
-        tx.send(Ok((revision, 128, None))).unwrap();
+        tx.send(Ok((revision, test_saved(128)))).unwrap();
         app.project_save_tick();
         assert_eq!(app.state.session.path.as_ref(), Some(&new_path));
         assert_eq!(app.project_save_status, ProjectSaveStatus::Idle);

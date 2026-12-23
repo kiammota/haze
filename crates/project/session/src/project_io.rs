@@ -273,11 +273,75 @@ pub enum SaveStage {
     Writing,
 }
 
-/// The size and exact installed file identity of a successful save.
+/// The size, updated container/metadata, and exact installed file identity of a successful save.
 #[derive(Debug)]
 pub struct SavedProject {
     pub bytes: u64,
     pub target_identity: Option<TargetIdentity>,
+    pub file: flp::FlpFile,
+    pub hz_metadata: std::sync::Arc<hz::HazeMetadata>,
+    pub project: Box<model::Project>,
+}
+
+/// Adopts the file, origin markers, metadata, and plugin states produced by an asynchronous background save
+/// without discarding concurrent live edits made while the save ran.
+pub fn adopt_async_save(ses: &mut Session, saved: SavedProject, unchanged: bool) {
+    adopt_disk_identity(ses, saved.target_identity);
+    ses.hz_metadata = saved.hz_metadata;
+    ses.file = Some(saved.file);
+    let ch_origins: std::collections::HashMap<u32, u16> = saved
+        .project
+        .channels
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.id != model::Id::NONE)
+        .map(|(i, c)| (c.id.0, i as u16))
+        .collect();
+    let mix_origins: std::collections::HashMap<u32, u16> = saved
+        .project
+        .mixer
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.id != model::Id::NONE)
+        .map(|(i, m)| (m.id.0, i as u16))
+        .collect();
+    let exact_channels = ses.project.channels.len() == saved.project.channels.len()
+        && ses.project.channels.iter().zip(&saved.project.channels).all(|(a, b)| a.id == b.id);
+    let exact_mixer = ses.project.mixer.len() == saved.project.mixer.len()
+        && ses.project.mixer.iter().zip(&saved.project.mixer).all(|(a, b)| a.id == b.id);
+    ses.project.write_for_project_io(&PROJECT_IO_WRITE, |p| {
+        let mut modified = false;
+        for (i, c) in p.channels.iter_mut().enumerate() {
+            let next = if c.id != model::Id::NONE {
+                ch_origins.get(&c.id.0).copied()
+            } else if exact_channels {
+                Some(i as u16)
+            } else {
+                None
+            };
+            if c.rack.origin != next {
+                c.rack.origin = next;
+                modified = true;
+            }
+        }
+        for (i, m) in p.mixer.iter_mut().enumerate() {
+            let next = if m.id != model::Id::NONE {
+                mix_origins.get(&m.id.0).copied()
+            } else if exact_mixer {
+                Some(i as u16)
+            } else {
+                None
+            };
+            if m.origin != next {
+                m.origin = next;
+                modified = true;
+            }
+        }
+        modified
+    });
+    if unchanged && exact_channels && exact_mixer {
+        crate::project_plugins::adopt_saved(ses.project.for_project_io(&PROJECT_IO_WRITE), &saved.project);
+    }
 }
 
 /// Executes a cancellable save, reporting each stage before its work begins.
@@ -367,7 +431,13 @@ pub fn execute_save_snapshot_tracked(
                 let size =
                     std::fs::metadata(&snapshot.target).ok().map_or(bytes.len() as u64, |metadata| metadata.len());
                 hazelog::info!("Project Save HZ writer success target={} size={}", snapshot.target.display(), size);
-                Ok(SavedProject { bytes: size, target_identity: metrics.target_identity })
+                Ok(SavedProject {
+                    bytes: size,
+                    target_identity: metrics.target_identity,
+                    file,
+                    hz_metadata: metadata,
+                    project: Box::new(project),
+                })
             }
             Err(error) => {
                 hazelog::error!("Project Save HZ writer failed target={} error={}", snapshot.target.display(), error);
@@ -379,7 +449,13 @@ pub fn execute_save_snapshot_tracked(
         crate::replace_file::replace_checked(&snapshot.target, &bytes, &cancelled, || {
             check_target(&snapshot.target, snapshot.target_identity).map_err(std::io::Error::other)
         })
-        .map(|_| SavedProject { bytes: bytes.len() as u64, target_identity: None })
+        .map(|_| SavedProject {
+            bytes: bytes.len() as u64,
+            target_identity: None,
+            file,
+            hz_metadata: snapshot.hz_metadata,
+            project: Box::new(project),
+        })
         .map_err(|error| error.to_string())
     }
 }
@@ -2091,6 +2167,172 @@ mod tests {
         }
         hz::write_atomic(&path, "Haze test", "large-hz-test", 96, Some(140.0), &project, &[], &[]).unwrap();
         assert_eq!(hz::read_project(&path).unwrap(), project);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn consecutive_save_close_reopen_edit_save_preserves_full_project_integrity() {
+        let dir = std::env::temp_dir().join(format!("haze-multi-cycle-integrity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let hz_path = dir.join("song.hz");
+        let wav_path = dir.join("tone.wav");
+        let wav_samples: Vec<u8> = (0..1000u32)
+            .flat_map(|i| (((i as f32 * 0.1).sin() * 12_000.0) as i16).to_le_bytes())
+            .collect();
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + wav_samples.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&[1, 0, 1, 0]);
+        wav.extend_from_slice(&44100u32.to_le_bytes());
+        wav.extend_from_slice(&88200u32.to_le_bytes());
+        wav.extend_from_slice(&[2, 0, 16, 0]);
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(wav_samples.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&wav_samples);
+        std::fs::write(&wav_path, &wav).unwrap();
+
+        // Cycle 1: build rich initial project and save via async snapshot path.
+        let st1 = crate::settings_file::SettingsStore::memory();
+        let mut s1 = crate::session::Session::new(
+            crate::projects::default_project(&st1),
+            crate::transport::Transport::new(None),
+            st1,
+        );
+        {
+            let tpl = crate::projects::test_project().channels[0].clone();
+            let p = s1.project.project_mut_for_test();
+            p.ppq = 192;
+            p.tempo = Some(128.5);
+            // Channels: 0 sampler, 1 audio clip, 2 automation.
+            let mut audio_ch = model::Channel {
+                index: 1,
+                kind: model::ChannelKind::AudioClip,
+                sample_path: Some(wav_path.to_string_lossy().into_owned()),
+                mixer_track: 2,
+                ..tpl.clone()
+            };
+            audio_ch.sound.stretch = [0x0010_0000, 300, 6, 0];
+            let auto_ch = model::Channel {
+                index: 2,
+                kind: model::ChannelKind::Automation,
+                name: Some("VolAuto".into()),
+                ..tpl
+            };
+            p.channels.push(audio_ch);
+            p.channels.push(auto_ch);
+            p.mixer[1].routes = vec![2, 0];
+            p.mixer[1].send_levels = vec![(2, 0.5), (0, 0.8)]; // sidechain/send + main
+            p.mixer[2].routes = vec![0];
+            p.mixer[2].volume = Some(0.65);
+            p.mixer[2].pan = Some(-0.25);
+
+            // Unsorted notes & controls in pattern 1.
+            let mut n_late = model::Note::step(0, 384);
+            n_late.key = 64;
+            n_late.velocity = 90;
+            let mut n_early = model::Note::step(0, 48);
+            n_early.key = 60;
+            n_early.velocity = 110;
+            p.patterns[0].notes.extend([n_late, n_early]);
+            p.patterns[0].controls.push(model::ControlPoint::new(192, 0, 0, 120));
+            p.patterns[0].controls.push(model::ControlPoint::new(48, 0, 0, 80));
+
+            // Audio clip with fades, gain, window, pitch, pan, reverse, and subticks.
+            let mut clip = model::Clip::new(192, 384, 1, model::ClipSource::Channel(1));
+            clip.set_fade_in(Some((12.5, 0.2)));
+            clip.set_fade_out(Some((18.0, -0.3)));
+            clip.set_gain(0.75);
+            clip.window = Some((10.0, 220.0));
+            clip.set_pitch_semitones(-2);
+            clip.set_fine_cents(15);
+            clip.set_clip_pan(0.35);
+            clip.set_reversed(true);
+            clip.set_precise_range(192.25, 576.75);
+            if p.arrangements.is_empty() {
+                p.arrangements.push(flp::project::default_arrangement());
+            }
+            p.arrangements[0].clips.push(clip);
+
+            let auto = flp::project::new_automation(2, model::target::mixer(2, model::target::MIXER_VOLUME), 0.65, 8.0);
+            p.automations.push(auto);
+        }
+        crate::control::settle_in(&mut s1);
+        let extra1 = crate::lemon_state::events_in(&s1, &s1.plugins, &crate::lemon_state::Looks::none());
+        let snap1 = prepare_save_snapshot_with_mode(&mut s1, &hz_path, 1, extra1, &mut |_| {}, SaveMode::SaveAs).unwrap();
+        let saved1 = execute_save_snapshot_tracked(snap1, || false, |_| {}).unwrap();
+        adopt_async_save(&mut s1, saved1, true);
+        s1.path = Some(hz_path.clone());
+        assert_eq!(s1.project.channels.iter().map(|c| c.rack.origin).collect::<Vec<_>>(), [Some(0), Some(1), Some(2)]);
+
+        // Reorder channels (swap 1 & 2) + delete mixer track 1 -> save AGAIN from live session via async worker!
+        let map = [Some(0), Some(2), Some(1)];
+        crate::edit::rack::remap_in(&mut s1, &map);
+        let _ = crate::edit::mixer::delete_track_in(&mut s1, 1);
+        crate::control::settle_in(&mut s1);
+        let extra2 = crate::lemon_state::events_in(&s1, &s1.plugins, &crate::lemon_state::Looks::none());
+        let snap2 = prepare_save_snapshot_with_mode(&mut s1, &hz_path, 2, extra2, &mut |_| {}, SaveMode::Save).unwrap();
+        let saved2 = execute_save_snapshot_tracked(snap2, || false, |_| {}).unwrap();
+        adopt_async_save(&mut s1, saved2, true);
+        drop(s1);
+
+        // Close & reopen into a brand new Session, verify everything survived channel swap & mixer delete!
+        let st2 = crate::settings_file::SettingsStore::memory();
+        let mut s2 = crate::session::Session::new(
+            crate::projects::default_project(&st2),
+            crate::transport::Transport::new(None),
+            st2,
+        );
+        open_headless(&mut s2, &hz_path).unwrap();
+        assert_eq!(s2.project.ppq, 192);
+        assert_eq!(s2.project.tempo, Some(128.5));
+        assert_eq!(s2.project.channels.len(), 3);
+        assert_eq!(s2.project.channels[1].kind, model::ChannelKind::Automation);
+        assert_eq!(s2.project.channels[2].kind, model::ChannelKind::AudioClip);
+        // After deleting mixer track 1, track 2 shifted to mixer track 1.
+        assert_eq!(s2.project.channels[2].mixer_track, 1);
+        assert_eq!(s2.project.channels[2].sound.stretch, [0x0010_0000, 300, 6, 0]);
+        assert!((s2.project.mixer[1].volume.unwrap_or_default() - 0.65).abs() < 1e-3);
+        assert!((s2.project.mixer[1].pan.unwrap_or_default() + 0.25).abs() < 1e-3);
+        let auto = s2.project.automation(1).expect("automation channel shifted from 2 to 1");
+        assert_eq!(auto.targets, vec![model::target::mixer(1, model::target::MIXER_VOLUME)]);
+        let clip = s2.project.arrangements[0].clips[0];
+        assert_eq!(clip.source, model::ClipSource::Channel(2));
+        assert_eq!(clip.props.semitones, -2);
+        assert_eq!(clip.props.cents, 15);
+        assert_eq!(clip.props.pan, 35);
+        assert!(clip.props.reverse);
+        assert!((clip.fade_in().unwrap().0 - 12.5).abs() < 0.01);
+        assert!((clip.fade_out().unwrap().0 - 18.0).abs() < 0.01);
+        assert!((clip.gain() - 0.75).abs() < 1e-4);
+        assert_eq!(clip.window, Some((10.0, 220.0)));
+        assert!((clip.precise_range().0 - 192.25).abs() < 1e-3);
+        assert!((clip.precise_range().1 - 576.75).abs() < 1e-3);
+
+        // Edit reopened project (add a clip, change tempo, delete channel 0) -> save cycle 3 -> reopen again!
+        s2.set_tempo(142.0);
+        crate::edit::rack::remap_in(&mut s2, &[None, Some(0), Some(1)]);
+        crate::control::settle_in(&mut s2);
+        let (res3, msg3) = save(&mut s2, &hz_path);
+        assert!(res3.is_ok(), "{msg3}");
+        drop(s2);
+
+        let st3 = crate::settings_file::SettingsStore::memory();
+        let mut s3 = crate::session::Session::new(
+            crate::projects::default_project(&st3),
+            crate::transport::Transport::new(None),
+            st3,
+        );
+        open_headless(&mut s3, &hz_path).unwrap();
+        assert_eq!(s3.project.tempo, Some(142.0));
+        assert_eq!(s3.project.channels.len(), 2);
+        assert_eq!(s3.project.channels[0].kind, model::ChannelKind::Automation);
+        assert_eq!(s3.project.channels[1].kind, model::ChannelKind::AudioClip);
+        assert!(s3.project.patterns[0].notes.is_empty(), "deleted channel 0's notes dropped");
+        assert_eq!(s3.project.arrangements[0].clips[0].source, model::ClipSource::Channel(1));
+        assert!(s3.project.arrangements[0].clips[0].props.reverse);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -515,18 +515,22 @@ fn object_ids(s: &crate::session::Session) -> Event {
     for c in &p.channels {
         push_u32(&mut b, c.id.0);
     }
-    // Patterns (matched by pattern number on read) + notes & controls.
+    // Patterns (matched by pattern number on read) + notes & controls in encoded position order.
     push_u32(&mut b, p.patterns.len() as u32);
     for q in &p.patterns {
         push_u16(&mut b, q.number);
         push_u32(&mut b, q.id.0);
-        push_u32(&mut b, q.notes.len() as u32);
-        for n in &q.notes {
-            push_u32(&mut b, n.id.0);
+        let mut note_idx: Vec<usize> = (0..q.notes.len()).collect();
+        note_idx.sort_by_key(|&i| q.notes[i].position);
+        push_u32(&mut b, note_idx.len() as u32);
+        for i in note_idx {
+            push_u32(&mut b, q.notes[i].id.0);
         }
-        push_u32(&mut b, q.controls.len() as u32);
-        for c in &q.controls {
-            push_u32(&mut b, c.id.0);
+        let mut ctrl_idx: Vec<usize> = (0..q.controls.len()).collect();
+        ctrl_idx.sort_by_key(|&i| q.controls[i].position);
+        push_u32(&mut b, ctrl_idx.len() as u32);
+        for i in ctrl_idx {
+            push_u32(&mut b, q.controls[i].id.0);
         }
     }
     // Mixer tracks (matched by mixer track index) + occupied effect slots.
@@ -542,13 +546,14 @@ fn object_ids(s: &crate::session::Session) -> Event {
             push_u32(&mut b, id);
         }
     }
-    // Arrangements (in order) + clips, markers, playlist tracks.
+    // Arrangements (in order) + clips in encoded file order, markers, playlist tracks.
     push_u32(&mut b, p.arrangements.len() as u32);
     for a in &p.arrangements {
         push_u32(&mut b, a.id.0);
-        push_u32(&mut b, a.clips.len() as u32);
-        for c in &a.clips {
-            push_u32(&mut b, c.id.0);
+        let clip_order = flp::project::clip_file_order(&a.clips);
+        push_u32(&mut b, clip_order.len() as u32);
+        for (i, _) in clip_order {
+            push_u32(&mut b, a.clips[i].id.0);
         }
         push_u32(&mut b, a.markers.len() as u32);
         for mk in &a.markers {
@@ -559,9 +564,12 @@ fn object_ids(s: &crate::session::Session) -> Event {
             push_u32(&mut b, tr.id.0);
         }
     }
-    // Automations (in order) + points.
-    push_u32(&mut b, p.automations.len() as u32);
-    for au in &p.automations {
+    // Automations (sorted by channel index, matching FLP channel-block load order) + points.
+    let mut auto_idx: Vec<usize> = (0..p.automations.len()).collect();
+    auto_idx.sort_by_key(|&i| p.automations[i].channel);
+    push_u32(&mut b, auto_idx.len() as u32);
+    for i in auto_idx {
+        let au = &p.automations[i];
         push_u32(&mut b, au.points.len() as u32);
         for pt in &au.points {
             push_u32(&mut b, pt.id.0);
@@ -776,6 +784,99 @@ mod tests {
         // Newly allocated ids after reopen must sit strictly above all restored ids.
         assert!(reopened.control.ids.fresh().0 > 456);
         assert!(reopened.control.ids.part().0 > crate::control::ids::PARTS + 99);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn out_of_order_notes_controls_clips_and_automations_preserve_ids_on_save() {
+        let d = dir("unordered_ids");
+        let path = d.join("song.hz");
+        let st = crate::settings_file::SettingsStore::memory();
+        let mut s = crate::session::Session::new(
+            crate::projects::default_project(&st),
+            crate::transport::Transport::new(None),
+            st,
+        );
+        let base_part = crate::control::ids::PARTS;
+        {
+            let tpl = crate::projects::test_project().channels[0].clone();
+            let p = s.project.project_mut_for_test();
+            p.channels.push(model::Channel { index: 1, kind: model::ChannelKind::Automation, ..tpl.clone() });
+            p.channels.push(model::Channel { index: 2, kind: model::ChannelKind::Automation, ..tpl });
+            // Insert notes & controls out of chronological order.
+            let mut late_note = model::Note::step(0, 192);
+            late_note.id = model::Id(base_part + 200);
+            let mut early_note = model::Note::step(0, 24);
+            early_note.id = model::Id(base_part + 100);
+            p.patterns[0].notes.extend([late_note, early_note]);
+
+            let mut late_ctrl = model::ControlPoint::new(192, 0, 0, 100);
+            late_ctrl.id = model::Id(base_part + 400);
+            let mut early_ctrl = model::ControlPoint::new(24, 0, 0, 200);
+            early_ctrl.id = model::Id(base_part + 300);
+            p.patterns[0].controls.extend([late_ctrl, early_ctrl]);
+
+            // Insert clips out of chronological order with distinct ClipProps & subticks.
+            let mut late_clip = model::Clip::new(768, 96, 0, model::ClipSource::Channel(0));
+            late_clip.id = model::Id(base_part + 600);
+            late_clip.props.semitones = 3;
+            let mut early_clip = model::Clip::new(96, 96, 0, model::ClipSource::Channel(0));
+            early_clip.id = model::Id(base_part + 500);
+            early_clip.props.reverse = true;
+            early_clip.subticks = [1234, 5678];
+            if p.arrangements.is_empty() {
+                p.arrangements.push(flp::project::default_arrangement());
+            }
+            p.arrangements[0].clips.extend([late_clip, early_clip]);
+
+            // Two automations pushed in reverse channel order (simulating channel move).
+            let mut a2 = flp::project::new_automation(2, model::target::TEMPO, 0.4, 4.0);
+            a2.points[0].id = model::Id(base_part + 801);
+            a2.points[1].id = model::Id(base_part + 802);
+            let mut a1 = flp::project::new_automation(1, model::target::mixer(0, model::target::MIXER_VOLUME), 0.7, 4.0);
+            a1.points[0].id = model::Id(base_part + 701);
+            a1.points[1].id = model::Id(base_part + 702);
+            p.automations.extend([a2, a1]);
+        }
+        let (res, msg) = crate::project_io::save(&mut s, &path);
+        assert!(res.is_ok(), "{msg}");
+
+        let st2 = crate::settings_file::SettingsStore::memory();
+        let mut reopened = crate::session::Session::new(
+            crate::projects::default_project(&st2),
+            crate::transport::Transport::new(None),
+            st2,
+        );
+        crate::project_io::open_headless(&mut reopened, &path).unwrap();
+
+        let p = &reopened.project;
+        assert_eq!(p.patterns[0].notes.iter().map(|n| (n.position, n.id.0)).collect::<Vec<_>>(), [
+            (24, base_part + 100),
+            (192, base_part + 200),
+        ]);
+        assert_eq!(p.patterns[0].controls.iter().map(|c| (c.position, c.id.0)).collect::<Vec<_>>(), [
+            (24, base_part + 300),
+            (192, base_part + 400),
+        ]);
+        assert_eq!(
+            p.arrangements[0]
+                .clips
+                .iter()
+                .map(|c| (c.position, c.id.0, c.props.reverse, c.props.semitones, c.subticks))
+                .collect::<Vec<_>>(),
+            [
+                (96, base_part + 500, true, 0, [1234, 5678]),
+                (768, base_part + 600, false, 3, [0, 0]),
+            ]
+        );
+        assert_eq!(
+            p.automation(1).unwrap().points.iter().map(|pt| pt.id.0).collect::<Vec<_>>(),
+            [base_part + 701, base_part + 702]
+        );
+        assert_eq!(
+            p.automation(2).unwrap().points.iter().map(|pt| pt.id.0).collect::<Vec<_>>(),
+            [base_part + 801, base_part + 802]
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -468,7 +468,7 @@ pub enum ProjectSaveStatus {
     Failed,
 }
 
-pub(in crate::app) type ProjectSaveResult = Result<(u64, u64, Option<crate::project_io::TargetIdentity>), String>;
+pub(in crate::app) type ProjectSaveResult = Result<(u64, crate::project_io::SavedProject), String>;
 
 pub(in crate::app) struct ProjectSave {
     pub(in crate::app) target: PathBuf,
