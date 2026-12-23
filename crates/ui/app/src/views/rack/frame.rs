@@ -14,9 +14,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let body = win.inset(1.0);
     ui.c.fill_rect(body, t.window_body);
     ui.c.fill_rect(Rect::new(body.x, body.y, body.w, 1.0), t.window_title_hi);
-    ui.hit(win, Action::RackArea, "Instrument rack");
+    ui.hit(win, Action::RackArea, "Channel rack");
     let bar = Rect::span(x + 1.0, x + w - 1.0, y + 1.0, y + 29.0);
-    ui.hit(bar, Action::WinDrag(Win::ChannelRack), "Instrument rack - drag to move");
+    ui.hit(bar, Action::WinDrag(Win::ChannelRack), "Channel rack - drag to move");
     title_bar(ui, s, win, c, f);
 
     // Rows panel (§1, §3).

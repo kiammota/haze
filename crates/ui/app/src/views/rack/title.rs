@@ -57,9 +57,9 @@ pub(super) fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInf
     };
     icons::draw(ui.c, Icon::Speaker, Rect::new(x + 215.0 + c.dx, y + 7.0, 15.0, 15.0), sc);
     ui.c.push_clip(Rect::span(x + 236.0 + c.dx, r - 165.0, y, y + 29.0));
-    // The window's name; "Instruments" where the full one does not fit before the swing knob.
+    // The window's name; "Channels" where the full one does not fit before the swing knob.
     let (tf, tx) = (Font::new(17), x + 236.0 + c.dx);
-    let name = if tx + ui.c.text_width(tf, "Instrument rack") <= r - 165.0 { "Instrument rack" } else { "Instruments" };
+    let name = if tx + ui.c.text_width(tf, "Channel rack") <= r - 165.0 { "Channel rack" } else { "Channels" };
     ui.c.text(tf, tx, y + 5.0, t.text, name);
     ui.c.pop_clip();
     // Swing knob with its halo (§7); a non-zero swing draws an orange arc.

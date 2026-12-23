@@ -443,11 +443,11 @@ fn browser_row_menu() {
     }
     // A sample in a dropped folder: preview, send, a new channel, its folder; the structure commands last.
     let labels = right(&mut app, &mut c, |r| r.label == "Snare 01");
-    assert_eq!(labels[..3], ["Preview", "Send to selected channel", "Add to instrument rack"]);
+    assert_eq!(labels[..3], ["Preview", "Send to selected channel", "Add to channel rack"]);
     assert!(labels.iter().any(|l| l.starts_with("Show in ")));
     assert_eq!(labels[labels.len() - 2..], ["Collapse structure", "Reread structure"]);
     let n = app.state.session.project.channels.len();
-    pick(&mut app, &mut c, "Add to instrument rack");
+    pick(&mut app, &mut c, "Add to channel rack");
     assert_eq!(app.state.session.project.channels.len(), n + 1);
     assert_eq!(app.state.session.project.channels[app.state.selected_channel].name.as_deref(), Some("Snare 01"));
     // The dropped root: Close / Open, then Remove from browser.

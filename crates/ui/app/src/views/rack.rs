@@ -63,7 +63,7 @@ pub fn base_w(s: &State) -> f32 {
 }
 
 /// Smallest width (Haze's; FL's is 4 steps, §5): four beats of the project's signature, and never under the
-/// default 16 steps, below which the title bar's right group runs into the speaker and the "Instrument rack" title.
+/// default 16 steps, below which the title bar's right group runs into the speaker and the "Channel rack" title.
 pub fn min_w(s: &State) -> f32 {
     let steps = (4 * rk::beat_steps(&s.session)).max(16);
     base_w(s) + STEP_W * (steps - 1) as f32
@@ -83,26 +83,9 @@ fn plain_steps(notes: &[model::Note], ch: u16) -> bool {
     notes.iter().filter(|n| n.channel == ch).all(|n| n.length == 0 && n.key == 60)
 }
 
-/// The window's outer rectangle, clamped non-destructively into the available workspace when docked
-/// so shrinking the main window never clips the Instrument Rack off-screen while preserving `s.rack_size`.
+/// The window's outer rectangle (clamped on drag and resize through `win_clamp`, like the other floating windows).
 pub fn rect(s: &State) -> Rect {
-    if s.is_detached(Win::ChannelRack) {
-        return Rect::new(s.rack_pos.0, s.rack_pos.1, s.rack_size.0, s.rack_size.1);
-    }
-    let work = s.work_rect();
-    if work.w <= 1.0 || work.h <= 1.0 {
-        return Rect::new(s.rack_pos.0, s.rack_pos.1, s.rack_size.0, s.rack_size.1);
-    }
-    let min_w_clamped = (base_w(s) + STEP_W * 4.0).min(work.w);
-    crate::viewport::clamp_rect_in_bounds(
-        s.rack_pos.0,
-        s.rack_pos.1,
-        s.rack_size.0,
-        s.rack_size.1,
-        work,
-        min_w_clamped,
-        MIN_H.min(work.h),
-    )
+    Rect::new(s.rack_pos.0, s.rack_pos.1, s.rack_size.0, s.rack_size.1)
 }
 
 /// Where the window paints: its rect and the graph editor, which hangs below it (§14).

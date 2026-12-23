@@ -63,7 +63,7 @@ const VIEW_WINDOWS: &[Item] = &[
     head("Windows"),
     it("Arranger", "F5").on().tick().cmd(MenuCmd::Window(Win::Playlist)),
     it("Piano roll", "F7").on().tick().cmd(MenuCmd::Window(Win::PianoRoll)),
-    it("Instrument rack", "F6").on().tick().cmd(MenuCmd::Window(Win::ChannelRack)),
+    it("Channel rack", "F6").on().tick().cmd(MenuCmd::Window(Win::ChannelRack)),
     it("Mixer", "F9").on().tick().cmd(MenuCmd::Window(Win::Mixer)),
     it("Browser", "Alt+F8").on().tick().cmd(MenuCmd::Window(Win::Browser)),
     it("Clip palette", "Ctrl+F8").on().cmd(MenuCmd::ClipPalette),

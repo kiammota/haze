@@ -58,11 +58,11 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
             items.extend([
                 r("Preview", RowCmd::Preview),
                 if sampler { send } else { send.off() },
-                r("Add to instrument rack", RowCmd::NewChannel),
+                r("Add to channel rack", RowCmd::NewChannel),
             ]);
         }
         Item::Generator(index) => items.push(PItem::new(
-            "Add to instrument rack",
+            "Add to channel rack",
             Cmd::Plugin(crate::plugin_menu::PlugCmd::Generator { index, after: None }),
         )),
         Item::Effect(index) => items.push(PItem::new(

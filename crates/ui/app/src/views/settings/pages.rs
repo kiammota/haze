@@ -53,7 +53,7 @@ const SHORTCUT_REFERENCE: &[(&str, &str)] = &[
     ("Redo (alternate mode)", "Ctrl+Alt+Z"),
     ("Redo (standard step)", "Ctrl+Y / Ctrl+Shift+Z"),
     ("Toggle Arranger", "F5"),
-    ("Toggle Instrument rack", "F6"),
+    ("Toggle Channel rack", "F6"),
     ("Toggle Piano roll", "F7"),
     ("Toggle Mixer", "F9"),
     ("Next / new empty pattern", "F4 / Shift+F4"),
