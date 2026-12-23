@@ -276,7 +276,7 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
         // does not require locking the instance on every UI frame.
         let Some(look) = h.due(
             ui.lists.get(&key).map_or(crate::plugins::Look::never(), |l| l.seen),
-            (editor && h.inline.is_none()) || host_reread,
+            (editor && h.inline.is_none() && h.poll_editor) || host_reread,
         ) else {
             continue;
         };

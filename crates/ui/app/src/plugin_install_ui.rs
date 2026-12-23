@@ -606,6 +606,10 @@ impl App {
                     }
 
                     if installed_count > 0 {
+                        if let Some(fresh) = db::Cache::load() {
+                            self.state.plugdb.cache = fresh;
+                        }
+                        self.state.session.plugins.merge(&self.state.plugdb.cache);
                         self.prefs_changed();
                         trigger_scan = true;
                     }

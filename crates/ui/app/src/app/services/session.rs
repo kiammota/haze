@@ -459,6 +459,7 @@ impl App {
                         continue;
                     }
                     Request::Stopped(_, text) => {
+                        self.state.notifications.error("Plugin stopped", text.clone());
                         self.state.message = Some(text);
                         self.invalidate();
                         continue;

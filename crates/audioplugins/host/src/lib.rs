@@ -252,6 +252,12 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// Apply pending edits before taking a state snapshot.
     fn flush_pending(&mut self) {}
 
+    /// Whether an open native editor requires per-frame main-thread polling (`idle` / `editor_size`).
+    /// Isolated plugins pump their editors inside the worker process and signal `attention` on changes.
+    fn needs_editor_poll(&self) -> bool {
+        true
+    }
+
     /// UI-thread housekeeping, every tick: callbacks the plugin asked for, restarts, rate changes.
     fn idle(&mut self);
 

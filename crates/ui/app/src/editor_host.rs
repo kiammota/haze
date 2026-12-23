@@ -1063,6 +1063,7 @@ impl EditorHost {
                 }
                 Err(error) => {
                     eprintln!("haze: could not open plugin editor fallback: {error}");
+                    out.push(Request::Stopped(row, format!("Could not open plugin editor: {error}")));
                 }
             }
         }

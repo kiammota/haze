@@ -170,12 +170,18 @@ impl App {
             return;
         }
         if !self.state.session.plugins.hosted.contains_key(&key) {
-            self.state.message = Some("This slot's plugin is not hosted (no Haze version of it yet)".into());
+            let msg = "This slot's plugin is not hosted (failed to load or no Haze version of it yet)";
+            self.state.message = Some(msg.into());
+            self.state.notifications.warning("Plugin not hosted", msg);
+            self.invalidate();
             return;
         }
         #[cfg(not(plugin_windows))]
         {
-            self.state.message = Some(crate::app::plugin_windows_off());
+            let msg = crate::app::plugin_windows_off();
+            self.state.message = Some(msg.clone());
+            self.state.notifications.warning("Plugin windows disabled", msg);
+            self.invalidate();
         }
         #[cfg(plugin_windows)]
         {
@@ -185,7 +191,12 @@ impl App {
                     self.state.raise(crate::app::Win::Hosted(key));
                     self.select_window_track(key);
                 }
-                Some(Err(e)) => self.state.message = Some(format!("Plugin: {e}")),
+                Some(Err(e)) => {
+                    let msg = format!("Plugin: {e}");
+                    self.state.message = Some(msg.clone());
+                    self.state.notifications.error("Plugin editor failed", msg);
+                    self.invalidate();
+                }
                 None => {}
             }
         }

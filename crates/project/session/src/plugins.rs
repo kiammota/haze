@@ -35,6 +35,8 @@ pub struct Hosted {
     ui_callback_pump: Option<host::UiCallbackPump>,
     /// A plugin compiled into this process, even when its editor feature is absent.
     linked: bool,
+    /// Whether an open native editor requires per-frame UI-thread polling (false for isolated workers).
+    pub poll_editor: bool,
     /// A UI-only snapshot made before the instance enters the audio graph.
     editor_snapshot: std::sync::Mutex<Option<EditorSnapshot>>,
     /// State made available by a linked plugin for an editor composed by Haze.
@@ -170,7 +172,7 @@ pub fn lock_between_blocks<'a, T: ?Sized>(
 impl Hosted {
     /// A newly hosted instance, without a window.
     pub fn new(plugin: SharedPlugin) -> Hosted {
-        let (meter, attention, descriptor, linked, mailbox, ui_callback_pump) = plugin
+        let (meter, attention, descriptor, linked, poll_editor, mailbox, ui_callback_pump) = plugin
             .lock()
             .map(|p| {
                 (
@@ -178,6 +180,7 @@ impl Hosted {
                     p.attention(),
                     Some(p.desc().clone()),
                     crate::project_plugins::is_builtin(p.desc()),
+                    p.needs_editor_poll(),
                     p.param_mailbox(),
                     p.ui_callback_pump(),
                 )
@@ -190,6 +193,7 @@ impl Hosted {
             mailbox,
             ui_callback_pump,
             linked,
+            poll_editor,
             editor_snapshot: std::sync::Mutex::new(None),
             inline: None,
             owner: model::Id::NONE,
@@ -421,7 +425,7 @@ impl Plugins {
         }
         // Linked editors render and edit shared state directly. Only poll their plugin
         // when it requests attention.
-        let look = h.due(h.seen, open && h.inline.is_none());
+        let look = h.due(h.seen, open && h.inline.is_none() && h.poll_editor);
         let mut stopped = None;
         let mut menu = None;
         if let Some(mut p) = look.and_then(|_| lock_for_tick(&h.plugin, h.meter.as_deref())) {

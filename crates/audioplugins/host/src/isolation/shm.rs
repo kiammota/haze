@@ -22,7 +22,7 @@ pub const MAX_FRAMES: usize = 1024;
 pub const MAX_EVENTS: usize = 256;
 pub const INPUT_CHANNELS: usize = 4;
 pub const OUTPUT_CHANNELS: usize = 16;
-pub const SLOT_COUNT: usize = 8;
+pub const SLOT_COUNT: usize = 32;
 /// Initial nominal block estimate used only before `prepare()` or the first audio callback.
 pub const DEFAULT_NOMINAL_BLOCK: u32 = 128;
 

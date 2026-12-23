@@ -59,7 +59,7 @@ use crate::{
 pub use editor::{cross_process_editor_supported, EditorUpdate, GenericWorkerEditor, WorkerEditor};
 pub use fallback::FallbackSmoother;
 pub use scanner::{scan_library, SCAN_ARG};
-pub use supervisor::{IsolationConfig, RestartTracker};
+pub use supervisor::{set_audio_thread_promoter, IsolationConfig, RestartTracker};
 
 use param_bridge::{ParamBridge, ParamResult};
 use protocol::*;
@@ -253,24 +253,72 @@ fn resolve_worker_executable(
     ))
 }
 
+/// Dedicated IPC output channel for isolated worker processes.
+///
+/// On Unix, duplicates FD 1 (`stdout`) to a private `FD_CLOEXEC` descriptor and redirects FD 1 to
+/// FD 2 (`stderr`) so that any plugin, JUCE, X11, GTK, or GPU driver output written to `stdout`
+/// cannot corrupt the framed binary control protocol.
+enum WorkerIpcOut {
+    #[cfg(unix)]
+    File(std::fs::File),
+    Stdout(std::io::Stdout),
+}
+
+impl WorkerIpcOut {
+    fn acquire() -> Self {
+        #[cfg(unix)]
+        {
+            use std::os::fd::FromRawFd;
+            unsafe {
+                let saved = libc::dup(libc::STDOUT_FILENO);
+                if saved >= 0 {
+                    let _ = libc::fcntl(saved, libc::F_SETFD, libc::FD_CLOEXEC);
+                    let _ = libc::dup2(libc::STDERR_FILENO, libc::STDOUT_FILENO);
+                    return Self::File(std::fs::File::from_raw_fd(saved));
+                }
+            }
+        }
+        Self::Stdout(std::io::stdout())
+    }
+}
+
+impl Write for WorkerIpcOut {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            #[cfg(unix)]
+            Self::File(f) => f.write(buf),
+            Self::Stdout(s) => s.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            #[cfg(unix)]
+            Self::File(f) => f.flush(),
+            Self::Stdout(s) => s.flush(),
+        }
+    }
+}
+
 /// Runs the worker or scanner entrypoint using the registered format adapters.
 ///
 /// Call this at the top of Haze's `main()` (and headless render/play binaries) when [`is_worker`]
 /// returns `true`.
 pub fn worker_main(registry: &WorkerRegistry) -> i32 {
     IN_WORKER_PROCESS.store(true, Ordering::Release);
+    let mut ipc_out = WorkerIpcOut::acquire();
     let mode = std::env::args_os().nth(1).and_then(|a| a.into_string().ok());
     let result = match mode.as_deref() {
-        Some(SCAN_ARG) => run_scan_worker(registry),
-        Some(WORKER_ARG) => run_plugin_worker(registry, false),
-        Some(LEGACY_CLAP_WORKER_ARG) => run_plugin_worker(registry, true),
+        Some(SCAN_ARG) => run_scan_worker(registry, &mut ipc_out),
+        Some(WORKER_ARG) => run_plugin_worker(registry, false, &mut ipc_out),
+        Some(LEGACY_CLAP_WORKER_ARG) => run_plugin_worker(registry, true, &mut ipc_out),
         _ => Err("unknown plugin worker mode".into()),
     };
     match result {
         Ok(()) => 0,
         Err(error) => {
             hazelog::error!("plugin worker failed: {error}");
-            let _ = write_frame(&mut std::io::stdout(), MSG_ERROR, error.as_bytes());
+            let _ = write_frame(&mut ipc_out, MSG_ERROR, error.as_bytes());
             2
         }
     }
@@ -299,6 +347,31 @@ pub fn compute_pipeline_delay(block_frames: usize, sample_rate: u32) -> u32 {
     let block_period_us = (u64::from(block) * 1_000_000) / rate;
     let blocks = if block_period_us >= ONE_BLOCK_MIN_PERIOD_US { 1 } else { 2 };
     block.saturating_mul(blocks)
+}
+
+/// Live out-of-process pipeline delay for Haze's tick-driven engine.
+///
+/// Haze splits each hardware audio callback (typically 512–1024 frames) into multiple
+/// back-to-back PPQ ticks (~180–250 frames each) executed microseconds apart. A single-tick
+/// delay causes the second tick in the same hardware callback to demand the first tick's output
+/// before the worker process has finished processing it, causing continuous underruns and
+/// crackling. Buffering at least ~22 ms (and at least two nominal blocks) guarantees every tick
+/// read in callback N was submitted in callback N-1 or earlier while Haze's PDC compensates the
+/// reported latency automatically.
+/// Maximum micro-wait on Haze's render-ahead feeder thread when a slot covering the target
+/// frame range is actively being finished by the worker process (~1.5 ms, well inside Haze's
+/// 6 ms render-ahead margin). Prevents transient scheduling jitter from causing dry-bypass clicks.
+const LIVE_COLLECT_GRACE_US: u64 = 1_500;
+
+fn live_pipeline_delay(block_frames: usize, sample_rate: u32) -> u32 {
+    let base = compute_pipeline_delay(block_frames, sample_rate);
+    // 32 ms covers a 1024-frame hardware callback (~21.3 ms @ 48 kHz) plus Haze's 6 ms
+    // render-ahead margin (~27.3 ms) with comfortable worker turnaround headroom; Haze's PDC
+    // compensates the reported delay automatically across all mixer tracks.
+    let min_ms_frames = ((u64::from(sample_rate.max(8_000)) * 32) / 1_000) as u32;
+    let two_blocks = block_frames.saturating_mul(2).min(u32::MAX as usize) as u32;
+    let max_safe = (MAX_FRAMES * (SLOT_COUNT / 2)) as u32;
+    base.max(two_blocks).max(min_ms_frames).min(max_safe)
 }
 
 /// Snapshot of real-time and resource telemetry for an isolated plugin instance.
@@ -833,7 +906,7 @@ impl IsolatedPlugin {
             frame_cursor: 0,
             sequence: 0,
             nominal_block: DEFAULT_NOMINAL_BLOCK as usize,
-            pipeline_delay: compute_pipeline_delay(DEFAULT_NOMINAL_BLOCK as usize, 48_000),
+            pipeline_delay: live_pipeline_delay(DEFAULT_NOMINAL_BLOCK as usize, 48_000),
             pipeline_latched: false,
             render_mode: engine::RenderMode::Live,
             wrapped: false,
@@ -1000,17 +1073,46 @@ impl IsolatedPlugin {
         // latency never jumps mid-playback and PDC stays perfectly aligned.
         if !self.pipeline_latched {
             self.nominal_block = frames.clamp(16, MAX_FRAMES);
-            self.pipeline_delay = compute_pipeline_delay(self.nominal_block, rate);
+            self.pipeline_delay = live_pipeline_delay(self.nominal_block, rate);
             self.pipeline_latched = true;
         }
         let frame_start = self.frame_cursor;
         self.submit_audio((frame_start, 0), rate, &left[..frames], &right[..frames], sidechain, effect);
         if let Some(target) = frame_start.checked_sub(u64::from(self.pipeline_delay)) {
-            let got_output = self.collect_output(target, frames, left, right, extra, (frames, 0));
+            let mut got_output = self.collect_output(target, frames, left, right, extra, (frames, 0));
+            if !got_output && self.has_inflight_work() {
+                let deadline = Instant::now() + Duration::from_micros(LIVE_COLLECT_GRACE_US);
+                let mut spins = 0u32;
+                while Instant::now() < deadline && !self.process.state.stopped.load(Ordering::Acquire) {
+                    if self.collect_output(target, frames, left, right, extra, (frames, 0)) {
+                        got_output = true;
+                        break;
+                    }
+                    if !self.has_inflight_work() {
+                        break;
+                    }
+                    spins = spins.wrapping_add(1);
+                    if spins < 32 {
+                        std::hint::spin_loop();
+                    } else {
+                        std::thread::yield_now();
+                    }
+                }
+            }
             if got_output {
                 let dry = effect.then_some((&self.dry_scratch_l[..dry_len], &self.dry_scratch_r[..dry_len]));
                 self.smoother.apply_wet(&mut left[..frames], &mut right[..frames], dry);
             } else {
+                // Restore clean dry input (or silence) before fallback so a partial read never
+                // splices delayed wet samples next to undelayed dry samples.
+                if effect {
+                    left[..dry_len].copy_from_slice(&self.dry_scratch_l[..dry_len]);
+                    right[..dry_len].copy_from_slice(&self.dry_scratch_r[..dry_len]);
+                } else {
+                    left[..frames].fill(0.0);
+                    right[..frames].fill(0.0);
+                    extra.fill(0.0);
+                }
                 // Real missed deadline: count underrun and transition smoothly to fallback.
                 self.process.state.audio.header().underruns.fetch_add(1, Ordering::Relaxed);
                 self.smoother.apply_fallback(&mut left[..frames], &mut right[..frames], effect);
@@ -1109,6 +1211,16 @@ impl IsolatedPlugin {
         submitted
     }
 
+    fn has_inflight_work(&self) -> bool {
+        self.process
+            .state
+            .audio
+            .header()
+            .slots
+            .iter()
+            .any(|slot| matches!(slot.state.load(Ordering::Acquire), READY | PROCESSING))
+    }
+
     fn collect_output(
         &self,
         target: u64,
@@ -1121,7 +1233,11 @@ impl IsolatedPlugin {
         let (extra_stride, extra_offset) = extra_layout;
         let header = self.process.state.audio.header();
         let end = target.saturating_add(frames as u64);
-        let mut copied_any = false;
+
+        // Phase 1: reclaim expired DONE slots and verify full contiguous coverage of [target, end)
+        // before modifying output buffers or releasing slots covering this frame range.
+        let mut covered_frames = 0usize;
+        let mut matched = [false; SLOT_COUNT];
         for (index, slot) in header.slots.iter().enumerate() {
             if slot.state.load(Ordering::Acquire) != DONE {
                 continue;
@@ -1137,39 +1253,45 @@ impl IsolatedPlugin {
             let from = block_start.max(target);
             let to = block_end.min(end);
             if from < to {
-                let source = (from - block_start) as usize;
-                let dest = (from - target) as usize;
-                let count = (to - from) as usize;
-                left[dest..dest + count].copy_from_slice(&data.output[0][source..source + count]);
-                right[dest..dest + count].copy_from_slice(&data.output[1][source..source + count]);
-                for bus in 0..data.extra_outputs.min((OUTPUT_CHANNELS / 2 - 1) as u32) as usize {
-                    let left_start = 2 * bus * extra_stride + extra_offset + dest;
-                    let right_start = (2 * bus + 1) * extra_stride + extra_offset + dest;
-                    if left_start + count <= right_start && right_start + count <= extra.len() {
-                        let (before, after) = extra.split_at_mut(right_start);
-                        before[left_start..left_start + count]
-                            .copy_from_slice(&data.output[2 + 2 * bus][source..source + count]);
-                        after[..count].copy_from_slice(&data.output[3 + 2 * bus][source..source + count]);
-                    }
+                matched[index] = true;
+                covered_frames = covered_frames.saturating_add((to - from) as usize);
+            }
+        }
+        if covered_frames < frames {
+            return false;
+        }
+
+        // Phase 2: full wet output is available — copy atomically and release consumed slots.
+        for (index, slot) in header.slots.iter().enumerate() {
+            if !matched[index] {
+                continue;
+            }
+            // SAFETY: slot is still in DONE state and owned by host.
+            let data = unsafe { self.process.state.audio.data(index) };
+            let block_start = data.frame;
+            let block_end = block_start.saturating_add(u64::from(data.frames));
+            let from = block_start.max(target);
+            let to = block_end.min(end);
+            let source = (from - block_start) as usize;
+            let dest = (from - target) as usize;
+            let count = (to - from) as usize;
+            left[dest..dest + count].copy_from_slice(&data.output[0][source..source + count]);
+            right[dest..dest + count].copy_from_slice(&data.output[1][source..source + count]);
+            for bus in 0..data.extra_outputs.min((OUTPUT_CHANNELS / 2 - 1) as u32) as usize {
+                let left_start = 2 * bus * extra_stride + extra_offset + dest;
+                let right_start = (2 * bus + 1) * extra_stride + extra_offset + dest;
+                if left_start + count <= right_start && right_start + count <= extra.len() {
+                    let (before, after) = extra.split_at_mut(right_start);
+                    before[left_start..left_start + count]
+                        .copy_from_slice(&data.output[2 + 2 * bus][source..source + count]);
+                    after[..count].copy_from_slice(&data.output[3 + 2 * bus][source..source + count]);
                 }
-                copied_any = true;
             }
             if block_end <= end {
                 slot.state.store(EMPTY, Ordering::Release);
             }
         }
-        if !copied_any {
-            header.underruns.fetch_add(1, Ordering::Relaxed);
-        }
-        copied_any
-    }
-
-    fn remote(&self) -> Option<RemoteState> {
-        self.process.state.remote.lock().ok().map(|r| r.clone())
-    }
-
-    fn parameter(&self, id: u32) -> Option<ParamInfo> {
-        self.remote()?.params.into_iter().find(|p| p.id == id)
+        true
     }
 }
 
@@ -1179,7 +1301,11 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn help_url(&self) -> Option<String> {
-        self.remote()?.help_url
+        self.process.state.remote.lock().ok()?.help_url.clone()
+    }
+
+    fn needs_editor_poll(&self) -> bool {
+        false
     }
 
     fn activate(&mut self, rate: u32) -> bool {
@@ -1190,7 +1316,7 @@ impl HostPlugin for IsolatedPlugin {
         self.frame_cursor = 0;
         self.sequence = 0;
         self.sounding = false;
-        self.pipeline_delay = compute_pipeline_delay(self.nominal_block, rate);
+        self.pipeline_delay = live_pipeline_delay(self.nominal_block, rate);
         self.pipeline_latched = false;
         self.smoother.reset();
         self.clear_completed_slots();
@@ -1268,7 +1394,7 @@ impl HostPlugin for IsolatedPlugin {
         self.process = new_control;
         self.frame_cursor = 0;
         self.sequence = 0;
-        self.pipeline_delay = compute_pipeline_delay(self.nominal_block, self.last_sample_rate.unwrap_or(48_000));
+        self.pipeline_delay = live_pipeline_delay(self.nominal_block, self.last_sample_rate.unwrap_or(48_000));
         self.pipeline_latched = false;
         self.events.clear();
         self.flushed_params.store(0, Ordering::Release);
@@ -1421,7 +1547,7 @@ impl HostPlugin for IsolatedPlugin {
             self.render_mode = mode;
             self.frame_cursor = 0;
             self.sequence = 0;
-            self.pipeline_delay = compute_pipeline_delay(self.nominal_block, self.last_sample_rate.unwrap_or(48_000));
+            self.pipeline_delay = live_pipeline_delay(self.nominal_block, self.last_sample_rate.unwrap_or(48_000));
             self.pipeline_latched = false;
             self.clear_completed_slots();
         }
@@ -1456,15 +1582,23 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn param_count(&self) -> usize {
-        self.remote().map_or(0, |r| r.params.len())
+        self.process.state.remote.lock().ok().map_or(0, |r| r.params.len())
     }
 
     fn param_info(&self, index: usize) -> Option<ParamInfo> {
-        self.remote()?.params.get(index).cloned()
+        self.process.state.remote.lock().ok()?.params.get(index).cloned()
     }
 
     fn param_value(&self, id: u32) -> Option<f64> {
-        self.remote()?.values.into_iter().find(|(param, _)| *param == id).map(|(_, value)| value)
+        self.process
+            .state
+            .remote
+            .lock()
+            .ok()?
+            .values
+            .iter()
+            .find(|(param, _)| *param == id)
+            .map(|(_, value)| *value)
     }
 
     fn param_text(&self, id: u32, value: f64) -> Option<String> {
@@ -1478,13 +1612,16 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn set_param(&mut self, id: u32, value: f64) -> bool {
-        if !value.is_finite() || !self.parameter(id).is_some_and(|param| !param.read_only) {
+        if !value.is_finite() {
             return false;
         }
         let value = value.clamp(0.0, 1.0);
         let pending = self.pending_params();
         let Ok(mut parameters) = self.process.state.parameters.lock() else { return false };
         let Ok(mut remote) = self.process.state.remote.lock() else { return false };
+        if !remote.params.iter().any(|param| param.id == id && !param.read_only) {
+            return false;
+        }
         let request = parameters.next_request();
         if !self.process.send(ControlCommand::SetParam { request, id, value, pending }) {
             return false;
@@ -1523,7 +1660,7 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn puts_out_notes(&self) -> bool {
-        self.remote().is_some_and(|r| r.puts_out_notes)
+        self.process.state.remote.lock().ok().is_some_and(|r| r.puts_out_notes)
     }
 
     fn take_notes_out(&mut self) -> Vec<NoteOut> {
@@ -1547,7 +1684,7 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn extra_output_names(&self) -> Vec<String> {
-        self.remote().map_or_else(Vec::new, |r| r.extra_names)
+        self.process.state.remote.lock().ok().map_or_else(Vec::new, |r| r.extra_names.clone())
     }
 
     fn use_wrapper_levels(&mut self) -> bool {
@@ -1563,7 +1700,7 @@ impl Instrument for IsolatedPlugin {
     fn prepare(&mut self, max_frames: usize, _max_delay: usize) {
         if max_frames > 0 {
             self.nominal_block = max_frames.clamp(16, MAX_FRAMES);
-            self.pipeline_delay = compute_pipeline_delay(self.nominal_block, self.last_sample_rate.unwrap_or(48_000));
+            self.pipeline_delay = live_pipeline_delay(self.nominal_block, self.last_sample_rate.unwrap_or(48_000));
             self.pipeline_latched = true;
         }
     }
@@ -1775,6 +1912,7 @@ impl HostedEffect for IsolatedPlugin {
     }
 
     fn reset_fx(&mut self) {
+        self.smoother.reset();
         self.queue(make_event(event_kind::RESET, 0, 0, 0, [0.0; 8]));
     }
 
@@ -2187,7 +2325,7 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
 // Worker-side scanner and plugin host loops
 // ---------------------------------------------------------------------------
 
-fn run_scan_worker(registry: &WorkerRegistry) -> Result<(), String> {
+fn run_scan_worker(registry: &WorkerRegistry, ipc_out: &mut WorkerIpcOut) -> Result<(), String> {
     let mut args = std::env::args_os().skip(2);
     let format_str = args
         .next()
@@ -2201,10 +2339,10 @@ fn run_scan_worker(registry: &WorkerRegistry) -> Result<(), String> {
         .ok_or_else(|| format!("no worker adapter registered for format {}", format.as_str()))?;
     let descriptors = adapter.scan(&plugin_path)?;
     let payload = encode_descriptors(&descriptors)?;
-    write_frame(&mut std::io::stdout(), MSG_SCAN_RESULT, &payload)
+    write_frame(ipc_out, MSG_SCAN_RESULT, &payload)
 }
 
-fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool) -> Result<(), String> {
+fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut WorkerIpcOut) -> Result<(), String> {
     let mut args = std::env::args_os().skip(2);
     let format = if legacy_clap {
         Format::Clap
@@ -2242,7 +2380,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool) -> Result<(),
         .ok_or_else(|| format!("no worker adapter registered for format {}", format.as_str()))?;
     let WorkerInstance { plugin, mut editor } = adapter.instantiate(&plugin_path, &id)?;
 
-    write_frame(&mut std::io::stdout(), MSG_EDITOR_CAPABILITY, &[u8::from(editor.is_some())])?;
+    write_frame(ipc_out, MSG_EDITOR_CAPABILITY, &[u8::from(editor.is_some())])?;
     let uid = plugin.lock().map_err(|_| "plugin is busy")?.desc().uid();
     hazelog::event!(
         hazelog::Level::Info,
@@ -2259,7 +2397,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool) -> Result<(),
         .spawn(move || audio_loop(worker_plugin, worker_audio))
         .map_err(|e| e.to_string())?;
 
-    send_metadata(&plugin)?;
+    send_metadata(&plugin, ipc_out)?;
 
     let (tx, rx) = mpsc::sync_channel(32);
     let reader = match std::thread::Builder::new()
@@ -2277,6 +2415,8 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool) -> Result<(),
 
     let mut last_heartbeat = Instant::now();
     let mut last_idle = Instant::now();
+    let mut last_poll = Instant::now();
+    let mut last_editor_tick = Instant::now();
     let mut last_timing = (0u32, 0u32);
     let mut stop = false;
     let mut reader_finished = false;
@@ -2287,7 +2427,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool) -> Result<(),
         let interval = if editor_is_open { Duration::from_millis(8) } else { Duration::from_millis(100) };
         match rx.recv_timeout(interval) {
             Ok((kind, payload)) => {
-                match handle_command(&plugin, &audio, &mut editor, kind, &payload, instance_id, Duration::from_secs(5))
+                match handle_command(&plugin, &audio, &mut editor, ipc_out, kind, &payload, instance_id, Duration::from_secs(5))
                 {
                     Ok(done) => {
                         stop = done;
@@ -2308,16 +2448,19 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool) -> Result<(),
 
         if let Some(gui) = editor.as_mut() {
             editor::pump_events();
-            match gui.tick() {
-                Ok(Some(EditorUpdate::Resize(width, height))) => {
-                    write_editor_size(MSG_EDITOR_RESIZED, width, height)?;
-                }
-                Ok(Some(EditorUpdate::Closed)) => {
-                    write_frame(&mut std::io::stdout(), MSG_EDITOR_CLOSED, &[])?;
-                }
-                Ok(None) => {}
-                Err(error) => {
-                    write_frame(&mut std::io::stdout(), MSG_EDITOR_FAILED, error.as_bytes())?;
+            if last_editor_tick.elapsed() >= Duration::from_millis(33) && find_ready_slot(&audio).is_none() {
+                last_editor_tick = Instant::now();
+                match gui.tick() {
+                    Ok(Some(EditorUpdate::Resize(width, height))) => {
+                        write_editor_size(ipc_out, MSG_EDITOR_RESIZED, width, height)?;
+                    }
+                    Ok(Some(EditorUpdate::Closed)) => {
+                        write_frame(ipc_out, MSG_EDITOR_CLOSED, &[])?;
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        write_frame(ipc_out, MSG_EDITOR_FAILED, error.as_bytes())?;
+                    }
                 }
             }
         }
@@ -2328,9 +2471,12 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool) -> Result<(),
         let mut menu_out = None;
         let mut notes_out = Vec::new();
         let do_idle = last_idle.elapsed() >= Duration::from_millis(100);
-        if (do_idle || editor.as_ref().is_some_and(|e| e.is_open()))
+        let do_poll = editor.as_ref().is_some_and(|e| e.is_open()) && last_poll.elapsed() >= Duration::from_millis(30);
+        if (do_idle || do_poll)
+            && find_ready_slot(&audio).is_none()
             && let Ok(mut p) = plugin.try_lock()
         {
+            last_poll = Instant::now();
             if do_idle {
                 p.idle();
                 last_idle = Instant::now();
@@ -2344,7 +2490,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool) -> Result<(),
             last_timing = timing;
             if let Some(code) = p.stopped() {
                 loop_result = write_frame(
-                    &mut std::io::stdout(),
+                    ipc_out,
                     MSG_ERROR,
                     format!("plugin stopped with code {code:#x}").as_bytes(),
                 );
@@ -2353,28 +2499,28 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool) -> Result<(),
         }
 
         for events in param_events.chunks(param_bridge::EVENT_BATCH_SIZE) {
-            write_frame(&mut std::io::stdout(), MSG_PARAM_EVENTS, &param_bridge::encode_events(events))?;
+            write_frame(ipc_out, MSG_PARAM_EVENTS, &param_bridge::encode_events(events))?;
         }
         if !automation_requests.is_empty() {
-            write_frame(&mut std::io::stdout(), MSG_AUTOMATION_REQUESTS, &encode_u32_list(&automation_requests))?;
+            write_frame(ipc_out, MSG_AUTOMATION_REQUESTS, &encode_u32_list(&automation_requests))?;
         }
         if let Some(menu) = menu_out
             && let Ok(encoded) = encode_menu(&menu)
         {
-            write_frame(&mut std::io::stdout(), MSG_MENU, &encoded)?;
+            write_frame(ipc_out, MSG_MENU, &encoded)?;
         }
         if !notes_out.is_empty() {
-            write_frame(&mut std::io::stdout(), MSG_NOTES_OUT, &encode_notes_out(&notes_out))?;
+            write_frame(ipc_out, MSG_NOTES_OUT, &encode_notes_out(&notes_out))?;
         }
         if timing_changed {
-            send_metadata(&plugin)?;
+            send_metadata(&plugin, ipc_out)?;
         }
         #[cfg(all(unix, not(target_os = "macos")))]
         crate::runloop::dispatch();
 
         if last_heartbeat.elapsed() >= Duration::from_millis(200) {
             let rss = current_rss_kb().to_le_bytes();
-            let _ = write_frame(&mut std::io::stdout(), MSG_HEARTBEAT, &rss);
+            let _ = write_frame(ipc_out, MSG_HEARTBEAT, &rss);
             last_heartbeat = Instant::now();
         }
     }
@@ -2437,16 +2583,17 @@ fn apply_pending_params(plugin: &mut dyn HostPlugin, payload: &[u8]) -> Result<(
     Ok(())
 }
 
-fn write_editor_size(kind: u16, width: u32, height: u32) -> Result<(), String> {
+fn write_editor_size(ipc_out: &mut WorkerIpcOut, kind: u16, width: u32, height: u32) -> Result<(), String> {
     let mut payload = width.to_le_bytes().to_vec();
     payload.extend_from_slice(&height.to_le_bytes());
-    write_frame(&mut std::io::stdout(), kind, &payload)
+    write_frame(ipc_out, kind, &payload)
 }
 
 fn handle_command(
     plugin: &SharedPlugin,
     audio: &SharedMemory,
     editor: &mut Option<Box<dyn WorkerEditor>>,
+    ipc_out: &mut WorkerIpcOut,
     kind: u16,
     payload: &[u8],
     instance_id: u64,
@@ -2468,30 +2615,30 @@ fn handle_command(
                 started.elapsed().as_micros()
             );
             if ok {
-                send_metadata(plugin)?;
+                send_metadata(plugin, ipc_out)?;
             }
-            write_frame(&mut std::io::stdout(), if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
+            write_frame(ipc_out, if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
         }
         CMD_LOAD_STATE => {
             wait_audio_idle(audio, audio_timeout)?;
             let ok = plugin.lock().map_err(|_| "plugin is busy")?.load_state(payload);
-            write_frame(&mut std::io::stdout(), if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
+            write_frame(ipc_out, if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
         }
         CMD_SAVE_STATE => {
             wait_audio_idle(audio, audio_timeout)?;
             let mut plugin = plugin.lock().map_err(|_| "plugin is busy")?;
             apply_pending_params(&mut *plugin, payload)?;
             if let Some(state) = plugin.save_state() {
-                write_frame(&mut std::io::stdout(), MSG_STATE, &state)?;
+                write_frame(ipc_out, MSG_STATE, &state)?;
             } else {
-                write_frame(&mut std::io::stdout(), MSG_REQUEST_FAILED, &[])?;
+                write_frame(ipc_out, MSG_REQUEST_FAILED, &[])?;
             }
         }
         CMD_FLUSH_PARAMS => {
             wait_audio_idle(audio, audio_timeout)?;
             let mut plugin = plugin.lock().map_err(|_| "plugin is busy")?;
             apply_pending_params(&mut *plugin, payload)?;
-            write_frame(&mut std::io::stdout(), MSG_COMPLETE, &[])?;
+            write_frame(ipc_out, MSG_COMPLETE, &[])?;
         }
         CMD_RENDER_MODE => {
             wait_audio_idle(audio, audio_timeout)?;
@@ -2502,11 +2649,10 @@ fn handle_command(
                 engine::RenderMode::Offline { high_quality: *high_quality != 0 }
             };
             plugin.lock().map_err(|_| "plugin is busy")?.set_plugin_render_mode(mode);
-            send_metadata(plugin)?;
-            write_frame(&mut std::io::stdout(), MSG_COMPLETE, &[])?;
+            send_metadata(plugin, ipc_out)?;
+            write_frame(ipc_out, MSG_COMPLETE, &[])?;
         }
         CMD_SET_PARAM => {
-            wait_audio_idle(audio, audio_timeout)?;
             let (request, id, value, pending) = param_bridge::decode_request(payload)?;
             let mut plugin = plugin.lock().map_err(|_| "plugin is busy")?;
             apply_pending_params(&mut *plugin, pending)?;
@@ -2516,18 +2662,18 @@ fn handle_command(
             }
             let value = plugin.param_value(id).filter(|v| v.is_finite() && (0.0..=1.0).contains(v));
             let result = ParamResult { request, id, accepted, value };
-            write_frame(&mut std::io::stdout(), MSG_PARAM_RESULT, &param_bridge::encode_result(&result))?;
+            write_frame(ipc_out, MSG_PARAM_RESULT, &param_bridge::encode_result(&result))?;
         }
         CMD_PARAM_TEXT => {
             let mut input = payload;
             let id = take_u32(&mut input)?;
             let value = take_f64(&mut input)?;
             let text = plugin.lock().map_err(|_| "plugin is busy")?.param_text(id, value);
-            write_frame(&mut std::io::stdout(), MSG_PARAM_TEXT, text.as_deref().unwrap_or("").as_bytes())?;
+            write_frame(ipc_out, MSG_PARAM_TEXT, text.as_deref().unwrap_or("").as_bytes())?;
         }
         CMD_SYSEX => {
             let ok = plugin.lock().map_err(|_| "plugin is busy")?.send_sysex(payload);
-            write_frame(&mut std::io::stdout(), if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
+            write_frame(ipc_out, if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
         }
         CMD_MENU_DONE => {
             let mut input = payload;
@@ -2555,15 +2701,15 @@ fn handle_command(
                 editor.as_mut().ok_or("No isolated plugin editor")?.open(parent as *mut c_void, scale)
             })();
             match result {
-                Ok((width, height)) => write_editor_size(MSG_EDITOR_OPENED, width, height)?,
-                Err(error) => write_frame(&mut std::io::stdout(), MSG_EDITOR_FAILED, error.as_bytes())?,
+                Ok((width, height)) => write_editor_size(ipc_out, MSG_EDITOR_OPENED, width, height)?,
+                Err(error) => write_frame(ipc_out, MSG_EDITOR_FAILED, error.as_bytes())?,
             }
         }
         CMD_EDITOR_CLOSE => {
             let result = editor.as_mut().map_or(Ok(()), |e| e.close());
             match result {
-                Ok(()) => write_frame(&mut std::io::stdout(), MSG_EDITOR_CLOSED, &[])?,
-                Err(error) => write_frame(&mut std::io::stdout(), MSG_EDITOR_FAILED, error.as_bytes())?,
+                Ok(()) => write_frame(ipc_out, MSG_EDITOR_CLOSED, &[])?,
+                Err(error) => write_frame(ipc_out, MSG_EDITOR_FAILED, error.as_bytes())?,
             }
         }
         CMD_SHUTDOWN => return Ok(true),
@@ -2572,7 +2718,7 @@ fn handle_command(
     Ok(false)
 }
 
-fn send_metadata(plugin: &SharedPlugin) -> Result<(), String> {
+fn send_metadata(plugin: &SharedPlugin, ipc_out: &mut WorkerIpcOut) -> Result<(), String> {
     let p = plugin.lock().map_err(|_| "plugin is busy")?;
     let latency = p.latency();
     let tail = p.tail();
@@ -2587,7 +2733,7 @@ fn send_metadata(plugin: &SharedPlugin) -> Result<(), String> {
         })
         .collect();
     let bytes = encode_metadata(latency, tail, puts_out_notes, help_url.as_deref(), &params, &names)?;
-    write_frame(&mut std::io::stdout(), MSG_READY, &bytes)
+    write_frame(ipc_out, MSG_READY, &bytes)
 }
 
 fn find_ready_slot(audio: &SharedMemory) -> Option<usize> {
@@ -2618,8 +2764,8 @@ fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>) {
 
         // Adaptive short spin during active streaming (eliminates syscall wakeup jitter on
         // tight 32/64/128-frame callbacks), then park on OS-native cross-process wait (0% idle CPU).
-        if candidate.is_none() && last_work.elapsed() < Duration::from_millis(20) {
-            let spin_deadline = Instant::now() + Duration::from_micros(120);
+        if candidate.is_none() && last_work.elapsed() < Duration::from_millis(50) {
+            let spin_deadline = Instant::now() + Duration::from_micros(250);
             while Instant::now() < spin_deadline && header.shutdown.load(Ordering::Acquire) == 0 {
                 candidate = find_ready_slot(&audio);
                 if candidate.is_some() {

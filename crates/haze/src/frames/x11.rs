@@ -186,8 +186,6 @@ struct Frame {
     dirty: Cell<bool>,
     /// The last left press (server time, position) for double clicks.
     last_press: Cell<Option<(u32, i16, i16)>>,
-    /// Hyprland took its border off (`hyprland::plain`) since it was last mapped.
-    plain: Cell<bool>,
     /// A title-bar drag Hyprland carries out (`hyprland::Drag`).
     hypr_drag: RefCell<Option<super::hyprland::Drag>>,
 }
@@ -366,7 +364,6 @@ impl FrameWindow {
             scale: k,
             dirty: Cell::new(true),
             last_press: Cell::new(None),
-            plain: Cell::new(false),
             hypr_drag: RefCell::new(None),
         });
         conn.frames.borrow_mut().insert(win, Rc::downgrade(&f));
@@ -396,7 +393,6 @@ impl FrameWindow {
         let (c, root) = (&f.conn.c, f.conn.root);
         let screen = f.to_screen(0.0, 0.0);
         let _ = c.unmap_window(f.win);
-        f.plain.set(false);
         let _ = shape_reset(c, f.win);
         if on {
             expose();
@@ -457,23 +453,28 @@ impl FrameWindow {
     pub fn raise(&self) {
         let (c, a, win) = (&self.f.conn.c, &self.f.conn.atoms, self.f.win);
         let _ = c.map_window(win);
-        if self.detached() && !self.f.plain.replace(true) {
-            super::hyprland::plain();
-        }
         let _ = c.configure_window(win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
         if !self.detached() {
             self.f.dirty.set(true);
             self.f.paint();
             return;
         }
-        // Source 2: asked for by the user (a pager), which focus stealing prevention lets through.
-        let active = ClientMessageEvent::new(32, win, a._NET_ACTIVE_WINDOW, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
-        let _ = c.send_event(
-            false,
-            self.f.conn.root,
-            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
-            active,
-        );
+        if super::hyprland::running() {
+            let _ = c.flush();
+            // Do not send `_NET_ACTIVE_WINDOW` on Hyprland: it can switch the active workspace
+            // if XWayland initially mapped the frame elsewhere. `hyprland::plain` floats it,
+            // moves it onto Haze's workspace, centers it over Haze, and raises its z-order.
+            super::hyprland::plain();
+        } else {
+            // Source 2: asked for by the user (a pager), which focus stealing prevention lets through.
+            let active = ClientMessageEvent::new(32, win, a._NET_ACTIVE_WINDOW, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
+            let _ = c.send_event(
+                false,
+                self.f.conn.root,
+                EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                active,
+            );
+        }
         self.f.dirty.set(true);
         self.f.paint();
     }
@@ -1135,6 +1136,9 @@ fn work_area(conn: &Conn, p: (i32, i32)) -> Option<[i32; 4]> {
 /// window that asks for no place lands at 0, 0 under some window managers (Hyprland keeps it there, under its bar and
 /// past the screen's edge).
 fn centred(conn: &Conn, size: (u16, u16)) -> (i32, i32) {
+    if let Some(pos) = super::hyprland::main_center_for(size.0, size.1, conn.scale) {
+        return pos;
+    }
     let p = conn
         .c
         .query_pointer(conn.root)
@@ -1281,6 +1285,9 @@ pub fn main_focused(focused: bool) {
     MAIN_FOCUSED.with(|m| m.set(focused));
     if let Some(conn) = CONN.with(|c| c.borrow().clone()) {
         keep_above(&conn);
+        if focused && conn.owner.get() == 0 && !conn.frames.borrow().is_empty() {
+            super::hyprland::sync_workspace();
+        }
     }
 }
 

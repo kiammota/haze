@@ -27,6 +27,10 @@ fn main() {
         eprintln!("HazeLog initialization failed: {error}");
     }
     if worker {
+        #[cfg(target_os = "linux")]
+        host::isolation::set_audio_thread_promoter(|| {
+            let _ = session::rt::promote(session::rt::tid());
+        });
         let mut registry = host::isolation::WorkerRegistry::new();
         registry.register(clap::isolation_adapter());
         #[cfg(feature = "vst2")]

@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use super::shm::SharedMemory;
@@ -244,13 +244,36 @@ pub fn monotonic_us() -> u64 {
     now_ms().saturating_mul(1_000)
 }
 
+static AUDIO_THREAD_PROMOTER: RwLock<Option<fn()>> = RwLock::new(None);
+
+/// Registers a platform-specific real-time thread promoter (e.g., Haze's rtkit promoter on Linux)
+/// so isolated plugin audio threads run at the same real-time priority as Haze's feeder thread.
+pub fn set_audio_thread_promoter(promoter: fn()) {
+    if let Ok(mut slot) = AUDIO_THREAD_PROMOTER.write() {
+        *slot = Some(promoter);
+    }
+}
+
 /// Best-effort scheduling priority elevation for the isolated worker's audio thread.
 /// Never fails hard when running unprivileged (e.g., Linux without CAP_SYS_NICE).
 pub fn promote_audio_thread() {
+    if let Ok(slot) = AUDIO_THREAD_PROMOTER.read()
+        && let Some(promoter) = *slot
+    {
+        promoter();
+    }
     #[cfg(target_os = "linux")]
     unsafe {
-        // Lower nice value for the audio worker thread (best-effort; ignored if EPERM).
-        let _ = libc::setpriority(libc::PRIO_PROCESS, 0, -10);
+        let policy = libc::sched_getscheduler(0);
+        let already_rt =
+            policy >= 0 && matches!(policy & !libc::SCHED_RESET_ON_FORK, libc::SCHED_FIFO | libc::SCHED_RR);
+        if !already_rt {
+            // Try direct SCHED_FIFO (when RLIMIT_RTPRIO permits), then nice -10 as fallback.
+            let param = libc::sched_param { sched_priority: 20 };
+            if libc::sched_setscheduler(0, libc::SCHED_FIFO | libc::SCHED_RESET_ON_FORK, &param) != 0 {
+                let _ = libc::setpriority(libc::PRIO_PROCESS, 0, -10);
+            }
+        }
     }
     #[cfg(target_os = "macos")]
     unsafe {

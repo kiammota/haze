@@ -64,69 +64,51 @@ pub(super) fn run_slot(
     // Stored audio may emerge after many silent ticks. Keep effects running for their reported tail,
     // including their latency, both during export and while smart bypass is active.
     let uncompensated = if fx.pdc_compensated { 0 } else { fx.delay };
-    let (tail_gap, retrigger, tail_input) = match &fx.fx {
-        Fx::Own(e) if fx.mix != 0 || uncompensated > 0 => {
-            let (gap, retrigger) = if fx.mix != 0 { e.tail_gap() } else { (0, false) };
-            (gap.saturating_add(u64::from(uncompensated)), retrigger, !auto_bypass::silent(buf))
-        }
-        Fx::Hosted(h) if fx.mix != 0 || uncompensated > 0 => {
-            let Some(h) = lock_busy(h, until, wait, export) else {
-                *missed += u64::from(!h.is_poisoned());
-                fx.quiet.note(false, n);
-                return false;
-            };
-            let (gap, _) = if fx.mix != 0 { h.tail_gap_fx() } else { (0, false) };
-            let gap = hosted_hold(gap, uncompensated, rate);
-            let input = !auto_bypass::silent(main.unwrap_or(buf))
-                || key.is_some_and(|k| !auto_bypass::silent(k))
-                || !midi.is_empty();
-            (gap, false, input)
-        }
-        _ => (0, false, false),
-    };
-    if fx.fresh || tail_gap == 0 {
-        fx.tail_frames = 0;
-    } else {
-        fx.tail_frames = fx.tail_frames.saturating_sub(n as u64);
-    }
-    if tail_gap > 0 && tail_input {
-        fx.tail_frames = tail_gap.saturating_add(n as u64);
-    }
-    // Auto-bypass when silent (spec: audio/auto-bypass.md): a slot that has heard and put out silence for its hold time
-    // passes its silent input on without running the effect, until sound reaches the effect again (its input, the
-    // sidechain or the main bus it takes).
     let smart = fx.smart && auto;
-    let quiet_in = smart
-        && (midi.is_empty() || !matches!(fx.fx, Fx::Hosted(_)))
-        && auto_bypass::silent(main.unwrap_or(buf))
-        && key.is_none_or(auto_bypass::silent)
-        && main.is_none_or(auto_bypass::silent);
-    if smart {
-        let hold = match &fx.fx {
-            Fx::Own(e) => e.quiet_hold(),
-            Fx::Hosted(_) => Some(auto_bypass::HOSTED_HOLD),
-        };
-        if fx.tail_frames == 0 && fx.quiet.skip(quiet_in, hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay))) {
-            return true;
-        }
-    }
     let mut loud_extra = false;
     let blend = !(ramp.is_flat() && ramp.first() == 0.0);
-    let fresh = std::mem::take(&mut fx.fresh);
-    // The dry part waits for the effect's delay (spec: audio/delay-compensation.md "A slot's dry part"): every tick,
-    // also at a mix of 100 %, and emptied with the effect when the slot is switched on.
-    let padded = fx.dry_pad.len() > 0;
-    if fresh {
-        fx.dry_pad.clear();
-    }
-    if blend || padded {
-        dry.clear();
-        dry.extend_from_slice(buf);
-        fx.dry_pad.run(dry);
-    }
-    // The delay the effect reports, read right after it processes.
-    let delay = match &mut fx.fx {
+    let (tail_gap, retrigger, quiet_in, delay) = match &mut fx.fx {
         Fx::Own(e) => {
+            let (tail_gap, retrigger, tail_input) = if fx.mix != 0 || uncompensated > 0 {
+                let (gap, retrigger) = if fx.mix != 0 { e.tail_gap() } else { (0, false) };
+                (gap.saturating_add(u64::from(uncompensated)), retrigger, !auto_bypass::silent(buf))
+            } else {
+                (0, false, false)
+            };
+            if fx.fresh || tail_gap == 0 {
+                fx.tail_frames = 0;
+            } else {
+                fx.tail_frames = fx.tail_frames.saturating_sub(n as u64);
+            }
+            if tail_gap > 0 && tail_input {
+                fx.tail_frames = tail_gap.saturating_add(n as u64);
+            }
+            // Auto-bypass when silent (spec: audio/auto-bypass.md): a slot that has heard and put out silence for its
+            // hold time passes its silent input on without running the effect, until sound reaches the effect again.
+            let quiet_in = smart
+                && auto_bypass::silent(main.unwrap_or(buf))
+                && key.is_none_or(auto_bypass::silent)
+                && main.is_none_or(auto_bypass::silent);
+            if smart {
+                let hold = e.quiet_hold();
+                if fx.tail_frames == 0
+                    && fx.quiet.skip(quiet_in, hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay)))
+                {
+                    return true;
+                }
+            }
+            let fresh = std::mem::take(&mut fx.fresh);
+            // The dry part waits for the effect's delay (spec: audio/delay-compensation.md "A slot's dry part"): every
+            // tick, also at a mix of 100 %, and emptied with the effect when the slot is switched on.
+            let padded = fx.dry_pad.len() > 0;
+            if fresh {
+                fx.dry_pad.clear();
+            }
+            if blend || padded {
+                dry.clear();
+                dry.extend_from_slice(buf);
+                fx.dry_pad.run(dry);
+            }
             if fresh {
                 e.reset();
             }
@@ -149,51 +131,73 @@ pub(super) fn run_slot(
                     }
                 }
             }
-            e.latency() as u32
+            (tail_gap, retrigger, quiet_in, e.latency() as u32)
         }
         Fx::Hosted(h) => {
-            // An instance still busy elsewhere after the tick's wait passes the sound through for this tick (a
-            // poisoned one always does).
-            let Some(mut h) = lock_busy(h, until, wait, export) else {
-                *missed += u64::from(!h.is_poisoned());
-                fx.fresh |= fresh;
-                fx.quiet.note(false, n);
-                return false;
+            // Lock once per tick and reuse the guard across tail-gap inspection and audio processing so a concurrent
+            // UI poll cannot slip between two acquisitions and cause a dry-bypass splice.
+            let mut guard = None;
+            let (tail_gap, tail_input) = if fx.mix != 0 || uncompensated > 0 {
+                let Some(g) = lock_busy(h, until, wait, export) else {
+                    *missed += u64::from(!h.is_poisoned());
+                    fx.quiet.note(false, n);
+                    return false;
+                };
+                let (gap, _) = if fx.mix != 0 { g.tail_gap_fx() } else { (0, false) };
+                let gap = hosted_hold(gap, uncompensated, rate);
+                let input = !auto_bypass::silent(main.unwrap_or(buf))
+                    || key.is_some_and(|k| !auto_bypass::silent(k))
+                    || !midi.is_empty();
+                guard = Some(g);
+                (gap, input)
+            } else {
+                (0, false)
             };
+            if fx.fresh || tail_gap == 0 {
+                fx.tail_frames = 0;
+            } else {
+                fx.tail_frames = fx.tail_frames.saturating_sub(n as u64);
+            }
+            if tail_gap > 0 && tail_input {
+                fx.tail_frames = tail_gap.saturating_add(n as u64);
+            }
+            let quiet_in = smart
+                && midi.is_empty()
+                && auto_bypass::silent(main.unwrap_or(buf))
+                && key.is_none_or(auto_bypass::silent)
+                && main.is_none_or(auto_bypass::silent);
+            if smart {
+                let hold = Some(auto_bypass::HOSTED_HOLD);
+                if fx.tail_frames == 0
+                    && fx.quiet.skip(quiet_in, hold.map(|h| auto_bypass::hold_frames(h, rate, fx.delay)))
+                {
+                    return true;
+                }
+            }
+            let fresh = std::mem::take(&mut fx.fresh);
+            let padded = fx.dry_pad.len() > 0;
             if fresh {
-                h.reset_fx();
+                fx.dry_pad.clear();
             }
-            // A main port takes another input instead of the track's own audio; an auxiliary port without an input hears
-            // the track's own audio too (spec: audio/sidechain.md "Hosted plugins' input buses").
-            let src: &[f32] = main.unwrap_or(buf);
-            l.clear();
-            r.clear();
-            l.extend(src.as_chunks::<2>().0.iter().map(|f| f[0]));
-            r.extend(src.as_chunks::<2>().0.iter().map(|f| f[1]));
-            h.transport_fx(song);
-            if !midi.is_empty() {
-                h.mixer_midi_fx(midi);
+            if blend || padded {
+                dry.clear();
+                dry.extend_from_slice(buf);
+                fx.dry_pad.run(dry);
             }
-            // The key's two sides go behind the input's in `l` and `r`.
-            match key {
-                Some(k) => {
-                    l.extend(k.as_chunks::<2>().0.iter().map(|f| f[0]));
-                    r.extend(k.as_chunks::<2>().0.iter().map(|f| f[1]));
-                }
+            let mut h = match guard {
+                Some(g) => g,
                 None => {
-                    l.extend_from_within(..n);
-                    r.extend_from_within(..n);
+                    let Some(g) = lock_busy(h, until, wait, export) else {
+                        *missed += u64::from(!h.is_poisoned());
+                        fx.fresh |= fresh;
+                        fx.quiet.note(false, n);
+                        return false;
+                    };
+                    g
                 }
-            }
-            let ((il, kl), (ir, kr)) = (l.split_at_mut(n), r.split_at_mut(n));
-            h.process_fx_keyed(rate, il, ir, (kl, kr));
-            for (i, f) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                f[0] = l[i];
-                f[1] = r[i];
-            }
-            let delay = h.reported_delay_fx();
-            preparation.observe(h.needs_prepare_fx(), delay);
-            delay
+            };
+            let delay = run_hosted_fx(&mut *h, fresh, rate, song, midi, buf, main, key, l, r, n, preparation);
+            (tail_gap, false, quiet_in, delay)
         }
     };
     if delay != fx.delay {
@@ -210,6 +214,57 @@ pub(super) fn run_slot(
         fx.quiet.note(quiet_in && !loud_extra && auto_bypass::silent(buf), n);
     }
     false
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_hosted_fx(
+    h: &mut (dyn crate::instrument::HostedEffect + 'static),
+    fresh: bool,
+    rate: u32,
+    song: &TransportInfo,
+    midi: &[MixerMidi],
+    buf: &mut [f32],
+    main: Option<&[f32]>,
+    key: Option<&[f32]>,
+    l: &mut Vec<f32>,
+    r: &mut Vec<f32>,
+    n: usize,
+    preparation: &super::PreparationRequest,
+) -> u32 {
+    if fresh {
+        h.reset_fx();
+    }
+    // A main port takes another input instead of the track's own audio; an auxiliary port without an input hears
+    // the track's own audio too (spec: audio/sidechain.md "Hosted plugins' input buses").
+    let src: &[f32] = main.unwrap_or(buf);
+    l.clear();
+    r.clear();
+    l.extend(src.as_chunks::<2>().0.iter().map(|f| f[0]));
+    r.extend(src.as_chunks::<2>().0.iter().map(|f| f[1]));
+    h.transport_fx(song);
+    if !midi.is_empty() {
+        h.mixer_midi_fx(midi);
+    }
+    // The key's two sides go behind the input's in `l` and `r`.
+    match key {
+        Some(k) => {
+            l.extend(k.as_chunks::<2>().0.iter().map(|f| f[0]));
+            r.extend(k.as_chunks::<2>().0.iter().map(|f| f[1]));
+        }
+        None => {
+            l.extend_from_within(..n);
+            r.extend_from_within(..n);
+        }
+    }
+    let ((il, kl), (ir, kr)) = (l.split_at_mut(n), r.split_at_mut(n));
+    h.process_fx_keyed(rate, il, ir, (kl, kr));
+    for (i, f) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        f[0] = l[i];
+        f[1] = r[i];
+    }
+    let delay = h.reported_delay_fx();
+    preparation.observe(h.needs_prepare_fx(), delay);
+    delay
 }
 
 /// Bound a reported tail by the same safety limit used by the exporter. Latency alone is drained by PDC's
