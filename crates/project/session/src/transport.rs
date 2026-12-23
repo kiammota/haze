@@ -2571,36 +2571,68 @@ impl Audio {
         if let Some((e, _)) = self.parked.as_mut() {
             e.cancel_live_notes();
         }
-        self.keep_gate();
         if let Some(p) = &self.pre {
             drop(p.swap(None, false, 0, false));
         }
         self.preview_until = None;
         self.held = None;
         // Paused with the live engine processing its plugins: its effects rang there.
-        let parked = self.parked.take().is_some();
-        let hosted = self.inst.lock().is_ok_and(|l| !l.fx.is_empty() || !l.inst.is_empty());
-        let builtin_hold = if ring && !parked {
-            self.main.as_ref().and_then(|s| s.with(|e| e.builtin_tail_hold())).flatten()
-        } else {
-            None
-        };
-        match std::mem::replace(&mut self.role, Role::Idle) {
-            Role::Song(p) if ring && (hosted || builtin_hold.is_some()) && !parked && self.main.is_some() => {
-                let s = self.main.as_ref().expect("checked");
-                s.ctl.report.store(false, Ordering::Relaxed);
-                s.ctl.held.store(true, Ordering::Relaxed);
-                s.with(|e| e.pause());
-                let mut ringing = Ringing::new(Instant::now());
-                if let Some(hold) = builtin_hold {
-                    // A long delay can be silent for longer than the normal quiet interval before its next echo.
-                    ringing.quiet_for = RING_QUIET.max(hold.saturating_add(CLOSE_AFTER));
-                }
-                self.role = Role::Ringing(p, ringing);
+        let parked_engine = self.parked.take();
+        if let Some((e, _)) = &parked_engine {
+            if let Ok(mut slot) = self.shared.gate.lock() {
+                *slot = Some(e.load_gate());
             }
-            _ => {
+        }
+        let parked = parked_engine.is_some();
+        let hosted = self.inst.lock().is_ok_and(|l| !l.fx.is_empty() || !l.inst.is_empty());
+        // Consolidate load-gate capture, tail-hold inspection, and pause/cancel into a single `SlotLock`
+        // acquisition so Stop does not contend with the realtime audio feeder three times in a row.
+        match std::mem::replace(&mut self.role, Role::Idle) {
+            Role::Song(p) if ring && !parked && self.main.is_some() => {
+                let s = self.main.as_ref().expect("checked");
+                let outcome = s.with(|e| {
+                    let gate = e.load_gate();
+                    let builtin_hold = e.builtin_tail_hold();
+                    if hosted || builtin_hold.is_some() {
+                        s.ctl.report.store(false, Ordering::Relaxed);
+                        s.ctl.held.store(true, Ordering::Relaxed);
+                        e.pause();
+                        (gate, Some(builtin_hold))
+                    } else {
+                        e.cancel_live_notes();
+                        (gate, None)
+                    }
+                });
+                if let Some((gate, _)) = &outcome
+                    && let Ok(mut slot) = self.shared.gate.lock()
+                {
+                    *slot = Some(*gate);
+                }
+                if let Some((_, Some(builtin_hold))) = outcome {
+                    let mut ringing = Ringing::new(Instant::now());
+                    if let Some(hold) = builtin_hold {
+                        // A long delay can be silent for longer than the normal quiet interval before its next echo.
+                        ringing.quiet_for = RING_QUIET.max(hold.saturating_add(CLOSE_AFTER));
+                    }
+                    self.role = Role::Ringing(p, ringing);
+                } else {
+                    self.hand(None, false, RESET_INST | RESET_FX, false);
+                    self.library.cool();
+                }
+            }
+            role => {
+                let was_song = matches!(role, Role::Song(_));
                 if let Some(s) = &self.main {
-                    s.with(|e| e.cancel_live_notes());
+                    let gate = s.with(|e| {
+                        let gate = was_song.then(|| e.load_gate());
+                        e.cancel_live_notes();
+                        gate
+                    });
+                    if let Some(Some(g)) = gate
+                        && let Ok(mut slot) = self.shared.gate.lock()
+                    {
+                        *slot = Some(g);
+                    }
                 }
                 self.hand(None, false, RESET_INST | RESET_FX, false);
                 self.library.cool();
@@ -2827,11 +2859,19 @@ impl Audio {
     fn ring(&mut self) {
         let Role::Ringing(_, r) = &mut self.role else { return };
         let Some(s) = &self.main else { return };
+        let check_forget = !r.forgot && r.since.elapsed() >= CLOSE_AFTER;
+        // Combine live-note polling and deferred voice cleanup into a single `SlotLock` acquisition.
+        let (live_held, forgot_now) = s
+            .with(|e| {
+                let live = e.live_notes_held();
+                let forgot = !live && check_forget && e.held().then(|| e.forget_voices()).is_some();
+                (live, forgot)
+            })
+            .unwrap_or((false, false));
         // A key held down (a typed note, an editor's) keeps them going: they are not over until it is let go of.
-        if s.with(|e| e.live_notes_held()).unwrap_or(false) {
+        if live_held {
             (r.since, r.quiet) = (Instant::now(), None);
         }
-        let since = r.since;
         let rung = r.over(f32::from_bits(s.ctl.level.swap(0, Ordering::Relaxed)), Instant::now());
         if rung {
             self.role = Role::Idle;
@@ -2846,10 +2886,7 @@ impl Audio {
             self.prepare_playback();
             return;
         }
-        if !r.forgot
-            && since.elapsed() >= CLOSE_AFTER
-            && s.with(|e| e.held().then(|| e.forget_voices()).is_some()).unwrap_or(false)
-        {
+        if forgot_now {
             r.forgot = true;
             if self.shared.state.load(Ordering::Acquire) == STOPPED {
                 self.shared.rewind(0.0);

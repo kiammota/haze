@@ -54,6 +54,15 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         PItem::sub("Color", colors),
         PItem::sub("Transparency", transparency),
         PItem::sub("Track mode", crate::track_links_ui::mode_items(s, t, |m| Cmd::TrackMode(t, m))),
+        PItem::sub(
+            "Track meter",
+            vec![
+                PItem::new("Peak meter", Cmd::TrackMeterMode(TrackMeterMode::PeakMeter))
+                    .mark(Mark::Radio(s.playlist.meter_mode == TrackMeterMode::PeakMeter)),
+                PItem::new("Activity light", Cmd::TrackMeterMode(TrackMeterMode::ActivityLight))
+                    .mark(Mark::Radio(s.playlist.meter_mode == TrackMeterMode::ActivityLight)),
+            ],
+        ),
         PItem::sep(),
         PItem::new("Mute", Cmd::TrackMute(t)).mark(Mark::Check(!on)),
         PItem::new("Solo", Cmd::TrackSolo(t)).mark(Mark::Check(s.playlist.solo.as_ref().is_some_and(|x| x.0 == t))),

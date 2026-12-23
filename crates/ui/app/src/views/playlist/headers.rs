@@ -98,7 +98,16 @@ pub(super) fn paint_header_strip(ui: &mut Ui, s: &State, strip: Rect) {
     }
 }
 
-pub(super) fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, has_audio_clip: bool, audio_level: f32) {
+pub(super) fn header(
+    ui: &mut Ui,
+    s: &State,
+    g: &PGeom,
+    row: u16,
+    heads: Rect,
+    has_audio_clip: bool,
+    audio_level: f32,
+    peak_level: f32,
+) {
     let (x, w) = (heads.x, heads.w);
     const INDENT: f32 = 6.0;
     let t = ui.t;
@@ -126,7 +135,23 @@ pub(super) fn header(ui: &mut Ui, s: &State, g: &PGeom, row: u16, heads: Rect, h
     let (top, bottom) = (apply_track_opacity(top, opacity), apply_track_opacity(bottom, opacity));
     ui.c.fill_rect_gradient(hr, top, bottom, 0.0);
     crate::views::drag_preview::paint_playlist_track_header_highlight(ui, s, row, hr);
-    paint_activity(ui.c, activity_rect(hr), if on { audio_level.sqrt() } else { 0.0 }, base, t.led(0xe9d4a3));
+    let strip_rect = activity_rect(hr);
+    match s.playlist.meter_mode {
+        pl::TrackMeterMode::PeakMeter => {
+            paint_track_meter(
+                ui.c,
+                t,
+                strip_rect,
+                if on { audio_level } else { 0.0 },
+                if on { peak_level } else { 0.0 },
+                base,
+            );
+        }
+        pl::TrackMeterMode::ActivityLight => {
+            let level = if on { audio_level.clamp(0.0, 1.0).sqrt() } else { 0.0 };
+            paint_activity(ui.c, strip_rect, level, base, t.led(0xb6dcff));
+        }
+    }
     ui.hit_in(heads, hr, Action::PlHeader(row), "Track (double-click: rename, right-click: menu, Shift+wheel: move)");
     if strip {
         return;
@@ -222,10 +247,91 @@ pub(super) fn activity_rect(header: Rect) -> Rect {
     Rect::new(header.right() - width, header.y, width, header.h)
 }
 
+/// Maps a linear audio amplitude to a perceptual 0..1 meter height (-48 dB .. +3 dB).
+fn track_meter_norm(amp: f32) -> f32 {
+    if amp <= 1e-4 {
+        return 0.0;
+    }
+    let db = 20.0 * amp.log10();
+    ((db + 48.0) / 51.0).clamp(0.0, 1.0)
+}
+
+/// Recessed FL Studio-style meter/activity trough on the right edge of a Playlist track header.
+fn paint_meter_trough(c: &mut ui::Canvas, r: Rect, base: Color) -> Rect {
+    let border = base.shade(-0.34).mix(Color::rgb(0x111517), 0.6);
+    let trough = base.shade(-0.42).mix(Color::rgb(0x161a1d), 0.72);
+    c.fill_rect(r, border);
+    let inner = Rect::new(r.x + 1.0, r.y + 1.0, (r.w - 2.0).max(0.0), (r.h - 2.0).max(0.0));
+    if inner.w > 0.0 && inner.h > 0.0 {
+        c.fill_rect(inner, trough);
+    }
+    inner
+}
+
+/// FL Studio-style full-height luminous activity light inside the track header's right-edge trough.
 pub(super) fn paint_activity(c: &mut ui::Canvas, r: Rect, level: f32, base: Color, lit: Color) {
-    let level = 0.16 + 0.84 * level.clamp(0.0, 1.0);
-    let color = base.shade(-0.12).mix(lit, level).mix(Color::rgb(0xffffff), level.powi(4) * 0.8);
-    c.fill_rect(r, color);
+    let inner = paint_meter_trough(c, r, base);
+    let level = level.clamp(0.0, 1.0);
+    if level <= 0.001 || inner.w <= 0.0 || inner.h <= 0.0 {
+        return;
+    }
+    let glow = base.shade(-0.25).mix(lit, (0.35 + 0.65 * level).clamp(0.0, 1.0));
+    let top_col = glow.mix(Color::rgb(0xffffff), level.powi(2) * 0.45);
+    let bot_col = glow.shade(-0.08).mix(Color::rgb(0xffffff), level.powi(3) * 0.25);
+    c.fill_rect_gradient(inner, top_col, bot_col, 0.0);
+    if inner.w >= 4.0 {
+        let core = Rect::new(inner.x + 1.0, inner.y, inner.w - 2.0, inner.h);
+        c.fill_rect(core, Color::rgb(0xffffff).with_alpha((level * 70.0).round() as u8));
+    }
+}
+
+/// FL Studio-style vertical volume/peak meter with floating peak-hold line.
+pub(super) fn paint_track_meter(
+    c: &mut ui::Canvas,
+    t: &theme::Palette,
+    r: Rect,
+    level: f32,
+    peak: f32,
+    base: Color,
+) {
+    let inner = paint_meter_trough(c, r, base);
+    if inner.w <= 0.0 || inner.h <= 0.0 {
+        return;
+    }
+    let norm = track_meter_norm(level);
+    let peak_norm = track_meter_norm(peak);
+    if norm > 0.005 {
+        let bar_h = (inner.h * norm).clamp(1.0, inner.h);
+        let bar_top = inner.bottom() - bar_h;
+        let y_yel = inner.bottom() - inner.h * 0.78;
+        let y_red = inner.bottom() - inner.h * 0.94;
+        let green = (t.a(0xa0db40), t.a(0x88c838));
+        let yellow = (t.h(0xfac050), t.h(0xeec757));
+        let red = (t.meter_clip, t.meter_clip);
+        for (z0, z1, (ct, cb)) in [(y_yel, inner.bottom(), green), (y_red, y_yel, yellow), (inner.y, y_red, red)] {
+            let a = bar_top.max(z0);
+            let b = z1.min(inner.bottom());
+            if b - a < 0.5 {
+                continue;
+            }
+            c.fill_rect_gradient(Rect::new(inner.x, a, inner.w, b - a), ct, cb, 0.0);
+        }
+        if inner.w >= 4.0 {
+            c.fill_rect(Rect::new(inner.x + 1.0, bar_top, 1.0, bar_h), Color::rgb(0xffffff).with_alpha(38));
+        }
+    }
+    if peak_norm > 0.01 {
+        let hold_h = 1.5_f32.min(inner.h);
+        let py = (inner.bottom() - inner.h * peak_norm).clamp(inner.y, inner.bottom() - hold_h);
+        let hold_col = if peak >= 1.0 {
+            t.meter_clip
+        } else if peak_norm >= 0.78 {
+            t.h(0xf5b864)
+        } else {
+            t.a(0xc8f278).mix(Color::rgb(0xffffff), 0.25)
+        };
+        c.fill_rect(Rect::new(inner.x, py, inner.w, hold_h), hold_col);
+    }
 }
 
 /// The face behind a title-bar tool icon; returns the icon colour. Lemon: the active tool is a lit rounded square.

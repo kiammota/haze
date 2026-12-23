@@ -22,8 +22,36 @@ pub(super) fn source_icon(s: &State, src: ClipSource, kind: PickKind) -> Icon {
     row.and_then(|r| pl::window_icon(&s.session.project, r)).unwrap_or_else(|| kind_icon(kind))
 }
 
+/// Sources currently playing in the Playlist (Song mode) or active Pattern (Pattern mode),
+/// used to illuminate the FL Studio-style activity bar on the right edge of Picker Panel items.
+pub fn active_picker_sources(s: &State, playing: bool, song: bool, tick: f64) -> Vec<ClipSource> {
+    let mut active = Vec::new();
+    if !playing {
+        return active;
+    }
+    if song {
+        let tick = tick.max(0.0);
+        for c in pl::clips(&s.session) {
+            if c.muted || !pl::track_on(&s.session, c.track) {
+                continue;
+            }
+            let (start, end) = c.precise_range();
+            if start <= tick && tick < end && !active.contains(&c.source) {
+                active.push(c.source);
+            }
+        }
+        active.sort_unstable_by_key(|src| match *src {
+            ClipSource::Pattern(n) => (0u8, n),
+            ClipSource::Channel(n) => (1u8, n),
+        });
+    } else {
+        active.push(ClipSource::Pattern(s.pattern()));
+    }
+    active
+}
+
 /// Picker panel: kind tabs, then the list of clip sources of that kind (§1).
-pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect) {
+pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect, f: &FrameInfo) {
     let t = ui.t;
     ui.c.fill_rect(p, t.picker);
     let tab_bar = Rect::new(p.x, p.y + 1.0, p.w - 6.0, 38.0);
@@ -59,6 +87,7 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect) {
     }
     let items: Vec<ClipSource> = pick_items(s);
     let cur = pl::source(s);
+    let playing_sources = active_picker_sources(s, f.playing, f.song, f.tick);
     // spec: ui/playlist.md §1a (picker panel, measured from FL): framed list + 15 px scroll bar, 19 px footer with "+".
     let bottom = p.bottom() - FOOT_H;
     let bx = Rect::span(p.x, p.right() - 6.0, p.y + 42.0, bottom);
@@ -131,9 +160,24 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect) {
             Rect::new(row.x + 4.0, title.cy() - 6.0, 12.0, 12.0),
             ic,
         );
+        let active = playing_sources.contains(&src);
         let nf = Font::new(14);
         let ty = title.cy() - ui.c.cap_mid(nf);
-        ui.c.text_clip(nf, row.x + 20.0, ty, row.w - 23.0, ic, &pl::source_name(&s.session, src));
+        let text_w = (row.w - if active { 28.0 } else { 23.0 }).max(4.0);
+        ui.c.text_clip(nf, row.x + 20.0, ty, text_w, ic, &pl::source_name(&s.session, src));
+        if active {
+            let led = t.led(0xa8e44a);
+            let bar = Rect::new(row.right() - 4.5, row.y + 1.0, 3.5, (row.h - 2.0).max(0.0));
+            if bar.h > 0.0 {
+                // Soft inner glow + crisp FL Studio-style luminous right-edge activity strip.
+                ui.c.fill_rect(Rect::new(bar.x - 2.0, bar.y, 2.0, bar.h), led.with_alpha(72));
+                ui.c.fill_rect(bar, led);
+                ui.c.fill_rect(
+                    Rect::new(bar.x + 1.0, bar.y, 1.5, bar.h),
+                    led.mix(Color::rgb(0xffffff), 0.55),
+                );
+            }
+        }
         if src == cur {
             let ax = list.x - 1.0;
             let mark = Color::rgb(0xe64363);

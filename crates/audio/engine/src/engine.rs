@@ -957,17 +957,23 @@ impl Engine {
         if !self.exporting {
             self.tap_clicks.mix(&mut self.bus[click][..len * 2]);
         }
-        self.pad_voices(len);
-        // Pause / resume: the sampler channels fade out of (into) the mixer's inputs; the effects behind them run on.
+        // Pause / resume: fade the sampler channels smoothly (C1 smoothstep S-curve, zero slope at both ends so
+        // downstream VST reverbs/effects are not excited by a linear corner) BEFORE `pad_voices` so PDC delay lines
+        // absorb the fade-out and stay phase-aligned with delayed VST tracks as `render_held` drains them to silence.
         // The hosted instruments are left out: at the hold they are let go of their notes and ring on.
         if self.fade_out > 0 || self.fade_in > 0 {
-            let total = self.fade_len as f32;
+            let inv_total = 1.0 / (self.fade_len.max(1) as f32);
             let (left, out) =
                 if self.fade_out > 0 { (self.fade_out as f32, true) } else { (self.fade_in as f32, false) };
             for b in &mut self.bus {
-                for (f, fr) in b[..len * 2].as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                    let down = ((left - f as f32) / total).clamp(0.0, 1.0);
-                    let g = if out { down } else { 1.0 - down };
+                let slice = &mut b[..len * 2];
+                if slice.iter().all(|&s| s == 0.0) {
+                    continue;
+                }
+                for (f, fr) in slice.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                    let down = ((left - f as f32) * inv_total).clamp(0.0, 1.0);
+                    let u = if out { down } else { 1.0 - down };
+                    let g = u * u * (3.0 - 2.0 * u);
                     fr[0] *= g;
                     fr[1] *= g;
                 }
@@ -982,6 +988,7 @@ impl Engine {
                 self.fade_in = self.fade_in.saturating_sub(len as u32);
             }
         }
+        self.pad_voices(len);
         self.instruments_out(len);
         // Held from here: the hosted instruments are let go of what they hold and ring on. After `instruments_out`, which
         // files the notes of this tick an instrument busy elsewhere missed: a note on among them is dropped with the
@@ -1102,6 +1109,9 @@ impl Engine {
             let click = self.click_track();
             self.tap_clicks.mix(&mut self.bus[click][..len * 2]);
         }
+        // Keep PDC voice pads pumping while held so pre-pause audio drains smoothly to silence in phase with
+        // isolated VST tracks (never leaving stale samples frozen in `t.pad`) and live notes stay PDC-aligned.
+        self.pad_voices(len);
         self.render_instruments(len, &song);
         for ch in &mut self.channels {
             ch.advance_route(len as u32);

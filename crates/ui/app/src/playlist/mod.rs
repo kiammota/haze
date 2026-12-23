@@ -32,7 +32,7 @@ pub use self::arrangements::{
 
 mod types;
 pub use self::types::{
-    PlTool, Snap, Overlay, Mark, Cmd, PItem, Popup, ThemeCmd, EditTarget, TextEdit, PickCmd, PlDrag, Handle, Xfade,
+    PlTool, Snap, Overlay, TrackMeterMode, Mark, Cmd, PItem, Popup, ThemeCmd, EditTarget, TextEdit, PickCmd, PlDrag, Handle, Xfade,
 };
 
 mod render_index;

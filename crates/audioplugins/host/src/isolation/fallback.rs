@@ -39,11 +39,18 @@ impl FallbackSmoother {
         }
     }
 
-    /// Reset state (e.g. on activation or transport reset).
+    /// Reset state (e.g. on activation).
     pub fn reset(&mut self) {
         self.last_out = [0.0, 0.0];
         self.in_fallback = false;
         self.fade_pos = self.fade_len;
+    }
+
+    /// Arm a click-free crossfade from `last_out` into the next wet block (e.g. when a queued
+    /// `RESET` emerges from the worker pipeline after a stop/reset while a reverb tail was ringing).
+    pub fn arm_transition(&mut self) {
+        self.in_fallback = false;
+        self.fade_pos = 0;
     }
 
     /// Apply fallback audio to `left` / `right`:

@@ -170,6 +170,15 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 PItem::new("Zoom on selection", Cmd::ZoomSelection).key("Shift+5"),
             ],
         ),
+        PItem::sub(
+            "View",
+            vec![
+                PItem::new("Track peak meters", Cmd::TrackMeterMode(TrackMeterMode::PeakMeter))
+                    .mark(Mark::Radio(s.playlist.meter_mode == TrackMeterMode::PeakMeter)),
+                PItem::new("Track activity light", Cmd::TrackMeterMode(TrackMeterMode::ActivityLight))
+                    .mark(Mark::Radio(s.playlist.meter_mode == TrackMeterMode::ActivityLight)),
+            ],
+        ),
         PItem::sub("Time markers", time_marker_items(s)),
         PItem::sub("Quantize song jumps", jump_items(s)),
         PItem::sep(),

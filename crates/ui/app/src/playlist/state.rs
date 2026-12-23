@@ -6,9 +6,13 @@ pub struct PlaylistState {
     pub(crate) overview_cache: std::cell::RefCell<OverviewCache>,
     /// Transient positions during a move. The project is updated once on release.
     pub move_preview: std::collections::HashMap<usize, Clip>,
-    /// Smoothed pre-insert audio-clip levels, indexed by Playlist track.
+    /// Smoothed Playlist track levels and floating peak holds, indexed by Playlist track.
     pub lights: Vec<f32>,
+    pub light_peaks: Vec<f32>,
+    pub light_hold_t: Vec<f32>,
     pub light_at: Option<std::time::Instant>,
+    /// Display mode of the right-edge Playlist track header strip (Peak meter vs Activity light).
+    pub meter_mode: TrackMeterMode,
     /// The automation points' edit or drag under way (`auto_begin`): its step's name, the channel and its points before.
     pub auto_before: Option<(&'static str, u16, Vec<AutoPoint>)>,
     /// Commands `arr_commit` applies before the clips' (`arr_commit_first`).
@@ -99,7 +103,10 @@ impl Default for PlaylistState {
             overview_cache: Default::default(),
             move_preview: std::collections::HashMap::new(),
             lights: Vec::new(),
+            light_peaks: Vec::new(),
+            light_hold_t: Vec::new(),
             light_at: None,
+            meter_mode: TrackMeterMode::default(),
             auto_before: None,
             arr_first: Vec::new(),
             arr_before: None,
@@ -146,28 +153,57 @@ impl Default for PlaylistState {
 }
 
 impl PlaylistState {
-    /// Advance the lights by elapsed time using peaks from the playback feeder.
+    /// Advance the track levels and peak-hold bars by elapsed time using peaks from the playback feeder.
     pub fn update_lights(&mut self, peaks: &[f32], now: std::time::Instant) -> bool {
-        let dt = self.light_at.map_or(1.0 / 60.0, |t| now.saturating_duration_since(t).as_secs_f32());
+        const FALL_TAU: f32 = 0.085;
+        const HOLD_SECS: f32 = 0.65;
+        const PEAK_FALL_TAU: f32 = 0.22;
+        let dt = self.light_at.map_or(1.0 / 60.0, |t| now.saturating_duration_since(t).as_secs_f32()).clamp(0.0, 0.25);
         self.light_at = Some(now);
-        self.lights.resize(self.lights.len().max(peaks.len()), 0.0);
+        let len = self.lights.len().max(peaks.len());
+        self.lights.resize(len, 0.0);
+        self.light_peaks.resize(len, 0.0);
+        self.light_hold_t.resize(len, 0.0);
+        let fall = (-dt / FALL_TAU).exp();
+        let peak_fall = (-dt / PEAK_FALL_TAU).exp();
         let mut changed = false;
-        for (i, v) in self.lights.iter_mut().enumerate() {
-            let next = ui::kit::signal_light(*v, peaks.get(i).copied().unwrap_or(0.0), dt);
-            changed |= (next - *v).abs() >= 0.001 || (next == 0.0 && *v != 0.0);
-            *v = next;
+        for i in 0..len {
+            let target = peaks.get(i).copied().unwrap_or(0.0).clamp(0.0, 2.0);
+            let prev = self.lights[i];
+            let next = if target >= prev {
+                target
+            } else {
+                let decayed = prev * fall;
+                if decayed < 0.001 { 0.0 } else { decayed }
+            };
+            changed |= (next - prev).abs() >= 0.001 || (next == 0.0 && prev != 0.0);
+            self.lights[i] = next;
+
+            let prev_peak = self.light_peaks[i];
+            let next_peak = if target >= prev_peak && target > 0.001 {
+                self.light_hold_t[i] = HOLD_SECS;
+                target
+            } else if self.light_hold_t[i] > 0.0 {
+                self.light_hold_t[i] = (self.light_hold_t[i] - dt).max(0.0);
+                prev_peak
+            } else {
+                let decayed = prev_peak * peak_fall;
+                if decayed < 0.001 { 0.0 } else { decayed }
+            };
+            changed |= (next_peak - prev_peak).abs() >= 0.001 || (next_peak == 0.0 && prev_peak != 0.0);
+            self.light_peaks[i] = next_peak;
         }
         changed
     }
 
     pub fn lights_fading(&self) -> bool {
-        self.lights.iter().any(|&v| v > 0.0)
+        self.lights.iter().any(|&v| v > 0.0) || self.light_peaks.iter().any(|&v| v > 0.0)
     }
-    /// Forget everything tied to the previous project (keeps tool, snap and the picker's item sizes; the track height
-    /// comes with the project, `load_view`).
+    /// Forget everything tied to the previous project (keeps tool, snap, meter mode and the picker's item sizes;
+    /// the track height comes with the project, `load_view`).
     pub fn reset(&mut self) {
-        let (tool, snap, pick_rows) = (self.tool, self.snap, self.pick_rows);
-        *self = PlaylistState { tool, snap, pick_rows, ..PlaylistState::default() };
+        let (tool, snap, pick_rows, meter_mode) = (self.tool, self.snap, self.pick_rows, self.meter_mode);
+        *self = PlaylistState { tool, snap, pick_rows, meter_mode, ..PlaylistState::default() };
     }
 
     /// The shown picker list's item pitch.

@@ -48,6 +48,12 @@ pub fn grid_of(s: &State) -> Option<Rect> {
     (fr.h >= 2.0 * crate::app::TITLE_H).then(|| grid_rect(s, fr, fc))
 }
 
+/// The picker panel rect the playlist would paint now: None while collapsed to its title bar.
+pub fn picker_rect(s: &State) -> Option<Rect> {
+    let (fr, fc) = crate::views::frame_rects(s, Win::Playlist, s.win_rect(Win::Playlist));
+    (fr.h >= 2.0 * crate::app::TITLE_H).then(|| Rect::new(fr.x, fc.y, PICK_W, fc.h))
+}
+
 /// The parts of a playlist painted with its grid at `grid` that follow the view (`App::playlist_scrolled`): the
 /// grid, the ruler and marker lane above it (sideways), the track headers (up and down); and the scroll bars.
 pub struct ScrollParts {

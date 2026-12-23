@@ -106,7 +106,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // A part of its own: a repaint of the grid alone (a scroll) skips it.
     let pick = Rect::new(r.x, client.y, PICK_W, client.h);
-    ui.part(Seg::PlPicker, pick, |ui| picker(ui, s, pick));
+    ui.part(Seg::PlPicker, pick, |ui| picker(ui, s, pick, f));
 
     // Track-header strip aligned flush with the track-header column.
     let head_x = r.x + HEAD_X_OFF;
@@ -339,7 +339,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ui.c.push_clip(heads);
         for &row in &visible {
             let level = s.playlist.lights.get(usize::from(row)).copied().unwrap_or(0.0);
-            header(ui, s, &g, row, heads, audio_tracks.contains(&row), level);
+            let peak = s.playlist.light_peaks.get(usize::from(row)).copied().unwrap_or(0.0);
+            header(ui, s, &g, row, heads, audio_tracks.contains(&row), level, peak);
         }
         // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
         if f.playing && f.song && s.playlist.perf_track_progress {
@@ -369,9 +370,9 @@ mod headers;
 mod overlays;
 
 use self::geometry::*;
-pub use self::geometry::{overview_rect, ruler_rect, grid_of, ScrollParts, scroll_parts};
+pub use self::geometry::{overview_rect, ruler_rect, grid_of, picker_rect, ScrollParts, scroll_parts};
 use self::picker::*;
-pub use self::picker::pick_items;
+pub use self::picker::{active_picker_sources, pick_items};
 use self::ruler::*;
 pub use self::ruler::marker_label;
 use self::clips::*;

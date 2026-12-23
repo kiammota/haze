@@ -163,6 +163,16 @@ pub enum Overlay {
     },
 }
 
+/// Display style of the Playlist track header's right-edge level/activity strip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TrackMeterMode {
+    /// FL Studio-style vertical volume/peak meter with floating peak-hold line.
+    #[default]
+    PeakMeter,
+    /// FL Studio-style full-height luminous activity light.
+    ActivityLight,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Mark {
     None,
@@ -373,6 +383,8 @@ pub enum Cmd {
     PerfSet(u16, u8, u8),
     /// Quantize song jumps ▸ (`PlaylistState::jump_quantize`).
     JumpQuantize(u8),
+    /// Switch Playlist track header strip between FL-style Peak meter and Activity light.
+    TrackMeterMode(TrackMeterMode),
     /// Browser options menu (spec: ui/browser.md §4).
     Browser(crate::browser::BCmd),
     /// Plugin menus (spec: ui/plugin-menu.md).

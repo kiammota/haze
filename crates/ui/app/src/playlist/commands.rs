@@ -713,6 +713,13 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             s.playlist.jump_quantize = q;
             None
         }
+        Cmd::TrackMeterMode(mode) => {
+            s.playlist.meter_mode = mode;
+            Some(match mode {
+                TrackMeterMode::PeakMeter => "Track meter: Peak meter".to_string(),
+                TrackMeterMode::ActivityLight => "Track meter: Activity light".to_string(),
+            })
+        }
         Cmd::PerfClipProgress | Cmd::PerfTrackProgress | Cmd::PerfPlusScene | Cmd::PerfVelocitySubclips => {
             let (flag, name) = match cmd {
                 Cmd::PerfClipProgress => (&mut s.playlist.perf_clip_progress, "Performance clip progress"),

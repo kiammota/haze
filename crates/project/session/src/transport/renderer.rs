@@ -334,8 +334,10 @@ impl Renderer {
                 } else {
                     (self.gain - self.step).max(target)
                 };
+                // Smoothstep S-curve (zero slope at 0 and 1) eliminates derivative-corner clicks on engine swaps.
+                let g = self.gain * self.gain * (3.0 - 2.0 * self.gain);
                 for s in f {
-                    *s *= self.gain;
+                    *s *= g;
                 }
             }
         }

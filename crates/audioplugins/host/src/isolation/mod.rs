@@ -869,6 +869,7 @@ pub struct IsolatedPlugin {
     flushed_params: AtomicUsize,
     extra_outputs: usize,
     smoother: FallbackSmoother,
+    reset_smooth_at: Option<u64>,
     dry_scratch_l: [f32; MAX_FRAMES],
     dry_scratch_r: [f32; MAX_FRAMES],
     meter: Arc<Meter>,
@@ -914,6 +915,7 @@ impl IsolatedPlugin {
             flushed_params: AtomicUsize::new(0),
             extra_outputs,
             smoother: FallbackSmoother::default(),
+            reset_smooth_at: None,
             dry_scratch_l: [0.0; MAX_FRAMES],
             dry_scratch_r: [0.0; MAX_FRAMES],
             meter: Arc::new(Meter::default()),
@@ -1104,7 +1106,13 @@ impl IsolatedPlugin {
                 }
             }
             if got_output {
-                let dry = effect.then_some((&self.dry_scratch_l[..dry_len], &self.dry_scratch_r[..dry_len]));
+                let post_reset = self.reset_smooth_at.is_some_and(|at| target >= at);
+                if post_reset {
+                    self.reset_smooth_at = None;
+                    self.smoother.arm_transition();
+                }
+                let dry = (!post_reset && effect)
+                    .then_some((&self.dry_scratch_l[..dry_len], &self.dry_scratch_r[..dry_len]));
                 self.smoother.apply_wet(&mut left[..frames], &mut right[..frames], dry);
             } else {
                 // Restore clean dry input (or silence) before fallback so a partial read never
@@ -1350,6 +1358,7 @@ impl HostPlugin for IsolatedPlugin {
         self.pipeline_delay = live_pipeline_delay(self.nominal_block, rate);
         self.pipeline_latched = false;
         self.smoother.reset();
+        self.reset_smooth_at = None;
         self.clear_completed_slots();
         true
     }
@@ -1427,6 +1436,7 @@ impl HostPlugin for IsolatedPlugin {
         self.sequence = 0;
         self.pipeline_delay = live_pipeline_delay(self.nominal_block, self.last_sample_rate.unwrap_or(48_000));
         self.pipeline_latched = false;
+        self.reset_smooth_at = None;
         self.events.clear();
         self.flushed_params.store(0, Ordering::Release);
 
@@ -1859,6 +1869,7 @@ impl Instrument for IsolatedPlugin {
         self.events.clear();
         self.sounding = false;
         self.process.state.audio.header().active_voices.store(0, Ordering::Relaxed);
+        self.reset_smooth_at = Some(self.frame_cursor);
         self.queue(make_event(event_kind::RESET, 0, 0, 0, [0.0; 8]));
     }
 
@@ -1943,7 +1954,9 @@ impl HostedEffect for IsolatedPlugin {
     }
 
     fn reset_fx(&mut self) {
-        self.smoother.reset();
+        // Defer smoothing until the post-reset block actually emerges from the worker pipeline (`target >= frame_cursor`),
+        // preserving `last_out` so a ringing reverb/delay tail fades smoothly instead of cutting abruptly to zero.
+        self.reset_smooth_at = Some(self.frame_cursor);
         self.queue(make_event(event_kind::RESET, 0, 0, 0, [0.0; 8]));
     }
 

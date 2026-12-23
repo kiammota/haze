@@ -59,6 +59,12 @@ impl App {
                 && let Some(g) = self.pl_grid
             {
                 self.damage_rect(views::playlist::scroll_parts(&self.state, g).heads);
+                if views::playlist::active_picker_sources(&self.state, old.playing, old.song, old.tick)
+                    != views::playlist::active_picker_sources(&self.state, now.playing, now.song, now.tick)
+                    && let Some(pick) = views::playlist::picker_rect(&self.state)
+                {
+                    self.damage_rect(pick);
+                }
                 let pg = crate::playlist::PGeom::new(&self.state, g);
                 // The playhead line and the ruler's song-position triangle (and the marker lane between them).
                 let top = g.y - 22.0 - crate::playlist::MARKER_H;
