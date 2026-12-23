@@ -17,7 +17,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::plugins::Available;
 
+mod archive;
+mod inspect;
 mod install;
+pub use archive::*;
+pub use inspect::*;
 pub use install::*;
 
 /// The format listed when a plugin is found in several (spec: ui/plugin-manager.md §3).

@@ -235,6 +235,10 @@ pub enum Action {
     Pat(crate::patterns::Hit),
     /// A message box or the file dialog (spec: ui/dialogs.md).
     Dlg(crate::dialog::DHit),
+    /// Interactive plugin installer modal and bottom progress bar.
+    PluginInstall(crate::plugin_install_ui::PluginInstallAct),
+    /// Dismiss a top-right cascading notification toast by id.
+    NotifyDismiss(u64),
     /// The Song info box: a click closes it (spec: flp/events/project-info.md "The Song info box").
     SongInfo,
 }

@@ -635,6 +635,12 @@ impl App {
             | Action::BrowserWave
             | Action::BrowserWavePlay => {}
             Action::TypeIn(t) => crate::typein_ui::click(s, t),
+            Action::PluginInstall(act) => self.plugin_install_act(act),
+            Action::NotifyDismiss(id) => {
+                if s.notifications.dismiss(id) {
+                    self.invalidate();
+                }
+            }
             Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::Swallow => {}
             Action::PlTool(_)
             | Action::PlSnap

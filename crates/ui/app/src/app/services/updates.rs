@@ -154,6 +154,10 @@ impl App {
         debug_assert_eq!(self.state.session.touched, Default::default(), "views left to follow");
         self.project_save_tick();
         self.recovery_tick();
+        self.plugin_install_tick();
+        if self.state.notifications.tick(std::time::Instant::now()) {
+            self.invalidate();
+        }
         // Things the interface added get their ids before anything looks them up (`control::ids`).
         let events = crate::ui_events::take_ui_events();
         if events.contains(crate::ui_events::UiEvent::AsyncWork) && self.state.session.samples.take_display_updates() {

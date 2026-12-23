@@ -18,6 +18,8 @@ pub mod menus;
 pub mod midi_form;
 pub mod midi_page;
 pub mod mondebug;
+pub mod notifications;
+pub mod plugin_install;
 pub mod settings;
 pub mod mixer;
 pub mod piano;
@@ -428,6 +430,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         command_palette::paint(ui, s);
     }
     dialog::paint(ui, s);
+    plugin_install::paint_bottom_bar(ui, s);
+    plugin_install::paint_modal(ui, s);
+    notifications::paint(ui, s);
     if over_dialog && here {
         playlist::paint_overlays(ui, s);
     }

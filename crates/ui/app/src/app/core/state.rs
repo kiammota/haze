@@ -41,6 +41,10 @@ pub struct State {
     /// The plugin database: choices, last scan, the plugin menus' lists, the plugin manager's table (spec:
     /// ui/plugin-manager.md, ui/plugin-menu.md).
     pub plugdb: crate::plugin_db::Db,
+    /// Interactive plugin installer modal & bottom system-install progress state.
+    pub plugin_install: Option<crate::plugin_install_ui::PluginInstallState>,
+    /// Top-right cascading notification queue.
+    pub notifications: crate::notifications::NotificationQueue,
     /// The toolbar's CPU panel (read in `App::tick`).
     pub cpu: crate::cpu::Cpu,
     /// The Plugin performance monitor's readings and options (read with the CPU panel while it is shown).

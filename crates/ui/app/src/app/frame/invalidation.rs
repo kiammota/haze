@@ -76,6 +76,12 @@ impl App {
         if let Some(toast) = self.project_save_damage() {
             self.damage_rect(toast);
         }
+        if let Some(bar) = views::plugin_install::bottom_bar_damage(&self.state) {
+            self.damage_rect(bar);
+        }
+        if let Some(stack) = views::notifications::stack_bounds(&self.state) {
+            self.damage_rect(stack);
+        }
         self.monitor_dirty = false;
         let damage = std::mem::replace(&mut self.damage, Damage::None);
         // A change that repaints the whole main window may show in a detached one too (the colours, a project opened);
@@ -255,6 +261,12 @@ impl App {
         // scroll cannot copy its pixels into the playlist.
         if let Some(toast) = self.project_save_damage() {
             covers.push((toast, None));
+        }
+        if let Some(bar) = views::plugin_install::bottom_bar_damage(&self.state) {
+            covers.push((bar, None));
+        }
+        if let Some(stack) = views::notifications::stack_bounds(&self.state) {
+            covers.push((stack, None));
         }
         for (r, sx, sy) in self.scroll_moves(d) {
             if sx.abs() >= f64::from(r.w) || sy.abs() >= f64::from(r.h) {

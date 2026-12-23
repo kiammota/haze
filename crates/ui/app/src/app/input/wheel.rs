@@ -18,6 +18,9 @@ impl App {
             Scroll::PlugTable => s.plugdb.top as f32 * views::settings::TABLE_ROW_H,
             Scroll::Palette => s.palette.scroll,
             Scroll::CommandPalette => s.cmd_palette.top as f32 * views::command_palette::ROW_H,
+            Scroll::PluginInstallLogs => {
+                s.plugin_install.as_ref().map_or(0.0, |st| st.log_top as f32 * 16.0)
+            }
             Scroll::Popup | Scroll::PopupSub => {
                 s.playlist.popup.as_ref().map_or(0.0, |p| p.scroll[usize::from(t == Scroll::PopupSub)] as f32)
             }
@@ -47,6 +50,11 @@ impl App {
             Scroll::Palette => s.palette.scroll = v,
             Scroll::CommandPalette => {
                 s.cmd_palette.top = (v / views::command_palette::ROW_H).round() as usize;
+            }
+            Scroll::PluginInstallLogs => {
+                if let Some(st) = &mut s.plugin_install {
+                    st.log_top = (v / 16.0).round() as usize;
+                }
             }
             Scroll::Popup | Scroll::PopupSub => {
                 let Some(p) = s.playlist.popup.as_mut() else { return };
@@ -349,6 +357,16 @@ impl App {
         // The event editor: time scrolls, Ctrl zooms (spec: ui/event-editor.md §3).
         if let Some(Action::Events(crate::events::EvAct::Graph | crate::events::EvAct::Ruler)) = area {
             self.events_wheel(dy + dx, ctrl);
+            return None;
+        }
+        if matches!(area, Some(Action::Scrollbar(Scroll::PluginInstallLogs)))
+            || (self.state.plugin_install.as_ref().is_some_and(|st| st.open)
+                && matches!(area, Some(Action::Swallow)))
+        {
+            if let Some(st) = &mut self.state.plugin_install {
+                let top = st.log_top as f32 - (dy + dx) * 2.0;
+                st.log_top = (top.max(0.0) as usize).min(st.logs.len().saturating_sub(1));
+            }
             return None;
         }
         if matches!(

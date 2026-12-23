@@ -71,6 +71,18 @@ impl App {
             }
             return self.dialog_key(key, ctrl, alt);
         }
+        if self.state.plugin_install.as_ref().is_some_and(|st| st.open) {
+            match key {
+                Key::Named(NamedKey::Escape) => {
+                    self.plugin_install_act(crate::plugin_install_ui::PluginInstallAct::Backdrop);
+                }
+                Key::Named(NamedKey::Enter) => {
+                    self.plugin_install_act(crate::plugin_install_ui::PluginInstallAct::ConfirmInstall);
+                }
+                _ => {}
+            }
+            return;
+        }
         if crate::remote_ui::is_open(&self.state) {
             match key {
                 Key::Named(NamedKey::Escape) => self.state.link_box = None,

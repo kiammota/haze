@@ -426,3 +426,96 @@ fn render_modern_ux_visual_audit() {
     frame(&mut app, &mut c, None);
     c.pixmap.save_png(out.join("04_command_palette.png")).unwrap();
 }
+
+#[test]
+fn interactive_archive_plugin_install_modal_bottom_bar_and_cascade_notifications() {
+    use crate::plugin_install_ui::{PluginInstallAct, PluginInstallStage};
+    use std::io::Write;
+
+    let dir = std::env::temp_dir().join(format!("haze_pm_interactive_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let managed_root = dir.join("managed");
+    std::fs::create_dir_all(&managed_root).unwrap();
+
+    // Minimal valid ELF64 ET_DYN stub (no section table -> ValidHeader) inside a .zip archive.
+    let mut elf = vec![0u8; 64];
+    elf[0..4].copy_from_slice(b"\x7fELF");
+    elf[4] = 2;
+    elf[5] = 1;
+    elf[16..18].copy_from_slice(&3u16.to_le_bytes()); // ET_DYN
+    elf[18..20].copy_from_slice(&0x003Eu16.to_le_bytes()); // x86_64
+    let zip_path = dir.join("ArchiveBundle.zip");
+    {
+        let f = std::fs::File::create(&zip_path).unwrap();
+        let mut zw = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+        zw.start_file("WaveCraft.clap", opts).unwrap();
+        zw.write_all(&elf).unwrap();
+        zw.start_file("Trojan.vst3/Contents/x86_64-linux/Trojan.so", opts).unwrap();
+        zw.write_all(b"#!/bin/sh\necho bad\n").unwrap();
+        zw.finish().unwrap();
+    }
+
+    let mut app = App::new(None);
+    let mut c = test_canvas();
+    app.state.session.plugins = crate::plugins::Plugins::builtins();
+    app.state.plugdb.prefs = crate::plugin_db::Prefs::default();
+    app.state.plugdb.cache = crate::plugin_db::Cache::default();
+
+    // Verify top-right cascading notification queue behavior.
+    let n1 = app.state.notifications.info("First", "Info toast");
+    let n2 = app.state.notifications.success("Second", "Success toast");
+    assert_eq!(app.state.notifications.items().len(), 2);
+    frame(&mut app, &mut c, None);
+    let dismiss_hit = hit_rect(&app, &Action::NotifyDismiss(n2));
+    click(&mut app, &mut c, dismiss_hit);
+    assert_eq!(app.state.notifications.items().len(), 1);
+    assert_eq!(app.state.notifications.items()[0].id, n1);
+
+    // Start interactive background archive inspection.
+    app.start_plugin_install(&zip_path, Some(managed_root.clone()));
+    assert!(app.state.plugin_install.as_ref().is_some_and(|s| s.open));
+    frame(&mut app, &mut c, None);
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while app.plugin_install_worker.is_some() && std::time::Instant::now() < deadline {
+        app.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(app.plugin_install_worker.is_none());
+
+    {
+        let st = app.state.plugin_install.as_ref().expect("install state present");
+        assert_eq!(st.stage, PluginInstallStage::Review);
+        let rep = st.report.as_ref().expect("inspection report");
+        assert_eq!(rep.candidates.len(), 2);
+        // Trojan script was blocked; WaveCraft ELF was selected (on Linux x86_64) or marked incompatible on other archs.
+        assert!(rep.candidates.iter().any(|cand| cand.name == "Trojan" && !cand.selected && !cand.status.is_installable()));
+    }
+    frame(&mut app, &mut c, None);
+
+    // Confirm install (on Linux x86_64 WaveCraft is selected; test full install flow there).
+    if app.state.plugin_install.as_ref().is_some_and(|s| s.selected_count() > 0) {
+        app.plugin_install_act(PluginInstallAct::ConfirmInstall);
+        assert!(app.state.plugin_install.as_ref().is_some_and(|s| s.stage == PluginInstallStage::Installing));
+        frame(&mut app, &mut c, None);
+        // Bottom bar + modal both render without panic.
+        assert!(crate::views::plugin_install::bottom_bar_damage(&app.state).is_some());
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while (app.plugin_install_worker.is_some() || app.sweep.is_some()) && std::time::Instant::now() < deadline {
+            app.tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(managed_root.join("CLAP/WaveCraft.clap").exists());
+        assert!(app.state.plugdb.prefs.is_managed(&managed_root.join("CLAP/WaveCraft.clap")));
+        assert!(matches!(
+            app.state.plugin_install.as_ref().map(|s| &s.stage),
+            Some(PluginInstallStage::Completed { installed: 1, .. })
+        ));
+    }
+
+    app.plugin_install_act(PluginInstallAct::CancelOrClose);
+    assert!(app.state.plugin_install.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

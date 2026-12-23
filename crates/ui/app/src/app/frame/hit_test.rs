@@ -26,6 +26,8 @@ pub enum Scroll {
     Palette,
     /// Global Command Palette results list (`Ctrl+Shift+P`).
     CommandPalette,
+    /// Interactive plugin installer live log list.
+    PluginInstallLogs,
 }
 
 /// A scroll bar painted this frame.
@@ -372,7 +374,12 @@ pub fn scroll_win(t: Scroll) -> Option<Win> {
         Scroll::MixerX => Some(Win::Mixer),
         Scroll::RackX | Scroll::RackY => Some(Win::ChannelRack),
         Scroll::Palette => Some(Win::PluginPalette),
-        Scroll::Settings | Scroll::PlugTable | Scroll::Popup | Scroll::PopupSub | Scroll::CommandPalette => None,
+        Scroll::Settings
+        | Scroll::PlugTable
+        | Scroll::Popup
+        | Scroll::PopupSub
+        | Scroll::CommandPalette
+        | Scroll::PluginInstallLogs => None,
     }
 }
 

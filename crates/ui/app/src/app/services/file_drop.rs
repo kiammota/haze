@@ -413,6 +413,11 @@ impl App {
         let kind = crate::file_drop::classify(&path);
         match kind {
             crate::file_drop::Kind::Directory => self.add_browser_folder(path),
+            crate::file_drop::Kind::Archive
+                if self.state.settings.open && self.state.settings.tab == views::settings::PLUGINS =>
+            {
+                self.install_plugin_path(&path);
+            }
             crate::file_drop::Kind::Project | crate::file_drop::Kind::Archive => {
                 self.ask_discard("opening another project", crate::dialog::Next::Open(path));
             }

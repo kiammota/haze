@@ -36,6 +36,16 @@ impl App {
         self.state.cpu.next_panel_update(now)
     }
 
+    /// Next deadline to expire a top-right notification or completed install bottom bar.
+    pub fn next_notification_update(&self) -> Option<std::time::Instant> {
+        let a = self.state.notifications.next_expiry();
+        let b = self.state.plugin_install.as_ref().and_then(|s| s.bar_until);
+        match (a, b) {
+            (Some(x), Some(y)) => Some(x.min(y)),
+            _ => a.or(b),
+        }
+    }
+
     /// Reasons the shell may need periodic scheduling. Kept for idle-wakeup diagnostics; callers
     /// should use this only for instrumentation, not to add timers or polling to the event loop.
     /// Structured diagnostics explaining why the event loop is awake vs resting in `ControlFlow::Wait`.
@@ -89,6 +99,7 @@ impl App {
             || self.state.browser_play.is_some()
             || self.state.browser_fade.is_some()
             || self.state.cpu.fps_view
+            || self.plugin_install_worker.is_some()
     }
 
     /// The current theme's rule for the colours of new audio and automation clips' channels (read-only): the applied

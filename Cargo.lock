@@ -4252,6 +4252,7 @@ dependencies = [
  "dsp",
  "engine",
  "flacenc",
+ "flate2",
  "flp",
  "haze-clip",
  "haze-comp",
@@ -4285,6 +4286,7 @@ dependencies = [
  "pulseaudio",
  "serde",
  "serde_json",
+ "sha2",
  "smith",
  "tempfile",
  "vorbis_rs",
@@ -4294,6 +4296,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "zbus",
  "zip",
+ "zstd",
 ]
 
 [[package]]

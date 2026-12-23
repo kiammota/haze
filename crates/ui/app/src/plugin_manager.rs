@@ -110,34 +110,40 @@ impl App {
         });
     }
 
-    /// Opens the file picker to install a VST2, VST3 or CLAP plugin into Haze's managed plugin directory.
+    /// Opens the file picker to install a VST2, VST3, CLAP plugin or archive into Haze's managed plugin directory.
     pub fn install_plugin_dialog(&mut self) {
         use crate::filedlg::{FileDlg, Mode};
         self.file_dialog(
             FileDlg::new(
                 Mode::Open,
-                "Install plugin (CLAP, VST3, VST2)",
+                "Install plugin (CLAP, VST3, VST2, ZIP, TAR)",
                 "plugins",
                 crate::dialog::Then::InstallPlugin,
             )
-            .filter("Supported plugins", &["clap", "vst3", "vst", "so", "dll", "dylib"])
+            .filter(
+                "Supported plugins & archives",
+                &["clap", "vst3", "vst", "so", "dll", "dylib", "zip", "tar", "gz", "tgz", "zst", "tzst"],
+            )
+            .filter("Plugin archives", &["zip", "tar", "gz", "tgz", "zst", "tzst"])
             .filter("CLAP plugins", &["clap"])
             .filter("VST3 plugins", &["vst3"])
             .filter("VST2 plugins", &["so", "dll", "dylib", "vst"]),
         );
     }
 
-    /// Installs a plugin file or bundle into Haze's managed plugin directory, rejecting external installers with actionable diagnostics.
+    /// Starts the interactive plugin installer for a plugin file, bundle, or archive.
     pub fn install_plugin_path(&mut self, src: &Path) {
-        self.install_plugin_in_dir(src, None);
+        self.start_plugin_install(src, None);
     }
 
-    /// Installs `src` either into `dest_root` (when `Some`, for tests) or the user managed plugin directory (`None`).
+    /// Installs `src` synchronously when an explicit `dest_root` is provided (tests), or launches the interactive
+    /// installer into the user managed plugin directory (`None`).
     pub fn install_plugin_in_dir(&mut self, src: &Path, dest_root: Option<&Path>) {
-        let res = match dest_root {
-            Some(root) => db::install_plugin_to(src, root, &mut self.state.plugdb.prefs),
-            None => db::install_plugin(src, &mut self.state.plugdb.prefs),
+        let Some(root) = dest_root else {
+            self.start_plugin_install(src, None);
+            return;
         };
+        let res = db::install_plugin_to(src, root, &mut self.state.plugdb.prefs);
         match res {
             Ok(installed) => {
                 let arch = db::detect_arch(&installed.path, installed.format);
@@ -151,15 +157,17 @@ impl App {
                 );
                 self.state.message = Some(msg.clone());
                 if self.state.settings.open {
-                    self.state.settings.feedback = Some(msg);
+                    self.state.settings.feedback = Some(msg.clone());
                 }
+                self.state.notifications.success("Plugin installed", msg);
                 self.start_scan(Mode::Changed);
             }
             Err(err) => {
                 self.state.message = Some(err.clone());
                 if self.state.settings.open {
-                    self.state.settings.feedback = Some(err);
+                    self.state.settings.feedback = Some(err.clone());
                 }
+                self.state.notifications.error("Install failed", err);
                 self.invalidate();
             }
         }

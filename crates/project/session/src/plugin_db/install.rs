@@ -14,6 +14,8 @@ use super::{same_path, Cache, Prefs};
 pub enum InstallClassification {
     /// Directly installable plugin binary or OS bundle.
     Plugin(Format),
+    /// Compressed archive (`.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.zst`, `.tzst`) containing plugin(s).
+    Archive(super::ArchiveKind),
     /// Manufacturer installer, OS package, disk image, or license manager wrapper.
     Installer { ext: String, reason: String },
     /// Unrecognized or unsupported artifact with an actionable explanation.
@@ -126,6 +128,12 @@ fn format_subdir(format: Format) -> &'static str {
 pub fn classify_install_source(path: &Path) -> InstallClassification {
     if !path.exists() {
         return InstallClassification::Unsupported(format!("Path does not exist: {}", path.display()));
+    }
+    if let Some(kind) = super::detect_archive_kind(path) {
+        return InstallClassification::Archive(kind);
+    }
+    if let Some(reason) = super::unsupported_archive_reason(path) {
+        return InstallClassification::Unsupported(reason);
     }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
     if let Some((_, reason)) = INSTALLER_EXTS.iter().find(|&&(k, _)| k == ext) {
@@ -339,6 +347,16 @@ pub fn install_plugin(src: &Path, prefs: &mut Prefs) -> Result<InstalledPlugin, 
 pub fn install_plugin_to(src: &Path, root: &Path, prefs: &mut Prefs) -> Result<InstalledPlugin, String> {
     let format = match classify_install_source(src) {
         InstallClassification::Plugin(f) => f,
+        InstallClassification::Archive(_) => {
+            let report = super::inspect_install_source(src, Some(root), prefs, None, &mut |_, _, _| {})?;
+            let mut installed = None;
+            for cand in report.candidates.iter().filter(|c| c.status.is_recommended()) {
+                installed = Some(install_plugin_to(&cand.source_path, root, prefs)?);
+            }
+            return installed.ok_or_else(|| {
+                "Archive contains no compatible, verified VST3/CLAP/VST2 plugin for this system.".to_string()
+            });
+        }
         InstallClassification::Installer { reason, .. } => return Err(reason),
         InstallClassification::Unsupported(reason) => return Err(reason),
     };

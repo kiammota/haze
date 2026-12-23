@@ -153,6 +153,8 @@ pub struct App {
     /// The running plugin scan, and the scan asked for while it runs (spec: ui/plugin-manager.md §4).
     pub sweep: Option<crate::plugin_scan::Sweep>,
     pub scan_queued: Option<crate::plugin_db::Mode>,
+    /// Active background plugin installer worker (inspecting archive or installing/verifying).
+    pub plugin_install_worker: Option<crate::plugin_install_ui::PluginInstallWorker>,
     /// When the Lemon Trio instances were last looked at for a sample they loaded (`follow_osc3_samples`).
     pub osc3_look: Option<std::time::Instant>,
     /// The running export opens the file manager on its first file when done (Open the folder when done).

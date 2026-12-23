@@ -82,6 +82,7 @@ impl App {
                 p,
                 crate::perf::PerfAct::Sort(_) | crate::perf::PerfAct::ResetOnTransport | crate::perf::PerfAct::Freeze
             ),
+            Action::PluginInstall(_) | Action::NotifyDismiss(_) => true,
             Action::Palette(p) => {
                 !matches!(p, crate::plugin_palette::PalAct::Search | crate::plugin_palette::PalAct::List)
             }
@@ -184,6 +185,22 @@ impl App {
         self.pressed = action.clone();
         self.armed = None;
         self.armed_right = None;
+        if let Some(a @ Action::NotifyDismiss(_)) = action {
+            self.armed = Some(a);
+            return;
+        }
+        if self.state.plugin_install.as_ref().is_some_and(|st| st.open) && !self.modal_open() {
+            if let Some(a) = action {
+                if matches!(a, Action::PluginInstall(_) | Action::Scrollbar(Scroll::PluginInstallLogs)) {
+                    if self.acts_on_release(&a) {
+                        self.armed = Some(a);
+                    } else {
+                        self.act(a);
+                    }
+                }
+            }
+            return;
+        }
         // A dialog takes every click (spec: ui/dialogs.md §3).
         if self.modal_open() {
             // The time signature dialog's value list (the app's popup) takes its own; a click anywhere else closes it.

@@ -1,0 +1,615 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
+//! Interactive, background plugin installer with safe archive extraction, binary/security inspection,
+//! bottom system-install progress bar, live logs, and top-right cascading notifications.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
+
+use host::Format;
+
+use crate::app::App;
+use crate::plugin_db::{self as db, InstallLogEntry, InspectionReport, LogLevel, Mode, Scanned};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginInstallAct {
+    ToggleCandidate(usize),
+    SelectAllCompatible,
+    ConfirmInstall,
+    CancelOrClose,
+    ReopenModal,
+    Backdrop,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PluginInstallStage {
+    Inspecting,
+    Review,
+    Installing,
+    Completed { installed: usize, verified: usize, failed: usize },
+    Failed(String),
+}
+
+impl PluginInstallStage {
+    pub fn is_busy(&self) -> bool {
+        matches!(self, PluginInstallStage::Inspecting | PluginInstallStage::Installing)
+    }
+}
+
+#[derive(Debug)]
+pub struct PluginInstallState {
+    pub open: bool,
+    pub source_name: String,
+    pub source_path: PathBuf,
+    pub dest_root: Option<PathBuf>,
+    pub stage: PluginInstallStage,
+    pub progress: f32,
+    pub status_text: String,
+    pub report: Option<InspectionReport>,
+    pub logs: Vec<InstallLogEntry>,
+    pub log_top: usize,
+    pub bar_until: Option<Instant>,
+}
+
+impl PluginInstallState {
+    pub fn selected_count(&self) -> usize {
+        self.report
+            .as_ref()
+            .map_or(0, |r| r.candidates.iter().filter(|c| c.selected && c.status.is_installable()).count())
+    }
+
+    pub fn push_log(&mut self, level: LogLevel, msg: impl Into<String>) {
+        self.logs.push(InstallLogEntry::new(level, msg));
+        if self.logs.len() > 250 {
+            let excess = self.logs.len() - 250;
+            self.logs.drain(0..excess);
+        }
+    }
+}
+
+pub enum InstallWorkerMsg {
+    Log {
+        level: LogLevel,
+        text: String,
+        progress: f32,
+        status: Option<String>,
+    },
+    Inspected(Result<InspectionReport, String>),
+    InstalledOne {
+        name: String,
+        format: Format,
+        dest: PathBuf,
+        arch: String,
+        overwritten: bool,
+        scan: Option<Scanned>,
+    },
+    InstallError {
+        name: String,
+        error: String,
+    },
+    Done {
+        installed: Vec<(PathBuf, Format, Option<Scanned>)>,
+        verified_count: usize,
+        failed_count: usize,
+        cancelled: bool,
+    },
+}
+
+pub struct PluginInstallWorker {
+    pub rx: mpsc::Receiver<InstallWorkerMsg>,
+    pub cancel: Arc<AtomicBool>,
+}
+
+impl Drop for PluginInstallWorker {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+fn emit_async_wake() {
+    crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::AsyncWork);
+}
+
+impl App {
+    /// Starts the interactive background plugin installer for a file, bundle, or archive.
+    pub fn start_plugin_install(&mut self, src: &Path, dest_root: Option<PathBuf>) {
+        if self.plugin_install_worker.is_some() {
+            self.state.notifications.warning(
+                "Plugin installer busy",
+                "Wait for or cancel the active plugin installation before starting another.",
+            );
+            if let Some(st) = &mut self.state.plugin_install {
+                st.open = true;
+            }
+            self.invalidate();
+            return;
+        }
+
+        let source_name = src
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("plugin")
+            .to_string();
+
+        // Fast fail on manufacturer installers with a clear notification + message.
+        if let db::InstallClassification::Installer { ext, reason } = db::classify_install_source(src) {
+            self.state.message = Some(reason.clone());
+            if self.state.settings.open {
+                self.state.settings.feedback = Some(reason.clone());
+            }
+            self.state
+                .notifications
+                .warning(format!("External .{ext} installer"), reason);
+            self.invalidate();
+            return;
+        }
+
+        let mut st = PluginInstallState {
+            open: true,
+            source_name: source_name.clone(),
+            source_path: src.to_path_buf(),
+            dest_root: dest_root.clone(),
+            stage: PluginInstallStage::Inspecting,
+            progress: 0.05,
+            status_text: format!("Inspecting {source_name}..."),
+            report: None,
+            logs: Vec::new(),
+            log_top: 0,
+            bar_until: None,
+        };
+        st.push_log(LogLevel::Info, format!("Starting inspection for {}", src.display()));
+        self.state.plugin_install = Some(st);
+        self.state
+            .notifications
+            .info("Plugin Installer", format!("Inspecting {source_name}..."));
+
+        let (tx, rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
+        let src_owned = src.to_path_buf();
+        let prefs = self.state.plugdb.prefs.clone();
+        let managed = dest_root.or_else(db::managed_plugins_dir);
+
+        let spawned = std::thread::Builder::new()
+            .name("haze-plugin-inspect".into())
+            .spawn(move || {
+                let res = db::inspect_install_source(
+                    &src_owned,
+                    managed.as_deref(),
+                    &prefs,
+                    Some(&worker_cancel),
+                    &mut |level, text, progress| {
+                        let status = Some(text.clone());
+                        let _ = tx.send(InstallWorkerMsg::Log { level, text, progress, status });
+                        emit_async_wake();
+                    },
+                );
+                let _ = tx.send(InstallWorkerMsg::Inspected(res));
+                emit_async_wake();
+            });
+
+        if let Err(e) = spawned {
+            let err = format!("Could not start background inspector: {e}");
+            if let Some(st) = &mut self.state.plugin_install {
+                st.stage = PluginInstallStage::Failed(err.clone());
+                st.status_text = "Inspection failed".into();
+                st.push_log(LogLevel::Error, err.clone());
+                st.bar_until = Some(Instant::now() + Duration::from_secs(4));
+            }
+            self.state.notifications.error("Inspection failed", err);
+        } else {
+            self.plugin_install_worker = Some(PluginInstallWorker { rx, cancel });
+        }
+        self.invalidate();
+    }
+
+    /// Confirms installation of all currently selected plugin candidates in the background.
+    pub fn confirm_plugin_install(&mut self) {
+        let Some(st) = &mut self.state.plugin_install else { return };
+        if st.stage != PluginInstallStage::Review || self.plugin_install_worker.is_some() {
+            return;
+        }
+        let selected: Vec<(String, PathBuf, Format, String)> = st
+            .report
+            .as_ref()
+            .map(|r| {
+                r.candidates
+                    .iter()
+                    .filter(|c| c.selected && c.status.is_installable())
+                    .map(|c| (c.name.clone(), c.source_path.clone(), c.format, c.arch.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        if selected.is_empty() {
+            self.state
+                .notifications
+                .warning("Nothing selected", "Select at least one valid plugin to install.");
+            return;
+        }
+
+        let managed_root = match st.dest_root.clone().or_else(db::managed_plugins_dir) {
+            Some(root) => root,
+            None => {
+                let err = "Haze's managed plugin directory is unavailable in this environment".to_string();
+                st.stage = PluginInstallStage::Failed(err.clone());
+                st.push_log(LogLevel::Error, err.clone());
+                self.state.notifications.error("Install failed", err);
+                self.invalidate();
+                return;
+            }
+        };
+
+        st.stage = PluginInstallStage::Installing;
+        st.progress = 0.05;
+        st.status_text = format!("Installing {} plugin(s) to system...", selected.len());
+        st.bar_until = None;
+        st.push_log(
+            LogLevel::Info,
+            format!("Installing {} selected plugin(s) to {}", selected.len(), managed_root.display()),
+        );
+        self.state.notifications.info(
+            "Installing plugins",
+            format!("Installing {} plugin(s) into Haze managed folder...", selected.len()),
+        );
+
+        let (tx, rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let worker_cancel = cancel.clone();
+        let mut prefs_clone = self.state.plugdb.prefs.clone();
+
+        let spawned = std::thread::Builder::new()
+            .name("haze-plugin-install".into())
+            .spawn(move || {
+                let total = selected.len();
+                let mut installed_list = Vec::new();
+                let mut verified_count = 0usize;
+                let mut failed_count = 0usize;
+                let mut cancelled = false;
+
+                for (idx, (name, src_path, format, arch)) in selected.into_iter().enumerate() {
+                    if worker_cancel.load(Ordering::Relaxed) {
+                        cancelled = true;
+                        break;
+                    }
+                    let base_frac = idx as f32 / total.max(1) as f32;
+                    let _ = tx.send(InstallWorkerMsg::Log {
+                        level: LogLevel::Info,
+                        text: format!("Copying {name} ({}) [{}/{}]...", format.as_str().to_uppercase(), idx + 1, total),
+                        progress: (base_frac + 0.25 / total as f32).clamp(0.05, 0.98),
+                        status: Some(format!("Installing {name} ({}/{total})...", idx + 1)),
+                    });
+                    emit_async_wake();
+
+                    match db::install_plugin_to(&src_path, &managed_root, &mut prefs_clone) {
+                        Ok(inst) => {
+                            let _ = tx.send(InstallWorkerMsg::Log {
+                                level: LogLevel::Info,
+                                text: format!("Copied {} -> {}; verifying in isolated scanner...", name, inst.path.display()),
+                                progress: (base_frac + 0.65 / total as f32).clamp(0.05, 0.98),
+                                status: Some(format!("Verifying {name} ({}/{total})...", idx + 1)),
+                            });
+                            emit_async_wake();
+
+                            let scan = if cfg!(any(test, feature = "test-util")) {
+                                Some(crate::plugin_scan::scan_here(&inst.path, inst.format))
+                            } else {
+                                Some(crate::plugin_scan::scan_in_child_cancellable(
+                                    &inst.path,
+                                    inst.format,
+                                    Some(&worker_cancel),
+                                ))
+                            };
+
+                            if scan.as_ref().is_some_and(|s| s.status == db::Status::Ok) {
+                                verified_count += 1;
+                            }
+                            installed_list.push((inst.path.clone(), inst.format, scan.clone()));
+                            let _ = tx.send(InstallWorkerMsg::InstalledOne {
+                                name,
+                                format: inst.format,
+                                dest: inst.path,
+                                arch,
+                                overwritten: inst.overwritten,
+                                scan,
+                            });
+                        }
+                        Err(error) => {
+                            failed_count += 1;
+                            let _ = tx.send(InstallWorkerMsg::InstallError { name, error });
+                        }
+                    }
+                    emit_async_wake();
+                }
+
+                let _ = tx.send(InstallWorkerMsg::Done {
+                    installed: installed_list,
+                    verified_count,
+                    failed_count,
+                    cancelled,
+                });
+                emit_async_wake();
+            });
+
+        if let Err(e) = spawned {
+            let err = format!("Could not start install worker: {e}");
+            if let Some(st) = &mut self.state.plugin_install {
+                st.stage = PluginInstallStage::Failed(err.clone());
+                st.push_log(LogLevel::Error, err.clone());
+                st.bar_until = Some(Instant::now() + Duration::from_secs(4));
+            }
+            self.state.notifications.error("Install failed", err);
+        } else {
+            self.plugin_install_worker = Some(PluginInstallWorker { rx, cancel });
+        }
+        self.invalidate();
+    }
+
+    pub fn plugin_install_act(&mut self, act: PluginInstallAct) {
+        match act {
+            PluginInstallAct::ToggleCandidate(idx) => {
+                if let Some(st) = &mut self.state.plugin_install
+                    && st.stage == PluginInstallStage::Review
+                    && let Some(report) = &mut st.report
+                    && let Some(c) = report.candidates.get_mut(idx)
+                    && c.status.is_installable()
+                {
+                    c.selected = !c.selected;
+                }
+            }
+            PluginInstallAct::SelectAllCompatible => {
+                if let Some(st) = &mut self.state.plugin_install
+                    && st.stage == PluginInstallStage::Review
+                    && let Some(report) = &mut st.report
+                {
+                    for c in &mut report.candidates {
+                        c.selected = c.status.is_recommended();
+                    }
+                }
+            }
+            PluginInstallAct::ConfirmInstall => {
+                self.confirm_plugin_install();
+                return;
+            }
+            PluginInstallAct::ReopenModal => {
+                if let Some(st) = &mut self.state.plugin_install {
+                    st.open = true;
+                }
+            }
+            PluginInstallAct::Backdrop => {
+                if let Some(st) = &mut self.state.plugin_install {
+                    if st.stage.is_busy() {
+                        // Minimize modal while keeping bottom loading bar active.
+                        st.open = false;
+                    } else {
+                        self.state.plugin_install = None;
+                    }
+                }
+            }
+            PluginInstallAct::CancelOrClose => {
+                if let Some(w) = &self.plugin_install_worker {
+                    w.cancel.store(true, Ordering::Relaxed);
+                    if let Some(st) = &mut self.state.plugin_install {
+                        st.status_text = "Cancelling installation...".into();
+                        st.push_log(LogLevel::Warning, "Cancellation requested...");
+                    }
+                } else {
+                    self.state.plugin_install = None;
+                }
+            }
+        }
+        self.invalidate();
+    }
+
+    pub fn plugin_install_tick(&mut self) {
+        // Auto-hide bottom bar after completion TTL when modal itself is closed.
+        if let Some(st) = &mut self.state.plugin_install
+            && let Some(until) = st.bar_until
+            && Instant::now() >= until
+        {
+            st.bar_until = None;
+            if !st.open {
+                self.state.plugin_install = None;
+            }
+            self.invalidate();
+        }
+
+        let Some(worker) = &self.plugin_install_worker else { return };
+        let mut msgs = Vec::new();
+        while let Ok(m) = worker.rx.try_recv() {
+            msgs.push(m);
+        }
+        if msgs.is_empty() {
+            return;
+        }
+
+        let mut finish_worker = false;
+        let mut trigger_scan = false;
+
+        for msg in msgs {
+            match msg {
+                InstallWorkerMsg::Log { level, text, progress, status } => {
+                    if let Some(st) = &mut self.state.plugin_install {
+                        st.progress = progress.clamp(0.0, 1.0);
+                        if let Some(s) = status {
+                            st.status_text = s;
+                        }
+                        st.push_log(level, text);
+                    }
+                }
+                InstallWorkerMsg::Inspected(res) => {
+                    finish_worker = true;
+                    match res {
+                        Ok(report) => {
+                            let valid = report.candidates.iter().filter(|c| c.status.is_recommended()).count();
+                            let total = report.candidates.len();
+                            let blocked = report
+                                .candidates
+                                .iter()
+                                .filter(|c| matches!(c.status, db::ValidationStatus::Blocked { .. }))
+                                .count();
+
+                            if !report.warnings.is_empty() {
+                                for w in &report.warnings {
+                                    self.state.notifications.warning("Package security notice", w.clone());
+                                }
+                            }
+                            if blocked > 0 {
+                                self.state.notifications.warning(
+                                    "Security check blocked file(s)",
+                                    format!("{blocked} suspicious/invalid candidate(s) were blocked."),
+                                );
+                            }
+                            if valid > 0 {
+                                self.state.notifications.info(
+                                    "Ready to install",
+                                    format!("Found {valid} valid plugin(s) out of {total} candidate(s)."),
+                                );
+                            } else {
+                                self.state.notifications.warning(
+                                    "No compatible plugins",
+                                    "No compatible verified plugins were found for this system.",
+                                );
+                            }
+
+                            if let Some(st) = &mut self.state.plugin_install {
+                                st.progress = 1.0;
+                                st.stage = PluginInstallStage::Review;
+                                st.status_text = format!("{valid} valid plugin(s) ready to install");
+                                st.report = Some(report);
+                            }
+                        }
+                        Err(err) => {
+                            self.state.message = Some(err.clone());
+                            if self.state.settings.open {
+                                self.state.settings.feedback = Some(err.clone());
+                            }
+                            self.state.notifications.error("Plugin inspection failed", err.clone());
+                            if let Some(st) = &mut self.state.plugin_install {
+                                st.progress = 1.0;
+                                st.stage = PluginInstallStage::Failed(err.clone());
+                                st.status_text = "Inspection failed".into();
+                                st.push_log(LogLevel::Error, err);
+                                st.bar_until = Some(Instant::now() + Duration::from_secs(4));
+                            }
+                        }
+                    }
+                }
+                InstallWorkerMsg::InstalledOne { name, format, dest, arch, overwritten, scan } => {
+                    let action = if overwritten { "Updated" } else { "Installed" };
+                    let fmt_label = db::format_label(format);
+                    let log_msg = match &scan {
+                        Some(sc) if sc.status == db::Status::Ok => {
+                            let count = sc.plugins.len();
+                            format!(
+                                "{action} {name} ({fmt_label}, {arch}) -> {} [Verified: {count} plugin(s)]",
+                                dest.display()
+                            )
+                        }
+                        Some(sc) if !sc.error.is_empty() => {
+                            format!(
+                                "{action} {name} ({fmt_label}, {arch}) -> {} [Probe notice: {}]",
+                                dest.display(),
+                                sc.error
+                            )
+                        }
+                        _ => format!("{action} {name} ({fmt_label}, {arch}) -> {}", dest.display()),
+                    };
+                    if let Some(st) = &mut self.state.plugin_install {
+                        st.push_log(LogLevel::Success, log_msg.clone());
+                    }
+                    self.state.notifications.success(
+                        format!("{action} {name}"),
+                        format!("{fmt_label} ({arch}) installed to managed plugins"),
+                    );
+                }
+                InstallWorkerMsg::InstallError { name, error } => {
+                    if let Some(st) = &mut self.state.plugin_install {
+                        st.push_log(LogLevel::Error, format!("Failed installing {name}: {error}"));
+                    }
+                    self.state.notifications.error(format!("Failed: {name}"), error);
+                }
+                InstallWorkerMsg::Done { installed, verified_count, failed_count, cancelled } => {
+                    finish_worker = true;
+                    let installed_count = installed.len();
+                    let managed_root = self
+                        .state
+                        .plugin_install
+                        .as_ref()
+                        .and_then(|s| s.dest_root.clone())
+                        .or_else(db::managed_plugins_dir);
+
+                    if let Some(root) = &managed_root {
+                        self.state.plugdb.prefs.add_folder(root);
+                    }
+                    for (dest, _, scan) in &installed {
+                        self.state.plugdb.prefs.mark_managed(dest);
+                        self.state.plugdb.prefs.unquarantine(&dest.to_string_lossy());
+                        if let Some(sc) = scan
+                            && sc.status == db::Status::Ok
+                        {
+                            self.state.plugdb.prefs.unquarantine(&dest.to_string_lossy());
+                        }
+                    }
+
+                    if installed_count > 0 {
+                        self.prefs_changed();
+                        trigger_scan = true;
+                    }
+
+                    let summary = if cancelled {
+                        format!("Installation cancelled ({installed_count} installed before cancel)")
+                    } else if failed_count == 0 {
+                        format!(
+                            "Installed {installed_count} plugin(s) ({verified_count} verified in isolated scanner)"
+                        )
+                    } else {
+                        format!(
+                            "Installed {installed_count} plugin(s), {failed_count} failed"
+                        )
+                    };
+
+                    self.state.message = Some(summary.clone());
+                    if self.state.settings.open {
+                        self.state.settings.feedback = Some(summary.clone());
+                    }
+
+                    if cancelled {
+                        self.state.notifications.warning("Install cancelled", summary.clone());
+                    } else if failed_count == 0 && installed_count > 0 {
+                        self.state.notifications.success("Plugin installation complete", summary.clone());
+                    } else {
+                        self.state.notifications.error("Installation finished with errors", summary.clone());
+                    }
+
+                    if let Some(st) = &mut self.state.plugin_install {
+                        st.progress = 1.0;
+                        st.status_text = summary.clone();
+                        st.stage = if cancelled {
+                            PluginInstallStage::Failed(summary)
+                        } else {
+                            PluginInstallStage::Completed {
+                                installed: installed_count,
+                                verified: verified_count,
+                                failed: failed_count,
+                            }
+                        };
+                        st.bar_until = Some(Instant::now() + Duration::from_secs(4));
+                    }
+                }
+            }
+        }
+
+        if finish_worker {
+            self.plugin_install_worker = None;
+        }
+        if trigger_scan {
+            self.start_scan(Mode::Changed);
+        }
+        self.invalidate();
+    }
+}

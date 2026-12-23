@@ -323,7 +323,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 g("Search folders", vec![
                     Folders(folders),
                     Buttons(vec![("Add folder...", 116.0), ("Install plugin...", 128.0)]),
-                    Text("Drag & drop .vst3, .clap, .vst or shared library bundles into Haze to install.".into(), true),
+                    Text("Drag & drop .vst3, .clap, .vst, .zip, .tar, .tar.gz or .tar.zst packages into Haze to install.".into(), true),
                 ]),
                 g("Scanning", scanning),
                 g("Plugins", vec![Table]),

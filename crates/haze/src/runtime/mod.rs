@@ -207,6 +207,9 @@ impl Runtime {
         if let Some(next) = self.app.next_recovery_update() {
             wake = Some(wake.map_or(next, |scheduled| scheduled.min(next)));
         }
+        if let Some(next) = self.app.next_notification_update() {
+            wake = Some(wake.map_or(next, |scheduled| scheduled.min(next)));
+        }
         self.sync_detached(el);
 
         #[cfg(all(plugin_windows, target_os = "linux"))]

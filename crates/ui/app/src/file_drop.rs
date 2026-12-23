@@ -300,9 +300,18 @@ impl Default for Imports {
 /// misleading extension: a WAV renamed to `.bin` is still audio, while a text file renamed to `.wav` is only a
 /// candidate and must still pass the real decoder before it is imported.
 pub(crate) fn classify(path: &Path) -> Kind {
-    if !matches!(crate::plugin_db::classify_install_source(path), crate::plugin_db::InstallClassification::Unsupported(_))
-    {
-        return Kind::PluginPackage;
+    match crate::plugin_db::classify_install_source(path) {
+        crate::plugin_db::InstallClassification::Plugin(_)
+        | crate::plugin_db::InstallClassification::Installer { .. } => return Kind::PluginPackage,
+        crate::plugin_db::InstallClassification::Archive(crate::plugin_db::ArchiveKind::Zip) => {
+            return if crate::plugin_db::zip_looks_like_plugin_package(path) {
+                Kind::PluginPackage
+            } else {
+                Kind::Archive
+            };
+        }
+        crate::plugin_db::InstallClassification::Archive(_) => return Kind::PluginPackage,
+        crate::plugin_db::InstallClassification::Unsupported(_) => {}
     }
     if path.is_dir() {
         return Kind::Directory;
