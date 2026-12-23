@@ -28,6 +28,7 @@ fn test_state(stopped: bool) -> Arc<ProcessState> {
         instance_id: 1,
         started: Instant::now(),
         config: IsolationConfig::default(),
+        stderr_tail: Mutex::new(String::new()),
     })
 }
 

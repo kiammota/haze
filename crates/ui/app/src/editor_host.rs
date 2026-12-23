@@ -1056,8 +1056,14 @@ impl EditorHost {
         }
         #[cfg(plugin_windows)]
         for (row, reason) in fallbacks {
-            if let Err(error) = self.open_fallback(pl, row, reason) {
-                eprintln!("haze: could not open plugin editor fallback: {error}");
+            match self.open_fallback(pl, row, reason) {
+                Ok(()) => {
+                    out.push(Request::Raise(row));
+                    out.push(Request::Repaint(row));
+                }
+                Err(error) => {
+                    eprintln!("haze: could not open plugin editor fallback: {error}");
+                }
             }
         }
         #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]

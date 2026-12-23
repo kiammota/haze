@@ -343,8 +343,11 @@ impl FrameWindow {
                 )?;
             }
             c.map_window(area)?;
-            // The plugin parents its editor into `area` through its own connection: it must exist on the server first.
+            // The plugin parents its editor into `area` through its own X11 connection (including
+            // isolated workers under XWayland): a round-trip sync guarantees the server has processed
+            // CreateWindow/MapWindow before the worker uses the XID.
             c.flush()?;
+            let _ = c.get_input_focus()?.reply()?;
             Ok(())
         })();
         if let Err(e) = made {
@@ -443,6 +446,10 @@ impl FrameWindow {
 
     /// The child window the plugin's editor goes into (an X11 window id, as plugin APIs pass it).
     pub fn area(&self) -> *mut c_void {
+        // Ensure any prior `set_strip` / `layout` reconfigurations of `area` have reached the X
+        // server before another connection (such as an isolated plugin worker) reparents into it.
+        let _ = self.f.conn.c.flush();
+        let _ = self.f.conn.c.get_input_focus().ok().and_then(|cookie| cookie.reply().ok());
         self.f.area as usize as *mut c_void
     }
 

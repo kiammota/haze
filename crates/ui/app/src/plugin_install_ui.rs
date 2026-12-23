@@ -13,7 +13,10 @@ use std::time::{Duration, Instant};
 use host::Format;
 
 use crate::app::App;
+use crate::notifications::NotificationKind;
 use crate::plugin_db::{self as db, InstallLogEntry, InspectionReport, LogLevel, Mode, Scanned};
+
+const INSTALL_NOTIFY_GROUP: &str = "plugin.install";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginInstallAct {
@@ -252,9 +255,12 @@ impl App {
             LogLevel::Info,
             format!("Installing {} selected plugin(s) to {}", selected.len(), managed_root.display()),
         );
-        self.state.notifications.info(
+        self.state.notifications.upsert_progress(
+            INSTALL_NOTIFY_GROUP,
             "Installing plugins",
             format!("Installing {} plugin(s) into Haze managed folder...", selected.len()),
+            Some(0.05),
+            None,
         );
 
         let (tx, rx) = mpsc::channel();
@@ -453,26 +459,42 @@ impl App {
                                 .filter(|c| matches!(c.status, db::ValidationStatus::Blocked { .. }))
                                 .count();
 
-                            if !report.warnings.is_empty() {
-                                for w in &report.warnings {
-                                    self.state.notifications.warning("Package security notice", w.clone());
-                                }
+                            let mut details_lines = Vec::new();
+                            for w in &report.warnings {
+                                details_lines.push(format!("Warning: {w}"));
                             }
                             if blocked > 0 {
-                                self.state.notifications.warning(
-                                    "Security check blocked file(s)",
-                                    format!("{blocked} suspicious/invalid candidate(s) were blocked."),
-                                );
+                                details_lines.push(format!("{blocked} suspicious/invalid candidate(s) blocked."));
                             }
+                            let runtime_failed = report
+                                .candidates
+                                .iter()
+                                .filter(|c| matches!(c.status, db::ValidationStatus::RuntimeFailed { .. }))
+                                .count();
+                            if runtime_failed > 0 {
+                                details_lines.push(format!("{runtime_failed} candidate(s) failed isolated runtime validation."));
+                            }
+                            let details = (!details_lines.is_empty()).then(|| details_lines.join("\n"));
+
                             if valid > 0 {
-                                self.state.notifications.info(
+                                self.state.notifications.finish_progress(
+                                    INSTALL_NOTIFY_GROUP,
+                                    if blocked > 0 || !report.warnings.is_empty() {
+                                        NotificationKind::Warning
+                                    } else {
+                                        NotificationKind::Info
+                                    },
                                     "Ready to install",
-                                    format!("Found {valid} valid plugin(s) out of {total} candidate(s)."),
+                                    format!("{valid} verified plugin(s) of {total} candidate(s)"),
+                                    details,
                                 );
                             } else {
-                                self.state.notifications.warning(
-                                    "No compatible plugins",
-                                    "No compatible verified plugins were found for this system.",
+                                self.state.notifications.finish_progress(
+                                    INSTALL_NOTIFY_GROUP,
+                                    NotificationKind::Warning,
+                                    "No verified plugins",
+                                    "No compatible runtime-verified plugins found for this system.",
+                                    details,
                                 );
                             }
 
@@ -488,7 +510,13 @@ impl App {
                             if self.state.settings.open {
                                 self.state.settings.feedback = Some(err.clone());
                             }
-                            self.state.notifications.error("Plugin inspection failed", err.clone());
+                            self.state.notifications.finish_progress(
+                                INSTALL_NOTIFY_GROUP,
+                                NotificationKind::Error,
+                                "Plugin inspection failed",
+                                "Could not validate package",
+                                Some(err.clone()),
+                            );
                             if let Some(st) = &mut self.state.plugin_install {
                                 st.progress = 1.0;
                                 st.stage = PluginInstallStage::Failed(err.clone());
@@ -502,36 +530,57 @@ impl App {
                 InstallWorkerMsg::InstalledOne { name, format, dest, arch, overwritten, scan } => {
                     let action = if overwritten { "Updated" } else { "Installed" };
                     let fmt_label = db::format_label(format);
-                    let log_msg = match &scan {
+                    let (log_level, log_msg) = match &scan {
                         Some(sc) if sc.status == db::Status::Ok => {
                             let count = sc.plugins.len();
-                            format!(
-                                "{action} {name} ({fmt_label}, {arch}) -> {} [Verified: {count} plugin(s)]",
-                                dest.display()
+                            (
+                                LogLevel::Success,
+                                format!(
+                                    "{action} {name} ({fmt_label}, {arch}) -> {} [Verified: {count} plugin(s)]",
+                                    dest.display()
+                                ),
                             )
                         }
-                        Some(sc) if !sc.error.is_empty() => {
+                        Some(sc) if !sc.error.is_empty() => (
+                            LogLevel::Warning,
                             format!(
-                                "{action} {name} ({fmt_label}, {arch}) -> {} [Probe notice: {}]",
+                                "{action} {name} ({fmt_label}, {arch}) -> {} [Validation failed: {}]",
                                 dest.display(),
                                 sc.error
-                            )
-                        }
-                        _ => format!("{action} {name} ({fmt_label}, {arch}) -> {}", dest.display()),
+                            ),
+                        ),
+                        _ => (
+                            LogLevel::Warning,
+                            format!(
+                                "{action} {name} ({fmt_label}, {arch}) -> {} [Runtime validation not completed]",
+                                dest.display()
+                            ),
+                        ),
                     };
+                    let progress = self.state.plugin_install.as_ref().map(|st| st.progress);
                     if let Some(st) = &mut self.state.plugin_install {
-                        st.push_log(LogLevel::Success, log_msg.clone());
+                        st.push_log(log_level, log_msg.clone());
                     }
-                    self.state.notifications.success(
-                        format!("{action} {name}"),
-                        format!("{fmt_label} ({arch}) installed to managed plugins"),
+                    self.state.notifications.upsert_progress(
+                        INSTALL_NOTIFY_GROUP,
+                        "Installing plugins",
+                        format!("{action} {name} ({fmt_label})"),
+                        progress,
+                        Some(log_msg),
                     );
                 }
                 InstallWorkerMsg::InstallError { name, error } => {
+                    let progress = self.state.plugin_install.as_ref().map(|st| st.progress);
                     if let Some(st) = &mut self.state.plugin_install {
                         st.push_log(LogLevel::Error, format!("Failed installing {name}: {error}"));
                     }
-                    self.state.notifications.error(format!("Failed: {name}"), error);
+                    self.state.notifications.upsert_progress(
+                        INSTALL_NOTIFY_GROUP,
+                        "Installing plugins",
+                        format!("Failed: {name}"),
+                        progress,
+                        Some(error),
+                    );
                 }
                 InstallWorkerMsg::Done { installed, verified_count, failed_count, cancelled } => {
                     finish_worker = true;
@@ -546,13 +595,13 @@ impl App {
                     if let Some(root) = &managed_root {
                         self.state.plugdb.prefs.add_folder(root);
                     }
-                    for (dest, _, scan) in &installed {
+                    for (dest, fmt, scan) in &installed {
                         self.state.plugdb.prefs.mark_managed(dest);
-                        self.state.plugdb.prefs.unquarantine(&dest.to_string_lossy());
                         if let Some(sc) = scan
                             && sc.status == db::Status::Ok
                         {
                             self.state.plugdb.prefs.unquarantine(&dest.to_string_lossy());
+                            db::merge_scanned_into_cache(dest, *fmt, sc);
                         }
                     }
 
@@ -578,12 +627,50 @@ impl App {
                         self.state.settings.feedback = Some(summary.clone());
                     }
 
+                    let details = self.state.plugin_install.as_ref().map(|st| {
+                        st.logs
+                            .iter()
+                            .rev()
+                            .take(3)
+                            .map(|l| l.message.as_str())
+                            .collect::<Vec<_>>()
+                            .into_iter()
+                            .rev()
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    });
                     if cancelled {
-                        self.state.notifications.warning("Install cancelled", summary.clone());
+                        self.state.notifications.finish_progress(
+                            INSTALL_NOTIFY_GROUP,
+                            NotificationKind::Warning,
+                            "Install cancelled",
+                            summary.clone(),
+                            details,
+                        );
+                    } else if failed_count == 0 && installed_count > 0 && verified_count == installed_count {
+                        self.state.notifications.finish_progress(
+                            INSTALL_NOTIFY_GROUP,
+                            NotificationKind::Success,
+                            "Plugins installed",
+                            summary.clone(),
+                            details,
+                        );
                     } else if failed_count == 0 && installed_count > 0 {
-                        self.state.notifications.success("Plugin installation complete", summary.clone());
+                        self.state.notifications.finish_progress(
+                            INSTALL_NOTIFY_GROUP,
+                            NotificationKind::Warning,
+                            "Installed with warnings",
+                            summary.clone(),
+                            details,
+                        );
                     } else {
-                        self.state.notifications.error("Installation finished with errors", summary.clone());
+                        self.state.notifications.finish_progress(
+                            INSTALL_NOTIFY_GROUP,
+                            NotificationKind::Error,
+                            "Installation finished with errors",
+                            summary.clone(),
+                            details,
+                        );
                     }
 
                     if let Some(st) = &mut self.state.plugin_install {

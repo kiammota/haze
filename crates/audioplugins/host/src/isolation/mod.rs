@@ -483,6 +483,7 @@ struct ProcessState {
     instance_id: u64,
     started: Instant,
     config: IsolationConfig,
+    stderr_tail: Mutex<String>,
 }
 
 impl ProcessState {
@@ -545,7 +546,7 @@ impl ProcessControl {
             .arg(std::process::id().to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("cannot start {} worker for {}: {e}", format.as_str(), desc.name))?;
 
@@ -566,6 +567,7 @@ impl ProcessControl {
                 return Err("plugin worker stdout was not available".into());
             }
         };
+        let stderr = child.stderr.take();
 
         let state = Arc::new(ProcessState {
             format,
@@ -589,7 +591,43 @@ impl ProcessControl {
             instance_id,
             started: Instant::now(),
             config: config.clone(),
+            stderr_tail: Mutex::new(String::new()),
         });
+
+        if let Some(stderr) = stderr {
+            let stderr_state = state.clone();
+            let _ = std::thread::Builder::new()
+                .name(format!("haze-{}-stderr", format.as_str()))
+                .spawn(move || {
+                    use std::io::BufRead;
+                    const MAX_STDERR_BYTES: usize = 2048;
+                    let reader = std::io::BufReader::new(stderr);
+                    for line in reader.lines().map_while(Result::ok) {
+                        let trimmed = line.trim();
+                        if trimmed.is_empty() {
+                            continue;
+                        }
+                        hazelog::event!(
+                            hazelog::Level::Warn,
+                            "plugin.worker.stderr",
+                            Some(stderr_state.instance_id),
+                            None,
+                            "{trimmed}"
+                        );
+                        if let Ok(mut buf) = stderr_state.stderr_tail.lock() {
+                            if !buf.is_empty() {
+                                buf.push('\n');
+                            }
+                            buf.push_str(trimmed);
+                            if buf.len() > MAX_STDERR_BYTES {
+                                let cut = buf.len() - MAX_STDERR_BYTES;
+                                let cut = buf.ceil_char_boundary(cut);
+                                buf.drain(..cut);
+                            }
+                        }
+                    }
+                });
+        }
 
         hazelog::event!(
             hazelog::Level::Info,
@@ -1991,12 +2029,23 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                 state.attention.raise();
             }
             MSG_EDITOR_FAILED => {
+                let mut msg = String::from_utf8_lossy(&payload).into_owned();
+                if let Ok(tail) = state.stderr_tail.lock()
+                    && !tail.trim().is_empty()
+                {
+                    let last_line = tail.lines().last().unwrap_or("").trim();
+                    if !last_line.is_empty() && !msg.contains(last_line) {
+                        msg.push_str(" (worker stderr: ");
+                        msg.push_str(last_line);
+                        msg.push(')');
+                    }
+                }
                 if let Ok(mut editor) = state.editor.lock() {
                     editor.pending_opens = editor.pending_opens.saturating_sub(1);
                     if editor.pending_opens == 0 {
                         editor.status = EditorStatus::Failed;
                         editor.size = None;
-                        editor.error = Some(String::from_utf8_lossy(&payload).into_owned());
+                        editor.error = Some(msg);
                     }
                 }
                 state.attention.raise();

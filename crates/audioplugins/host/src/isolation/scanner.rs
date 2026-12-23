@@ -33,7 +33,7 @@ pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Ve
         .arg(path)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot start {} scanner for {}: {e}", format.as_str(), path.display()))?;
 
@@ -45,6 +45,15 @@ pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Ve
             return Err("plugin scanner stdout was not available".into());
         }
     };
+    let stderr = child.stderr.take();
+    let stderr_reader = stderr.map(|err| {
+        std::thread::Builder::new().name("haze-plugin-scan-err".into()).spawn(move || {
+            use std::io::Read;
+            let mut buf = Vec::new();
+            let _ = err.take(4096).read_to_end(&mut buf);
+            String::from_utf8_lossy(&buf).trim().to_string()
+        })
+    });
 
     let mut guard = ChildGuard(child);
     let (tx, rx) = mpsc::sync_channel(1);
@@ -57,6 +66,10 @@ pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Ve
         })
         .map_err(|e| format!("cannot spawn scanner reader thread: {e}"))?;
 
+    let collect_stderr = |handle: Option<std::io::Result<std::thread::JoinHandle<String>>>| -> String {
+        handle.and_then(|r| r.ok()).and_then(|h| h.join().ok()).unwrap_or_default()
+    };
+
     let frame = match rx.recv_timeout(timeout) {
         Ok(Ok(frame)) => frame,
         Ok(Err(read_err)) => {
@@ -67,11 +80,16 @@ pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Ve
             };
             drop(guard);
             let _ = reader.join();
+            let stderr_text = collect_stderr(stderr_reader);
+            if !stderr_text.is_empty() {
+                return Err(format!("{}: {status_note} — {stderr_text}", path.display()));
+            }
             return Err(format!("{}: {status_note}", path.display()));
         }
         Err(_) => {
             drop(guard);
             let _ = reader.join();
+            let _ = collect_stderr(stderr_reader);
             return Err(format!(
                 "{}: plugin scan timed out after {} ms",
                 path.display(),
@@ -83,11 +101,20 @@ pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Ve
     let _ = guard.0.wait();
     drop(guard);
     let _ = reader.join();
+    let stderr_text = collect_stderr(stderr_reader);
 
     let (kind, payload) = frame;
     match kind {
         MSG_SCAN_RESULT => decode_descriptors(&payload),
-        MSG_ERROR => Err(String::from_utf8_lossy(&payload).into_owned()),
+        MSG_ERROR => {
+            let mut msg = String::from_utf8_lossy(&payload).into_owned();
+            if !stderr_text.is_empty() && !msg.contains(&stderr_text) {
+                msg.push_str(" (");
+                msg.push_str(&stderr_text);
+                msg.push(')');
+            }
+            Err(msg)
+        }
         other => Err(format!("unexpected plugin scanner response {other}")),
     }
 }

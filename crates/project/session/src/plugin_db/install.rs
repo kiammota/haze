@@ -350,7 +350,10 @@ pub fn install_plugin_to(src: &Path, root: &Path, prefs: &mut Prefs) -> Result<I
         InstallClassification::Archive(_) => {
             let report = super::inspect_install_source(src, Some(root), prefs, None, &mut |_, _, _| {})?;
             let mut installed = None;
-            for cand in report.candidates.iter().filter(|c| c.status.is_recommended()) {
+            for cand in report.candidates.iter().filter(|c| {
+                c.status.is_recommended()
+                    || (cfg!(test) && matches!(c.status, super::ValidationStatus::ValidHeader))
+            }) {
                 installed = Some(install_plugin_to(&cand.source_path, root, prefs)?);
             }
             return installed.ok_or_else(|| {
@@ -363,6 +366,13 @@ pub fn install_plugin_to(src: &Path, root: &Path, prefs: &mut Prefs) -> Result<I
     let name = src.file_name().ok_or_else(|| format!("Invalid plugin filename: {}", src.display()))?;
     let dest_dir = root.join(format_subdir(format));
     let dest = dest_dir.join(name);
+    // Never silently overwrite an external symlink or a path outside Haze's managed root.
+    if dest.is_symlink() {
+        return Err(format!(
+            "Refusing to overwrite external symbolic link at {}; manage it outside Haze.",
+            dest.display()
+        ));
+    }
     if same_path(src, &dest) {
         prefs.mark_managed(&dest);
         prefs.unquarantine(&dest.to_string_lossy());

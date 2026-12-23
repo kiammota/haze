@@ -1114,10 +1114,15 @@ impl Plugin {
         if let Ok(mut s) = self.inst.shared.size.lock() {
             *s = None;
         }
+        let pre = self.rect();
         // The answer says little: many plugins return 0 for an editor they did open.
         self.inst.dispatch(op::EDITOR_OPEN, 0, 0, parent, 0.0);
         self.editor = true;
-        let (w, h) = self.rect().unwrap_or((400, 300));
+        // Pump one immediate idle tick on Linux so X11/JUCE VST2 editors map their embedded window
+        // and finalize their initial geometry before `effEditGetRect`.
+        #[cfg(target_os = "linux")]
+        self.inst.dispatch(op::EDITOR_IDLE, 0, 0, std::ptr::null_mut(), 0.0);
+        let (w, h) = self.rect().or(pre).unwrap_or((560, 437));
         Ok(self.to_px(w, h))
     }
 

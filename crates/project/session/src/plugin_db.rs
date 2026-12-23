@@ -454,6 +454,124 @@ impl Cache {
     }
 }
 
+/// Centralized catalog record representing a plugin already present on the machine,
+/// synchronized across the Plugin Manager search directories, scanner cache, and installer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstalledEntry {
+    pub id: String,
+    pub name: String,
+    pub vendor: String,
+    pub version: String,
+    pub format: Format,
+    pub path: PathBuf,
+    pub managed_by_haze: bool,
+}
+
+fn is_path_managed(path: &Path, prefs: &Prefs, managed_root: Option<&Path>) -> bool {
+    if prefs.is_managed(path) {
+        return true;
+    }
+    if let Some(root) = managed_root {
+        if path.starts_with(root) {
+            return true;
+        }
+        if let (Ok(cp), Ok(cr)) = (std::fs::canonicalize(path), std::fs::canonicalize(root))
+            && cp.starts_with(cr)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Builds a unified snapshot of all plugins currently installed across every configured
+/// Plugin Manager directory (`search_dirs(prefs)`) and the centralized `plugin_cache.json`.
+pub fn installed_catalog(prefs: &Prefs, managed_root: Option<&Path>) -> Vec<InstalledEntry> {
+    let mut entries = Vec::new();
+    let mut seen_paths: Vec<PathBuf> = Vec::new();
+
+    if let Some(cache) = Cache::load() {
+        for f in cache.files {
+            if f.status != Status::Ok {
+                continue;
+            }
+            let Some(fmt) = Format::parse(&f.format) else { continue };
+            let p = PathBuf::from(&f.path);
+            if !p.exists() {
+                continue;
+            }
+            let managed = is_path_managed(&p, prefs, managed_root);
+            seen_paths.push(p.clone());
+            for rec in f.plugins {
+                if !rec.usable() {
+                    continue;
+                }
+                entries.push(InstalledEntry {
+                    id: rec.id,
+                    name: rec.name,
+                    vendor: rec.vendor,
+                    version: rec.version,
+                    format: fmt,
+                    path: p.clone(),
+                    managed_by_haze: managed,
+                });
+            }
+        }
+    }
+
+    // Also inspect all active Plugin Manager search directories so externally installed plugins
+    // that have not been cached yet are still detected and never duplicated or overwritten.
+    let dirs = search_dirs(prefs);
+    for found in discover(&dirs, Vec::new()) {
+        if seen_paths.iter().any(|p| same_path(p, &found.path)) {
+            continue;
+        }
+        let managed = is_path_managed(&found.path, prefs, managed_root);
+        let fallback_name = found
+            .path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("plugin")
+            .to_string();
+        seen_paths.push(found.path.clone());
+        entries.push(InstalledEntry {
+            id: String::new(),
+            name: fallback_name,
+            vendor: String::new(),
+            version: String::new(),
+            format: found.format,
+            path: found.path,
+            managed_by_haze: managed,
+        });
+    }
+
+    entries
+}
+
+/// Synchronizes a freshly scanned/verified plugin directly into `plugin_cache.json`
+/// so the installer, scanner, and plugin catalog immediately share the same source of truth.
+pub fn merge_scanned_into_cache(path: &Path, format: Format, scanned: &Scanned) {
+    let mut cache = Cache::load().unwrap_or_default();
+    let (size, modified) = stamp(path, format);
+    let arch = detect_arch(path, format);
+    let entry = FileScan {
+        path: path.to_string_lossy().into_owned(),
+        format: format.as_str().to_string(),
+        arch,
+        size,
+        modified,
+        status: scanned.status,
+        error: scanned.error.clone(),
+        plugins: scanned.plugins.clone(),
+    };
+    if let Some(slot) = cache.files.iter_mut().find(|f| same_path(Path::new(&f.path), path)) {
+        *slot = entry;
+    } else {
+        cache.files.push(entry);
+    }
+    cache.save();
+}
+
 /// Where a search folder comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DirKind {

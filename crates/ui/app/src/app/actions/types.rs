@@ -239,6 +239,7 @@ pub enum Action {
     PluginInstall(crate::plugin_install_ui::PluginInstallAct),
     /// Dismiss a top-right cascading notification toast by id.
     NotifyDismiss(u64),
+    NotifyToggleDetails(u64),
     /// The Song info box: a click closes it (spec: flp/events/project-info.md "The Song info box").
     SongInfo,
 }

@@ -8,7 +8,7 @@
 use ui::{kit, Color, Font, Rect};
 
 use crate::app::{Action, Scroll, State, Ui};
-use crate::plugin_db::{format_label, LogLevel, ValidationStatus};
+use crate::plugin_db::{format_label, InstallRelation, LogLevel, ValidationStatus};
 use crate::plugin_install_ui::{PluginInstallAct, PluginInstallStage};
 
 const MODAL_W: f32 = 660.0;
@@ -251,17 +251,43 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
 
             let tx = cb.right() + 10.0;
             let fmt = format_label(c.format);
-            let title = if c.overwrites_existing {
-                format!("{}  [{} • Update]", c.name, fmt)
-            } else {
-                format!("{}  [{}]", c.name, fmt)
+            let rel_tag = match &c.relation {
+                InstallRelation::NewInstall => String::new(),
+                InstallRelation::AlreadyInstalled { managed_by_haze, installed_version, .. } => {
+                    let scope = if *managed_by_haze { "Installed" } else { "External • Installed" };
+                    if installed_version.is_empty() {
+                        format!(" • {scope}")
+                    } else {
+                        format!(" • {scope} v{installed_version}")
+                    }
+                }
+                InstallRelation::UpdateAvailable { managed_by_haze, installed_version, .. } => {
+                    let scope = if *managed_by_haze { "Update" } else { "External • Update" };
+                    if installed_version.is_empty() {
+                        format!(" • {scope}")
+                    } else {
+                        format!(" • {scope} from v{installed_version}")
+                    }
+                }
+                InstallRelation::Downgrade { managed_by_haze, installed_version, .. } => {
+                    let scope = if *managed_by_haze { "Downgrade" } else { "External • Downgrade" };
+                    if installed_version.is_empty() {
+                        format!(" • {scope}")
+                    } else {
+                        format!(" • {scope} from v{installed_version}")
+                    }
+                }
+                InstallRelation::Reinstall { .. } => " • Reinstall".to_string(),
             };
-            ui.c.text_clip(Font::new(13).bold(), tx, rr.y + 5.0, rr.w - 150.0, t.text, &title);
+            let ver_tag = if c.version.is_empty() { String::new() } else { format!(" v{}", c.version) };
+            let title = format!("{}{}  [{}{}]", c.name, ver_tag, fmt, rel_tag);
+            ui.c.text_clip(Font::new(13).bold(), tx, rr.y + 5.0, rr.w - 160.0, t.text, &title);
 
-            // Status pill on right.
+            // Status pill on right: `Verified` ONLY when isolated runtime validation succeeded.
             let (st_col, st_lbl) = match &c.status {
                 ValidationStatus::Verified => (Color::rgb(0x4ea864), "Verified"),
-                ValidationStatus::ValidHeader => (t.accent, "Valid"),
+                ValidationStatus::ValidHeader => (t.text_dim, "Static only"),
+                ValidationStatus::RuntimeFailed { .. } => (Color::rgb(0xe8502a), "Runtime failed"),
                 ValidationStatus::Incompatible { .. } => (Color::rgb(0xf0b240), "Incompatible"),
                 ValidationStatus::Blocked { .. } => (Color::rgb(0xe8502a), "Blocked"),
             };
@@ -270,26 +296,31 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
             ui.c.fill_rrect(pill, 3.0, st_col.with_alpha(38));
             ui.c.text_center(Font::new(11), pill, st_col, st_lbl);
 
-            // Detail line: arch, OS, sha256, or block/incompatibility reason.
+            // Detail line: explicit validation dimensions (integrity, authenticity, compatibility, runtime) or failure reason.
             let detail = match &c.status {
-                ValidationStatus::Blocked { reason } | ValidationStatus::Incompatible { reason } => reason.clone(),
+                ValidationStatus::Blocked { reason }
+                | ValidationStatus::Incompatible { reason }
+                | ValidationStatus::RuntimeFailed { reason } => reason.clone(),
                 ValidationStatus::Verified => {
                     let hash = if c.sha256.len() >= 10 { &c.sha256[..10] } else { "-" };
+                    let vendor = if c.vendor.is_empty() { "Third-party" } else { c.vendor.as_str() };
                     format!(
-                        "{} • {} • {:.1} KB • sha256:{hash} • exports: {}",
+                        "{vendor} • {} • {} • Runtime OK • Integrity OK • sha256:{hash}",
                         c.arch,
-                        c.target_os,
-                        c.size_bytes as f64 / 1024.0,
-                        c.exports_found.join(", ")
+                        c.target_os
                     )
                 }
                 ValidationStatus::ValidHeader => {
                     let hash = if c.sha256.len() >= 10 { &c.sha256[..10] } else { "-" };
-                    format!("{} • {} • {:.1} KB • sha256:{hash}", c.arch, c.target_os, c.size_bytes as f64 / 1024.0)
+                    format!(
+                        "{} • {} • Integrity OK • Runtime not verified • sha256:{hash}",
+                        c.arch,
+                        c.target_os
+                    )
                 }
             };
             let dcol = match &c.status {
-                ValidationStatus::Blocked { .. } => Color::rgb(0xf08c74),
+                ValidationStatus::Blocked { .. } | ValidationStatus::RuntimeFailed { .. } => Color::rgb(0xf08c74),
                 ValidationStatus::Incompatible { .. } => Color::rgb(0xf0b240),
                 _ => t.text_dim,
             };

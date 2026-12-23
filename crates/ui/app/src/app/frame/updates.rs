@@ -89,6 +89,7 @@ impl App {
             || self.song_info_fading()
             || self.state.cables.borrow().moving()
             || self.state.motion.borrow().moving()
+            || self.state.notifications.is_animating()
             || self.hold.is_some()
             || self.rack_drag_scroll_at.is_some()
             || self.playlist_drag_scroll_at.is_some()

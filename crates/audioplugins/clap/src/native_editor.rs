@@ -87,12 +87,17 @@ impl WorkerEditor for GuiProxy {
                 }
                 Err(message.to_string())
             };
-            if let Some(set_scale) = g.set_scale {
+            if !cfg!(target_os = "macos")
+                && let Some(set_scale) = g.set_scale
+            {
                 set_scale(plugin, f64::from(scale));
             }
-            let (mut width, mut height) = (0, 0);
-            if !g.get_size.is_some_and(|get| get(plugin, &mut width, &mut height)) || width == 0 || height == 0 {
-                return fail("The plugin did not provide an editor size");
+            // Some CLAP editors (including JUCE/Linux plugins such as TAL-Chorus-LX)
+            // only report a non-zero size after `set_parent` or `show`, or asynchronously
+            // via `request_resize`. Do not abort on a 0x0 pre-parent `get_size`.
+            let (mut width, mut height) = (0u32, 0u32);
+            if let Some(get) = g.get_size {
+                let _ = get(plugin, &mut width, &mut height);
             }
             let window = clap_window { api: WINDOW_API.as_ptr(), specific: window_handle(parent) };
             if !g.set_parent.is_some_and(|set| set(plugin, &window)) {
@@ -100,6 +105,18 @@ impl WorkerEditor for GuiProxy {
             }
             if let Some(show) = g.show {
                 show(plugin);
+            }
+            if (width == 0 || height == 0)
+                && let Some(get) = g.get_size
+            {
+                let (mut w2, mut h2) = (0u32, 0u32);
+                if get(plugin, &mut w2, &mut h2) && w2 > 0 && h2 > 0 {
+                    width = w2;
+                    height = h2;
+                }
+            }
+            if width == 0 || height == 0 {
+                (width, height) = (560, 437);
             }
             Ok((width, height))
         })??;

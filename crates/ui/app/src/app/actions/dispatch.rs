@@ -637,8 +637,27 @@ impl App {
             Action::TypeIn(t) => crate::typein_ui::click(s, t),
             Action::PluginInstall(act) => self.plugin_install_act(act),
             Action::NotifyDismiss(id) => {
+                let prev = views::notifications::stack_bounds(s);
                 if s.notifications.dismiss(id) {
-                    self.invalidate();
+                    let next = views::notifications::stack_bounds(s);
+                    if let Some(r) = prev {
+                        self.damage_rect(r);
+                    }
+                    if let Some(r) = next {
+                        self.damage_rect(r);
+                    }
+                }
+            }
+            Action::NotifyToggleDetails(id) => {
+                let prev = views::notifications::stack_bounds(s);
+                if s.notifications.toggle_details(id) {
+                    let next = views::notifications::stack_bounds(s);
+                    if let Some(r) = prev {
+                        self.damage_rect(r);
+                    }
+                    if let Some(r) = next {
+                        self.damage_rect(r);
+                    }
                 }
             }
             Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::Swallow => {}

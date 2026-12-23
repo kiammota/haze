@@ -16,7 +16,10 @@ use sha2::{Digest, Sha256};
 use super::archive::{
     detect_archive_kind, extract_archive_safely, is_suspicious_payload_name, unsupported_archive_reason, ArchiveKind,
 };
-use super::{classify_install_source, detect_arch, InstallClassification, Prefs};
+use super::{
+    classify_install_source, detect_arch, installed_catalog, InstallClassification, InstalledEntry, Prefs, Scanned,
+    Status as ScanStatus,
+};
 
 const MAX_READ_TABLE: usize = 16 << 20;
 const MAX_SYMS: usize = 1 << 16;
@@ -41,12 +44,119 @@ impl InstallLogEntry {
     }
 }
 
+/// Dimension 1: file readability, structural container integrity, and SHA-256 digest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileIntegrity {
+    Valid,
+    Corrupt(String),
+}
+
+/// Dimension 2: code-signing / publisher authenticity (kept distinct from runtime validation).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AuthenticityStatus {
+    VerifiedSignature,
+    UnverifiedThirdParty,
+    Unsigned,
+}
+
+/// Dimension 3: OS, CPU architecture, binary format entry points, and ABI compatibility.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CompatibilityStatus {
+    Compatible,
+    Incompatible(String),
+}
+
+/// Dimension 4: isolated out-of-process load, init, instantiate, activate, and identification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RuntimeValidation {
+    Verified,
+    NotRun,
+    Failed(String),
+}
+
+/// Explicit four-dimension validation breakdown so static checks are never conflated with runtime verification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginValidation {
+    pub integrity: FileIntegrity,
+    pub authenticity: AuthenticityStatus,
+    pub compatibility: CompatibilityStatus,
+    pub runtime: RuntimeValidation,
+}
+
+impl PluginValidation {
+    pub fn is_runtime_verified(&self) -> bool {
+        matches!(self.integrity, FileIntegrity::Valid)
+            && matches!(self.compatibility, CompatibilityStatus::Compatible)
+            && matches!(self.runtime, RuntimeValidation::Verified)
+    }
+}
+
+/// Relationship between a candidate plugin and existing installations across all Plugin Manager directories.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InstallRelation {
+    NewInstall,
+    AlreadyInstalled {
+        existing_path: PathBuf,
+        managed_by_haze: bool,
+        installed_version: String,
+    },
+    UpdateAvailable {
+        existing_path: PathBuf,
+        managed_by_haze: bool,
+        installed_version: String,
+    },
+    Downgrade {
+        existing_path: PathBuf,
+        managed_by_haze: bool,
+        installed_version: String,
+    },
+    Reinstall {
+        existing_path: PathBuf,
+        managed_by_haze: bool,
+        installed_version: String,
+    },
+}
+
+impl InstallRelation {
+    pub fn label(&self) -> &'static str {
+        match self {
+            InstallRelation::NewInstall => "New installation",
+            InstallRelation::AlreadyInstalled { .. } => "Already installed",
+            InstallRelation::UpdateAvailable { .. } => "Update available",
+            InstallRelation::Downgrade { .. } => "Downgrade",
+            InstallRelation::Reinstall { .. } => "Reinstall",
+        }
+    }
+
+    pub fn is_external(&self) -> bool {
+        match self {
+            InstallRelation::NewInstall => false,
+            InstallRelation::AlreadyInstalled { managed_by_haze, .. }
+            | InstallRelation::UpdateAvailable { managed_by_haze, .. }
+            | InstallRelation::Downgrade { managed_by_haze, .. }
+            | InstallRelation::Reinstall { managed_by_haze, .. } => !managed_by_haze,
+        }
+    }
+
+    pub fn existing_path(&self) -> Option<&Path> {
+        match self {
+            InstallRelation::NewInstall => None,
+            InstallRelation::AlreadyInstalled { existing_path, .. }
+            | InstallRelation::UpdateAvailable { existing_path, .. }
+            | InstallRelation::Downgrade { existing_path, .. }
+            | InstallRelation::Reinstall { existing_path, .. } => Some(existing_path.as_path()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ValidationStatus {
-    /// Valid shared-library plugin binary for this OS/arch with verified format entry point(s).
+    /// Passed file integrity, OS/arch compatibility, AND isolated out-of-process runtime load/init/instantiate.
     Verified,
-    /// Valid shared-library header for this OS/arch; entry point will be verified in isolated probe.
+    /// Passed static header/export checks only; isolated runtime validation has not completed.
     ValidHeader,
+    /// Static checks passed, but isolated runtime loading/instantiation failed (missing deps, ABI, crash, timeout).
+    RuntimeFailed { reason: String },
     /// Valid plugin binary for another OS or incompatible CPU architecture.
     Incompatible { reason: String },
     /// Blocked: executable masquerading as a plugin, missing entry point on a non-plugin library, or suspicious payload.
@@ -55,17 +165,18 @@ pub enum ValidationStatus {
 
 impl ValidationStatus {
     pub fn is_installable(&self) -> bool {
-        !matches!(self, ValidationStatus::Blocked { .. })
+        !matches!(self, ValidationStatus::Blocked { .. } | ValidationStatus::Incompatible { .. })
     }
 
     pub fn is_recommended(&self) -> bool {
-        matches!(self, ValidationStatus::Verified | ValidationStatus::ValidHeader)
+        matches!(self, ValidationStatus::Verified)
     }
 
     pub fn label(&self) -> &'static str {
         match self {
             ValidationStatus::Verified => "Verified",
-            ValidationStatus::ValidHeader => "Valid header",
+            ValidationStatus::ValidHeader => "Static only",
+            ValidationStatus::RuntimeFailed { .. } => "Runtime failed",
             ValidationStatus::Incompatible { .. } => "Incompatible",
             ValidationStatus::Blocked { .. } => "Blocked",
         }
@@ -75,6 +186,9 @@ impl ValidationStatus {
 #[derive(Clone, Debug)]
 pub struct PluginCandidate {
     pub name: String,
+    pub plugin_id: String,
+    pub vendor: String,
+    pub version: String,
     pub source_path: PathBuf,
     pub relative_label: String,
     pub format: Format,
@@ -83,9 +197,111 @@ pub struct PluginCandidate {
     pub size_bytes: u64,
     pub sha256: String,
     pub exports_found: Vec<String>,
+    pub validation: PluginValidation,
     pub status: ValidationStatus,
+    pub relation: InstallRelation,
+    pub scanned: Option<Scanned>,
     pub overwrites_existing: bool,
     pub selected: bool,
+}
+
+/// Parses numeric version components (e.g. `v1.2.3-beta` -> `[1, 2, 3]`) and compares two version strings.
+pub fn compare_versions(candidate: &str, installed: &str) -> Option<std::cmp::Ordering> {
+    let parse = |s: &str| -> Vec<u64> {
+        s.trim()
+            .trim_start_matches(|c: char| c == 'v' || c == 'V')
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|part| !part.is_empty())
+            .filter_map(|part| part.parse::<u64>().ok())
+            .collect()
+    };
+    let a = parse(candidate);
+    let b = parse(installed);
+    if a.is_empty() || b.is_empty() {
+        return None;
+    }
+    let len = a.len().max(b.len());
+    for i in 0..len {
+        let va = a.get(i).copied().unwrap_or(0);
+        let vb = b.get(i).copied().unwrap_or(0);
+        match va.cmp(&vb) {
+            std::cmp::Ordering::Equal => continue,
+            ord => return Some(ord),
+        }
+    }
+    Some(std::cmp::Ordering::Equal)
+}
+
+fn norm_key(s: &str) -> String {
+    s.trim().to_ascii_lowercase()
+}
+
+/// Classifies a candidate against the centralized installed plugin catalog across all Plugin Manager directories.
+pub fn classify_install_relation(
+    format: Format,
+    plugin_id: &str,
+    name: &str,
+    vendor: &str,
+    version: &str,
+    file_name: Option<&str>,
+    catalog: &[InstalledEntry],
+) -> InstallRelation {
+    // 1. Match by native plugin identifier + format.
+    let matched = if !plugin_id.is_empty() {
+        catalog.iter().find(|e| e.format == format && !e.id.is_empty() && e.id == plugin_id)
+    } else {
+        None
+    }
+    // 2. Fall back to normalized (format, vendor, name) when an external uncached entry has no ID.
+    .or_else(|| {
+        let n_name = norm_key(name);
+        let n_vendor = norm_key(vendor);
+        catalog.iter().find(|e| {
+            e.format == format
+                && norm_key(&e.name) == n_name
+                && (n_vendor.is_empty() || e.vendor.is_empty() || norm_key(&e.vendor) == n_vendor)
+        })
+    })
+    // 3. Last resort: matching bundle filename in the same format.
+    .or_else(|| {
+        let fname = file_name?;
+        catalog.iter().find(|e| {
+            e.format == format
+                && e.path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(fname))
+        })
+    });
+
+    let Some(existing) = matched else {
+        return InstallRelation::NewInstall;
+    };
+
+    match compare_versions(version, &existing.version) {
+        Some(std::cmp::Ordering::Greater) => InstallRelation::UpdateAvailable {
+            existing_path: existing.path.clone(),
+            managed_by_haze: existing.managed_by_haze,
+            installed_version: existing.version.clone(),
+        },
+        Some(std::cmp::Ordering::Less) => InstallRelation::Downgrade {
+            existing_path: existing.path.clone(),
+            managed_by_haze: existing.managed_by_haze,
+            installed_version: existing.version.clone(),
+        },
+        Some(std::cmp::Ordering::Equal) | None => {
+            if existing.managed_by_haze {
+                InstallRelation::AlreadyInstalled {
+                    existing_path: existing.path.clone(),
+                    managed_by_haze: true,
+                    installed_version: existing.version.clone(),
+                }
+            } else {
+                InstallRelation::AlreadyInstalled {
+                    existing_path: existing.path.clone(),
+                    managed_by_haze: false,
+                    installed_version: existing.version.clone(),
+                }
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -423,8 +639,11 @@ fn inspect_candidate(
     format: Format,
     rel_label: String,
     managed_root: Option<&Path>,
+    catalog: &[InstalledEntry],
+    run_runtime_probe: bool,
+    cancel: Option<&AtomicBool>,
 ) -> PluginCandidate {
-    let name = path
+    let mut name = path
         .file_stem()
         .or_else(|| path.file_name())
         .and_then(|n| n.to_str())
@@ -444,13 +663,20 @@ fn inspect_candidate(
         Format::Vst2 => "VST2",
         Format::Native => "Native",
     };
-    let overwrites_existing = managed_root
+    let managed_target_exists = managed_root
         .and_then(|r| path.file_name().map(|n| r.join(dest_sub).join(n).exists()))
         .unwrap_or(false);
 
     if !suspicious_inside.is_empty() {
+        let reason = format!(
+            "Blocked: suspicious executable/script inside bundle ({})",
+            suspicious_inside.first().map(String::as_str).unwrap_or("payload")
+        );
         return PluginCandidate {
             name,
+            plugin_id: String::new(),
+            vendor: String::new(),
+            version: String::new(),
             source_path: path.to_path_buf(),
             relative_label: rel_label,
             format,
@@ -459,20 +685,27 @@ fn inspect_candidate(
             size_bytes,
             sha256: String::new(),
             exports_found: Vec::new(),
-            status: ValidationStatus::Blocked {
-                reason: format!(
-                    "Blocked: suspicious executable/script inside bundle ({})",
-                    suspicious_inside.first().map(String::as_str).unwrap_or("payload")
-                ),
+            validation: PluginValidation {
+                integrity: FileIntegrity::Corrupt(reason.clone()),
+                authenticity: AuthenticityStatus::Unsigned,
+                compatibility: CompatibilityStatus::Incompatible(reason.clone()),
+                runtime: RuntimeValidation::NotRun,
             },
-            overwrites_existing,
+            status: ValidationStatus::Blocked { reason },
+            relation: InstallRelation::NewInstall,
+            scanned: None,
+            overwrites_existing: managed_target_exists,
             selected: false,
         };
     }
 
     let Some(bin) = pick_module_binary(path, format) else {
+        let reason = "Bundle does not contain a compiled plugin binary".to_string();
         return PluginCandidate {
             name,
+            plugin_id: String::new(),
+            vendor: String::new(),
+            version: String::new(),
             source_path: path.to_path_buf(),
             relative_label: rel_label,
             format,
@@ -481,31 +714,44 @@ fn inspect_candidate(
             size_bytes,
             sha256: String::new(),
             exports_found: Vec::new(),
-            status: ValidationStatus::Blocked {
-                reason: "Bundle does not contain a compiled plugin binary".into(),
+            validation: PluginValidation {
+                integrity: FileIntegrity::Corrupt(reason.clone()),
+                authenticity: AuthenticityStatus::Unsigned,
+                compatibility: CompatibilityStatus::Incompatible(reason.clone()),
+                runtime: RuntimeValidation::NotRun,
             },
-            overwrites_existing,
+            status: ValidationStatus::Blocked { reason },
+            relation: InstallRelation::NewInstall,
+            scanned: None,
+            overwrites_existing: managed_target_exists,
             selected: false,
         };
     };
 
     let sha256 = sha256_file(&bin);
+    let integrity = if sha256.is_empty() {
+        FileIntegrity::Corrupt("Could not read binary to compute SHA-256".into())
+    } else {
+        FileIntegrity::Valid
+    };
     let kind = inspect_binary(&bin);
     let expected = expected_entry_points(format);
     let cur_os = host_os();
     let cur_arch = host_arch();
 
-    let (arch, target_os, exports_found, status) = match kind {
+    let (arch, target_os, exports_found, compatibility, static_status) = match kind {
         BinaryKind::NotBinary { reason } => (
             String::new(),
             "unknown".into(),
             Vec::new(),
+            CompatibilityStatus::Incompatible(reason.clone()),
             ValidationStatus::Blocked { reason },
         ),
         BinaryKind::Executable { os, reason } => (
             detect_arch(&bin, format),
             os.into(),
             Vec::new(),
+            CompatibilityStatus::Incompatible(reason.clone()),
             ValidationStatus::Blocked { reason },
         ),
         BinaryKind::SharedLib { os, arch, exports } => {
@@ -523,56 +769,116 @@ fn inspect_candidate(
                 .unwrap_or_default();
 
             if os != cur_os {
+                let reason = format!("Built for {os} ({arch}), cannot load on {cur_os}");
                 (
                     arch.clone(),
                     os.into(),
                     matched,
-                    ValidationStatus::Incompatible {
-                        reason: format!("Built for {os} ({arch}), cannot load on {cur_os}"),
-                    },
+                    CompatibilityStatus::Incompatible(reason.clone()),
+                    ValidationStatus::Incompatible { reason },
                 )
             } else if !arch.is_empty() && arch != "universal" && arch != cur_arch {
+                let reason = format!("Architecture mismatch ({arch} vs host {cur_arch})");
                 (
                     arch.clone(),
                     os.into(),
                     matched,
-                    ValidationStatus::Incompatible {
-                        reason: format!("Architecture mismatch ({arch} vs host {cur_arch})"),
-                    },
+                    CompatibilityStatus::Incompatible(reason.clone()),
+                    ValidationStatus::Incompatible { reason },
                 )
             } else if let Some(syms) = &exports {
                 if matched.is_empty() && !syms.is_empty() {
+                    let reason = format!(
+                        "Not a valid {} plugin: missing entry point ({})",
+                        match format {
+                            Format::Vst3 => "VST3",
+                            Format::Clap => "CLAP",
+                            Format::Vst2 => "VST2",
+                            Format::Native => "Native",
+                        },
+                        expected.join(" / ")
+                    );
                     (
                         arch,
                         os.into(),
                         Vec::new(),
-                        ValidationStatus::Blocked {
-                            reason: format!(
-                                "Not a valid {} plugin: missing entry point ({})",
-                                match format {
-                                    Format::Vst3 => "VST3",
-                                    Format::Clap => "CLAP",
-                                    Format::Vst2 => "VST2",
-                                    Format::Native => "Native",
-                                },
-                                expected.join(" / ")
-                            ),
-                        },
+                        CompatibilityStatus::Incompatible(reason.clone()),
+                        ValidationStatus::Blocked { reason },
                     )
-                } else if !matched.is_empty() {
-                    (arch, os.into(), matched, ValidationStatus::Verified)
                 } else {
-                    (arch, os.into(), matched, ValidationStatus::ValidHeader)
+                    // Static checks alone NEVER grant `Verified`: isolated runtime validation is required.
+                    (arch, os.into(), matched, CompatibilityStatus::Compatible, ValidationStatus::ValidHeader)
                 }
             } else {
-                (arch, os.into(), matched, ValidationStatus::ValidHeader)
+                (arch, os.into(), matched, CompatibilityStatus::Compatible, ValidationStatus::ValidHeader)
             }
         }
     };
 
-    let selected = status.is_recommended();
+    let mut plugin_id = String::new();
+    let mut vendor = String::new();
+    let mut version = String::new();
+    let mut scanned = None;
+    let mut runtime = RuntimeValidation::NotRun;
+    let mut status = static_status;
+
+    // Run isolated out-of-process scanner to verify loading, initialization, instantiation,
+    // identification, and API compatibility before ever reporting `Verified`.
+    if run_runtime_probe && matches!(status, ValidationStatus::ValidHeader) {
+        let probe = crate::plugin_scan::scan_in_child_cancellable(path, format, cancel);
+        if probe.status == ScanStatus::Ok {
+            if let Some(rec) = probe.plugins.iter().find(|r| r.usable()).or_else(|| probe.plugins.first()) {
+                plugin_id = rec.id.clone();
+                if !rec.name.is_empty() {
+                    name = rec.name.clone();
+                }
+                vendor = rec.vendor.clone();
+                version = rec.version.clone();
+                runtime = RuntimeValidation::Verified;
+                status = ValidationStatus::Verified;
+            } else {
+                let reason = if probe.error.is_empty() {
+                    "Isolated scanner loaded the binary but found no usable plugin factory/descriptor".into()
+                } else {
+                    probe.error.clone()
+                };
+                runtime = RuntimeValidation::Failed(reason.clone());
+                status = ValidationStatus::RuntimeFailed { reason };
+            }
+        } else {
+            let reason = if probe.error.is_empty() {
+                format!("Isolated scanner failed ({})", probe.status.text())
+            } else {
+                probe.error.clone()
+            };
+            runtime = RuntimeValidation::Failed(reason.clone());
+            status = ValidationStatus::RuntimeFailed { reason };
+        }
+        scanned = Some(probe);
+    }
+
+    let relation = classify_install_relation(
+        format,
+        &plugin_id,
+        &name,
+        &vendor,
+        &version,
+        path.file_name().and_then(|n| n.to_str()),
+        catalog,
+    );
+
+    let overwrites_existing = managed_target_exists && !relation.is_external();
+    let selected = status.is_recommended()
+        && matches!(
+            relation,
+            InstallRelation::NewInstall | InstallRelation::UpdateAvailable { managed_by_haze: true, .. }
+        );
+
     PluginCandidate {
         name,
+        plugin_id,
+        vendor,
+        version,
         source_path: path.to_path_buf(),
         relative_label: rel_label,
         format,
@@ -581,7 +887,15 @@ fn inspect_candidate(
         size_bytes,
         sha256,
         exports_found,
+        validation: PluginValidation {
+            integrity,
+            authenticity: AuthenticityStatus::UnverifiedThirdParty,
+            compatibility,
+            runtime,
+        },
         status,
+        relation,
+        scanned,
         overwrites_existing,
         selected,
     }
@@ -644,10 +958,22 @@ fn collect_plugins_in_tree(
 pub fn inspect_install_source(
     src: &Path,
     managed_root: Option<&Path>,
-    _prefs: &Prefs,
+    prefs: &Prefs,
     cancel: Option<&AtomicBool>,
     on_log: &mut dyn FnMut(LogLevel, String, f32),
 ) -> Result<InspectionReport, String> {
+    inspect_install_source_inner(src, managed_root, prefs, !cfg!(test), cancel, on_log)
+}
+
+fn inspect_install_source_inner(
+    src: &Path,
+    managed_root: Option<&Path>,
+    prefs: &Prefs,
+    run_runtime_probe: bool,
+    cancel: Option<&AtomicBool>,
+    on_log: &mut dyn FnMut(LogLevel, String, f32),
+) -> Result<InspectionReport, String> {
+    let catalog = installed_catalog(prefs, managed_root);
     if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
         return Err("Installation cancelled".into());
     }
@@ -748,21 +1074,40 @@ pub fn inspect_install_source(
                 let _ = std::fs::remove_dir_all(&stage_dir);
                 return Err("Installation cancelled".into());
             }
-            let cand = inspect_candidate(&path, fmt, rel, managed_root);
+            let cand = inspect_candidate(&path, fmt, rel, managed_root, &catalog, run_runtime_probe, cancel);
             let frac = 0.72 + 0.28 * ((idx + 1) as f32 / total as f32);
             match &cand.status {
                 ValidationStatus::Verified => emit(
                     &mut logs,
                     on_log,
                     LogLevel::Success,
-                    format!("Verified {} ({}, {}) — entry points: {}", cand.name, fmt.as_str().to_uppercase(), cand.arch, cand.exports_found.join(", ")),
+                    format!(
+                        "Verified {} ({}, {}) via isolated scanner [{}]",
+                        cand.name,
+                        fmt.as_str().to_uppercase(),
+                        cand.arch,
+                        cand.relation.label()
+                    ),
                     frac,
                 ),
                 ValidationStatus::ValidHeader => emit(
                     &mut logs,
                     on_log,
                     LogLevel::Info,
-                    format!("Validated {} ({}, {})", cand.name, fmt.as_str().to_uppercase(), cand.arch),
+                    format!(
+                        "Static checks passed for {} ({}, {}) — runtime validation pending [{}]",
+                        cand.name,
+                        fmt.as_str().to_uppercase(),
+                        cand.arch,
+                        cand.relation.label()
+                    ),
+                    frac,
+                ),
+                ValidationStatus::RuntimeFailed { reason } => emit(
+                    &mut logs,
+                    on_log,
+                    LogLevel::Error,
+                    format!("{} ({}) failed isolated validation: {reason}", cand.name, fmt.as_str().to_uppercase()),
                     frac,
                 ),
                 ValidationStatus::Incompatible { reason } => emit(
@@ -803,22 +1148,25 @@ pub fn inspect_install_source(
     };
     let rel = src.file_name().and_then(|n| n.to_str()).unwrap_or("plugin").to_string();
     emit(&mut logs, on_log, LogLevel::Info, format!("Inspecting {} ({})...", rel, fmt.as_str().to_uppercase()), 0.4);
-    let cand = inspect_candidate(src, fmt, rel, managed_root);
+    let cand = inspect_candidate(src, fmt, rel, managed_root, &catalog, run_runtime_probe, cancel);
     match &cand.status {
         ValidationStatus::Verified => emit(
             &mut logs,
             on_log,
             LogLevel::Success,
-            format!("Verified {} ({}) — entry points: {}", cand.name, cand.arch, cand.exports_found.join(", ")),
+            format!("Verified {} ({}) via isolated scanner [{}]", cand.name, cand.arch, cand.relation.label()),
             1.0,
         ),
         ValidationStatus::ValidHeader => emit(
             &mut logs,
             on_log,
             LogLevel::Info,
-            format!("Validated {} ({})", cand.name, cand.arch),
+            format!("Static checks passed for {} ({}) — runtime validation pending [{}]", cand.name, cand.arch, cand.relation.label()),
             1.0,
         ),
+        ValidationStatus::RuntimeFailed { reason } => {
+            emit(&mut logs, on_log, LogLevel::Error, format!("{} failed isolated validation: {reason}", cand.name), 1.0);
+        }
         ValidationStatus::Incompatible { reason } => {
             emit(&mut logs, on_log, LogLevel::Warning, format!("{}: {reason}", cand.name), 1.0);
         }
@@ -958,7 +1306,10 @@ mod tests {
         assert_eq!(rep.candidates.len(), 1);
         assert_eq!(rep.candidates[0].format, Format::Vst3);
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        assert_eq!(rep.candidates[0].status, ValidationStatus::Verified);
+        // Static ELF export inspection alone must NOT report `Verified` without isolated runtime validation.
+        assert_eq!(rep.candidates[0].status, ValidationStatus::ValidHeader);
+        assert_eq!(rep.candidates[0].validation.runtime, RuntimeValidation::NotRun);
+        assert!(!rep.candidates[0].validation.is_runtime_verified());
         assert!(!rep.warnings.is_empty(), "suspicious .exe in zip must produce warning");
 
         // 2. TAR.GZ with CLAP plugin.

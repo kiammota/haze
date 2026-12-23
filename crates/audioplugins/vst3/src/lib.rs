@@ -1184,12 +1184,24 @@ impl Plugin {
                     s.set_scale_factor(scale);
                 }
             }
+            let mut pre = ViewRect::default();
+            let has_pre = view.get_size(&mut pre) == kResultOk && (pre.right - pre.left) > 0 && (pre.bottom - pre.top) > 0;
             if view.attached(parent, PLATFORM_TYPE.as_ptr()) != kResultOk {
                 view.set_frame(std::ptr::null_mut());
                 return Err("the plug-in refused the editor window".into());
             }
             let mut r = ViewRect::default();
-            view.get_size(&mut r);
+            let got = view.get_size(&mut r) == kResultOk && (r.right - r.left) > 0 && (r.bottom - r.top) > 0;
+            if !got {
+                if has_pre {
+                    r = pre;
+                } else {
+                    r = ViewRect { left: 0, top: 0, right: 560, bottom: 437 };
+                }
+            }
+            // Notify the view of its initial bounds after attachment so X11/JUCE VST3 editors
+            // configure and map their embedded child window immediately.
+            let _ = view.on_size(&mut r);
             self.view = Some(view);
             self.editor = true;
             if let Ok(mut s) = self.shared.size.lock() {

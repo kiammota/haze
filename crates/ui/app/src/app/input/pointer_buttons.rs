@@ -83,7 +83,7 @@ impl App {
                 p,
                 crate::perf::PerfAct::Sort(_) | crate::perf::PerfAct::ResetOnTransport | crate::perf::PerfAct::Freeze
             ),
-            Action::PluginInstall(_) | Action::NotifyDismiss(_) => true,
+            Action::PluginInstall(_) | Action::NotifyDismiss(_) | Action::NotifyToggleDetails(_) => true,
             Action::Palette(p) => {
                 !matches!(p, crate::plugin_palette::PalAct::Search | crate::plugin_palette::PalAct::List)
             }
@@ -186,7 +186,7 @@ impl App {
         self.pressed = action.clone();
         self.armed = None;
         self.armed_right = None;
-        if let Some(a @ Action::NotifyDismiss(_)) = action {
+        if let Some(a @ (Action::NotifyDismiss(_) | Action::NotifyToggleDetails(_))) = action {
             self.armed = Some(a);
             return;
         }

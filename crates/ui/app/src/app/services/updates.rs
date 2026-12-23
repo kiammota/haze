@@ -155,8 +155,14 @@ impl App {
         self.project_save_tick();
         self.recovery_tick();
         self.plugin_install_tick();
+        let prev_notify_bounds = views::notifications::stack_bounds(&self.state);
         if self.state.notifications.tick(std::time::Instant::now()) {
-            self.invalidate();
+            if let Some(r) = prev_notify_bounds {
+                self.damage_rect(r);
+            }
+            if let Some(r) = views::notifications::stack_bounds(&self.state) {
+                self.damage_rect(r);
+            }
         }
         // Things the interface added get their ids before anything looks them up (`control::ids`).
         let events = crate::ui_events::take_ui_events();

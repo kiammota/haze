@@ -1774,6 +1774,15 @@ impl Plugin {
                 return Err("the plugin refused the editor window".into());
             }
             g.show.map(|f| f(self.plugin));
+            if w == 0 || h == 0 {
+                let (mut w2, mut h2) = (0u32, 0u32);
+                if g.get_size.is_some_and(|f| f(self.plugin, &mut w2, &mut h2)) && w2 > 0 && h2 > 0 {
+                    (w, h) = (w2, h2);
+                }
+            }
+            if w == 0 || h == 0 {
+                (w, h) = (560, 437);
+            }
             self.editor = true;
             Ok(self.to_px((w, h)))
         }
