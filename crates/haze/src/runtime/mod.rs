@@ -428,6 +428,8 @@ impl ApplicationHandler for Runtime {
         if wake::stop_signal::asked() && self.app.unsaved() {
             let _ = self.app.write_backup(chrono::Local::now().naive_local());
         }
+        #[cfg(all(plugin_windows, target_os = "linux"))]
+        crate::frames::close_all();
         #[cfg(target_os = "macos")]
         {
             if host::guard::tripped() {

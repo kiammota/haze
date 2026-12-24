@@ -244,6 +244,10 @@ impl Renderer {
         self.paths[self.current].synth.active() || self.paths[self.current].tail != 0 || self.remaining != 0
     }
 
+    pub fn active_note_mask(&self) -> u128 {
+        self.paths[self.current].synth.active_note_mask()
+    }
+
     /// Render a combined signal for clients without a post-synthesis effects chain.
     pub fn render(
         &mut self,

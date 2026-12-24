@@ -14,7 +14,7 @@
 use std::collections::HashSet;
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -31,6 +31,10 @@ static PLAIN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static PLAIN_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 /// Signals an active worker to extend its watch window when another frame maps concurrently.
 static PLAIN_REARM: AtomicBool = AtomicBool::new(false);
+/// True while the user is actively dragging a plugin frame title bar.
+static DRAGGING: AtomicBool = AtomicBool::new(false);
+/// Cached Hyprland IPC dialect: 0 = unknown, 1 = classic dispatcher syntax, 2 = Lua dispatcher syntax.
+static IPC_DIALECT: AtomicU8 = AtomicU8::new(0);
 
 struct MainWindow {
     ws_id: i64,
@@ -153,6 +157,7 @@ fn apply_targets(targets: Vec<TargetFrame>, main: Option<&MainWindow>) {
             move_to_workspace(&item.address, m);
         }
         if (item.needs_plain || item.wrong_ws)
+            && !DRAGGING.load(Ordering::Acquire)
             && let Some(m) = main
             && m.size.0 > 0.0
             && m.size.1 > 0.0
@@ -162,9 +167,9 @@ fn apply_targets(targets: Vec<TargetFrame>, main: Option<&MainWindow>) {
             move_window(&item.address, x, y);
         }
         if item.needs_plain {
-            set(&item.address, "border_size", "0");
-            set(&item.address, "no_shadow", "1");
-            set(&item.address, "no_anim", "1");
+            set_prop(&item.address, "border_size", "bordersize", "0");
+            set_prop(&item.address, "no_shadow", "noshadow", "1");
+            set_prop(&item.address, "no_anim", "noanim", "1");
             newly_plain.push(item.address.clone());
         }
         ask(&format!("dispatch alterzorder top,address:{}", item.address));
@@ -174,12 +179,42 @@ fn apply_targets(targets: Vec<TargetFrame>, main: Option<&MainWindow>) {
     }
 }
 
+/// Raises or lowers all of Haze's detached XWayland plugin frames in Hyprland's floating stack
+/// so they stay above Haze when active and step behind other applications when Haze loses focus.
+pub fn set_zorder(top: bool) {
+    if !running() {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("haze-hyprland-zorder".into()).spawn(move || {
+        let Some(raw) = ask("j/clients") else { return };
+        let Ok(list) = serde_json::from_str::<serde_json::Value>(&raw) else { return };
+        let Some(clients) = list.as_array() else { return };
+        let pid = std::process::id() as u64;
+        let dir = if top { "top" } else { "bottom" };
+        for c in clients {
+            if c["xwayland"].as_bool() == Some(true)
+                && c["pid"].as_u64().is_some_and(|p| is_ours_pid(p, pid))
+                && let Some(addr) = c["address"].as_str()
+            {
+                let _ = ask(&format!("dispatch alterzorder {dir},address:{addr}"));
+            }
+        }
+    });
+}
+
 /// A title-bar drag: the window under the pointer (one of ours) and where the pointer holds it.
 pub struct Drag {
     address: String,
     /// The pointer from the window's top-left (Hyprland's logical px).
     hold: (f64, f64),
     last: Instant,
+    last_pos: Option<(i64, i64)>,
+}
+
+impl Drop for Drag {
+    fn drop(&mut self) {
+        DRAGGING.store(false, Ordering::Release);
+    }
 }
 
 impl Drag {
@@ -202,18 +237,31 @@ impl Drag {
             .min_by_key(|(c, ..)| c["focusHistoryID"].as_i64().unwrap_or(i64::MAX))
             .map(|(c, at, _)| (c, at))?;
         let address = c["address"].as_str()?.to_owned();
-        Some(Drag { address, hold: (cx - at.0, cy - at.1), last: Instant::now() - Duration::from_secs(1) })
+        // Ensure compositor move animations are disabled immediately before the first drag step
+        // so Hyprland never rubber-bands the window behind the cursor.
+        set_prop(&address, "no_anim", "noanim", "1");
+        DRAGGING.store(true, Ordering::Release);
+        Some(Drag {
+            address,
+            hold: (cx - at.0, cy - at.1),
+            last: Instant::now() - Duration::from_secs(1),
+            last_pos: Some((at.0.round() as i64, at.1.round() as i64)),
+        })
     }
 
-    /// The pointer moved: the window goes with it, at most every 8 ms (`now`: the release, always).
+    /// The pointer moved: the window goes with it, at most every 4 ms (`now`: the release, always).
     pub fn follow(&mut self, now: bool) {
-        if !now && self.last.elapsed() < Duration::from_millis(8) {
+        if !now && self.last.elapsed() < Duration::from_millis(4) {
             return;
         }
         self.last = Instant::now();
         let Some((cx, cy)) = cursor() else { return };
-        let (x, y) = ((cx - self.hold.0).round() as i64, (cy - self.hold.1).round() as i64);
-        move_window(&self.address, x, y);
+        let pos = ((cx - self.hold.0).round() as i64, (cy - self.hold.1).round() as i64);
+        if !now && self.last_pos == Some(pos) {
+            return;
+        }
+        self.last_pos = Some(pos);
+        move_window(&self.address, pos.0, pos.1);
     }
 }
 
@@ -338,21 +386,54 @@ fn move_to_workspace(address: &str, main: &MainWindow) {
     }
 }
 
-/// Moves a window to exact Hyprland logical coordinates (Lua dispatch, else classic syntax).
+/// Moves a window to exact Hyprland logical coordinates, caching whether Hyprland uses classic
+/// or Lua dispatcher syntax so drags never pay a failing IPC round-trip per frame.
 fn move_window(address: &str, x: i64, y: i64) {
-    let lua = format!("dispatch hl.dsp.window.move({{ x = {x}, y = {y}, window = 'address:{address}' }})");
-    if ask(&lua).as_deref() != Some("ok") {
-        ask(&format!("dispatch movewindowpixel exact {x} {y},address:{address}"));
+    match IPC_DIALECT.load(Ordering::Relaxed) {
+        1 => {
+            let _ = ask(&format!("dispatch movewindowpixel exact {x} {y},address:{address}"));
+        }
+        2 => {
+            let _ = ask(&format!("dispatch hl.dsp.window.move({{ x = {x}, y = {y}, window = 'address:{address}' }})"));
+        }
+        _ => {
+            if ask(&format!("dispatch movewindowpixel exact {x} {y},address:{address}")).as_deref() == Some("ok") {
+                IPC_DIALECT.store(1, Ordering::Relaxed);
+            } else if ask(&format!(
+                "dispatch hl.dsp.window.move({{ x = {x}, y = {y}, window = 'address:{address}' }})"
+            ))
+            .as_deref()
+                == Some("ok")
+            {
+                IPC_DIALECT.store(2, Ordering::Relaxed);
+            }
+        }
     }
 }
 
-/// Sets a window property: a Lua dispatch (Hyprland's Lua configuration), else the older syntax.
-fn set(address: &str, prop: &str, value: &str) {
+/// Sets a window property, supporting both modern (`no_anim`) and classic (`noanim`) Hyprland names.
+fn set_prop(address: &str, modern: &str, classic: &str, value: &str) {
+    if IPC_DIALECT.load(Ordering::Relaxed) == 2 {
+        let lua = format!(
+            "dispatch hl.dsp.window.set_prop({{ prop = '{modern}', value = '{value}', window = 'address:{address}' }})"
+        );
+        if ask(&lua).as_deref() == Some("ok") {
+            return;
+        }
+    }
+    if ask(&format!("dispatch setprop address:{address} {classic} {value}")).as_deref() == Some("ok") {
+        return;
+    }
+    if modern != classic
+        && ask(&format!("dispatch setprop address:{address} {modern} {value}")).as_deref() == Some("ok")
+    {
+        return;
+    }
     let lua = format!(
-        "dispatch hl.dsp.window.set_prop({{ prop = '{prop}', value = '{value}', window = 'address:{address}' }})"
+        "dispatch hl.dsp.window.set_prop({{ prop = '{modern}', value = '{value}', window = 'address:{address}' }})"
     );
-    if ask(&lua).as_deref() != Some("ok") {
-        ask(&format!("dispatch setprop address:{address} {prop} {value}"));
+    if ask(&lua).as_deref() == Some("ok") {
+        IPC_DIALECT.store(2, Ordering::Relaxed);
     }
 }
 

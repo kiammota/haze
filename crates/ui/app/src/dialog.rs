@@ -20,11 +20,10 @@ use crate::filedlg::{FileDlg, Focus, Outcome, SortBy, ROW_H};
 
 #[cfg(not(any(test, feature = "test-util")))]
 fn native_file_dialog_available() -> bool {
-    if cfg!(windows) || cfg!(target_os = "macos") {
-        true
-    } else {
-        std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
-    }
+    // On Linux/Wayland (e.g. Hyprland), synchronous rfd/portal dialogs spawn an external OS window
+    // and block winit's event loop, triggering compositor "not responding" warnings. Always use
+    // Haze's built-in non-blocking in-window FileDlg on Linux so Haze owns every dialog.
+    cfg!(windows) || cfg!(target_os = "macos")
 }
 
 #[cfg(not(any(test, feature = "test-util")))]

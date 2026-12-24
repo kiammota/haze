@@ -87,6 +87,8 @@ struct Conn {
     frame_active: Cell<bool>,
     /// The frames are kept above other windows now (see the module notes).
     above: Cell<bool>,
+    /// Detached Wayland/XWayland frames are temporarily unmapped while a Haze modal dialog is open.
+    modal_hidden: Cell<bool>,
     /// The main window when it is an X11 one (0 under Wayland): frames dock into it.
     owner: Cell<xproto::Window>,
     /// Keys are observed only on the focused plugin child, never on the root window.
@@ -163,6 +165,7 @@ fn conn() -> Result<Rc<Conn>, String> {
         frames: RefCell::new(HashMap::new()),
         frame_active: Cell::new(false),
         above: Cell::new(above),
+        modal_hidden: Cell::new(false),
         owner: Cell::new(0),
         keyboard: keyboard::Keyboard::default(),
     });
@@ -1313,10 +1316,26 @@ impl Drop for Unpinned {
 }
 
 /// Keeps the frames above other windows while Haze is the active application and no dialog is open, and
-/// only then.
+/// hides detached Wayland/XWayland frames completely while a Haze modal dialog is open so they never
+/// float on top of Haze's own dialogs.
 fn keep_above(conn: &Conn) {
+    let modal_open = conn.owner.get() == 0 && MODAL.with(Cell::get) > 0;
+    if conn.modal_hidden.replace(modal_open) != modal_open {
+        let wins: Vec<xproto::Window> = conn.frames.borrow().keys().copied().collect();
+        for win in wins {
+            if modal_open {
+                let _ = conn.c.unmap_window(win);
+            } else {
+                let _ = conn.c.map_window(win);
+            }
+        }
+        let _ = conn.c.flush();
+        if !modal_open && super::hyprland::running() {
+            super::hyprland::plain();
+        }
+    }
     let want = conn.owner.get() == 0
-        && MODAL.with(Cell::get) == 0
+        && !modal_open
         && (MAIN_FOCUSED.with(Cell::get) || conn.frame_active.get());
     if conn.above.replace(want) == want {
         return;
@@ -1328,6 +1347,21 @@ fn keep_above(conn: &Conn) {
         let m = ClientMessageEvent::new(32, win, a._NET_WM_STATE, data);
         let _ =
             conn.c.send_event(false, conn.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, m);
+    }
+    let _ = conn.c.flush();
+    if super::hyprland::running() && !modal_open {
+        super::hyprland::set_zorder(want);
+    }
+}
+
+/// Immediately unmaps and destroys all open X11 plugin frame windows when Haze exits so no
+/// external plugin window ever lingers as an orphan OS window.
+pub fn close_all() {
+    let Some(conn) = CONN.with(|c| c.borrow().clone()) else { return };
+    let wins: Vec<xproto::Window> = conn.frames.borrow().keys().copied().collect();
+    for win in wins {
+        let _ = conn.c.unmap_window(win);
+        let _ = conn.c.destroy_window(win);
     }
     let _ = conn.c.flush();
 }

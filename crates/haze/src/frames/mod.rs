@@ -25,9 +25,9 @@ mod x11;
 mod hyprland;
 #[cfg(target_os = "linux")]
 pub use x11::{
-    busy, default_position, exposed, focus_main, in_keymap, keys_down, lift_hide, lift_show, main_focused, paint_dirty,
-    pointer, pointer_in_docked, pump, screen_to_main, set_transient, stack, take_exposed, take_keys, take_lift_input,
-    unpinned, FrameWindow as NativeFrame,
+    busy, close_all, default_position, exposed, focus_main, in_keymap, keys_down, lift_hide, lift_show, main_focused,
+    paint_dirty, pointer, pointer_in_docked, pump, screen_to_main, set_transient, stack, take_exposed, take_keys,
+    take_lift_input, unpinned, FrameWindow as NativeFrame,
 };
 
 #[cfg(target_os = "macos")]
