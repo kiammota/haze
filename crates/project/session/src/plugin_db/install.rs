@@ -145,6 +145,11 @@ pub fn classify_install_source(path: &Path) -> InstallClassification {
     if ext == "vst3" {
         return InstallClassification::Plugin(Format::Vst3);
     }
+    if ext == "component" {
+        return InstallClassification::Unsupported(
+            "macOS AudioUnit (.component) plugins cannot be loaded or bridged on Linux/Windows; use native VST3/CLAP or Windows VST3/VST2/CLAP via Wine/yabridge.".into(),
+        );
+    }
     if ext == "vst" {
         #[cfg(feature = "vst2")]
         return InstallClassification::Plugin(Format::Vst2);
@@ -155,7 +160,7 @@ pub fn classify_install_source(path: &Path) -> InstallClassification {
     }
     if path.is_file() && matches!(ext.as_str(), "dll" | "so" | "dylib") {
         #[cfg(feature = "vst2")]
-        if vst2::is_plugin(path) {
+        if vst2::is_plugin(path) || (cfg!(target_os = "linux") && ext == "dll" && super::inspect::is_windows_vst2_dll(path)) {
             return InstallClassification::Plugin(Format::Vst2);
         }
         return InstallClassification::Unsupported(format!(
@@ -298,7 +303,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn copy_entry(src: &Path, dst: &Path) -> Result<(), String> {
+pub(super) fn copy_entry(src: &Path, dst: &Path) -> Result<(), String> {
     if !src.exists() {
         return Err(format!("Plugin source does not exist: {}", src.display()));
     }

@@ -287,6 +287,7 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
             let (st_col, st_lbl) = match &c.status {
                 ValidationStatus::Verified => (Color::rgb(0x4ea864), "Verified"),
                 ValidationStatus::ValidHeader => (t.text_dim, "Static only"),
+                ValidationStatus::WineBridgeable { .. } => (Color::rgb(0x4ea8d6), "Wine bridge"),
                 ValidationStatus::RuntimeFailed { .. } => (Color::rgb(0xe8502a), "Runtime failed"),
                 ValidationStatus::Incompatible { .. } => (Color::rgb(0xf0b240), "Incompatible"),
                 ValidationStatus::Blocked { .. } => (Color::rgb(0xe8502a), "Blocked"),
@@ -300,6 +301,7 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
             let detail = match &c.status {
                 ValidationStatus::Blocked { reason }
                 | ValidationStatus::Incompatible { reason }
+                | ValidationStatus::WineBridgeable { reason }
                 | ValidationStatus::RuntimeFailed { reason } => reason.clone(),
                 ValidationStatus::Verified => {
                     let hash = if c.sha256.len() >= 10 { &c.sha256[..10] } else { "-" };
@@ -322,6 +324,7 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
             let dcol = match &c.status {
                 ValidationStatus::Blocked { .. } | ValidationStatus::RuntimeFailed { .. } => Color::rgb(0xf08c74),
                 ValidationStatus::Incompatible { .. } => Color::rgb(0xf0b240),
+                ValidationStatus::WineBridgeable { .. } => Color::rgb(0x7cc4e8),
                 _ => t.text_dim,
             };
             ui.c.text_clip(Font::new(11), tx, rr.y + 26.0, rr.w - 42.0, dcol, &detail);

@@ -96,6 +96,7 @@ pub enum InstallWorkerMsg {
     },
     Done {
         installed: Vec<(PathBuf, Format, Option<Scanned>)>,
+        extra_folders: Vec<PathBuf>,
         verified_count: usize,
         failed_count: usize,
         cancelled: bool,
@@ -216,14 +217,17 @@ impl App {
         if st.stage != PluginInstallStage::Review || self.plugin_install_worker.is_some() {
             return;
         }
-        let selected: Vec<(String, PathBuf, Format, String)> = st
+        let selected: Vec<(String, PathBuf, Format, String, bool)> = st
             .report
             .as_ref()
             .map(|r| {
                 r.candidates
                     .iter()
                     .filter(|c| c.selected && c.status.is_installable())
-                    .map(|c| (c.name.clone(), c.source_path.clone(), c.format, c.arch.clone()))
+                    .map(|c| {
+                        let bridge_via_wine = matches!(c.status, db::ValidationStatus::WineBridgeable { .. });
+                        (c.name.clone(), c.source_path.clone(), c.format, c.arch.clone(), bridge_via_wine)
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -273,29 +277,81 @@ impl App {
             .spawn(move || {
                 let total = selected.len();
                 let mut installed_list = Vec::new();
+                let mut extra_folders: Vec<PathBuf> = Vec::new();
                 let mut verified_count = 0usize;
                 let mut failed_count = 0usize;
                 let mut cancelled = false;
 
-                for (idx, (name, src_path, format, arch)) in selected.into_iter().enumerate() {
+                for (idx, (name, src_path, format, arch, bridge_via_wine)) in selected.into_iter().enumerate() {
                     if worker_cancel.load(Ordering::Relaxed) {
                         cancelled = true;
                         break;
                     }
                     let base_frac = idx as f32 / total.max(1) as f32;
+                    let step_msg = if bridge_via_wine {
+                        format!(
+                            "Bridging Windows plugin {name} ({}) via Wine/yabridge [{}/{}]...",
+                            format.as_str().to_uppercase(),
+                            idx + 1,
+                            total
+                        )
+                    } else {
+                        format!("Copying {name} ({}) [{}/{}]...", format.as_str().to_uppercase(), idx + 1, total)
+                    };
                     let _ = tx.send(InstallWorkerMsg::Log {
                         level: LogLevel::Info,
-                        text: format!("Copying {name} ({}) [{}/{}]...", format.as_str().to_uppercase(), idx + 1, total),
+                        text: step_msg,
                         progress: (base_frac + 0.25 / total as f32).clamp(0.05, 0.98),
                         status: Some(format!("Installing {name} ({}/{total})...", idx + 1)),
                     });
                     emit_async_wake();
 
-                    match db::install_plugin_to(&src_path, &managed_root, &mut prefs_clone) {
+                    let install_res = if bridge_via_wine {
+                        match db::wine_bridge::detect() {
+                            Some(env) => {
+                                let mut on_bridge_log = |level: LogLevel, text: String| {
+                                    let _ = tx.send(InstallWorkerMsg::Log {
+                                        level,
+                                        text,
+                                        progress: (base_frac + 0.45 / total as f32).clamp(0.05, 0.98),
+                                        status: Some(format!("Bridging {name} via yabridge ({}/{total})...", idx + 1)),
+                                    });
+                                    emit_async_wake();
+                                };
+                                db::wine_bridge::install_and_sync(
+                                    &src_path,
+                                    format,
+                                    &env,
+                                    &mut prefs_clone,
+                                    &mut on_bridge_log,
+                                )
+                            }
+                            None => Err(format!(
+                                "Wine/yabridge bridge unavailable: {}",
+                                db::wine_bridge::missing_tools_hint()
+                            )),
+                        }
+                    } else {
+                        db::install_plugin_to(&src_path, &managed_root, &mut prefs_clone)
+                    };
+
+                    match install_res {
                         Ok(inst) => {
+                            if bridge_via_wine {
+                                if let Some(out_dir) = db::wine_bridge::yabridge_output_dir(inst.format) {
+                                    extra_folders.push(out_dir);
+                                } else if let Some(parent) = inst.path.parent() {
+                                    extra_folders.push(parent.to_path_buf());
+                                }
+                            }
                             let _ = tx.send(InstallWorkerMsg::Log {
                                 level: LogLevel::Info,
-                                text: format!("Copied {} -> {}; verifying in isolated scanner...", name, inst.path.display()),
+                                text: format!(
+                                    "{} {} -> {}; verifying in isolated scanner...",
+                                    if bridge_via_wine { "Bridged" } else { "Copied" },
+                                    name,
+                                    inst.path.display()
+                                ),
                                 progress: (base_frac + 0.65 / total as f32).clamp(0.05, 0.98),
                                 status: Some(format!("Verifying {name} ({}/{total})...", idx + 1)),
                             });
@@ -334,6 +390,7 @@ impl App {
 
                 let _ = tx.send(InstallWorkerMsg::Done {
                     installed: installed_list,
+                    extra_folders,
                     verified_count,
                     failed_count,
                     cancelled,
@@ -476,7 +533,17 @@ impl App {
                             }
                             let details = (!details_lines.is_empty()).then(|| details_lines.join("\n"));
 
+                            let bridged = report
+                                .candidates
+                                .iter()
+                                .filter(|c| matches!(c.status, db::ValidationStatus::WineBridgeable { .. }))
+                                .count();
                             if valid > 0 {
+                                let ready_msg = if bridged > 0 {
+                                    format!("{valid} plugin(s) ready ({bridged} via Wine/yabridge) of {total} candidate(s)")
+                                } else {
+                                    format!("{valid} verified plugin(s) of {total} candidate(s)")
+                                };
                                 self.state.notifications.finish_progress(
                                     INSTALL_NOTIFY_GROUP,
                                     if blocked > 0 || !report.warnings.is_empty() {
@@ -485,7 +552,7 @@ impl App {
                                         NotificationKind::Info
                                     },
                                     "Ready to install",
-                                    format!("{valid} verified plugin(s) of {total} candidate(s)"),
+                                    ready_msg,
                                     details,
                                 );
                             } else {
@@ -582,7 +649,7 @@ impl App {
                         Some(error),
                     );
                 }
-                InstallWorkerMsg::Done { installed, verified_count, failed_count, cancelled } => {
+                InstallWorkerMsg::Done { installed, extra_folders, verified_count, failed_count, cancelled } => {
                     finish_worker = true;
                     let installed_count = installed.len();
                     let managed_root = self
@@ -594,6 +661,9 @@ impl App {
 
                     if let Some(root) = &managed_root {
                         self.state.plugdb.prefs.add_folder(root);
+                    }
+                    for dir in &extra_folders {
+                        self.state.plugdb.prefs.add_folder(dir);
                     }
                     for (dest, fmt, scan) in &installed {
                         self.state.plugdb.prefs.mark_managed(dest);

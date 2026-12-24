@@ -20,6 +20,7 @@ use crate::plugins::Available;
 mod archive;
 mod inspect;
 mod install;
+pub mod wine_bridge;
 pub use archive::*;
 pub use inspect::*;
 pub use install::*;

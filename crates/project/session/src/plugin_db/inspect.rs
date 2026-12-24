@@ -63,6 +63,7 @@ pub enum AuthenticityStatus {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompatibilityStatus {
     Compatible,
+    WineBridgeable(String),
     Incompatible(String),
 }
 
@@ -155,6 +156,8 @@ pub enum ValidationStatus {
     Verified,
     /// Passed static header/export checks only; isolated runtime validation has not completed.
     ValidHeader,
+    /// Windows plugin on Linux ready to be installed into the Wine prefix and bridged via `yabridgectl`.
+    WineBridgeable { reason: String },
     /// Static checks passed, but isolated runtime loading/instantiation failed (missing deps, ABI, crash, timeout).
     RuntimeFailed { reason: String },
     /// Valid plugin binary for another OS or incompatible CPU architecture.
@@ -169,13 +172,14 @@ impl ValidationStatus {
     }
 
     pub fn is_recommended(&self) -> bool {
-        matches!(self, ValidationStatus::Verified)
+        matches!(self, ValidationStatus::Verified | ValidationStatus::WineBridgeable { .. })
     }
 
     pub fn label(&self) -> &'static str {
         match self {
             ValidationStatus::Verified => "Verified",
             ValidationStatus::ValidHeader => "Static only",
+            ValidationStatus::WineBridgeable { .. } => "Wine bridge",
             ValidationStatus::RuntimeFailed { .. } => "Runtime failed",
             ValidationStatus::Incompatible { .. } => "Incompatible",
             ValidationStatus::Blocked { .. } => "Blocked",
@@ -466,6 +470,18 @@ fn pe_exports(f: &mut File, pe: u64) -> Option<Vec<String>> {
         }
     }
     Some(out)
+}
+
+/// Returns true if `path` is a Windows PE shared library exporting a recognized VST2 entry point.
+pub(super) fn is_windows_vst2_dll(path: &Path) -> bool {
+    let BinaryKind::SharedLib { os: "windows", exports: Some(syms), .. } = inspect_binary(path) else {
+        return false;
+    };
+    let expected = expected_entry_points(Format::Vst2);
+    syms.iter().any(|s| {
+        let clean = s.strip_prefix('_').unwrap_or(s);
+        expected.contains(&clean)
+    })
 }
 
 fn inspect_binary(path: &Path) -> BinaryKind {
@@ -769,14 +785,85 @@ fn inspect_candidate(
                 .unwrap_or_default();
 
             if os != cur_os {
-                let reason = format!("Built for {os} ({arch}), cannot load on {cur_os}");
-                (
-                    arch.clone(),
-                    os.into(),
-                    matched,
-                    CompatibilityStatus::Incompatible(reason.clone()),
-                    ValidationStatus::Incompatible { reason },
-                )
+                if cur_os == "linux" && os == "windows" {
+                    if let Some(syms) = &exports
+                        && matched.is_empty()
+                        && !syms.is_empty()
+                    {
+                        let reason = format!(
+                            "Not a valid {} plugin: missing entry point ({})",
+                            match format {
+                                Format::Vst3 => "VST3",
+                                Format::Clap => "CLAP",
+                                Format::Vst2 => "VST2",
+                                Format::Native => "Native",
+                            },
+                            expected.join(" / ")
+                        );
+                        (
+                            arch,
+                            os.into(),
+                            Vec::new(),
+                            CompatibilityStatus::Incompatible(reason.clone()),
+                            ValidationStatus::Blocked { reason },
+                        )
+                    } else if !super::wine_bridge::is_supported_windows_arch(&arch) {
+                        let reason = format!(
+                            "Built for windows ({arch}): Wine/yabridge only supports x86_64 and x86 (32-bit) on Linux"
+                        );
+                        (
+                            arch.clone(),
+                            os.into(),
+                            matched,
+                            CompatibilityStatus::Incompatible(reason.clone()),
+                            ValidationStatus::Incompatible { reason },
+                        )
+                    } else if let Some(env) = super::wine_bridge::detect() {
+                        let reason = format!(
+                            "Windows ({arch}) • Bridge via Wine/yabridge (prefix: {})",
+                            env.prefix.display()
+                        );
+                        (
+                            arch.clone(),
+                            os.into(),
+                            matched,
+                            CompatibilityStatus::WineBridgeable(reason.clone()),
+                            ValidationStatus::WineBridgeable { reason },
+                        )
+                    } else {
+                        let reason = format!(
+                            "Built for windows ({arch}): {}",
+                            super::wine_bridge::missing_tools_hint()
+                        );
+                        (
+                            arch.clone(),
+                            os.into(),
+                            matched,
+                            CompatibilityStatus::Incompatible(reason.clone()),
+                            ValidationStatus::Incompatible { reason },
+                        )
+                    }
+                } else if cur_os == "linux" && os == "macos" {
+                    let reason = format!(
+                        "Built for macos ({arch}): macOS Mach-O / AudioUnit plugins cannot be bridged on Linux (only Windows plugins support Wine/yabridge)"
+                    );
+                    (
+                        arch.clone(),
+                        os.into(),
+                        matched,
+                        CompatibilityStatus::Incompatible(reason.clone()),
+                        ValidationStatus::Incompatible { reason },
+                    )
+                } else {
+                    let reason = format!("Built for {os} ({arch}), cannot load on {cur_os}");
+                    (
+                        arch.clone(),
+                        os.into(),
+                        matched,
+                        CompatibilityStatus::Incompatible(reason.clone()),
+                        ValidationStatus::Incompatible { reason },
+                    )
+                }
             } else if !arch.is_empty() && arch != "universal" && arch != cur_arch {
                 let reason = format!("Architecture mismatch ({arch} vs host {cur_arch})");
                 (
@@ -942,7 +1029,7 @@ fn collect_plugins_in_tree(
         }
         if ft.is_file() && matches!(ext.as_str(), "so" | "dll" | "dylib") {
             #[cfg(feature = "vst2")]
-            if vst2::is_plugin(&path) {
+            if vst2::is_plugin(&path) || (cfg!(target_os = "linux") && ext == "dll" && is_windows_vst2_dll(&path)) {
                 out.push((path, Format::Vst2, rel));
             }
             continue;
@@ -1103,6 +1190,17 @@ fn inspect_install_source_inner(
                     ),
                     frac,
                 ),
+                ValidationStatus::WineBridgeable { reason } => emit(
+                    &mut logs,
+                    on_log,
+                    LogLevel::Info,
+                    format!(
+                        "{} ({}) ready for Wine/yabridge bridge: {reason}",
+                        cand.name,
+                        fmt.as_str().to_uppercase()
+                    ),
+                    frac,
+                ),
                 ValidationStatus::RuntimeFailed { reason } => emit(
                     &mut logs,
                     on_log,
@@ -1164,6 +1262,9 @@ fn inspect_install_source_inner(
             format!("Static checks passed for {} ({}) — runtime validation pending [{}]", cand.name, cand.arch, cand.relation.label()),
             1.0,
         ),
+        ValidationStatus::WineBridgeable { reason } => {
+            emit(&mut logs, on_log, LogLevel::Info, format!("{} ready for Wine/yabridge bridge: {reason}", cand.name), 1.0);
+        }
         ValidationStatus::RuntimeFailed { reason } => {
             emit(&mut logs, on_log, LogLevel::Error, format!("{} failed isolated validation: {reason}", cand.name), 1.0);
         }
