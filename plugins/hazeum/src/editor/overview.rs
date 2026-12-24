@@ -307,7 +307,7 @@ impl State {
             let mode = filter::Mode::from_index(vals.plain(mode_id) as i32);
             let rate = if rate.is_finite() && rate >= 8000.0 { rate } else { 48000.0 };
             let high = (rate * 0.45).clamp(21.0, 20000.0);
-            visualization::plot_curve(c, plot.inset(3.0), 81, 1.5, t.accent, |p| {
+            plot_filled_curve(c, t, plot.inset(3.0), 81, 0.0, |p| {
                 let hz = 20.0 * (high / 20.0).powf(f64::from(p));
                 let db =
                     20.0 * filter::magnitude(mode, vals.plain(cutoff_id), vals.plain(q_id), rate, hz).max(1e-9).log10();
@@ -319,8 +319,20 @@ impl State {
         for (b, count, selected) in [(ENV, 3, self.env), (LFO, 4, self.lfo)] {
             for i in 0..count {
                 let r = Self::tab(b, i, count);
-                c.fill_rrect(r, 3.0, if i == selected { t.accent_dim } else { t.sunken_dark });
-                c.text_center(Font::new(10).bold(), r, t.text, &(i + 1).to_string());
+                let active = i == selected;
+                c.fill_rrect(r, 4.0, if active { t.accent.with_alpha(44) } else { t.sunken_dark });
+                c.stroke_rrect(
+                    r,
+                    4.0,
+                    1.0,
+                    if active { t.accent.with_alpha(190) } else { t.text.with_alpha(26) },
+                );
+                c.text_center(
+                    Font::new(10).bold(),
+                    r,
+                    if active { t.text } else { t.text_dim },
+                    &(i + 1).to_string(),
+                );
             }
         }
         let env_plot = Rect::new(ENV.x + 6.0, 420.0, ENV.w - 12.0, 74.0);
@@ -330,7 +342,7 @@ impl State {
         let d = 0.06 + vals.norm(e[1]) * 0.20;
         let r = 0.07 + vals.norm(e[3]) * 0.20;
         let sustain = vals.plain(e[2]).clamp(0.0, 1.0);
-        visualization::plot_curve(c, env_plot.inset(4.0), 129, 1.8, t.accent, |p| {
+        plot_filled_curve(c, t, env_plot.inset(4.0), 129, 0.0, |p| {
             if p < a {
                 matrix::curve(p / a, vals.plain(e[4]))
             } else if p < a + d {
@@ -346,7 +358,7 @@ impl State {
         let ids = super::mod_page::LFOS[self.lfo];
         let custom = vals.plain(ids[6]) >= 0.5;
         let wave = matrix::Wave::from_index(vals.plain(ids[0]) as i32);
-        visualization::plot_curve(c, lfo_plot.inset(4.0), 129, 1.8, t.accent, |p| {
+        plot_filled_curve(c, t, lfo_plot.inset(4.0), 129, 0.5, |p| {
             let v = if custom {
                 shapes.lfos[self.lfo].sample(f64::from(p).min(1.0 - f64::EPSILON))
             } else {
@@ -361,22 +373,58 @@ impl State {
 }
 
 fn frame(c: &mut Canvas, t: &Palette, b: Rect, label: &str) {
-    c.fill_rrect(b, 4.0, t.window_body);
-    c.stroke_rrect(b, 4.0, 1.0, t.text_dim.with_alpha(75));
-    c.fill_rrect(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, 25.0), 3.0, t.window_body.mix(t.text, 0.10));
-    c.text(Font::new(11).bold(), b.x + 8.0, b.y + 6.0, t.text, label);
+    let surface = t.sunken_dark.mix(t.window_body, 0.58);
+    let header = t.sunken_dark.mix(t.window_body, 0.34);
+    c.fill_rrect(b, 6.0, surface);
+    c.fill_rrect(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, 25.0), 5.0, header);
+    c.line(b.x + 1.0, b.y + 26.0, b.right() - 1.0, b.y + 26.0, 1.0, t.text.with_alpha(20));
+    // Crisp studio accent bar on the module header.
+    c.fill_rrect(Rect::new(b.x + 6.0, b.y + 7.0, 2.5, 13.0), 1.25, t.accent);
+    c.stroke_rrect(b, 6.0, 1.0, t.text.with_alpha(26));
+    c.text(Font::new(10).bold(), b.x + 14.0, b.y + 7.0, t.text.mix(t.text_dim, 0.15), label);
 }
 
 fn graph_grid(c: &mut Canvas, t: &Palette, b: Rect) {
-    c.fill_rrect(b, 2.0, t.sunken_dark);
+    c.fill_rrect(b, 4.0, t.sunken_dark);
     for i in 1..8 {
         let x = b.x + b.w * i as f32 / 8.0;
-        c.line(x, b.y, x, b.bottom(), 1.0, t.text_dim.with_alpha(32));
+        c.line(x, b.y + 1.0, x, b.bottom() - 1.0, 1.0, t.text_dim.with_alpha(18));
     }
     for i in 1..4 {
         let y = b.y + b.h * i as f32 / 4.0;
-        c.line(b.x, y, b.right(), y, 1.0, t.text_dim.with_alpha(40));
+        let alpha = if i == 2 { 38 } else { 18 };
+        c.line(b.x + 1.0, y, b.right() - 1.0, y, 1.0, t.text_dim.with_alpha(alpha));
     }
+    c.stroke_rrect(b, 4.0, 1.0, t.text.with_alpha(22));
+}
+
+/// Oscilloscope-style curve with translucent area fill, subtle glow, and crisp trace.
+fn plot_filled_curve(
+    c: &mut Canvas,
+    t: &Palette,
+    r: Rect,
+    steps: usize,
+    baseline: f32,
+    f: impl Fn(f32) -> f32,
+) {
+    if r.is_empty() || steps < 2 {
+        return;
+    }
+    let fill_cols = (r.w * 0.5).clamp(24.0, 140.0) as usize;
+    let step_w = (r.w / fill_cols as f32) + 0.6;
+    let base_y = r.bottom() - r.h * baseline.clamp(0.0, 1.0);
+    let fill_color = t.accent.with_alpha(30);
+    c.push_clip(r);
+    for i in 0..fill_cols {
+        let p = (i as f32 + 0.5) / fill_cols as f32;
+        let v = f(p).clamp(0.0, 1.0);
+        let x = r.x + r.w * p;
+        let y = r.bottom() - r.h * v;
+        c.line(x, y, x, base_y, step_w, fill_color);
+    }
+    c.pop_clip();
+    visualization::plot_curve(c, r, steps, 3.0, t.accent.with_alpha(48), &f);
+    visualization::plot_curve(c, r, steps, 1.65, t.accent.mix(t.text, 0.24), f);
 }
 
 fn table_plot(c: &mut Canvas, t: &Palette, b: Rect, table: &Wavetable, position: f32) {
@@ -386,7 +434,7 @@ fn table_plot(c: &mut Canvas, t: &Palette, b: Rect, table: &Wavetable, position:
     let Some(first) = table.frame(a) else { return };
     let second = table.frame(next).unwrap_or(first);
     let fraction = p - a as f32;
-    visualization::plot_curve(c, b, 257, 1.6, t.accent, |phase| {
+    plot_filled_curve(c, t, b, 193, 0.5, |phase| {
         let at = |frame: &[f32]| {
             let index = (phase * frame.len() as f32) as usize % frame.len();
             frame[index]
@@ -410,18 +458,25 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
             let active = vals.norm(control.id) >= 0.5;
             match control.kind {
                 ControlKind::Toggle => {
-                    c.fill_rrect(r, 3.0, t.sunken_dark);
+                    c.fill_rrect(r, 4.0, if active { t.accent.with_alpha(30) } else { t.sunken_dark });
+                    c.stroke_rrect(
+                        r,
+                        4.0,
+                        1.0,
+                        if active { t.accent.with_alpha(150) } else { t.text.with_alpha(26) },
+                    );
                     let led = Rect::new(r.x + 5.0, r.cy() - 3.0, 6.0, 6.0);
-                    c.fill_rrect(led, 3.0, if active { t.accent } else { t.text_dim });
+                    c.fill_rrect(led, 3.0, if active { t.accent } else { t.text_dim.with_alpha(120) });
                     c.text_center(
                         label,
                         Rect::new(r.x + 9.0, r.y, r.w - 9.0, r.h),
-                        t.text,
+                        if active { t.text } else { t.text_dim },
                         if active { "On" } else { "Off" },
                     );
                 }
                 ControlKind::Choice(labels) => {
-                    c.fill_rrect(r, 3.0, t.sunken_dark);
+                    c.fill_rrect(r, 4.0, t.sunken_dark);
+                    c.stroke_rrect(r, 4.0, 1.0, t.text.with_alpha(28));
                     let index = vals.plain(control.id).round().max(0.0) as usize;
                     c.text_center(label, r, t.text, labels.get(index).copied().unwrap_or("—"));
                 }
@@ -429,14 +484,17 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
             }
             continue;
         }
-        c.fill_rrect(r, 2.0, t.window_body.mix(t.text, 0.075));
+        // Clean studio face: no boxy spreadsheet tiles behind knobs.
         match control.kind {
             ControlKind::Knob => {
                 let radius = (r.h * 0.21).min(r.w * 0.24).clamp(9.0, 15.0);
+                let cx = r.cx();
+                let cy = r.y + radius + 2.0;
+                c.fill_circle(cx, cy, radius + 1.5, t.sunken_dark.with_alpha(180));
                 ui::kit::eq::arc_knob(
                     c,
-                    r.cx(),
-                    r.y + radius + 2.0,
+                    cx,
+                    cy,
                     radius,
                     vals.norm(control.id),
                     t.accent,
@@ -453,18 +511,25 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
             ControlKind::Toggle => {
                 let button = Rect::new(r.x + 3.0, r.y + 5.0, r.w - 6.0, 23.0);
                 let on = vals.norm(control.id) >= 0.5;
-                c.fill_rrect(button, 3.0, if on { t.accent_dim } else { t.sunken_dark });
-                c.text_center(label, button, t.text, control.label);
+                c.fill_rrect(button, 4.0, if on { t.accent.with_alpha(38) } else { t.sunken_dark });
+                c.stroke_rrect(
+                    button,
+                    4.0,
+                    1.0,
+                    if on { t.accent.with_alpha(170) } else { t.text.with_alpha(26) },
+                );
+                c.text_center(label, button, if on { t.text } else { t.text_dim }, control.label);
                 c.text_center(
                     value,
                     Rect::new(r.x, r.bottom() - 18.0, r.w, 15.0),
-                    t.text_dim,
+                    if on { t.accent } else { t.text_dim },
                     if on { "On" } else { "Off" },
                 );
             }
             ControlKind::Choice(labels) => {
                 let button = Rect::new(r.x + 3.0, r.y + 5.0, r.w - 6.0, 23.0);
-                c.fill_rrect(button, 3.0, t.sunken_dark);
+                c.fill_rrect(button, 4.0, t.sunken_dark);
+                c.stroke_rrect(button, 4.0, 1.0, t.text.with_alpha(30));
                 let index = vals.plain(control.id).round().max(0.0) as usize;
                 c.text_center(label, button, t.text, labels.get(index).copied().unwrap_or("—"));
                 c.text_center(value, Rect::new(r.x, r.bottom() - 18.0, r.w, 15.0), t.text_dim, control.label);

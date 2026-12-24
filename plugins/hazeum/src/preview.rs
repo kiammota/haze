@@ -5,7 +5,7 @@
 //! Per-instance keyboard audition. The editor publishes one held key and the
 //! audio callback owns a separate renderer, so preview cannot steal host voices.
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
 use crate::oversample::{Factor, Renderer};
 use crate::sequencer::{self, Sequencer, Settings as SequenceSettings};
@@ -31,6 +31,29 @@ impl PreviewKey {
     fn get(&self) -> Option<u8> {
         let key = self.0.load(Ordering::Acquire);
         (key < RELEASED).then_some(key)
+    }
+}
+
+/// Lock-free 128-bit MIDI note activity bitmask published by the audio callback
+/// so the editor's audition keyboard mirrors live Piano Roll, MIDI, and arp notes.
+#[derive(Default)]
+pub struct ActiveNotes {
+    lo: AtomicU64,
+    hi: AtomicU64,
+}
+
+impl ActiveNotes {
+    pub fn store(&self, mask: u128) {
+        self.lo.store(mask as u64, Ordering::Relaxed);
+        self.hi.store((mask >> 64) as u64, Ordering::Relaxed);
+    }
+
+    pub fn clear(&self) {
+        self.store(0);
+    }
+
+    pub fn snapshot(&self) -> u128 {
+        u128::from(self.lo.load(Ordering::Relaxed)) | (u128::from(self.hi.load(Ordering::Relaxed)) << 64)
     }
 }
 

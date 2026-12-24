@@ -250,8 +250,10 @@ impl ExtendedRack {
         let atk = 1.0 - (-1.0 / (0.008 * self.rate)).exp();
         let rel = 1.0 - (-1.0 / (0.12 * self.rate)).exp();
         let gains = [db_to_gain(s.mbcomp_low), db_to_gain(s.mbcomp_mid), db_to_gain(s.mbcomp_high)];
-        let thresh = 0.18_f32;
-        let ratio = 1.0 + 5.0 * s.mbcomp_amount;
+        let hi_thresh = 0.20_f32;
+        let lo_thresh = 0.09_f32;
+        let noise_gate = 1.5e-4_f32;
+        let ratio = 1.0 + 7.0 * s.mbcomp_amount;
 
         let mut wet = [0.0_f32; 2];
         for b in 0..3 {
@@ -259,11 +261,16 @@ impl ExtendedRack {
             let c = if peak > self.mb_env[b] { atk } else { rel };
             self.mb_env[b] += c * (peak - self.mb_env[b]);
             let env = self.mb_env[b].max(1e-5);
-            let dyn_gain = if env > thresh {
-                (env / thresh).powf(ratio.recip() - 1.0)
+            let dyn_gain = if env > hi_thresh {
+                // Downward compression above upper threshold.
+                (env / hi_thresh).powf(ratio.recip() - 1.0)
+            } else if env < lo_thresh && env > noise_gate {
+                // OTT-style upward lift below lower threshold, gated above silence.
+                let gate_fade = ((env - noise_gate) / (noise_gate * 4.0)).clamp(0.0, 1.0);
+                let lift = (lo_thresh / env).powf(0.32 * s.mbcomp_amount).min(3.0);
+                1.0 + (lift - 1.0) * gate_fade
             } else {
-                // Gentle upward lift below threshold when amount > 0.
-                (thresh / env).powf(0.18 * s.mbcomp_amount).min(2.2)
+                1.0
             };
             let g = dyn_gain * gains[b];
             wet[0] += bands[b][0] * g;

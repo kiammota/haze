@@ -10,7 +10,7 @@
 pub const SOURCE_COUNT: usize = 5;
 
 /// Number of filter modes, including Bypass.
-pub const MODE_COUNT: usize = 9;
+pub const MODE_COUNT: usize = 13;
 
 /// Human-readable mode labels shared by parameters, HZUM registry, and editor.
 pub const MODE_NAMES: &[&str] = &[
@@ -23,6 +23,10 @@ pub const MODE_NAMES: &[&str] = &[
     "Comb",
     "Formant",
     "Analog LP",
+    "Phaser",
+    "Flange",
+    "All pass",
+    "Peak",
 ];
 
 const COMB_LEN: usize = 128;
@@ -128,6 +132,10 @@ pub enum Mode {
     Comb,
     Formant,
     AnalogLp,
+    Phaser,
+    Flange,
+    AllPass,
+    Peak,
 }
 
 impl Mode {
@@ -141,6 +149,10 @@ impl Mode {
             6 => Self::Comb,
             7 => Self::Formant,
             8 => Self::AnalogLp,
+            9 => Self::Phaser,
+            10 => Self::Flange,
+            11 => Self::AllPass,
+            12 => Self::Peak,
             _ => Self::Bypass,
         }
     }
@@ -156,6 +168,10 @@ impl Mode {
             Self::Comb => 6,
             Self::Formant => 7,
             Self::AnalogLp => 8,
+            Self::Phaser => 9,
+            Self::Flange => 10,
+            Self::AllPass => 11,
+            Self::Peak => 12,
         };
         std::array::from_fn(|i| f64::from(i == index))
     }
@@ -193,6 +209,8 @@ struct State {
     formant: [[f64; 2]; 3],
     analog_1: f64,
     analog_2: f64,
+    phaser: [f64; 4],
+    phaser_fb: f64,
 }
 
 impl Default for State {
@@ -207,6 +225,8 @@ impl Default for State {
             formant: [[0.0; 2]; 3],
             analog_1: 0.0,
             analog_2: 0.0,
+            phaser: [0.0; 4],
+            phaser_fb: 0.0,
         }
     }
 }
@@ -217,8 +237,8 @@ impl State {
         let w = shape.weights;
         let mut out = x * w[0];
 
-        // Core 2-pole TPT SVF (Bypass / LP / BP / HP / Notch).
-        if w[1] + w[2] + w[3] + w[4] > 0.0 {
+        // Core 2-pole TPT SVF (Bypass / LP / BP / HP / Notch / AllPass / Peak).
+        if w[1] + w[2] + w[3] + w[4] + w[11] + w[12] > 0.0 {
             let [a1, a2, a3, k] = shape.coefficients;
             let v3 = x - self.integrator_2;
             let band = a1 * self.integrator_1 + a2 * v3;
@@ -226,7 +246,14 @@ impl State {
             self.integrator_1 = 2.0 * band - self.integrator_1;
             self.integrator_2 = 2.0 * low - self.integrator_2;
             let high = x - k * band - low;
-            out += low * w[1] + band * w[2] + high * w[3] + (low + high) * w[4];
+            let allpass = low - k * band + high;
+            let peak = x + shape.peak_gain * band;
+            out += low * w[1]
+                + band * w[2]
+                + high * w[3]
+                + (low + high) * w[4]
+                + allpass * w[11]
+                + peak * w[12];
         }
 
         // 4-pole 24 dB/oct zero-delay-feedback transistor ladder with soft tanh saturation.
@@ -253,8 +280,8 @@ impl State {
             out += sat(sig * (1.0 + 0.5 * k)) * w[5];
         }
 
-        // Tuned damped comb resonator with linear fractional delay.
-        if w[6] > 0.0 {
+        // Tuned damped comb (positive feedback) and jet flange (negative feedback).
+        if w[6] + w[10] > 0.0 {
             let delay = shape.comb_delay.clamp(2.0, (COMB_LEN - 2) as f64);
             let whole = delay.floor() as usize;
             let frac = delay - whole as f64;
@@ -264,10 +291,11 @@ impl State {
                 f64::from(self.comb_buf[idx0]) + (f64::from(self.comb_buf[idx1]) - f64::from(self.comb_buf[idx0])) * frac;
             // Gentle one-pole high-frequency damping in the feedback loop.
             self.comb_lp += 0.35 * (delayed - self.comb_lp);
-            let fb = (x + shape.comb_fb * self.comb_lp).tanh();
+            let polarity = (w[6] - w[10]) / (w[6] + w[10]).max(1e-9);
+            let fb = (x + polarity * shape.comb_fb * self.comb_lp).tanh();
             self.comb_buf[self.comb_pos] = fb as f32;
             self.comb_pos = (self.comb_pos + 1) % COMB_LEN;
-            out += fb * w[6];
+            out += fb * (w[6] + w[10]);
         }
 
         // 3-band parallel vocal formant filter bank (A-E-I-O-U).
@@ -299,6 +327,19 @@ impl State {
             out += (low * 0.9).tanh() * w[8];
         }
 
+        // 4-stage cascaded all-pass phaser filter with resonant feedback.
+        if w[9] > 0.0 {
+            let a = shape.phaser_a;
+            let mut s = (x + shape.phaser_fb * self.phaser_fb).tanh();
+            for stage in &mut self.phaser {
+                let y = -a * s + *stage;
+                *stage = (s + a * y).clamp(-4.0, 4.0);
+                s = y;
+            }
+            self.phaser_fb = s;
+            out += 0.5 * (x + s) * w[9];
+        }
+
         if out.is_finite() { out } else { 0.0 }
     }
 }
@@ -312,6 +353,9 @@ struct Shape {
     comb_delay: f64,
     comb_fb: f64,
     formant: [[f64; 4]; 3],
+    phaser_a: f64,
+    phaser_fb: f64,
+    peak_gain: f64,
 }
 
 impl Shape {
@@ -329,6 +373,10 @@ impl Shape {
         let vf = vowel_frequencies(hz, rate);
         let formant_q = (3.0 + q_norm * 10.0).clamp(3.0, 13.0);
         let formant = std::array::from_fn(|b| svf_coeffs(vf[b], formant_q, rate));
+        let tan_p = (std::f64::consts::PI * hz / rate).tan();
+        let phaser_a = ((1.0 - tan_p) / (1.0 + tan_p)).clamp(-0.98, 0.98);
+        let phaser_fb = (0.15 + 0.70 * q_norm.powf(0.6)).clamp(0.0, 0.85);
+        let peak_gain = (0.8 + 2.2 * q_norm).clamp(0.8, 3.0);
         Self {
             coefficients,
             weights: mode.weights(),
@@ -337,6 +385,9 @@ impl Shape {
             comb_delay,
             comb_fb,
             formant,
+            phaser_a,
+            phaser_fb,
+            peak_gain,
         }
     }
 }
@@ -399,6 +450,56 @@ pub fn magnitude(mode: Mode, cutoff: f32, q: f32, rate: f64, frequency: f64) -> 
             }
             total
         }
+        Mode::Phaser => {
+            let tan_p = (std::f64::consts::PI * cutoff / rate).tan();
+            let a = ((1.0 - tan_p) / (1.0 + tan_p)).clamp(-0.98, 0.98);
+            let q_norm = ((q - 0.5) / 19.5).clamp(0.0, 1.0);
+            let fb = (0.15 + 0.70 * q_norm.powf(0.6)).clamp(0.0, 0.85);
+            let w = std::f64::consts::TAU * freq / rate;
+            let (cw, sw) = (w.cos(), w.sin());
+            // Single stage H(e^jw) = (-a + e^-jw) / (1 - a*e^-jw)
+            let nr = -a + cw;
+            let ni = -sw;
+            let dr = 1.0 - a * cw;
+            let di = a * sw;
+            let d2 = (dr * dr + di * di).max(1e-12);
+            let hr = (nr * dr + ni * di) / d2;
+            let hi = (ni * dr - nr * di) / d2;
+            // Raise to 4th power for 4 cascaded all-pass stages.
+            let (mut pr, mut pi) = (hr, hi);
+            for _ in 0..3 {
+                let nr = pr * hr - pi * hi;
+                let ni = pr * hi + pi * hr;
+                pr = nr;
+                pi = ni;
+            }
+            // Feedback loop: H_fb = P / (1 - fb * P)
+            let fdr = 1.0 - fb * pr;
+            let fdi = -fb * pi;
+            let fd2 = (fdr * fdr + fdi * fdi).max(1e-12);
+            let fr = (pr * fdr + pi * fdi) / fd2;
+            let fi = (pi * fdr - pr * fdi) / fd2;
+            (0.5 * (1.0 + fr).hypot(fi)).min(4.0)
+        }
+        Mode::Flange => {
+            let delay = (rate / cutoff).clamp(2.0, (COMB_LEN - 2) as f64);
+            let q_norm = ((q - 0.5) / 19.5).clamp(0.0, 1.0);
+            let fb = (0.25 + 0.68 * q_norm.powf(0.55)).clamp(0.0, 0.93);
+            let angle = std::f64::consts::TAU * freq * delay / rate;
+            let denom = (1.0 + fb * angle.cos()).hypot(fb * angle.sin()).max(1e-6);
+            (1.0 / denom).min(6.0)
+        }
+        Mode::AllPass => 1.0,
+        Mode::Peak => {
+            let g = (std::f64::consts::PI * cutoff / rate).tan();
+            let r = (std::f64::consts::PI * freq / rate).tan() / g;
+            let q_norm = ((q - 0.5) / 19.5).clamp(0.0, 1.0);
+            let peak_gain = (0.8 + 2.2 * q_norm).clamp(0.8, 3.0);
+            let real = 1.0 - r * r;
+            let imag = r / q;
+            let num_imag = imag + peak_gain * r;
+            (real.hypot(num_imag) / real.hypot(imag).max(1e-12)).min(6.0)
+        }
     }
 }
 
@@ -456,7 +557,9 @@ impl Filter {
             smooth_val(&mut self.current.ladder_g, self.target.ladder_g, self.smoothing);
             smooth_val(&mut self.current.ladder_k, self.target.ladder_k, self.smoothing);
         }
-        if self.current.weights[6] > 0.0 || self.target.weights[6] > 0.0 {
+        if self.current.weights[6] + self.current.weights[10] > 0.0
+            || self.target.weights[6] + self.target.weights[10] > 0.0
+        {
             smooth_val(&mut self.current.comb_delay, self.target.comb_delay, self.smoothing);
             smooth_val(&mut self.current.comb_fb, self.target.comb_fb, self.smoothing);
         }
@@ -464,6 +567,13 @@ impl Filter {
             for b in 0..3 {
                 smooth(&mut self.current.formant[b], &self.target.formant[b], self.smoothing);
             }
+        }
+        if self.current.weights[9] > 0.0 || self.target.weights[9] > 0.0 {
+            smooth_val(&mut self.current.phaser_a, self.target.phaser_a, self.smoothing);
+            smooth_val(&mut self.current.phaser_fb, self.target.phaser_fb, self.smoothing);
+        }
+        if self.current.weights[12] > 0.0 || self.target.weights[12] > 0.0 {
+            smooth_val(&mut self.current.peak_gain, self.target.peak_gain, self.smoothing);
         }
         if self.current.weights == Mode::Bypass.weights() {
             // A later transition out of bypass must not revive an old tail.

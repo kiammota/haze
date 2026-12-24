@@ -96,7 +96,7 @@ impl Editor for View {
             Input::Key { key, mods } => self.browser_key(key, mods),
             Input::Tick => {
                 self.poll_import();
-                search_changed = self.poll_browser_search();
+                search_changed = self.poll_browser_search() || self.poll_active_notes();
             }
             _ => (),
         }

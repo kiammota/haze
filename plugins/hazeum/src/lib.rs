@@ -202,7 +202,10 @@ impl Plugin for Hazeum {
         self.sequence.reset();
         self.transport = sequencer::TransportState::default();
         #[cfg(feature = "editor")]
-        self.preview.reset(self.params.oversampling());
+        {
+            self.preview.reset(self.params.oversampling());
+            self.params.active_notes.clear();
+        }
         self.effects = effects::Effects::new(self.rate, self.params.effects());
         ctx.set_latency_samples(LATENCY as u32);
         true
@@ -213,7 +216,10 @@ impl Plugin for Hazeum {
         self.sequence.reset();
         self.transport = sequencer::TransportState::default();
         #[cfg(feature = "editor")]
-        self.preview.reset(self.params.oversampling());
+        {
+            self.preview.reset(self.params.oversampling());
+            self.params.active_notes.clear();
+        }
         self.effects.reset(self.params.effects());
         #[cfg(feature = "editor")]
         self.scope.reset();
@@ -344,8 +350,11 @@ impl Plugin for Hazeum {
         self.effects.set(self.params.effects());
         process_effect_buses(&mut self.effects, (left, right), (direct_left, direct_right));
         #[cfg(feature = "editor")]
-        if self.scope.active() {
-            self.scope.write(left, right);
+        {
+            self.params.active_notes.store(self.synth.active_note_mask());
+            if self.scope.active() {
+                self.scope.write(left, right);
+            }
         }
         #[cfg(feature = "editor")]
         let preview_active = self.preview.active();

@@ -140,7 +140,8 @@ impl OscState {
             (phase + i as f64 * 0.173 + random * random_unit(seed)).rem_euclid(1.0)
         });
         let blend = if c.count == 1 { 1.0 } else { c.blend };
-        let gains = std::array::from_fn(|i| if i < c.count { c.level * blend * domain / c.count as f32 } else { 0.0 });
+        let unison_norm = (c.count as f32).powf(0.65).max(1.0);
+        let gains = std::array::from_fn(|i| if i < c.count { c.level * blend * domain / unison_norm } else { 0.0 });
         let cents = std::array::from_fn(|i| if i < c.count { lane_position(i, c.count) * c.detune } else { 0.0 });
         let pans = std::array::from_fn(|i| {
             if i < c.count { (c.pan + lane_position(i, c.count) * c.spread).clamp(-1.0, 1.0) } else { c.pan }
@@ -207,7 +208,8 @@ impl OscState {
             let gain_start = self.gains[i];
             let cents_start = self.cents[i];
             let pan_start = self.pans[i];
-            let gain_target = if i < c.count { c.level * blend * domain / c.count as f32 } else { 0.0 };
+            let unison_norm = (c.count as f32).powf(0.65).max(1.0);
+            let gain_target = if i < c.count { c.level * blend * domain / unison_norm } else { 0.0 };
             let cents_target = if i < c.count { lane_position(i, c.count) * c.detune } else { cents_start };
             let pan_target =
                 if i < c.count { (c.pan + lane_position(i, c.count) * c.spread).clamp(-1.0, 1.0) } else { pan_start };

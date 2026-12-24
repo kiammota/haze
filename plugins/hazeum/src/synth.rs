@@ -14,7 +14,7 @@ use crate::modulation::{self, Modulator};
 use crate::sources::voice::SourceContext;
 
 pub const MAX_VOICES: usize = 32;
-pub const MAX_UNISON: usize = 4;
+pub const MAX_UNISON: usize = 16;
 /// Includes the independent center lane used by unison blend.
 pub const MAX_RENDERED_UNISON_LANES: usize = MAX_VOICES * (MAX_UNISON + 1) * 3;
 mod oscillator;
@@ -787,6 +787,21 @@ impl Synth {
 
     pub fn active(&self) -> bool {
         self.voices.iter().any(|v| v.note.is_some())
+    }
+
+    /// Lock-free-friendly 128-bit mask of MIDI keys currently held/sounding across
+    /// active voices (excluding releasing tails), used to mirror Piano Roll / MIDI
+    /// playback on the editor's audition keyboard.
+    pub fn active_note_mask(&self) -> u128 {
+        let mut mask = 0u128;
+        for voice in &self.voices {
+            if let Some(note) = voice.note
+                && !voice.envelopes[0].is_releasing_or_done()
+            {
+                mask |= 1u128 << (note.key & 127);
+            }
+        }
+        mask
     }
 }
 

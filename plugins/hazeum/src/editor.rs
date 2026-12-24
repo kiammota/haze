@@ -147,15 +147,19 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
         if !vals.ptrs.contains_key(control.id) {
             continue;
         }
-        c.fill_rrect(r.inset(1.0), 6.0, t.sunken_dark);
+        c.fill_rrect(r.inset(2.0), 6.0, t.sunken_dark.mix(t.window_body, 0.36));
+        c.stroke_rrect(r.inset(2.0), 6.0, 1.0, t.text.with_alpha(18));
         match control.kind {
             ControlKind::Knob => {
                 let radius = (r.h * 0.22).min(r.w * 0.24).clamp(11.0, 23.0);
                 let norm = vals.norm(control.id);
+                let cx = r.cx();
+                let cy = r.y + radius + 5.0;
+                c.fill_circle(cx, cy, radius + 2.0, t.sunken_dark.with_alpha(200));
                 ui::kit::eq::arc_knob(
                     c,
-                    r.cx(),
-                    r.y + radius + 5.0,
+                    cx,
+                    cy,
                     radius,
                     norm,
                     t.accent,
@@ -184,7 +188,8 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
             }
             ControlKind::Choice(labels) => {
                 let button = Rect::new(r.x + 5.0, r.y + 6.0, r.w - 10.0, (r.h - 28.0).min(30.0));
-                c.fill_rrect(button, 5.0, t.accent_dim);
+                c.fill_rrect(button, 5.0, t.sunken_dark);
+                c.stroke_rrect(button, 5.0, 1.0, t.text.with_alpha(32));
                 let index = vals.plain(control.id).round().max(0.0) as usize;
                 let text = labels.get(index).copied().unwrap_or("—");
                 c.text_center(label, button, t.text, text);
@@ -193,7 +198,13 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
             ControlKind::Toggle => {
                 let on = vals.norm(control.id) >= 0.5;
                 let button = Rect::new(r.x + 5.0, r.y + 6.0, r.w - 10.0, (r.h - 28.0).min(30.0));
-                c.fill_rrect(button, 5.0, if on { t.accent_dim } else { t.window_body });
+                c.fill_rrect(button, 5.0, if on { t.accent.with_alpha(38) } else { t.sunken_dark });
+                c.stroke_rrect(
+                    button,
+                    5.0,
+                    1.0,
+                    if on { t.accent.with_alpha(180) } else { t.text.with_alpha(26) },
+                );
                 c.text_center(label, button, if on { t.text } else { t.text_dim }, if on { "On" } else { "Off" });
                 c.text_center(value, Rect::new(r.x, r.bottom() - 19.0, r.w, 15.0), t.text_dim, control.label);
             }
@@ -473,6 +484,7 @@ pub struct View {
     status: String,
     table_changed: bool,
     last_stamp: u64,
+    last_active_notes: u128,
     scope_start: u64,
     scope_generation: u64,
     scope_hop: u64,
@@ -547,6 +559,7 @@ impl View {
             status: String::new(),
             table_changed: false,
             last_stamp: 0,
+            last_active_notes: 0,
             scope_start: 0,
             scope_generation: 0,
             scope_hop: 0,
@@ -1742,6 +1755,16 @@ impl View {
         }
     }
 
+    pub(super) fn poll_active_notes(&mut self) -> bool {
+        let mask = self.state.params.active_notes.snapshot();
+        if mask != self.last_active_notes {
+            self.last_active_notes = mask;
+            true
+        } else {
+            false
+        }
+    }
+
     fn stamp(&self, palette: &Palette) -> u64 {
         self.vals.signature()
             ^ self.state.params.table.revision().rotate_left(17)
@@ -1752,6 +1775,10 @@ impl View {
             ^ self.dialog.as_ref().map_or(0, |dialog| dialog.revision().rotate_left(23))
             ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(Ordering::Acquire))).rotate_left(59)
             ^ self.scope_revision()
+            ^ {
+                let active = self.state.params.active_notes.snapshot();
+                (active as u64).rotate_left(41) ^ ((active >> 64) as u64).rotate_left(53)
+            }
             ^ (palette as *const Palette as usize as u64)
     }
 
@@ -1827,9 +1854,14 @@ impl View {
         self.poll_import();
         self.vals.expire();
         c.begin_frame(None);
-        c.clear(t.window_body.mix(t.sunken_dark, 0.3));
-        c.text(Font::condensed(30, 0).bold(), 18.0, 8.0, t.text, "Hazeum");
-        c.text(Font::new(11).bold(), 875.0, 15.0, t.text_dim, "WAVETABLE INSTRUMENT");
+        let chassis = t.sunken_dark.mix(t.window_body, 0.34);
+        c.clear(chassis);
+        // Sleek dark top bar surface with hairline divider.
+        c.fill_rect(Rect::new(0.0, 0.0, SIZE.0 as f32, 46.0), t.sunken_dark.mix(t.window_body, 0.52));
+        c.line(0.0, 46.0, SIZE.0 as f32, 46.0, 1.0, t.text.with_alpha(20));
+        c.fill_rrect(Rect::new(18.0, 13.0, 3.5, 22.0), 1.75, t.accent);
+        c.text(Font::condensed(28, 0).bold(), 28.0, 8.0, t.text, "HAZEUM");
+        c.text(Font::new(10).bold(), 896.0, 16.0, t.text_dim, "WAVETABLE SYNTH");
         let small = Font::new(11).bold();
         for (rect, label, active) in [
             (Self::preset_prev(), "‹".to_owned(), false),
@@ -1838,13 +1870,28 @@ impl View {
             (Self::browser_button(), "Browser".to_owned(), self.page == Page::Browser),
             (Self::scope_button(), "Scope".to_owned(), self.page == Page::Scope),
         ] {
-            c.fill_rrect(rect, 5.0, if active { t.accent_dim } else { t.window_body });
+            c.fill_rrect(rect, 5.0, if active { t.accent.with_alpha(38) } else { t.sunken_dark });
+            c.stroke_rrect(
+                rect,
+                5.0,
+                1.0,
+                if active { t.accent.with_alpha(180) } else { t.text.with_alpha(28) },
+            );
             c.text_center(small, rect, t.text, &label);
         }
+        // Pro segmented tab bar with glowing accent underline instead of flat solid blocks.
+        let tab_trough = Rect::new(16.0, 52.0, SIZE.0 as f32 - 32.0, 34.0);
+        c.fill_rrect(tab_trough, 6.0, t.sunken_dark);
+        c.stroke_rrect(tab_trough, 6.0, 1.0, t.text.with_alpha(20));
         for (i, (page, label)) in Page::MAIN.iter().enumerate() {
             let r = Page::tab(i, SIZE.0 as f32);
-            c.fill_rrect(r, 5.0, if self.page == *page { t.accent_dim } else { t.window_body });
-            c.text_center(Font::new(12).bold(), r, if self.page == *page { t.text } else { t.text_dim }, label);
+            let active = self.page == *page;
+            if active {
+                c.fill_rrect(r.inset(1.0), 5.0, t.window_body.mix(t.text, 0.08));
+                c.stroke_rrect(r.inset(1.0), 5.0, 1.0, t.text.with_alpha(36));
+                c.fill_rrect(Rect::new(r.x + 16.0, r.bottom() - 3.5, r.w - 32.0, 2.5), 1.25, t.accent);
+            }
+            c.text_center(Font::new(11).bold(), r, if active { t.text } else { t.text_dim }, label);
         }
         let b = self.body();
         match self.page {
@@ -1900,17 +1947,21 @@ impl View {
         } else {
             paint_controls(c, t, &self.vals, &self.controls());
         }
-        self.keyboard.paint(c, t);
+        self.keyboard.paint_with_active(c, t, self.state.params.active_notes.snapshot());
         c.text(Font::new(10), 18.0, 790.0, t.text_dim, &self.status);
         for (i, source) in [1usize, 2, 5, 6].into_iter().enumerate() {
             let name = mod_page::source_items()[source];
             let r = self.source_button(i);
-            c.fill_rrect(
+            let dragging = self.route_drag.is_some_and(|d| d.source == source);
+            c.fill_rrect(r, 5.0, if dragging { t.accent.with_alpha(44) } else { t.sunken_dark });
+            c.stroke_rrect(
                 r,
                 5.0,
-                if self.route_drag.is_some_and(|d| d.source == source) { t.accent_dim } else { t.window_body },
+                1.0,
+                if dragging { t.accent } else { t.text.with_alpha(28) },
             );
-            c.text_center(small, r, t.text, name);
+            c.fill_circle(r.x + 10.0, r.cy(), 2.5, t.accent);
+            c.text_center(small, Rect::new(r.x + 8.0, r.y, r.w - 8.0, r.h), t.text, name);
         }
         if let Some(drag) = self.route_drag
             && let Some(i) = [1, 2, 5, 6].iter().position(|s| *s == drag.source)

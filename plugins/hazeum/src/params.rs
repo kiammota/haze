@@ -319,6 +319,9 @@ pub struct WaveParams {
     /// Transient editor audition state, never persisted or automated.
     #[cfg(feature = "editor")]
     pub preview: Arc<crate::preview::PreviewKey>,
+    /// Live MIDI / Piano Roll active note bitmask for keyboard visual sync.
+    #[cfg(feature = "editor")]
+    pub active_notes: Arc<crate::preview::ActiveNotes>,
     // Keep new parameters after every legacy parameter. Hosts may persist parameters by index,
     // so adding this nested module anywhere earlier would redirect existing automation.
     #[nested(id_prefix = "ob", group = "Oscillator B")]
@@ -616,7 +619,7 @@ impl Default for OscillatorBParams {
                 .with_string_to_value(Arc::new(|s| {
                     s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
                 })),
-            unison: IntParam::new("Unison voices", 1, IntRange::Linear { min: 1, max: 4 }),
+            unison: IntParam::new("Unison voices", 1, IntRange::Linear { min: 1, max: crate::synth::MAX_UNISON as i32 }),
             detune: FloatParam::new("Unison detune", 12.0, FloatRange::Linear { min: 0.0, max: 100.0 })
                 .with_unit(" ct"),
             spread: fraction("Stereo spread", 0.5),
@@ -979,7 +982,7 @@ impl Default for WaveParams {
                     n.is_power_of_two().then_some(n.trailing_zeros() as i32 - 8)
                 })),
             position: fraction("Frame position", 0.0),
-            voices: IntParam::new("Unison voices", 1, IntRange::Linear { min: 1, max: 4 }),
+            voices: IntParam::new("Unison voices", 1, IntRange::Linear { min: 1, max: crate::synth::MAX_UNISON as i32 }),
             detune: FloatParam::new("Unison detune", 12.0, FloatRange::Linear { min: 0.0, max: 100.0 })
                 .with_unit(" ct"),
             spread: fraction("Stereo spread", 0.5),
@@ -1034,6 +1037,8 @@ impl Default for WaveParams {
             live: Arc::default(),
             #[cfg(feature = "editor")]
             preview: Arc::default(),
+            #[cfg(feature = "editor")]
+            active_notes: Arc::default(),
             osc_b: Default::default(),
             osc_a: Default::default(),
             osc_b_options: Default::default(),
@@ -1254,7 +1259,7 @@ impl WaveParams {
                     phase: value!($base.phase),
                     level: value!($base.level),
                     pan: value!($base.pan),
-                    unison: value!($base.unison).clamp(1, 4) as usize,
+                    unison: value!($base.unison).clamp(1, crate::synth::MAX_UNISON as i32) as usize,
                     detune: value!($base.detune),
                     spread: value!($base.spread),
                     table: if value!($options.follow_table) {
@@ -1331,7 +1336,7 @@ impl WaveParams {
         use crate::filter;
         crate::synth::Settings {
             position: value!(position),
-            unison: value!(voices).clamp(1, 4) as usize,
+            unison: value!(voices).clamp(1, crate::synth::MAX_UNISON as i32) as usize,
             detune: value!(detune),
             spread: value!(spread),
             phase: value!(phase),
@@ -1480,7 +1485,7 @@ mod tests {
             ("ob_ph", 0.0, 0.0, 1.0),
             ("ob_lvl", 0.2, 0.0, 1.0),
             ("ob_pan", 0.0, -1.0, 1.0),
-            ("ob_uni", 1.0, 1.0, 4.0),
+            ("ob_uni", 1.0, 1.0, 16.0),
             ("ob_det", 12.0, 0.0, 100.0),
             ("ob_spr", 0.5, 0.0, 1.0),
         ];
