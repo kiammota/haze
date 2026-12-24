@@ -121,7 +121,7 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect, f: &FrameInfo) {
         } else {
             row.inset(3.0)
         };
-        let hov = ui.hit_in(list, row, Action::PlPick(src), "Select clip source (right-click for its menu)");
+        let hov = ui.hit_in(list, row, Action::PlPick(src), "Click: select  -  Ctrl+click: toggle  -  Shift+click: range  -  Drag to Playlist");
         let filled = pick_used(s, src);
         let k = if hov { 0.05 } else { 0.0 };
         // The source's colour, as its clips' titles take it (§2): an audio or automation clip's channel colour, a
@@ -150,8 +150,11 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect, f: &FrameInfo) {
             // Empty pattern: dark face (owner's FL screenshot).
             ui.c.fill_rect_gradient(row, ui.t.s(0x2a2d2e).shade(k), ui.t.s(0x232627).shade(k), 0.0);
         }
-        if src == cur && !filled {
-            ui.c.stroke_rrect(row.inset(0.5), 0.0, 1.0, ui.t.a(0xa8e44a));
+        let selected = s.playlist.pick_is_selected(src, cur);
+        if selected {
+            // FL Studio-style bright luminous selection frame around selected Picker items (all 3 tabs).
+            ui.c.stroke_rrect(row.outset(0.5), 1.5, 1.0, ui.t.a(0x8fd65c).with_alpha(95));
+            ui.c.stroke_rrect(row.inset(0.5), 1.0, 1.5, ui.t.a(0xdcf5c8));
         }
         let ic = Color::rgb(if filled { TITLE_TEXT } else { 0xa6aaab });
         icons::draw(
@@ -181,6 +184,11 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect, f: &FrameInfo) {
         if src == cur {
             let ax = list.x - 1.0;
             let mark = Color::rgb(0xe64363);
+            // Crisp dark shadow behind the red active triangle so it pops cleanly over the bright selection border.
+            ui.c.fill_polygon(
+                &[(ax, row.cy() - 6.0), (ax + 7.5, row.cy()), (ax, row.cy() + 6.0)],
+                Color::rgb(0x131718),
+            );
             ui.c.fill_polygon(&[(ax, row.cy() - 5.0), (ax + 6.0, row.cy()), (ax, row.cy() + 5.0)], mark);
         }
         y += pitch;

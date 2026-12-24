@@ -412,7 +412,19 @@ pub(in crate::app) fn hover_is_visible(a: &Action) -> bool {
     )
 }
 
-/// Pixels from a note's right end that grab the end for resizing (spec: ui/piano-roll.md §8).
+/// Pixels from a note's edge that grab the edge for resizing (spec: ui/piano-roll.md §8).
 pub(in crate::app) fn resize_zone(note_w: f32) -> f32 {
     (note_w / 3.0).clamp(2.0, 8.0)
+}
+
+/// Which resize edge of note rect `nr` contains pointer `x` (right edge always; left edge when enabled and wide enough).
+pub(in crate::app) fn note_resize_edge(s: &State, nr: Rect, x: f32) -> Option<piano::NoteEdge> {
+    let z = resize_zone(nr.w);
+    if x >= nr.right() - z {
+        Some(piano::NoteEdge::Right)
+    } else if s.piano.allow_left_resize && nr.w >= 10.0 && x <= nr.x + z {
+        Some(piano::NoteEdge::Left)
+    } else {
+        None
+    }
 }

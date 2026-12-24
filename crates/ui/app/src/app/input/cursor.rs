@@ -81,7 +81,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         | Drag::TimeSel { .. }
         | Drag::RackSel { .. }
         | Drag::Pl(PlDrag::Marquee { .. } | PlDrag::TimeSel { .. }) => Cursor::Tool(EditCursor::Select),
-        Drag::Slice | Drag::Pl(PlDrag::Slice { .. }) => Cursor::Tool(EditCursor::Slice),
+        Drag::Slice { .. } | Drag::Pl(PlDrag::Slice { .. }) => Cursor::Tool(EditCursor::Slice),
         Drag::ZoomBox { .. } | Drag::Pl(PlDrag::ZoomBox { .. }) => Cursor::Tool(EditCursor::Zoom),
         Drag::Scrub { .. } | Drag::Pl(PlDrag::Playback) => Cursor::Tool(EditCursor::Playback),
         Drag::PickSv(_) | Drag::RackGraph => Cursor::Crosshair,
@@ -131,7 +131,7 @@ impl App {
             return edge_cursor(edges);
         }
         match self.hover {
-            Some(Action::PianoSplitter) => return Cursor::ResizeVertical,
+            Some(Action::PianoSplitter | Action::PianoZoomFit) => return Cursor::ResizeVertical,
             Some(Action::BrowserSplitter) => return Cursor::ResizeHorizontal,
             Some(Action::RackResize(edges)) => {
                 return match edges {

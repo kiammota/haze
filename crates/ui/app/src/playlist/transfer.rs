@@ -104,3 +104,44 @@ pub(crate) fn parameter_drop_len(s: &State) -> u32 {
     let (a, b) = s.playlist.range.filter(|(a, b)| b > a).unwrap_or_else(|| super::automation_span(s));
     b.saturating_sub(a).max(1)
 }
+
+/// Place multiple selected Picker Panel sources on consecutive valid tracks in a single undoable edit.
+pub(crate) fn commit_transfer_many(s: &mut State, sources: &[ClipSource], spot: PlaylistSpot) -> usize {
+    if sources.is_empty() {
+        return 0;
+    }
+    let mut plan: Vec<PlaylistDrop> = Vec::with_capacity(sources.len());
+    let mut next_track = spot.track;
+    for &src in sources {
+        let mut chosen = None;
+        while next_track < TRACKS {
+            let candidate = PlaylistSpot { track: next_track, ..spot };
+            next_track += 1;
+            if let Some(drop) = PlaylistDrop::resolve(s, src, candidate) {
+                chosen = Some(drop);
+                break;
+            }
+        }
+        if let Some(drop) = chosen {
+            plan.push(drop);
+        }
+    }
+    if plan.is_empty() {
+        return 0;
+    }
+    super::snapshot(&mut s.session);
+    let mut placed = Vec::with_capacity(plan.len());
+    for target in &plan {
+        let index = super::place_in(&mut s.session, target.source, target.track, target.tick, None);
+        if super::source_kind(&s.session, target.source) == PickKind::Audio {
+            let clip = &mut super::arr_mut(&mut s.session).clips[index];
+            let (start, end) = clip.precise_range();
+            clip.set_precise_range(target.precise_tick, target.precise_tick + end - start);
+        }
+        placed.push(index);
+    }
+    super::pick_source(s, plan[0].source);
+    s.playlist.picker = super::source_kind(&s.session, plan[0].source);
+    s.playlist.sel = placed;
+    plan.len()
+}

@@ -169,6 +169,10 @@ pub enum Action {
     PianoSplitter,
     /// Event panel "Control" button and its menu entries (index into `Lane::ALL`).
     PianoLaneMenu,
+    /// Toolbar "Piano roll options" (▸) button: File, Edit, Select, Tools, and View options.
+    PianoOptionsMenu,
+    /// Corner button above vertical scrollbar: zoom to fit notes.
+    PianoZoomFit,
     /// Toolbar "Piano roll tools" button: the Tools menu (spec: ui/piano-roll.md §11).
     PianoToolsMenu,
     /// The colour tab's Slide (`true`) or Portamento toggle: the type of new notes (spec: ui/piano-note-properties.md §5).

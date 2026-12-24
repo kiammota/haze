@@ -127,8 +127,8 @@ const DRAG_VEL_TAU: f64 = 0.035;
 /// Maximum horizontal cursor speed considered for tilt and tilt return spring frequency (Hz).
 const DRAG_MAX_VEL: f64 = 2400.0;
 const DRAG_TILT_HZ: f64 = 10.5;
-/// Deleted clips show a brief luminous red outline for 250 ms. The project no longer contains them.
-const RIPPLE_TIME: f64 = 0.250;
+/// Deleted clips and piano roll notes dissolve smoothly over 280 ms. The project no longer contains them.
+const RIPPLE_TIME: f64 = 0.280;
 /// Limit temporary drawing records when many clips are removed at once.
 const RIPPLE_MAX: usize = 256;
 /// A clip the magnet moved is drawn on its way there with this time constant: the step is felt rather than seen
@@ -180,18 +180,40 @@ pub struct Motion {
     clip_glides: HashMap<u64, ClipGlide>,
 }
 
-/// A deleted clip's outline fading away. Kept as a clip so its bounds follow scroll and zoom.
+/// Unified deletion ripple payload (shared between Playlist clips and Piano Roll notes) so bounds follow scroll & zoom.
+enum RippleKind {
+    Clip { clip: Clip, arrangement: Option<u16> },
+    Note { note: model::Note, pattern: u16, channel: Option<u16> },
+}
+
+/// A deleted clip or note dissolving smoothly away.
 struct Ripple {
-    clip: Clip,
-    arrangement: Option<u16>,
+    kind: RippleKind,
     at: Instant,
 }
 
-/// A deleted clip's outline parameters for this frame.
+/// A deleted clip's animation parameters for this frame.
 pub struct RippleDraw {
     pub clip: Clip,
     pub arrangement: Option<u16>,
+    pub progress: f32,
     pub alpha: f32,
+}
+
+/// A deleted piano roll note's animation parameters for this frame.
+pub struct NoteRippleDraw {
+    pub note: model::Note,
+    pub pattern: u16,
+    pub channel: Option<u16>,
+    pub progress: f32,
+    pub alpha: f32,
+}
+
+/// Shared normalized progress (0..1) and smooth fade alpha (1..0) for delete ripples.
+fn ripple_progress(now: Instant, at: Instant) -> (f32, f32) {
+    let t = (since(now, at) / RIPPLE_TIME).clamp(0.0, 1.0) as f32;
+    let smooth = t * t * (3.0 - 2.0 * t);
+    (t, 1.0 - smooth)
 }
 
 /// A clip on its way to where the magnet put it: how far from there its edges and its top were at `at` (px).
@@ -1439,15 +1461,22 @@ impl Motion {
 
     // ------------------------------------------------------------------------------------------------ clips
 
-    /// Keep only the deleted clip's bounds while its luminous outline fades.
+    /// Keep the deleted clip's bounds while its unified dissolve & halo animates.
     /// Runs at every active animation level (`Subtle`, `Polished`, `Playful`), skipping only `Off` and clockless tests.
     pub fn ripple(&mut self, clip: Clip, _selected: bool, arrangement: Option<u16>) {
         if !anim::instant() && self.ripples.len() < RIPPLE_MAX {
-            self.ripples.push(Ripple { clip, arrangement, at: anim::now() });
+            self.ripples.push(Ripple { kind: RippleKind::Clip { clip, arrangement }, at: anim::now() });
         }
     }
 
-    /// Cancel pending visuals when history changes.
+    /// Keep the deleted piano roll note's bounds while its unified dissolve & halo animates.
+    pub fn ripple_note(&mut self, note: model::Note, pattern: u16, channel: Option<u16>) {
+        if !anim::instant() && self.ripples.len() < RIPPLE_MAX {
+            self.ripples.push(Ripple { kind: RippleKind::Note { note, pattern, channel }, at: anim::now() });
+        }
+    }
+
+    /// Cancel pending delete visuals (both clips and notes) when history changes.
     pub fn ripples_over(&mut self) {
         self.ripples.clear();
     }
@@ -1457,14 +1486,27 @@ impl Motion {
         self.ripples.retain(|r| since(now, r.at) < RIPPLE_TIME);
         self.ripples
             .iter()
-            .map(|r| {
-                let t = (since(now, r.at) / RIPPLE_TIME).clamp(0.0, 1.0) as f32;
-                let smooth = t * t * (3.0 - 2.0 * t);
-                RippleDraw {
-                    clip: r.clip,
-                    arrangement: r.arrangement,
-                    alpha: 1.0 - smooth,
+            .filter_map(|r| match r.kind {
+                RippleKind::Clip { clip, arrangement } => {
+                    let (progress, alpha) = ripple_progress(now, r.at);
+                    Some(RippleDraw { clip, arrangement, progress, alpha })
                 }
+                RippleKind::Note { .. } => None,
+            })
+            .collect()
+    }
+
+    pub fn note_ripples(&mut self) -> Vec<NoteRippleDraw> {
+        let now = anim::now();
+        self.ripples.retain(|r| since(now, r.at) < RIPPLE_TIME);
+        self.ripples
+            .iter()
+            .filter_map(|r| match r.kind {
+                RippleKind::Note { note, pattern, channel } => {
+                    let (progress, alpha) = ripple_progress(now, r.at);
+                    Some(NoteRippleDraw { note, pattern, channel, progress, alpha })
+                }
+                RippleKind::Clip { .. } => None,
             })
             .collect()
     }

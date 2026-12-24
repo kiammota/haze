@@ -46,8 +46,19 @@ pub enum Overlay {
     Marquee(crate::timeline_selection::TimelineSelection),
     /// Zoom tool: the box to zoom to.
     ZoomBox(Rect),
-    /// Slice tool: the cut time (ticks).
-    Slice(u32),
+    /// Slice tool: the cut time (ticks) and swept key range (`k0..=k1`).
+    Slice {
+        tick: u32,
+        k0: i32,
+        k1: i32,
+    },
     /// Playback tool: the scrub line (ticks).
     Scrub(f32),
+}
+
+/// Which horizontal edge of a note is hovered or dragged for resizing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteEdge {
+    Left,
+    Right,
 }

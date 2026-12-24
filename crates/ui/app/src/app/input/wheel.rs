@@ -524,14 +524,81 @@ impl App {
             piano::zoom_time(&mut self.state, &g, x, from, dy + dx);
             return Some(Win::PianoRoll);
         }
+        if matches!(area, Some(Action::PianoZoomFit)) {
+            let g = self.piano_geom()?;
+            let delta = dy + dx;
+            if delta != 0.0 {
+                let from = self.row_zoom_target(crate::smooth::TimeZoom::Piano);
+                let target = from * piano::ROW_ZOOM_STEP.powf(delta);
+                self.smooth_row_zoom(crate::smooth::TimeZoom::Piano, g.grid.cy(), target);
+            }
+            return Some(Win::PianoRoll);
+        }
         if matches!(area, Some(Action::PianoGrid | Action::PianoNote(_) | Action::PianoKeys | Action::PianoVelocity)) {
             let g = self.piano_geom()?;
+            if ctrl && shift {
+                // FL Studio smooth vertical key zoom around the cursor Y.
+                let delta = dy + dx;
+                if delta != 0.0 {
+                    let from = self.row_zoom_target(crate::smooth::TimeZoom::Piano);
+                    let target = from * piano::ROW_ZOOM_STEP.powf(delta);
+                    self.smooth_row_zoom(crate::smooth::TimeZoom::Piano, y, target);
+                }
+                return Some(Win::PianoRoll);
+            }
             if ctrl {
                 // Zoom time around the mouse.
                 let from = self.zoom_from(crate::smooth::TimeZoom::Piano);
                 piano::zoom_time(&mut self.state, &g, x, from, dy + dx);
                 piano::clamp_scroll(&mut self.state, g.grid.h);
                 return Some(Win::PianoRoll);
+            }
+            // FL Studio Alt+Wheel over a note (or grid): smoothly adjust active note lane (Velocity, Pan, etc.).
+            if self.alt && matches!(area, Some(Action::PianoNote(_) | Action::PianoGrid)) {
+                let lane = self.state.piano.lane;
+                if !lane.is_channel() {
+                    let notches = self.notches(area.as_ref(), dy + dx);
+                    if notches != 0 {
+                        let ch = piano::channel(&self.state);
+                        let sel = self.state.piano.selection(self.state.pattern(), ch);
+                        let targets: Vec<usize> = match area {
+                            Some(Action::PianoNote(i)) => {
+                                if sel.contains(&i) { sel } else { vec![i] }
+                            }
+                            _ => piano::targets(&self.state),
+                        };
+                        if !targets.is_empty() {
+                            let step = match lane {
+                                piano::Lane::Repeat => 1_i32,
+                                piano::Lane::Cutoff | piano::Lane::Resonance | piano::Lane::FinePitch => 6,
+                                _ => 4,
+                            };
+                            let max_v = lane.max() as i32;
+                            piano::snapshot(&mut self.state.session);
+                            let mut last_note = None;
+                            {
+                                let pat = piano::pattern_mut(&mut self.state.session);
+                                for &idx in &targets {
+                                    if let Some(n) = pat.notes.get_mut(idx) {
+                                        let cur = i32::from(lane.get(n));
+                                        let next = (cur + notches * step).clamp(0, max_v) as u8;
+                                        lane.set(n, next);
+                                        last_note = Some(*n);
+                                    }
+                                }
+                            }
+                            if let Some(n) = last_note {
+                                self.state.piano.last_controls = Some(n);
+                                let v = lane.get(&n);
+                                let pct = (f32::from(v) / lane.scale() * 100.0).round() as i32;
+                                self.hint = Cow::Owned(format!("{}: {}%", lane.name(), pct));
+                            }
+                            piano::finish_edit(&mut self.state);
+                            self.state.session.dirty = true;
+                            return Some(Win::PianoRoll);
+                        }
+                    }
+                }
             }
             let row = self.state.piano.row_h;
             let p = &mut self.state.piano;

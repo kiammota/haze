@@ -76,7 +76,10 @@ impl App {
         {
             let s = &mut self.state;
             let original = s.piano.selection(s.pattern(), Some(ch));
-            let base = if let Action::PianoNote(i) = *a { vec![i] } else { Vec::new() };
+            let mut base = if self.shift { original.clone() } else { Vec::new() };
+            if let Action::PianoNote(i) = *a && !base.contains(&i) {
+                base.push(i);
+            }
             s.piano.select(s.pattern(), ch, base.clone());
             self.drag = Some(Drag::Marquee { anchor: g.selection_point(x, y), base, original });
             self.damage_piano();
@@ -132,9 +135,10 @@ impl App {
                     return;
                 }
                 Tool::Slice => {
-                    self.drag = Some(Drag::Slice);
-                    self.state.piano.overlay =
-                        Some(Overlay::Slice(crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt)));
+                    let k = g.key_at(y).clamp(0, crate::piano::TOP_KEY);
+                    let t = crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt);
+                    self.drag = Some(Drag::Slice { y0: y });
+                    self.state.piano.overlay = Some(Overlay::Slice { tick: t, k0: k, k1: k });
                     self.damage_piano();
                     return;
                 }
@@ -246,9 +250,9 @@ impl App {
                 s.piano.last_len = n.length.max(g.step);
                 s.piano.last_controls = Some(n);
                 let nr = g.note_rect(&n).unwrap_or_default();
-                self.drag = Some(if x >= nr.right() - resize_zone(nr.w) {
+                self.drag = Some(if let Some(edge) = note_resize_edge(&self.state, nr, x) {
                     self.resize_cursor = true;
-                    Drag::NoteResize { x0: x, orig }
+                    Drag::NoteResize { x0: x, left: edge == piano::NoteEdge::Left, orig }
                 } else {
                     self.key_velocity = n.velocity;
                     let play = self.audition();
@@ -269,6 +273,17 @@ impl App {
             }
             Action::PianoKeys => {
                 let k = g.keyboard_key_at(x, y);
+                if self.ctrl {
+                    let mut sel = if self.shift { s.piano.selection(s.pattern(), Some(ch)) } else { Vec::new() };
+                    for (i, n) in piano::notes(&s.session).iter().enumerate() {
+                        if n.channel == ch && i32::from(n.key) == k && !sel.contains(&i) {
+                            sel.push(i);
+                        }
+                    }
+                    s.piano.select(s.pattern(), ch, sel);
+                    self.damage_piano();
+                    return;
+                }
                 self.drag = Some(Drag::PianoKeys { key: k });
                 self.key_velocity = self.key_click_velocity(x);
                 self.hold_key(Some(k), true);

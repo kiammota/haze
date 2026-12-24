@@ -366,7 +366,7 @@ impl App {
             }
             // Piano roll editing keys (spec: ui/piano-roll.md §8).
             // Ctrl+A also makes the whole pattern the time selection, as FL does (spec: ui/piano-keys.md §4 rule 4).
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") && self.state.shown(Win::PianoRoll) => {
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") && self.piano_keys() => {
                 let s = &mut self.state;
                 if let Some(ch) = piano::channel(s) {
                     let all = piano::notes(&s.session)
@@ -404,19 +404,19 @@ impl App {
             // which the typing keyboard leaves alone (Shift+C and Shift+D were taken above; spec: ui/piano-keys.md §4
             // rule 16).
             Key::Character(c)
-                if !ctrl && !alt && self.state.shown(Win::PianoRoll) && Tool::from_letter(c).is_some() =>
+                if !ctrl && !alt && self.piano_keys() && Tool::from_letter(c).is_some() =>
             {
                 if let Some(t) = Tool::from_letter(c) {
                     self.act(Action::PianoTool(t));
                 }
             }
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("c") && self.state.shown(Win::PianoRoll) => {
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("c") && self.piano_keys() => {
                 let s = &mut self.state;
                 let sel = s.piano.selection(s.pattern(), piano::channel(s));
                 let notes = piano::notes(&s.session);
                 s.piano.clipboard = sel.iter().filter_map(|&i| notes.get(i).copied()).collect();
             }
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("v") && self.state.shown(Win::PianoRoll) => {
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("v") && self.piano_keys() => {
                 let clip = self.state.piano.clipboard.clone();
                 let at = piano::paste_tick(&self.state, &clip);
                 piano::paste(&mut self.state, &clip, at);
@@ -429,7 +429,7 @@ impl App {
             }
             // Delete: the selection, or with nothing selected every note of the channel (spec: ui/piano-keys.md §4
             // rule 3).
-            Key::Named(NamedKey::Delete) if self.state.shown(Win::PianoRoll) => {
+            Key::Named(NamedKey::Delete) if self.piano_keys() => {
                 let s = &mut self.state;
                 let idx = piano::targets(s);
                 if !idx.is_empty() {

@@ -80,8 +80,20 @@ impl App {
                 self.state.playlist.arr_anchor = (r.x - 4.0, r.y);
                 self.state.playlist.popup = Some(pl::arrangement_menu(&self.state, r.x, r.bottom() + 2.0));
             }
-            Action::PlPickTab(k) => self.state.playlist.picker = k,
+            Action::PlPickTab(k) => {
+                if self.state.playlist.picker != k {
+                    self.state.playlist.picker = k;
+                    self.state.playlist.pick_sel.clear();
+                    self.state.playlist.pick_anchor = None;
+                    self.state.playlist.pick_drag_pending_solo = None;
+                }
+            }
             Action::PlPick(src) => {
+                if !self.state.playlist.pick_sel.contains(&src) {
+                    self.state.playlist.pick_sel = vec![src];
+                    self.state.playlist.pick_anchor = Some(src);
+                }
+                self.state.playlist.pick_drag_pending_solo = None;
                 pl::pick_source(&mut self.state, src);
                 if right {
                     let (x, y) = self.mouse;

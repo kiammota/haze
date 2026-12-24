@@ -288,7 +288,11 @@ impl App {
             Action::Pat(h) => crate::patterns::hit(s, h),
             Action::Dlg(h) => self.dialog_click(h),
             Action::SongInfo => self.close_song_info(),
-            Action::PlPickList => {}
+            Action::PlPickList => {
+                self.state.playlist.pick_sel.clear();
+                self.state.playlist.pick_anchor = None;
+                self.state.playlist.pick_drag_pending_solo = None;
+            }
             Action::PlPickAdd => {
                 let at = crate::patterns::box_at_mouse(self.mouse);
                 crate::patterns::run(s, crate::patterns::Cmd::FindFirst, at);
@@ -432,6 +436,36 @@ impl App {
                 self.state.playlist.popup =
                     Some(crate::piano_tools::stamp_menu(&self.state, b.cx() - 11.0, b.cy() + 11.0));
                 self.invalidate();
+            }
+            Action::PianoOptionsMenu => {
+                let b = self
+                    .hits
+                    .iter()
+                    .rev()
+                    .find(|h| h.action == Action::PianoOptionsMenu)
+                    .map_or(Rect::new(self.mouse.0, self.mouse.1, 0.0, 0.0), |h| h.rect);
+                s.playlist.popup = Some(piano::menus::options_menu(s, b.x, b.bottom() + 2.0));
+            }
+            Action::PianoZoomFit => {
+                let now = crate::anim::now();
+                let double = self
+                    .state
+                    .piano
+                    .zoom_click
+                    .is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
+                if double {
+                    self.state.piano.zoom_click = None;
+                    self.drag = None;
+                    self.state.message = Some(piano::menus::zoom_fit(self));
+                } else {
+                    self.state.piano.zoom_click = Some(now);
+                    let anchor_y = self
+                        .piano_grid
+                        .unwrap_or_else(|| views::piano::grid_rect(&self.state))
+                        .cy();
+                    let row0 = self.row_zoom_target(crate::smooth::TimeZoom::Piano);
+                    self.drag = Some(Drag::PianoRowZoom { y0: self.mouse.1, row0, anchor_y });
+                }
             }
             Action::PianoToolsMenu => {
                 let (x, y) = self.mouse;

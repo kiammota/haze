@@ -113,14 +113,24 @@ pub fn toggle_new_type(s: &mut State, slide: bool) -> bool {
     on
 }
 
-/// Delete notes by index.
+/// Delete notes by index, recording each removed note for the unified deletion animation.
 pub fn delete(s: &mut State, mut idx: Vec<usize>) {
     idx.sort_unstable();
     idx.dedup();
-    let p = pattern_mut(&mut s.session);
-    for &i in idx.iter().rev() {
-        if i < p.notes.len() {
-            p.notes.remove(i);
+    let (pat, ch) = (s.pattern(), channel(s));
+    let mut removed = Vec::new();
+    {
+        let p = pattern_mut(&mut s.session);
+        for &i in idx.iter().rev() {
+            if i < p.notes.len() {
+                removed.push(p.notes.remove(i));
+            }
+        }
+    }
+    if !removed.is_empty() {
+        let mut m = s.motion.borrow_mut();
+        for n in removed {
+            m.ripple_note(n, pat, ch);
         }
     }
     s.piano.clear_selection();
@@ -208,13 +218,21 @@ pub fn shift(s: &mut State, idx: &[usize], dt: i64, dk: i32) -> bool {
     true
 }
 
-/// Cut this channel's notes that span `tick` in two (Slice tool, §9). Returns how many were cut.
-pub fn slice(s: &mut State, tick: u32) -> usize {
+/// Cut this channel's notes whose pitch is within `lo..=hi` and that span `tick` in two (Slice tool, §9).
+/// Returns how many notes were cut.
+pub fn slice_range(s: &mut State, tick: u32, lo: i32, hi: i32) -> usize {
+    let (lo, hi) = (lo.min(hi), lo.max(hi));
     let ch = channel(s);
     let cut: Vec<usize> = notes(&s.session)
         .iter()
         .enumerate()
-        .filter(|(_, n)| Some(n.channel) == ch && n.length > 0 && n.position < tick && tick < n.position + n.length)
+        .filter(|(_, n)| {
+            Some(n.channel) == ch
+                && (lo..=hi).contains(&i32::from(n.key))
+                && n.length > 0
+                && n.position < tick
+                && tick < n.position + n.length
+        })
         .map(|(i, _)| i)
         .collect();
     if cut.is_empty() {
@@ -232,6 +250,92 @@ pub fn slice(s: &mut State, tick: u32) -> usize {
     s.piano.clear_selection();
     finish_edit(s);
     cut.len()
+}
+
+/// Cut all of this channel's notes that span `tick` in two. Returns how many were cut.
+pub fn slice(s: &mut State, tick: u32) -> usize {
+    slice_range(s, tick, 0, TOP_KEY)
+}
+
+/// Ctrl+Insert: insert the time selection's length of empty space at its start (slicing crossing notes),
+/// or one bar at the play-start marker when no time selection is set.
+pub fn insert_space(s: &mut State) -> (u32, u32) {
+    let ppq = u32::from(s.session.project.ppq.max(4));
+    let bar = s
+        .session
+        .project
+        .pattern_bars(s.pattern())
+        .into_iter()
+        .rev()
+        .find(|&(start, _, _)| start <= s.session.pat_pos)
+        .map(|(_, bar, _)| bar)
+        .unwrap_or(ppq * 4);
+    let (r0, r1) = s.piano.range.filter(|r| r.1 > r.0).unwrap_or((s.session.pat_pos, s.session.pat_pos + bar));
+    let len = r1 - r0;
+    snapshot_as(&mut s.session, "Piano roll insert space");
+    let ch = channel(s);
+    let p = pattern_mut(&mut s.session);
+    let mut split_new = Vec::new();
+    for n in &mut p.notes {
+        if Some(n.channel) != ch {
+            continue;
+        }
+        if n.length > 0 && n.position < r0 && r0 < n.position + n.length {
+            let right_len = n.position + n.length - r0;
+            n.length = r0 - n.position;
+            split_new.push(Note { position: r0 + len, length: right_len, id: model::Id::NONE, ..*n });
+        } else if n.position >= r0 {
+            n.position = n.position.saturating_add(len);
+        }
+    }
+    p.notes.extend(split_new);
+    for m in &mut p.markers {
+        if m.position >= r0 {
+            m.position = m.position.saturating_add(len);
+        }
+    }
+    s.piano.clear_selection();
+    finish_edit(s);
+    s.session.dirty = true;
+    (r0, r1)
+}
+
+/// Ctrl+Delete: remove the time selection (cutting notes at its edges, dropping notes inside, pulling later notes left).
+pub fn delete_space(s: &mut State) -> bool {
+    let Some((r0, r1)) = s.piano.range.filter(|r| r.1 > r.0) else { return false };
+    let len = r1 - r0;
+    snapshot_as(&mut s.session, "Piano roll delete space");
+    let ch = channel(s);
+    let p = pattern_mut(&mut s.session);
+    // Split notes crossing r0 or r1, then drop notes inside [r0, r1) and pull notes >= r1 left.
+    for t in [r0, r1] {
+        let mut extra = Vec::new();
+        for n in &mut p.notes {
+            if Some(n.channel) == ch && n.length > 0 && n.position < t && t < n.position + n.length {
+                let right_len = n.position + n.length - t;
+                n.length = t - n.position;
+                extra.push(Note { position: t, length: right_len, id: model::Id::NONE, ..*n });
+            }
+        }
+        p.notes.extend(extra);
+    }
+    p.notes.retain(|n| Some(n.channel) != ch || n.position < r0 || n.position >= r1);
+    for n in &mut p.notes {
+        if Some(n.channel) == ch && n.position >= r1 {
+            n.position -= len;
+        }
+    }
+    p.markers.retain(|m| m.position < r0 || m.position >= r1);
+    for m in &mut p.markers {
+        if m.position >= r1 {
+            m.position -= len;
+        }
+    }
+    s.piano.clear_selection();
+    s.piano.range = None;
+    finish_edit(s);
+    s.session.dirty = true;
+    true
 }
 
 /// Where Ctrl+V puts the earliest note of `clip` (spec: ui/piano-keys.md §2 "Paste", §4 rule 7): at the play-start

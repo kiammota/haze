@@ -315,8 +315,17 @@ pub(super) fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
             app.preview_clip(&Clip::new(0, len, 0, src));
         }
         PickCmd::SelectInPlaylist => {
-            s.playlist.sel =
-                clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == src).map(|(i, _)| i).collect()
+            let targets: Vec<ClipSource> = if s.playlist.pick_sel.len() > 1 && s.playlist.pick_sel.contains(&src) {
+                s.playlist.pick_sel.clone()
+            } else {
+                vec![src]
+            };
+            s.playlist.sel = clips(&s.session)
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| targets.contains(&c.source))
+                .map(|(i, _)| i)
+                .collect();
         }
         PickCmd::Group => crate::rack::open_box(s, crate::rack::RBox::GroupSel, at),
         PickCmd::Rename => crate::rack::open_box(s, crate::rack::RBox::Channel(row), at),
@@ -340,10 +349,34 @@ pub(super) fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
         PickCmd::EditSample => return edit_sample(app, row),
         // Through the rack's command, so it is one undo step there too.
         PickCmd::CutItself => return crate::rack::run(app, crate::rack::RCmd::CutItself(row)),
-        PickCmd::Clone => crate::rack::clone_rows(app, &[row]),
-        PickCmd::Delete => crate::rack::ask_delete(s, vec![row]),
+        PickCmd::Clone => {
+            let rows = selected_pick_rows(s, src, row);
+            crate::rack::clone_rows(app, &rows);
+        }
+        PickCmd::Delete => {
+            let rows = selected_pick_rows(s, src, row);
+            crate::rack::ask_delete(s, rows);
+        }
     }
     None
+}
+
+
+/// Channel rack rows for the active Picker multi-selection when `src` is part of it, else just `fallback_row`.
+fn selected_pick_rows(s: &State, src: ClipSource, fallback_row: usize) -> Vec<usize> {
+    if s.playlist.pick_sel.len() <= 1 || !s.playlist.pick_sel.contains(&src) {
+        return vec![fallback_row];
+    }
+    let rows: Vec<usize> = s
+        .playlist
+        .pick_sel
+        .iter()
+        .filter_map(|&item| match item {
+            ClipSource::Channel(idx) => s.session.project.channels.iter().position(|c| c.index == idx),
+            ClipSource::Pattern(_) => None,
+        })
+        .collect();
+    if rows.is_empty() { vec![fallback_row] } else { rows }
 }
 
 /// Edit sample... of a picker item (Haze's design; the original opens its audio editor): rack row `row`'s

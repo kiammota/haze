@@ -407,7 +407,8 @@ impl App {
             return self.reset_control(c);
         }
         if self.ctrl && matches!(action, Some(Action::PianoGrid | Action::PianoNote(_) | Action::PianoKeys)) {
-            self.drag = Some(Drag::PianoRowZoom { y0: y, row0: self.state.piano.row_h });
+            let row0 = self.row_zoom_target(crate::smooth::TimeZoom::Piano);
+            self.drag = Some(Drag::PianoRowZoom { y0: y, row0, anchor_y: y });
             return;
         }
         let targets: &[Scroll] = match action {
@@ -779,10 +780,12 @@ impl App {
         }
         let had_overlay = self.state.piano.overlay.take().is_some();
         match self.drag.clone() {
-            Some(Drag::Slice) => {
+            Some(Drag::Slice { y0 }) => {
                 if let Some(g) = self.piano_geom() {
                     let t = crate::piano_snap::place(&self.state, &g, g.tick_at(self.mouse.0), self.alt);
-                    if piano::slice(&mut self.state, t) > 0 {
+                    let k0 = g.key_at(y0).clamp(0, crate::piano::TOP_KEY);
+                    let k1 = g.key_at(self.mouse.1).clamp(0, crate::piano::TOP_KEY);
+                    if piano::slice_range(&mut self.state, t, k0.min(k1), k0.max(k1)) > 0 {
                         self.state.session.dirty = true;
                     }
                 }

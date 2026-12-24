@@ -166,7 +166,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         s,
         &l,
         &g,
-        GridPaint { range, spans: &piano::highlight_spans(s), highlights: s.piano.highlights, lit: &lit },
+        GridPaint { range, spans: &piano::highlight_spans(s), highlights: s.piano.highlights },
     );
 
     // Notes: ghosts of the other channels first (when shown, Alt+V), then this channel's (§5).
@@ -176,109 +176,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         "Piano roll: click to add a note, drag a note to move it or its end to resize, right-click to delete",
     );
     ui.c.push_clip(l.grid);
-    let ghost = t.text_faint.with_alpha(110);
-    for n in notes.iter().filter(|n| s.piano.ghosts && Some(n.channel) != ch) {
-        if let Some(nr) = g.note_rect(n).filter(|nr| nr.intersect(&l.grid).w > 0.0) {
-            ui.c.stroke_rrect(nr.inset(1.5), 2.0, 1.0, ghost);
-        }
-    }
-    let note_layout = piano::NoteLayout::new(&g, notes, ch);
-    // The group a click highlighted: a cyan outline, as FL (spec: ui/piano-note-groups.md §3).
-    let group_hl = crate::note_groups::highlighted(s);
-    for (i, n) in notes.iter().enumerate().filter(|(_, n)| Some(n.channel) == ch) {
-        let Some(nr) = note_layout.rect(i) else { continue };
-        let vis = nr.intersect(&l.grid);
-        if vis.w <= 0.0 || vis.h <= 0.0 {
-            continue;
-        }
-        let selected = sel.contains(&i);
-        let name = crate::note_names::note_name(&s.session.settings, i32::from(n.key));
-        let hint = format!("{name}  -  velocity {}%", (u32::from(n.velocity) * 100 + 64) / 128);
-        ui.hit(vis, Action::PianoNote(i), hint);
-        let (top, bottom, rim, text) = if selected {
-            (t.note_sel_top, t.note_sel_bottom, t.note_sel_rim, t.note_sel_text)
-        } else if n.muted() {
-            // Muted (§9): grey body, measured from FL.
-            (ui.t.s(0x6d7276), ui.t.s(0x63686c), ui.t.s(0x474a4d), ui.t.tx(0xc4c8cc))
-        } else {
-            (t.note_top, t.note_bottom, t.note_rim, t.note_text)
-        };
-        let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), (nr.h - 2.0).max(1.0));
-        ui.c.fill_rrect(nr, 2.0, rim);
-        ui.c.fill_rect_gradient(body, top, bottom, 1.0);
-        if nr.w > 6.0 {
-            let hi = top.mix(bottom, 0.45);
-            ui.c.fill_rect(Rect::new(body.x, body.y + 1.0, 1.0, body.h - 2.0), hi);
-            ui.c.fill_rect(Rect::new(body.right() - 1.0, body.y + 1.0, 1.0, body.h - 2.0), hi);
-        }
-        // A repeating note shows a tick at every repeat interval inside its body (spec §7a).
-        if let Some(iv) = n.repeat_ticks(s.session.project.ppq) {
-            let end = n.position + piano::shown_len(&s.session, n);
-            let mut at = n.position + iv;
-            let px = g.x_of((n.position + iv) as f32) - g.x_of(n.position as f32);
-            while at < end && px >= 2.0 {
-                let x = g.x_of(at as f32).floor();
-                if x >= l.grid.x && x < l.grid.right() {
-                    ui.c.fill_rect(Rect::new(x, body.y, 1.0, body.h), rim);
-                }
-                at += iv;
-            }
-        }
-        // A slide note shows a small filled triangle at its right end, a note with its own portamento switch a small
-        // curved stroke (spec: ui/settings-choices.md "Input: Click-and-hold and both mouse buttons (2026-10-16)";
-        // flp/events/patterns.md "Note flags"; audio/note-rules.md). The key name keeps clear of them.
-        let mut room = nr.w;
-        if (n.slide() || n.porta()) && body.w >= 8.0 && body.h >= 4.0 {
-            let h = (body.h - 4.0).clamp(3.0, 9.0);
-            let w = (h * 0.7).min(body.w / 2.0 - 1.0);
-            let (mut x1, cy) = (body.right() - 2.0, body.y + body.h / 2.0);
-            if n.slide() {
-                ui.c.fill_polygon(&[(x1 - w, cy - h / 2.0), (x1, cy), (x1 - w, cy + h / 2.0)], text);
-                room = x1 - w - 2.0 - nr.x;
-                x1 -= w + 2.0;
-            }
-            if n.porta() && x1 - w > body.x {
-                // A quarter of an ellipse rising from the lower left to the upper right.
-                let pts: Vec<(f32, f32)> = (0..=8)
-                    .map(|k| {
-                        let a = k as f32 / 8.0 * std::f32::consts::FRAC_PI_2;
-                        (x1 - w * a.cos(), cy + h / 2.0 - h * a.sin())
-                    })
-                    .collect();
-                ui.c.polyline(&pts, 1.5, text);
-                room = x1 - w - 2.0 - nr.x;
-            }
-        }
-        let font = pitch_font(nr.h).or_else(|| (nr.h >= 8.5).then(|| Font::new(8)));
-        if let Some(font) = font.filter(|_| room > 8.0) {
-            let label = crate::note_names::note_name(&s.session.settings, i32::from(n.key));
-            let pad = 3.0;
-            let width = room - pad * 2.0;
-            let mut font = font;
-            while font.size > 8 && ui.c.text_width(font, &label) > width {
-                font = Font::new(font.size - 1);
-            }
-            if ui.c.text_width(font, &label) <= width {
-                ui.c.push_clip(Rect::new(nr.x + pad, nr.y + 1.0, (room - pad * 2.0).max(0.0), nr.h - 2.0));
-                ui.c.text_mid(font, nr.x + pad, nr.cy(), text, &label);
-                ui.c.pop_clip();
-            }
-        }
-        if group_hl.contains(&i) {
-            ui.c.stroke_rrect(nr.inset(0.5), 2.0, 1.5, ui.t.h(0x4fd6ff));
-        }
-        if active.contains(&i) {
-            ui.c.stroke_rrect(nr.inset(0.5), 2.0, 1.5, t.key_lit);
-        }
-    }
-    // Notes still held while recording, growing to the playhead (spec: ui/recording.md §2 "Shown while held").
-    for n in crate::record_ui::held_notes(s, f.tick).iter().filter(|n| f.playing && Some(n.channel) == ch) {
-        let Some(nr) = g.note_rect(n) else { continue };
-        let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), nr.h - 2.0);
-        let rad = 2.0;
-        ui.c.fill_rrect(nr, rad, t.note_rim);
-        ui.c.fill_rect_gradient(body, t.note_top, t.note_bottom, (rad - 1.0).max(0.0));
-    }
+    draw_notes(ui, s, f, &l, &g, notes, ch, &sel, &active);
     // Tool overlays (§9): marquee and zoom box (orange, rounded), slice and scrub lines.
     match s.piano.overlay {
         Some(Overlay::Marquee(selection)) => {
@@ -292,9 +190,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             ui.c.fill_rrect(m, 4.0, orange.with_alpha(48));
             ui.c.stroke_rrect(m.inset(0.5), 4.0, 1.5, orange);
         }
-        Some(Overlay::Slice(tick)) => {
+        Some(Overlay::Slice { tick, k0, k1 }) => {
             let x = g.x_of(tick as f32).round();
-            ui.c.fill_rect(Rect::new(x - 1.0, l.grid.y, 2.0, l.grid.h), t.pill);
+            let top = g.y_of(k0.max(k1)).max(l.grid.y);
+            let bottom = (g.y_of(k0.min(k1)) + g.row).min(l.grid.bottom());
+            if bottom > top {
+                ui.c.fill_rect(Rect::new(x - 1.0, top, 2.0, bottom - top), Color::rgb(0xff7a5a));
+            }
         }
         Some(Overlay::Scrub(tick)) => {
             let x = g.x_of(tick).round();
@@ -341,7 +243,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     };
     super::super::scrollbar(ui, track, true, s.piano.scroll_y, l.grid.h, (TOP_KEY + 1) as f32 * g.row, Scroll::PianoY);
 
-    velocity_panel(ui, s, &l, &g, notes, ch, &sel);
+    let panel_head = active_head
+        .map(|tick| (tick as f32, true))
+        .or_else(|| (!f.playing).then_some((ruler_tick as f32, false)));
+    velocity_panel(ui, s, &l, &g, notes, ch, &sel, panel_head);
     if s.lane_menu {
         ui.scaled(super::super::popup_scale(ui.c.scale), |ui, k| lane_menu(ui, s, &l, k));
     }

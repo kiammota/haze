@@ -37,9 +37,9 @@ fn sub(t: &theme::Palette, c: Color, d: u8) -> Color {
     Color { r: c.r.saturating_sub(d), g: c.g.saturating_sub(d), b: c.b.saturating_sub(d), a: c.a }
 }
 
-/// Subtle alternate beat/bar column fill for the checkerboard pattern, derived from the row's fill colour.
+/// Subtle darker fill for alternating 4-bar phrases (FL Studio: bars 5–8, 13–16, ...).
 fn checker_alt(c: Color) -> Color {
-    if c.hsl().2 > 0.5 { c.shade(-0.025) } else { c.shade(0.015) }
+    if c.hsl().2 > 0.5 { c.shade(-0.03) } else { c.shade(-0.045) }
 }
 
 /// The bar line colour at the theme's grid line strength (spec: ui/flstheme.md §3, PRGridContrast).
@@ -114,9 +114,11 @@ mod controls;
 mod frame;
 mod grid;
 mod lanes;
+mod notes;
 
 use controls::{arrow_button, corner_button, toolbar};
 pub use frame::paint;
 pub(crate) use frame::active_notes;
 use grid::{columns, grid, keyboard, overview, ruler, GridPaint};
 use lanes::{lane_menu, velocity_panel};
+use notes::draw_notes;

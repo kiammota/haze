@@ -323,11 +323,11 @@ tokens! {
     menu_pop_head = 0x2f3336, "Menu bar dropdown: section header and separator.";
     menu_pop_head_text = 0x6c7678, "Menu bar dropdown: section header text.";
     clip = 0x4c6a7c, "Default clip color.";
-    pr_row = 0x22272b, "Piano roll: white-key rows.";
-    pr_row_black = 0x1c2125, "Piano roll: black-key rows.";
-    pr_row_sel = 0x302c30, "Piano roll: white-key rows while notes are selected.";
-    pr_row_black_sel = 0x2a262a, "Piano roll: black-key rows while notes are selected.";
-    pr_bar = 0x000307, "Piano roll: bar lines.";
+    pr_row = 0x2f3a43, "Piano roll: white-key rows.";
+    pr_row_black = 0x273139, "Piano roll: black-key rows.";
+    pr_row_sel = 0x3d343c, "Piano roll: white-key rows while notes are selected.";
+    pr_row_black_sel = 0x332b32, "Piano roll: black-key rows while notes are selected.";
+    pr_bar = 0x11171d, "Piano roll: bar lines.";
     note_top = 0xb0e3b7, "Note body, top of the gradient.";
     note_bottom = 0x8ec195, "Note body, bottom of the gradient.";
     note_rim = 0x4b6652, "Note rim.";

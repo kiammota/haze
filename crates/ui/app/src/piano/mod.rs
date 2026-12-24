@@ -34,6 +34,7 @@ pub use self::geometry::velocity_y;
 mod types;
 pub use self::types::Tool;
 pub use self::types::Overlay;
+pub use self::types::NoteEdge;
 
 mod state;
 pub use self::state::PianoState;
@@ -57,6 +58,9 @@ pub use self::editing::select_range;
 pub use self::editing::targets;
 pub use self::editing::shift;
 pub use self::editing::slice;
+pub use self::editing::slice_range;
+pub use self::editing::insert_space;
+pub use self::editing::delete_space;
 pub use self::editing::paste_tick;
 pub use self::editing::rotate;
 pub use self::editing::paste;
@@ -78,6 +82,7 @@ pub use self::display::automatic;
 pub use self::display::label_root;
 
 pub mod tools;
+pub mod menus;
 
 pub mod snap;
 

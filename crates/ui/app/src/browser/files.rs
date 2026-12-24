@@ -24,6 +24,24 @@ impl App {
             let g = pl::PGeom::new(s, grid);
             playlist_drop_rect_precise(&g, grid, track, tick, Some(len_ticks))
         };
+        let multi_clip_preview = |target: pl::PlaylistDrop| -> Option<Rect> {
+            let mut r = clip_preview(target.track, target.precise_tick, target.len_ticks)?;
+            if s.playlist.pick_sel.len() > 1 && s.playlist.pick_sel.contains(&target.source) {
+                let items = crate::views::playlist::pick_items(s);
+                let selected = s.playlist.pick_selected_ordered(&items, target.source);
+                for (i, &src) in selected.iter().enumerate().skip(1) {
+                    let tr = target.track.saturating_add(i as u16);
+                    if tr >= pl::TRACKS {
+                        break;
+                    }
+                    let len = pl::source_len(&s.session, src).max(1);
+                    if let Some(extra) = clip_preview(tr, target.precise_tick, len) {
+                        r = r.union(&extra);
+                    }
+                }
+            }
+            Some(r)
+        };
         let hovered_pl_track = || {
             let grid = self.pl_grid().filter(|grid| grid.contains(x, y))?;
             let track = pl::PGeom::new(s, grid).track_at(y);
@@ -71,7 +89,7 @@ impl App {
             Item::Pattern(_) => {
                 if win == Win::Playlist {
                     if let Some(t) = self.playlist_transfer_target(item)
-                        && let Some(r) = clip_preview(t.track, t.precise_tick, t.len_ticks)
+                        && let Some(r) = multi_clip_preview(t)
                     {
                         return (Some((win, r)), DropStatus::Valid, Some(t.track));
                     }
@@ -123,7 +141,7 @@ impl App {
             Item::Channel(_) => {
                 if win == Win::Playlist {
                     if let Some(t) = self.playlist_transfer_target(item)
-                        && let Some(r) = clip_preview(t.track, t.precise_tick, t.len_ticks)
+                        && let Some(r) = multi_clip_preview(t)
                     {
                         return (Some((win, r)), DropStatus::Valid, Some(t.track));
                     }
@@ -249,10 +267,27 @@ impl App {
         self.mark_detached(release_win);
         self.invalidate();
         if !started {
+            if let Some(solo) = self.state.playlist.pick_drag_pending_solo.take() {
+                self.state.playlist.pick_sel = vec![solo];
+                self.state.playlist.pick_anchor = Some(solo);
+                self.invalidate();
+            }
             return;
         }
+        self.state.playlist.pick_drag_pending_solo = None;
         if let Some(target) = playlist_target {
-            pl::commit_transfer(&mut self.state, target);
+            if self.state.playlist.pick_sel.len() > 1 && self.state.playlist.pick_sel.contains(&target.source) {
+                let items = crate::views::playlist::pick_items(&self.state);
+                let sources = self.state.playlist.pick_selected_ordered(&items, target.source);
+                let spot = pl::PlaylistSpot {
+                    track: target.track,
+                    tick: target.tick,
+                    precise_tick: target.precise_tick,
+                };
+                pl::commit_transfer_many(&mut self.state, &sources, spot);
+            } else {
+                pl::commit_transfer(&mut self.state, target);
+            }
             return;
         }
         // A preset goes into the plugin under the mouse, or a new instance of its plugin (spec: plugins/presets.md).

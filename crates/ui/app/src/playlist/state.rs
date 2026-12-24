@@ -25,6 +25,12 @@ pub struct PlaylistState {
     /// The current clip source (what Draw / Paint place); `None` = the current pattern.
     pub source: Option<ClipSource>,
     pub picker: PickKind,
+    /// Multi-selection in the Picker Panel (works across Patterns, Audio clips, and Automation clips).
+    pub pick_sel: Vec<ClipSource>,
+    /// Anchor source for Shift+click range selection in the Picker Panel.
+    pub pick_anchor: Option<ClipSource>,
+    /// When clicking an already-selected item in a multi-selection, collapse to it on release if no drag started.
+    pub pick_drag_pending_solo: Option<ClipSource>,
     /// Picker list scroll, pixels.
     pub pick_scroll: f32,
     /// Picker item pitch of each list (patterns, audio clips, automation clips), pixels: a right-drag on the picker's
@@ -114,6 +120,9 @@ impl Default for PlaylistState {
             snap: EditorSnap::Main,
             source: None,
             picker: PickKind::Pattern,
+            pick_sel: Vec::new(),
+            pick_anchor: None,
+            pick_drag_pending_solo: None,
             pick_scroll: 0.0,
             pick_rows: [PICK_ROW; 3],
             sel: Vec::new(),
@@ -153,6 +162,21 @@ impl Default for PlaylistState {
 }
 
 impl PlaylistState {
+    /// Whether `src` is selected in the Picker Panel (falls back to the active source `cur` when `pick_sel` is empty).
+    pub fn pick_is_selected(&self, src: ClipSource, cur: ClipSource) -> bool {
+        if self.pick_sel.is_empty() { src == cur } else { self.pick_sel.contains(&src) }
+    }
+
+    /// Selected Picker Panel sources in the visual order of `items`, always containing at least `fallback`.
+    pub fn pick_selected_ordered(&self, items: &[ClipSource], fallback: ClipSource) -> Vec<ClipSource> {
+        let mut out: Vec<ClipSource> =
+            items.iter().copied().filter(|s| self.pick_sel.contains(s)).collect();
+        if out.is_empty() {
+            out.push(fallback);
+        }
+        out
+    }
+
     /// Advance the track levels and peak-hold bars by elapsed time using peaks from the playback feeder.
     pub fn update_lights(&mut self, peaks: &[f32], now: std::time::Instant) -> bool {
         const FALL_TAU: f32 = 0.085;

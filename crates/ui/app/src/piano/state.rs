@@ -50,6 +50,8 @@ pub struct PianoState {
     pub split: crate::piano_split::Split,
     /// Last press on the splitter, for its double click.
     pub split_click: Option<std::time::Instant>,
+    /// Last press on the vertical zoom corner handle, for double-click zoom-to-fit.
+    pub zoom_click: Option<std::time::Instant>,
     /// Whether the window was shown at the last tick (`None` = not yet seen), to notice it opening ([`open_tick`]).
     pub was_shown: Option<bool>,
     /// The magnet button's setting (spec: ui/piano-snap.md): a program setting, kept in the user folder (crate::snap).
@@ -67,6 +69,14 @@ pub struct PianoState {
     pub chord_name: bool,
     /// The group a click on a grouped note highlights (spec: ui/piano-note-groups.md §3).
     pub group_hl: Option<crate::note_groups::Highlight>,
+    /// Show pitch labels on all keyboard keys (off = FL Studio default: octave C + scale root only).
+    pub all_key_labels: bool,
+    /// Allow dragging a note's left edge to trim/extend its start time (FL Studio: Allow resizing from left).
+    pub allow_left_resize: bool,
+    /// Hovered note index and optional left/right resize handle for mouse-first visual feedback.
+    pub hover_note: Option<(usize, Option<NoteEdge>)>,
+    /// Keyboard key currently under the pointer for subtle hover feedback.
+    pub hover_key: Option<i32>,
     pub(super) sel: Vec<usize>,
     pub(super) sel_key: (u16, u16),
 }
@@ -98,6 +108,7 @@ impl Default for PianoState {
             rng: crate::clip_colors::clock() | 1,
             split: crate::piano_split::load(),
             split_click: None,
+            zoom_click: None,
             was_shown: None,
             snap: crate::snap::EditorSnap::default(),
             scale_snap: Default::default(),
@@ -105,6 +116,10 @@ impl Default for PianoState {
             locate_seen: None,
             stamp: None,
             group_hl: None,
+            all_key_labels: false,
+            allow_left_resize: true,
+            hover_note: None,
+            hover_key: None,
             sel: Vec::new(),
             sel_key: (0, 0),
         }
@@ -139,6 +154,8 @@ impl PianoState {
             ghosts: self.ghosts,
             highlights: self.highlights,
             chord_name: self.chord_name,
+            all_key_labels: self.all_key_labels,
+            allow_left_resize: self.allow_left_resize,
             scale_snap: self.scale_snap,
             auto_locate: self.auto_locate,
             tool: self.tool,

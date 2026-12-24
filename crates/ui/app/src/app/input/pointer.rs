@@ -166,9 +166,9 @@ impl App {
         double
     }
 
-    /// Move (`resize == false`) or resize the dragged notes from their originals; the distance follows the snap
-    /// (spec: ui/piano-snap.md §5, §8), measured from the grabbed note's start, or its end for a resize.
-    pub fn drag_notes(&mut self, x0: f32, y0: f32, orig: &[(usize, Note)], resize: bool) {
+    /// Move (`resize == None`) or resize the dragged notes from their originals (left or right edge);
+    /// the distance follows the snap (spec: ui/piano-snap.md §5, §8).
+    pub fn drag_notes(&mut self, x0: f32, y0: f32, orig: &[(usize, Note)], resize: Option<piano::NoteEdge>) {
         let Some(g) = self.piano_geom() else { return };
         let (x, y) = self.mouse;
         // A drag is not the first click of a double-click (spec: ui/piano-note-properties.md §1).
@@ -176,8 +176,10 @@ impl App {
             crate::note_props::moved(&mut self.state);
         }
         let length = |n: &Note| if n.length == 0 { g.step } else { n.length };
-        let from =
-            orig.first().map_or(0, |&(_, o)| if resize { o.position.saturating_add(length(&o)) } else { o.position });
+        let from = orig.first().map_or(0, |&(_, o)| match resize {
+            Some(piano::NoteEdge::Right) => o.position.saturating_add(length(&o)),
+            _ => o.position,
+        });
         let skip: Vec<usize> = orig.iter().map(|&(i, _)| i).collect();
         let mut dt = crate::piano_snap::delta(&self.state, &g, from, (x - x0) / g.ppt, self.alt, &skip);
         let mut held = None;
@@ -188,18 +190,37 @@ impl App {
         };
         let mut dirty = rects(&self.state);
         let s = &mut self.state;
-        let snap_scale = !resize && s.piano.scale_snap.notes;
+        let snap_scale = resize.is_none() && s.piano.scale_snap.notes;
         let spans = if snap_scale { piano::scale_spans(s) } else { Vec::new() };
         let scale_at = |t: u32| spans.iter().take_while(|&&(at, _)| at <= t).last().map_or(0xFFF, |&(_, k)| k);
         let p = piano::pattern_mut(&mut s.session);
-        if resize {
-            // All selected notes share the same delta, even when one reaches its minimum length.
+        if let Some(edge) = resize {
+            // All selected notes share the same delta, even when one reaches its minimum length or tick 0.
             let min_len = orig.iter().map(|(_, n)| i64::from(length(n))).min().unwrap_or(1);
-            let max_len = orig.iter().map(|(_, n)| i64::from(length(n))).max().unwrap_or(1);
-            dt = dt.clamp(1 - min_len, i64::from(u32::MAX) - max_len);
-            for &(i, o) in orig {
-                if let Some(n) = p.notes.get_mut(i) {
-                    n.length = if dt == 0 { o.length } else { (i64::from(length(&o)) + dt) as u32 };
+            match edge {
+                piano::NoteEdge::Right => {
+                    let max_len = orig.iter().map(|(_, n)| i64::from(length(n))).max().unwrap_or(1);
+                    dt = dt.clamp(1 - min_len, i64::from(u32::MAX) - max_len);
+                    for &(i, o) in orig {
+                        if let Some(n) = p.notes.get_mut(i) {
+                            n.length = if dt == 0 { o.length } else { (i64::from(length(&o)) + dt) as u32 };
+                        }
+                    }
+                }
+                piano::NoteEdge::Left => {
+                    let min_pos = orig.iter().map(|(_, n)| i64::from(n.position)).min().unwrap_or(0);
+                    dt = dt.clamp(-min_pos, min_len - 1);
+                    for &(i, o) in orig {
+                        if let Some(n) = p.notes.get_mut(i) {
+                            if dt == 0 {
+                                n.position = o.position;
+                                n.length = o.length;
+                            } else {
+                                n.position = (i64::from(o.position) + dt) as u32;
+                                n.length = (i64::from(length(&o)) - dt) as u32;
+                            }
+                        }
+                    }
                 }
             }
             let first = orig.first().and_then(|&(i, _)| p.notes.get(i)).map(|n| n.length);

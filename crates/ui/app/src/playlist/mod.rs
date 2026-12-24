@@ -64,7 +64,7 @@ pub use self::geometry::{Rows, PGeom};
 mod selection;
 pub use self::selection::clips_in_selection;
 mod transfer;
-pub(crate) use self::transfer::{PlaylistDrop, PlaylistSpot, audio_spot, commit_transfer, parameter_drop_len};
+pub(crate) use self::transfer::{PlaylistDrop, PlaylistSpot, audio_spot, commit_transfer, commit_transfer_many, parameter_drop_len};
 
 mod automation;
 pub use self::automation::{

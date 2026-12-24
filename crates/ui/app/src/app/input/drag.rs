@@ -154,6 +154,7 @@ pub enum Drag {
     },
     NoteResize {
         x0: f32,
+        left: bool,
         orig: Vec<(usize, Note)>,
     },
     NoteErase,
@@ -173,8 +174,10 @@ pub enum Drag {
         base: Vec<usize>,
         original: Vec<usize>,
     },
-    /// Slice tool line, Zoom tool box, Playback scrub.
-    Slice,
+    /// Slice tool line (tracks start y so only swept pitch rows are sliced), Zoom tool box, Playback scrub.
+    Slice {
+        y0: f32,
+    },
     ZoomBox {
         x0: f32,
         y0: f32,
@@ -218,6 +221,7 @@ pub enum Drag {
     PianoRowZoom {
         y0: f32,
         row0: f32,
+        anchor_y: f32,
     },
     /// Right-drag on a horizontal scroll bar: horizontal mouse movement scrolls the bar, vertical movement
     /// zooms its axis around the view centre (up = zoom in).

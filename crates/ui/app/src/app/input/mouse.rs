@@ -95,12 +95,9 @@ impl App {
                     self.drag = Some(Drag::BarRows { t, last: (x, y), row });
                     self.damage_scroll(t);
                 }
-                Drag::PianoRowZoom { y0, row0 } => {
-                    if let Some(g) = self.piano_geom() {
-                        let row = row0 * piano::ROW_ZOOM_STEP.powf((y0 - y) / piano::ROW_ZOOM_PX);
-                        piano::set_rows(&mut self.state, g.grid, y0, row);
-                        self.damage_win(Win::PianoRoll);
-                    }
+                Drag::PianoRowZoom { y0, row0, anchor_y } => {
+                    let row = row0 * piano::ROW_ZOOM_STEP.powf((y0 - y) / piano::ROW_ZOOM_PX);
+                    self.smooth_row_zoom(crate::smooth::TimeZoom::Piano, anchor_y, row);
                 }
                 Drag::Scroll { m0, axes } => {
                     for (t, vertical, p0, ratio) in axes {
@@ -123,12 +120,13 @@ impl App {
                     if std::mem::take(&mut self.shift_clone) {
                         self.pick_up_notes(false);
                     } else {
-                        self.drag_notes(x0, y0, &orig, false);
+                        self.drag_notes(x0, y0, &orig, None);
                     }
                     self.state.session.dirty = true;
                 }
-                Drag::NoteResize { x0, orig } => {
-                    self.drag_notes(x0, 0.0, &orig, true);
+                Drag::NoteResize { x0, left, orig } => {
+                    let edge = if left { piano::NoteEdge::Left } else { piano::NoteEdge::Right };
+                    self.drag_notes(x0, 0.0, &orig, Some(edge));
                     self.state.session.dirty = true;
                 }
                 Drag::NoteErase => self.erase_at(x, y),
@@ -150,10 +148,12 @@ impl App {
                     }
                     self.damage_piano();
                 }
-                Drag::Slice => {
+                Drag::Slice { y0 } => {
                     if let Some(g) = self.piano_geom() {
                         let t = crate::piano_snap::place(&self.state, &g, g.tick_at(x), self.alt);
-                        self.state.piano.overlay = Some(Overlay::Slice(t));
+                        let k0 = g.key_at(y0).clamp(0, crate::piano::TOP_KEY);
+                        let k1 = g.key_at(y).clamp(0, crate::piano::TOP_KEY);
+                        self.state.piano.overlay = Some(Overlay::Slice { tick: t, k0, k1 });
                     }
                     self.damage_piano();
                 }
@@ -618,16 +618,30 @@ impl App {
         if hover == Some(Action::CpuPanel) {
             hint = Cow::Owned(self.state.cpu.hint());
         }
-        if let (Some(Action::PianoKeys), Some(g)) = (&hover, self.piano_geom()) {
+        let new_hover_key = if let (Some(Action::PianoKeys), Some(g)) = (&hover, self.piano_geom()) {
+            let k = g.keyboard_key_at(x, y);
             // The key under the cursor: "C5 / 60" (spec: ui/settings-choices.md "Note names and Black notes").
-            hint = Cow::Owned(crate::note_names::key_hint(&self.state.session.settings, g.keyboard_key_at(x, y)));
-        }
+            hint = Cow::Owned(crate::note_names::key_hint(&self.state.session.settings, k));
+            Some(k)
+        } else {
+            None
+        };
         if let (Some(Action::Mix(crate::mixer::MHit::EqGraph)), Some(g)) = (&hover, rect) {
             hint = Cow::Owned(crate::mixer::eq_graph_hint(&self.state, g, x));
         }
-        let resize = matches!(hover, Some(Action::PianoNote(_)))
-            && matches!(self.state.piano.tool, Tool::Draw | Tool::Paint | Tool::Select)
-            && rect.is_some_and(|r| x >= r.right() - resize_zone(r.w));
+        let can_resize = matches!(self.state.piano.tool, Tool::Draw | Tool::Paint | Tool::Select);
+        let note_edge = if let (Some(Action::PianoNote(i)), Some(r)) = (&hover, rect) {
+            let edge = can_resize.then(|| note_resize_edge(&self.state, r, x)).flatten();
+            Some((*i, edge))
+        } else {
+            None
+        };
+        if self.state.piano.hover_note != note_edge || self.state.piano.hover_key != new_hover_key {
+            self.state.piano.hover_note = note_edge;
+            self.state.piano.hover_key = new_hover_key;
+            self.damage_piano();
+        }
+        let resize = matches!(note_edge, Some((_, Some(_))));
         // Playlist: the clip under the mouse (automation clips show their points) and the resize cursor on clip edges.
         let mut resize = resize;
         // The ends of the Playlist's and Piano roll's horizontal thumbs zoom (spec: ui/scroll-bars.md §4).

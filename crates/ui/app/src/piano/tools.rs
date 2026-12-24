@@ -72,6 +72,32 @@ pub enum NCmd {
     /// ▸ View > Show chord name for selection (spec: ui/piano-chord-stamp.md §4).
     ChordName,
     StampOnlyOne,
+    /// Toggle keyboard labels between clean FL octave/root labels and all notes.
+    AllKeyLabels,
+    /// Toggle resizing notes from their left edge as well as their right edge.
+    AllowLeftResize,
+    /// Fit the piano roll view to the channel's notes.
+    ZoomFit,
+    /// Select all notes of the current channel.
+    SelectAll,
+    /// Clear the current note selection.
+    Deselect,
+    /// Invert note selection on the current channel.
+    InvertSelection,
+    /// Transpose target notes by the given number of semitones.
+    Transpose(i32),
+    /// Ctrl+Insert: insert space at the time selection (or one bar at play-start).
+    InsertSpace,
+    /// Ctrl+Delete: remove the time selection and pull later notes left.
+    DeleteSpace,
+    /// Shift+5 / End: zoom to the time selection or selected notes.
+    ZoomSelection,
+    /// Shift+1 / 2 / 3: horizontal zoom presets.
+    ZoomPreset(u8),
+    /// Shift+Tab: cycle the piano roll's grid snap (reusing Playlist's `next_snap`).
+    CycleSnap,
+    /// Home: jump scroll and play-start marker to bar 1.
+    GoStart,
 }
 
 fn item(label: &'static str, c: NCmd) -> PItem {
@@ -241,6 +267,17 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     let shift = app.shift;
     let is = |c: &str, l: &str| c.eq_ignore_ascii_case(l);
     let cmd = match key {
+        // FL Studio & Playlist zoom presets (Shift+1..5, layout-independent via shift_digit).
+        _ if shift && !ctrl && !alt && app.shift_digit(key, 1) => NCmd::ZoomPreset(1),
+        _ if shift && !ctrl && !alt && app.shift_digit(key, 2) => NCmd::ZoomPreset(2),
+        _ if shift && !ctrl && !alt && app.shift_digit(key, 3) => NCmd::ZoomPreset(3),
+        _ if shift && !ctrl && !alt && app.shift_digit(key, 4) => NCmd::ZoomFit,
+        _ if shift && !ctrl && !alt && app.shift_digit(key, 5) => NCmd::ZoomSelection,
+        Key::Named(NamedKey::Insert) if ctrl && !alt => NCmd::InsertSpace,
+        Key::Named(NamedKey::Delete) if ctrl && !alt => NCmd::DeleteSpace,
+        Key::Named(NamedKey::Tab) if shift && !ctrl && !alt => NCmd::CycleSnap,
+        Key::Named(NamedKey::Home) if !ctrl && !alt && !shift => NCmd::GoStart,
+        Key::Named(NamedKey::End) if !ctrl && !alt => NCmd::ZoomSelection,
         Key::Character(c) if ctrl && is(c, "q") => NCmd::Quantize { strength: 100, starts_only: false },
         Key::Character(c) if shift && !ctrl && !alt && is(c, "q") => {
             NCmd::Quantize { strength: 100, starts_only: true }
@@ -318,6 +355,15 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         }
         Key::Named(NamedKey::PageUp) if !ctrl && !alt => return zoom_key(app, 1.0),
         Key::Named(NamedKey::PageDown) if !ctrl && !alt => return zoom_key(app, -1.0),
+        // While Typing Keyboard to Piano is on, allow Alt+tool-letter for non-colliding tools (same pattern as Playlist).
+        Key::Character(c)
+            if alt && !ctrl && !shift && app.typing_on() && piano::Tool::from_letter(c).is_some() =>
+        {
+            if let Some(t) = piano::Tool::from_letter(c) {
+                app.act(crate::app::Action::PianoTool(t));
+            }
+            return true;
+        }
         // The global snap on / off (spec: ui/global-snap.md §1).
         Key::Named(NamedKey::Backspace) if !ctrl && !alt => {
             app.state.message = Some(crate::snap::toggle(&mut app.state));
@@ -638,6 +684,50 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
                 if slide { "slide" } else { "portamento" },
                 if on { "on" } else { "off" }
             ));
+        }
+        NCmd::AllKeyLabels => {
+            s.piano.all_key_labels = !s.piano.all_key_labels;
+            return Some(format!(
+                "Piano roll: key labels {}",
+                if s.piano.all_key_labels { "all notes" } else { "root / octave notes" }
+            ));
+        }
+        NCmd::AllowLeftResize => {
+            s.piano.allow_left_resize = !s.piano.allow_left_resize;
+            return Some(format!(
+                "Piano roll: allow resizing from left {}",
+                if s.piano.allow_left_resize { "on" } else { "off" }
+            ));
+        }
+        NCmd::ZoomFit => return Some(piano::menus::zoom_fit(app)),
+        NCmd::SelectAll => return Some(piano::menus::select_all(s)),
+        NCmd::Deselect => {
+            s.piano.clear_selection();
+            return Some("Piano roll: deselected".into());
+        }
+        NCmd::InvertSelection => return Some(piano::menus::invert_selection(s)),
+        NCmd::Transpose(semitones) => return Some(piano::menus::transpose(s, semitones)),
+        NCmd::InsertSpace => {
+            piano::insert_space(s);
+            return Some("Piano roll: inserted space".into());
+        }
+        NCmd::DeleteSpace => {
+            return Some(if piano::delete_space(s) {
+                "Piano roll: deleted space".into()
+            } else {
+                "Delete space: make a time selection first (Ctrl+drag the ruler)".into()
+            });
+        }
+        NCmd::ZoomSelection => return Some(piano::menus::zoom_selection(app)),
+        NCmd::ZoomPreset(level) => return Some(piano::menus::zoom_preset(app, level)),
+        NCmd::CycleSnap => {
+            let next = crate::playlist::next_snap(s.piano.snap);
+            return Some(crate::piano_snap::set(s, next));
+        }
+        NCmd::GoStart => {
+            s.piano.scroll_x = 0.0;
+            s.session.pat_pos = 0;
+            return Some("Piano roll: bar 1".into());
         }
     };
     s.session.dirty = true;

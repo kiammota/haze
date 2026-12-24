@@ -169,7 +169,7 @@ impl App {
         let x0 = if step { x0 - unit as f32 * g.ppt } else { x0 };
         s.session.dirty = true;
         self.drag = Some(Drag::NoteMove { x0, y0, orig: copies.clone() });
-        self.drag_notes(x0, y0, &copies, false);
+        self.drag_notes(x0, y0, &copies, None);
         self.damage_piano();
     }
 

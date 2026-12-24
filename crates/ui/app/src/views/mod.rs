@@ -12,6 +12,7 @@ pub mod command_palette;
 pub mod container;
 pub mod data_folder;
 pub mod factory_folder;
+pub mod delete_fx;
 pub mod drag_preview;
 pub mod dialog;
 pub mod menus;

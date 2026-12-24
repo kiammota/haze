@@ -22,13 +22,33 @@ pub(super) fn overview(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[No
     corner_button(ui, Rect::new(l.vscroll.x, o.y, l.vscroll.w, o.h));
     let track = Rect::new(o.x + arrow, o.y, (l.grid.right() - o.x - 2.0 * arrow).max(0.0), o.h);
     super::super::scrollbar(ui, track, false, g.scroll_x * g.ppt, l.grid.w, span * g.ppt, Scroll::PianoX);
-    // Mini-map: one dash per note of the channel.
-    let dash = t.note_top.mix(t.note_bottom, 0.5);
-    for n in notes.iter().filter(|n| Some(n.channel) == ch) {
-        let x = o.x + n.position as f32 / span * o.w;
-        let w = (piano::shown_len(&s.session, n) as f32 / span * o.w).max(1.0);
-        let y = o.y + 3.0 + (1.0 - f32::from(n.key) / TOP_KEY as f32) * (o.h - 7.0);
-        ui.c.fill_rect(Rect::new(x, y.round(), w, 1.0), dash);
+    // Mini-map inside the scrollbar track: 2 px note bars auto-ranged vertically to the channel's pitch span.
+    if track.w > 2.0 && span > 0.0 {
+        let mut lo = TOP_KEY;
+        let mut hi = 0;
+        let mut any = false;
+        for n in notes.iter().filter(|n| Some(n.channel) == ch) {
+            let k = i32::from(n.key);
+            lo = lo.min(k);
+            hi = hi.max(k);
+            any = true;
+        }
+        if any {
+            let pad = ((12 - (hi - lo)).max(2) / 2).max(2);
+            let k_lo = (lo - pad).max(0) as f32;
+            let k_hi = (hi + pad).min(TOP_KEY) as f32;
+            let k_span = (k_hi - k_lo).max(1.0);
+            let dash = t.note_top.mix(t.note_bottom, 0.35);
+            ui.c.push_clip(track);
+            for n in notes.iter().filter(|n| Some(n.channel) == ch) {
+                let x = track.x + n.position as f32 / span * track.w;
+                let w = (piano::shown_len(&s.session, n) as f32 / span * track.w).max(2.0);
+                let norm = ((f32::from(n.key) - k_lo) / k_span).clamp(0.0, 1.0);
+                let y = track.y + 3.0 + (1.0 - norm) * (track.h - 8.0).max(1.0);
+                ui.c.fill_rect(Rect::new(x, y.round(), w, 2.0), dash);
+            }
+            ui.c.pop_clip();
+        }
     }
 }
 
@@ -97,31 +117,7 @@ pub(super) fn ruler(
     ui.c.pop_clip();
 }
 
-/// Mark root and sounding notes along the edge of the physical key.
-fn key_markers(ui: &mut Ui, face: Rect, black: bool, root: bool, sounding: bool) {
-    let (root_color, sounding_color) = ui::piano_keys::marks(black);
-    if !root && !sounding {
-        return;
-    }
-    let x = face.right() - 2.0;
-    if root && sounding {
-        let half = face.h / 2.0;
-        ui.c.fill_rect(Rect::new(x, face.y, 2.0, half), root_color);
-        ui.c.fill_rect(Rect::new(x, face.y + half, 2.0, half), sounding_color);
-    } else {
-        ui.c.fill_rect(Rect::new(x, face.y, 2.0, face.h), if root { root_color } else { sounding_color });
-    }
-}
 
-/// Horizontal shading with shared edges at every DPI scale.
-fn key_face(ui: &mut Ui, r: Rect, left: Color, right: Color, flat: bool) {
-    let bands = if flat { 1 } else { 6 };
-    for i in 0..bands {
-        let x0 = r.x + r.w * i as f32 / bands as f32;
-        let x1 = r.x + r.w * (i + 1) as f32 / bands as f32;
-        ui.c.fill_rect(Rect::new(x0, r.y, x1 - x0, r.h), if flat { right } else { left.mix(right, i as f32 / 5.0) });
-    }
-}
 
 /// The key labels use the same pitch names and row height as the note grid.
 fn key_label(ui: &mut Ui, r: Rect, cy: f32, font: Font, color: Color, name: &str) {
@@ -141,13 +137,15 @@ pub(super) fn keyboard(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, lit: &[i32]
     let k = l.keys;
     ui.hit(k, Action::PianoKeys, "Keyboard");
     ui.c.push_clip(k);
-    let flat = false;
     let scale = ui.c.scale();
     let hair = 1.0 / scale;
     let snap = |y: f32| (y * scale).round() / scale;
     let (lo, hi) = g.visible_keys();
     let font = pitch_font(g.row);
     let name = |key| crate::note_names::note_name(&s.session.settings, key);
+    let t = ui.t;
+    let hov_key = s.piano.hover_key;
+    let black_lit = t.h(0xe86c16);
     for key in (lo - 1).max(0)..=(hi + 1).min(TOP_KEY) {
         if is_black(key) {
             continue;
@@ -156,12 +154,23 @@ pub(super) fn keyboard(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, lit: &[i32]
         let (top, bottom) = (snap(top), snap(bottom));
         let face = Rect::new(k.x, top, k.w - 1.0, (bottom - top).max(0.0));
         let on = lit.contains(&key);
+        let hov = hov_key == Some(key);
+        let is_c = key.rem_euclid(12) == 0;
         let root_key = key.rem_euclid(12) == i32::from(root);
-        key_face(ui, face, keys::WHITE_LIGHT, keys::WHITE_SHADE, flat);
+        let base = if is_c { t.key_c } else { keys::WHITE_LIGHT };
+        let fill = if on {
+            t.key_lit
+        } else if hov {
+            base.mix(t.key_lit, 0.22)
+        } else {
+            base
+        };
+        ui.c.fill_rect(face, fill);
         ui.c.fill_rect(Rect::new(k.x, bottom - hair, k.w - 1.0, hair), keys::WHITE_EDGE);
-        key_markers(ui, face, false, root_key, on);
-        if let Some(font) = font.filter(|_| g.row >= 14.0 || root_key || key.rem_euclid(12) == 0) {
-            key_label(ui, face, g.y_of(key) + g.row / 2.0, font, keys::WHITE_LABEL, &name(key));
+        let show_label = s.piano.all_key_labels || root_key || is_c;
+        if let Some(font) = font.filter(|_| show_label) {
+            let col = if on { t.key_lit_edge.shade(-0.35) } else { keys::WHITE_LABEL };
+            key_label(ui, face, g.y_of(key) + g.row / 2.0, font, col, &name(key));
         }
     }
     for key in lo.max(0)..=hi.min(TOP_KEY) {
@@ -172,11 +181,18 @@ pub(super) fn keyboard(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, lit: &[i32]
         let bottom = snap(g.y_of(key) + g.row);
         let face = Rect::new(k.x, top, piano::BLACK_KEY_WIDTH, (bottom - top).max(0.0));
         let on = lit.contains(&key);
-        key_face(ui, face, keys::BLACK_LIGHT, keys::BLACK_SHADE, flat);
-        ui.c.fill_rect(Rect::new(face.right() - hair, top, hair, face.h), keys::BLACK_EDGE);
-        ui.c.fill_rect(Rect::new(k.x, bottom - hair, face.w, hair), keys::BLACK_EDGE);
-        key_markers(ui, face, true, key.rem_euclid(12) == i32::from(root), on);
-        if let Some(font) = font.filter(|_| g.row >= 14.0 || key.rem_euclid(12) == i32::from(root)) {
+        let hov = hov_key == Some(key);
+        let root_key = key.rem_euclid(12) == i32::from(root);
+        let fill = if on {
+            black_lit
+        } else if hov {
+            keys::BLACK_SHADE.mix(black_lit, 0.30)
+        } else {
+            keys::BLACK_SHADE
+        };
+        ui.c.fill_rect(face, fill);
+        let show_label = s.piano.all_key_labels || root_key;
+        if let Some(font) = font.filter(|_| show_label) {
             key_label(ui, face, g.y_of(key) + g.row / 2.0, font, keys::BLACK_LABEL, &name(key));
         }
     }
@@ -242,7 +258,6 @@ pub(super) struct GridPaint<'a> {
     pub range: Option<(f32, f32)>,
     pub spans: &'a [(u32, u16)],
     pub highlights: bool,
-    pub lit: &'a [i32],
 }
 
 /// Draw the note grid, its time selection and sounding keys.
@@ -290,8 +305,7 @@ pub(super) fn grid_rows(
             let bottom = snap(g.y_of(key) + g.row);
             let h = (bottom - y - pixel).max(0.0);
             let pc = key.rem_euclid(12);
-            let base = if light & 1 << pc != 0 { white } else { black };
-            let fill = if view.lit.contains(&key) { base.mix(t.key_lit, 0.16) } else { base };
+            let fill = if light & 1 << pc != 0 { white } else { black };
             ui.c.fill_rect(Rect::new(part.x, y, part.w, h), fill);
             // The line under B (the octave boundary) is darker, more so with Note grid highlights off (§3).
             let d = match (pc, view.highlights) {

@@ -170,18 +170,46 @@ impl ZoomEase {
     }
 }
 
+/// A vertical row-height zoom (Playlist tracks or Piano Roll keys) easing smoothly in log-space.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RowZoomEase {
+    pub win: TimeZoom,
+    pub target: f32,
+    pub anchor_y: f32,
+    current: f64,
+    shown: f32,
+}
+
+impl RowZoomEase {
+    fn new(win: TimeZoom, from: f32, target: f32, anchor_y: f32) -> Self {
+        Self { win, target, anchor_y, current: f64::from(from.max(1.0)), shown: from }
+    }
+
+    fn step(&mut self, dt_ms: f64, value: f64) -> Option<f32> {
+        let cur_ln = self.current.ln();
+        let end_ln = f64::from(self.target.max(1.0)).ln();
+        let k = share(dt_ms, value * 0.55);
+        self.current = (cur_ln + (end_ln - cur_ln) * k).exp();
+        if (self.current - f64::from(self.target)).abs() < 0.15 {
+            return None;
+        }
+        Some(self.current as f32)
+    }
+}
+
 /// The eases running, and when they last moved (`App::smooth`).
 #[derive(Debug, Default)]
 pub struct Eases {
     list: Vec<Ease>,
     zooms: Vec<ZoomEase>,
+    row_zooms: Vec<RowZoomEase>,
     at: Option<Instant>,
 }
 
 impl Eases {
-    /// Whether a view is easing (a scroll or a zoom): the shell ticks at animation rate.
+    /// Whether a view is easing (a scroll, time zoom, or vertical row zoom): the shell ticks at animation rate.
     pub fn running(&self) -> bool {
-        !self.list.is_empty() || !self.zooms.is_empty()
+        !self.list.is_empty() || !self.zooms.is_empty() || !self.row_zooms.is_empty()
     }
 
     /// A mouse button went down: every view stops where it is drawn, its zoom too.
@@ -296,6 +324,64 @@ impl App {
     /// The zoom a notch of the wheel in `w` multiplies on from: where its zoom ease is going, else the zoom drawn.
     pub fn zoom_from(&self, w: TimeZoom) -> f32 {
         self.smooth.zooms.iter().find(|e| e.win == w).map_or(self.time_view(w).0, |e| e.target.0)
+    }
+
+    /// Current vertical row height for `w`.
+    fn row_h(&self, w: TimeZoom) -> f32 {
+        match w {
+            TimeZoom::Playlist => self.state.playlist.row_h,
+            TimeZoom::Piano => self.state.piano.row_h,
+        }
+    }
+
+    /// Target vertical row height for `w` (active ease target if animating, else drawn row height).
+    pub fn row_zoom_target(&self, w: TimeZoom) -> f32 {
+        self.smooth.row_zooms.iter().find(|e| e.win == w).map_or(self.row_h(w), |e| e.target)
+    }
+
+    /// Apply a vertical row height directly for `w`, anchored at window coordinate `anchor_y`.
+    fn apply_row_zoom(&mut self, w: TimeZoom, anchor_y: f32, row: f32) {
+        match w {
+            TimeZoom::Piano => {
+                if let Some(grid) = self.piano_grid {
+                    crate::piano::set_rows(&mut self.state, grid, anchor_y, row);
+                }
+            }
+            TimeZoom::Playlist => {
+                if let Some(grid) = self.pl_grid() {
+                    crate::playlist::set_row_h(&mut self.state, grid, anchor_y, row);
+                }
+            }
+        }
+    }
+
+    /// Smoothly lerp vertical row height for `w` toward `target`, anchored at `anchor_y`.
+    /// Respects General ▸ Display ▸ Smoothing and Animations = Off.
+    pub fn smooth_row_zoom(&mut self, w: TimeZoom, anchor_y: f32, target: f32) {
+        let target = match w {
+            TimeZoom::Piano => target.clamp(crate::piano::MIN_ROW, crate::piano::MAX_ROW),
+            TimeZoom::Playlist => target.clamp(crate::playlist::ROW_MIN, crate::playlist::ROW_MAX),
+        };
+        let value = smoothing();
+        if value <= 0.0 || anim::level() == Level::Off {
+            self.smooth.row_zooms.retain(|e| e.win != w);
+            self.apply_row_zoom(w, anchor_y, target);
+            self.damage_win(match w {
+                TimeZoom::Playlist => Win::Playlist,
+                TimeZoom::Piano => Win::PianoRoll,
+            });
+            return;
+        }
+        let from = self.row_h(w);
+        if let Some(e) = self.smooth.row_zooms.iter_mut().find(|e| e.win == w) {
+            e.target = target;
+            e.anchor_y = anchor_y;
+        } else {
+            self.smooth.row_zooms.push(RowZoomEase::new(w, from, target, anchor_y));
+        }
+        if self.smooth.at.is_none() {
+            self.smooth.at = Some(crate::anim::now());
+        }
     }
 
     /// The zoom eases whose view something else moved since they showed it (a scroll bar drag, a zoom box, following
@@ -422,6 +508,24 @@ impl App {
             step.is_some()
         });
         self.smooth.zooms = zooms;
+        // Unified smooth vertical row-height zoom (Piano Roll keys & Playlist tracks).
+        let mut row_zooms = std::mem::take(&mut self.smooth.row_zooms);
+        row_zooms.retain_mut(|e| {
+            if (self.row_h(e.win) - e.shown).abs() > 0.01 {
+                return false;
+            }
+            let step = e.step(dt_ms, value);
+            let next = step.unwrap_or(e.target);
+            self.apply_row_zoom(e.win, e.anchor_y, next);
+            let shown = self.row_h(e.win);
+            if shown != e.shown {
+                let i = usize::from(e.win == TimeZoom::Piano);
+                zoomed[i] = true;
+            }
+            e.shown = shown;
+            step.is_some()
+        });
+        self.smooth.row_zooms = row_zooms;
         if !self.smooth.running() {
             self.smooth.at = None;
         }

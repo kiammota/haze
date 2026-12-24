@@ -126,30 +126,18 @@ fn division_step(unit: f64, beat: u32, ppt: f64) -> Option<f64> {
     ((ratio - ratio.round()).abs() < 1e-4).then_some(step)
 }
 
-/// Alternating beat (or bar-group, when zoomed out) tick intervals `[start, end)` overlapping `[left, right]`.
+/// FL Studio 4-bar phrase shading intervals `[start, end)` overlapping `[left, right]`
+/// (bars 1–4 normal, 5–8 subtly darker, 9–12 normal, scaling up when zoomed far out).
 pub fn checker_spans(g: &Geom, left: f32, right: f32) -> Vec<(u32, u32)> {
     let lo = g.tick_at(left - 1.0).max(0.0) as u32;
     let hi = g.tick_at(right).max(0.0).ceil() as u32;
     let mut at = g.bar_at(lo).0;
-    let stride = bar_stride(g);
+    let group = bar_stride(g).max(4);
     let mut out = Vec::new();
     while at <= hi {
-        let (_, end, beat) = g.bar_at(at);
+        let (_, end, _) = g.bar_at(at);
         let idx = g.bar_index(at);
-        if show_beats(g, beat, stride) {
-            let mut b = at.saturating_add(beat);
-            let step = beat.saturating_mul(2);
-            while b < end && b <= hi {
-                let b_end = b.saturating_add(beat).min(end);
-                if b_end > lo {
-                    out.push((b, b_end));
-                }
-                if step == 0 {
-                    break;
-                }
-                b = b.saturating_add(step);
-            }
-        } else if (idx / stride.max(1)) % 2 == 1 && end > lo {
+        if (idx / group) % 2 == 1 && end > lo {
             out.push((at, end));
         }
         if end <= at {
@@ -160,15 +148,11 @@ pub fn checker_spans(g: &Geom, left: f32, right: f32) -> Vec<(u32, u32)> {
     out
 }
 
-/// Whether `tick` falls inside an alternating checkerboard column.
+/// Whether `tick` falls inside an alternating 4-bar shaded phrase column.
 pub fn is_alt_tick(g: &Geom, tick: u32) -> bool {
-    let (at, _, beat) = g.bar_at(tick);
-    let stride = bar_stride(g);
-    if show_beats(g, beat, stride) {
-        (tick.saturating_sub(at) / beat.max(1)) % 2 == 1
-    } else {
-        (g.bar_index(at) / stride.max(1)) % 2 == 1
-    }
+    let (at, _, _) = g.bar_at(tick);
+    let group = bar_stride(g).max(4);
+    (g.bar_index(at) / group) % 2 == 1
 }
 
 /// Visible grid lines, using the same bar-local intervals as note placement.
@@ -441,7 +425,7 @@ mod tests {
         app.state.piano.held = Some(60);
         piano::snapshot(&mut app.state.session);
         app.mouse = (x + 18.0 * g.ppt, y);
-        app.drag_notes(x, y, &[(0, first), (1, second)], false);
+        app.drag_notes(x, y, &[(0, first), (1, second)], None);
         let notes = piano::notes(&app.state.session);
         assert_eq!((notes[0].position, notes[1].position, notes[2]), (48, 96, ghost));
         assert_eq!(app.state.piano.selection(app.state.pattern(), Some(ch)), [0, 1]);
@@ -454,7 +438,7 @@ mod tests {
 
         piano::snapshot(&mut app.state.session);
         app.mouse = (x - 36.0 * g.ppt, y);
-        app.drag_notes(x, y, &[(0, first), (1, second)], true);
+        app.drag_notes(x, y, &[(0, first), (1, second)], Some(crate::piano::NoteEdge::Right));
         let notes = piano::notes(&app.state.session);
         assert_eq!((notes[0].length, notes[1].length, notes[2]), (13, 1, ghost));
         assert!(crate::history_ui::undo(&mut app.state).is_some());
@@ -548,16 +532,11 @@ mod tests {
                 } else {
                     assert!(out.iter().any(|&(_, k)| k == GridLine::Beat), "{snap:?} at zoom {zoom}: beats visible");
                 }
-                // Checkerboard columns stay aligned to bars (low zoom) or beats (normal/high zoom).
+                // Phrase-shading columns stay aligned to 4-bar (or coarser at low zoom) boundaries.
                 let spans = checker_spans(&g, rect.x, rect.right());
-                assert!(!spans.is_empty(), "checkerboard spans present at zoom {zoom}");
                 for (a, b) in spans {
-                    if zoom < 16.0 {
-                        assert_eq!(a % g.bar, 0, "bar-level checker start at {zoom}");
-                    } else {
-                        assert_eq!(a % g.beat, 0, "beat-level checker start at {zoom}");
-                        assert_eq!(b - a, g.beat, "beat-level checker width at {zoom}");
-                    }
+                    assert_eq!(a % g.bar, 0, "bar-aligned phrase shade start at {zoom}");
+                    assert_eq!(b - a, g.bar, "bar-aligned phrase shade width at {zoom}");
                 }
                 // Zoom never changes internal note positions or lengths.
                 assert_eq!(piano::notes(&s.session), &placed);
