@@ -191,6 +191,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     for &row in &visible {
         let (y, bottom) = (pixel_snap(g.y_of(row), scale), pixel_snap(g.y_of(row) + g.rows.height(row), scale));
+        let row_rect = pixel_rect(grid_x, grid.right(), y, bottom, scale);
+        if !ui.c.visible(row_rect) {
+            continue;
+        }
         let gap_top = pixel_snap(g.y_of(row) + g.rows.height(row) - gap_of(row), scale);
         let c = if pl::track_on(&s.session, row) { t.grid } else { t.grid.mix(t.grid_gap, 0.5) };
         let c = if g.rows.strip(row) { c.mix(t.grid_gap, 0.5) } else { c };
@@ -208,8 +212,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     for &row in &visible {
         let gy = pixel_snap(g.y_of(row) + g.rows.height(row) - gap_of(row), scale);
         let bottom = pixel_snap(g.y_of(row) + g.rows.height(row), scale);
+        let gap_rect = pixel_rect(grid_x, grid.right(), gy, bottom, scale);
+        if !ui.c.visible(gap_rect) {
+            continue;
+        }
         // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-        ui.c.fill_rect(pixel_rect(grid_x, grid.right(), gy, bottom, scale), t.pl_line(t.grid_gap));
+        ui.c.fill_rect(gap_rect, t.pl_line(t.grid_gap));
     }
     super::drag_preview::paint_playlist_track_row_highlight(ui, s, &g, grid);
     // Time selection (§7).

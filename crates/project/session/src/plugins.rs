@@ -384,9 +384,75 @@ pub struct Plugins {
     pub not_found: Vec<String>,
 }
 
+/// Live snapshot of a hosted Lemon Sampler's processed sample, used so Playlist/Arranger
+/// audio clip waveforms mirror Haze Sampler's preview (precomputed effects, cuts, fades,
+/// normalize, reverse, polarity, DC offset, stereo ops, and playback start offset).
+pub struct SamplerWaveformSnapshot {
+    pub stamp: (u64, u32),
+    pub sample: Option<Arc<engine::Sample>>,
+    pub file_frames: f64,
+    pub start_offset: f32,
+}
+
+type SamplerInlineState = (Arc<lemon_sampler::params::SamplerParams>, Arc<lemon_sampler::Shared>);
+
 type TickRowResult = (Option<String>, Option<(host::Menu, (i32, i32))>);
 
 impl Plugins {
+    fn sampler_inline(&self, row: usize) -> Option<&SamplerInlineState> {
+        if row >= FX_KEY {
+            return None;
+        }
+        let hosted = self.hosted.get(&row)?;
+        hosted.inline.as_ref()?.downcast_ref::<SamplerInlineState>()
+    }
+
+    /// True when any hosted Lemon Sampler is still rebuilding its processed waveform in the background.
+    pub fn has_pending_sampler_precompute(&self) -> bool {
+        self.hosted.iter().any(|(&row, hosted)| {
+            row < FX_KEY
+                && hosted
+                    .inline
+                    .as_ref()
+                    .and_then(|s| s.downcast_ref::<SamplerInlineState>())
+                    .is_some_and(|(params, shared)| shared.busy() || shared.stale(params))
+        })
+    }
+
+    /// Monotonic stamp `(shared.version(), start_offset_bits)` for a hosted Lemon Sampler channel.
+    /// Triggers background precomputation if the sampler's processed buffer is stale.
+    pub fn sampler_waveform_stamp(&self, row: usize) -> Option<(u64, u32)> {
+        use lemon_sampler::params::Live as _;
+        let (params, shared) = self.sampler_inline(row)?;
+        if shared.stale(params) {
+            shared.precompute_async(params);
+        }
+        Some((shared.version(), params.start_offset.live().to_bits()))
+    }
+
+    /// Non-blocking snapshot of a hosted Lemon Sampler's processed sample for UI paint paths.
+    pub fn sampler_waveform_snapshot(&self, row: usize) -> Option<SamplerWaveformSnapshot> {
+        use lemon_sampler::params::Live as _;
+        use std::sync::atomic::Ordering;
+        let (params, shared) = self.sampler_inline(row)?;
+        if shared.stale(params) {
+            shared.precompute_async(params);
+        }
+        let start_offset = params.start_offset.live();
+        let stamp = (shared.version(), start_offset.to_bits());
+        let guard = shared.processed.try_lock().ok()?;
+        let processed = guard.as_ref()?;
+        if processed.version != shared.raw_version.load(Ordering::Acquire) {
+            return None;
+        }
+        Some(SamplerWaveformSnapshot {
+            stamp,
+            sample: processed.sample.clone(),
+            file_frames: processed.file_frames,
+            start_offset,
+        })
+    }
+
     /// Build an editor undo snapshot on a detached instance, leaving the playing instance untouched.
     pub fn editor_state_with_values(&self, key: usize, base: &[u8], values: &BTreeMap<u32, f64>) -> Option<Vec<u8>> {
         let hosted = self.hosted.get(&key).filter(|h| h.linked)?;

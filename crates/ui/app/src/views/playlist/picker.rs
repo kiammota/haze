@@ -285,8 +285,12 @@ fn preview(ui: &mut Ui, s: &State, src: ClipSource, r: Rect, tall: bool, face: C
             }
         }
         (PickKind::Audio, ClipSource::Channel(ch)) if tall => {
-            let Some(path) = s.session.project.channel(ch).and_then(|c| c.sample_path.clone()) else { return };
-            let Some(w) = s.session.samples.display_wave(&s.session.settings, &path) else { return };
+            let Some(row) = s.session.project.channels.iter().position(|c| c.index == ch) else { return };
+            let Some(path) = s.session.project.channels[row].sample_path.clone() else { return };
+            let processed = s.session.samples.channel_wave(&s.session.plugins, ch, row, false).map(|cw| cw.wave);
+            let Some(w) = processed.or_else(|| s.session.samples.display_wave(&s.session.settings, &path)) else {
+                return;
+            };
             if w.peaks.is_empty() {
                 return;
             }

@@ -295,7 +295,16 @@ impl App {
                 self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
             }
         }
-        Self::damage_reversed_sample_waveforms(self, &reverse_channels);
+        let mut wave_channels = reverse_channels;
+        for row in self.state.session.samples.sync_sampler_waveforms(
+            &self.state.session.plugins,
+            &self.state.session.project.channels,
+        ) {
+            if !wave_channels.contains(&row) {
+                wave_channels.push(row);
+            }
+        }
+        Self::damage_reversed_sample_waveforms(self, &wave_channels);
         if let Some((key, index)) = moved {
             note(&mut self.state.tweaks, Tweak::Plugin { key, index });
             crate::auto_targets::tweaked(self);
@@ -313,6 +322,21 @@ impl App {
     }
 
     /// A channel's sample Reverse affects every clip sourced from it, not just the one whose editor changed.
+    /// Polls hosted Lemon Samplers on every UI tick so background precompute completions immediately
+    /// repaint affected Playlist clips and the Audio Clip Picker even when the mouse is idle.
+    pub(crate) fn sync_sampler_waveforms_tick(&mut self) {
+        let changed = self.state.session.samples.sync_sampler_waveforms(
+            &self.state.session.plugins,
+            &self.state.session.project.channels,
+        );
+        if !changed.is_empty() {
+            Self::damage_reversed_sample_waveforms(self, &changed);
+            if self.state.shown(crate::app::Win::Playlist) {
+                self.damage_win(crate::app::Win::Playlist);
+            }
+        }
+    }
+
     fn damage_reversed_sample_waveforms(app: &mut App, rows: &[usize]) {
         let Some(grid) = app.pl_grid() else { return };
         for rect in Self::reversed_sample_waveform_rects(&app.state, grid, rows) {

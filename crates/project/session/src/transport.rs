@@ -1039,6 +1039,13 @@ impl Transport {
         let _ = self.tx.send(Cmd::Play(Box::new(project.clone()), mode, start_tick, generation, starts));
     }
 
+    /// Hints whether the next idle `prepare_playback` should build Song mode before Pattern mode.
+    pub fn set_preferred_song_mode(&self, song: bool) {
+        if !self.playing() {
+            self.shared.song.store(song, Ordering::Release);
+        }
+    }
+
     /// The pattern a pattern playback plays, while it plays or is paused (`None`: stopped, or the song plays).
     pub fn pattern(&self) -> Option<u16> {
         let n = self.shared.pattern.load(Ordering::Relaxed);
@@ -1664,7 +1671,11 @@ impl Drop for Transport {
 pub fn host_library(factory: Option<PathBuf>) -> SampleLibrary {
     let mut library = SampleLibrary::new(factory);
     library.resample_stretches = true;
-    library.length_reader = Some(lemon_sampler::stream::length);
+    library.length_reader = Some(|path| {
+        lemon_sampler::stream::length(path)
+            .or_else(|| engine::sample::cached_length(path))
+            .or_else(|| engine::sample::length_from_header(path).map(|(frames, rate)| (frames as usize, rate)))
+    });
     library.loop_reader = Some(lemon_sampler::file_loops);
     library
 }
@@ -1862,37 +1873,57 @@ fn audio_thread(
     // OS_DEBUG: how far playback renders ahead of the device, every 2 s.
     let debug = std::env::var_os("OS_DEBUG").is_some();
     let mut logged = Instant::now();
+    let mut pending = std::collections::VecDeque::new();
     loop {
         if a.shared.shutdown.load(Ordering::Acquire) {
             return;
         }
         crate::device::pump();
-        let deadline = if debug || a.device.is_open() {
-            // An open device may owe driver messages, source retirement, input or error notifications.
-            Some(Instant::now() + Duration::from_millis(10))
-        } else {
-            [
-                a.open_asio.filter(|_| !a.closed && a.lost.is_none()).map(|(at, _)| at),
-                a.lost.as_ref().filter(|_| !a.closed).map(|device| device.next),
-                a.closing.map(|at| at + CLOSE_AFTER),
-                a.preview_until,
-                a.rewind_at,
-            ]
-            .into_iter()
-            .flatten()
-            .min()
-        };
-        let command = match deadline {
-            Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
-            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        };
-        if a.shared.shutdown.load(Ordering::Acquire) {
-            return;
+        if pending.is_empty() {
+            let deadline = if debug || a.device.is_open() {
+                // An open device may owe driver messages, source retirement, input or error notifications.
+                Some(Instant::now() + Duration::from_millis(10))
+            } else {
+                [
+                    a.open_asio.filter(|_| !a.closed && a.lost.is_none()).map(|(at, _)| at),
+                    a.lost.as_ref().filter(|_| !a.closed).map(|device| device.next),
+                    a.closing.map(|at| at + CLOSE_AFTER),
+                    a.preview_until,
+                    a.rewind_at,
+                ]
+                .into_iter()
+                .flatten()
+                .min()
+            };
+            let command = match deadline {
+                Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            if a.shared.shutdown.load(Ordering::Acquire) {
+                return;
+            }
+            match command {
+                Ok(cmd) => pending.push_back(cmd),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
         }
-        match command {
-            Ok(cmd) => a.command(cmd),
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return,
+        while let Ok(next) = rx.try_recv() {
+            pending.push_back(next);
+        }
+        if let Some(cmd) = pending.pop_front() {
+            match cmd {
+                // Multiple instrument/effect updates queued during project load all read the same
+                // latest `self.inst` slot; skip superseded ones so we do not rebuild graphs repeatedly.
+                Cmd::Instruments
+                    if pending.iter().any(|c| matches!(c, Cmd::Instruments | Cmd::Update)) => {}
+                // When Stop is immediately followed by Play (e.g. play_song_from), skip idle
+                // preparation so Play starts without an extra wasted graph build.
+                Cmd::Stop(ring) if pending.iter().any(|c| matches!(c, Cmd::Play(..))) => {
+                    a.stop(ring);
+                }
+                other => a.command(other),
+            }
         }
         a.after();
         if debug && logged.elapsed() >= Duration::from_secs(2) {
@@ -1934,6 +1965,9 @@ impl Audio {
                 break;
             }
             if !prepared.graphs.iter().any(|(m, _)| *m == mode) {
+                if mode == PlayMode::Song {
+                    self.prefetch.schedule(&project, 0.0, self.library.factory_dir.as_ref());
+                }
                 let graph = self.build(&project, mode, Kind::Song, At::default(), rate, pairs);
                 prepared.graphs.push((mode, graph));
             }
@@ -2171,7 +2205,15 @@ impl Audio {
     fn start(&mut self, project: Project, mode: PlayMode, generation: u64, at: At, carry: bool) -> Result<(), String> {
         let (rate, pairs) = self.stream().map(|s| (s.rate, s.pairs))?;
         let ready = if !at.paused && at.count_in == 0 {
-            self.prepared.as_mut().filter(|p| p.project == project).and_then(|p| {
+            self.prepared.as_mut().and_then(|p| {
+                if p.project != project {
+                    let mut candidate = p.project.clone();
+                    let edits = engine::live_edits(&mut candidate, &project)?;
+                    for (_, g) in &mut p.graphs {
+                        edits.iter().for_each(|&x| g.apply_edit(x));
+                    }
+                    p.project = candidate;
+                }
                 let i = p.graphs.iter().position(|(m, _)| *m == mode)?;
                 Some(p.graphs.swap_remove(i).1)
             })
@@ -2287,8 +2329,14 @@ impl Audio {
             }
             Cmd::Update => {
                 if let Some((rev, project)) = self.latest.lock().ok().and_then(|mut l| l.take()) {
-                    self.prepared = None;
                     self.applied_rev = rev;
+                    if matches!(self.role, Role::Idle)
+                        && self.live_project.as_ref() == Some(&project)
+                        && self.prepared.as_ref().is_some_and(|p| p.project == project)
+                    {
+                        return;
+                    }
+                    self.prepared = None;
                     if let Role::Song(p) | Role::Ringing(p, _) = &mut self.role {
                         p.project = project.clone();
                     }

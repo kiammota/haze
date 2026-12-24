@@ -154,6 +154,7 @@ impl App {
             project_save_status_until: None,
             project_save_next: None,
             restart_requested: false,
+            pending_native_dialog: None,
             hits: Vec::new(),
             keep: Keep::default(),
             live: Vec::new(),

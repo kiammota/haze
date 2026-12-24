@@ -75,6 +75,8 @@ pub struct Hazeum {
     preview: preview::PreviewRenderer,
     #[cfg(feature = "editor")]
     scope: Arc<scope::Scope>,
+    #[cfg(feature = "editor")]
+    host_held: [u16; 128],
     rate: f64,
 }
 
@@ -102,6 +104,8 @@ impl Default for Hazeum {
             preview: preview::PreviewRenderer::new(factor),
             #[cfg(feature = "editor")]
             scope,
+            #[cfg(feature = "editor")]
+            host_held: [0; 128],
             rate: 48000.0,
         };
         #[cfg(all(feature = "linked", feature = "editor"))]
@@ -204,6 +208,7 @@ impl Plugin for Hazeum {
         #[cfg(feature = "editor")]
         {
             self.preview.reset(self.params.oversampling());
+            self.host_held.fill(0);
             self.params.active_notes.clear();
         }
         self.effects = effects::Effects::new(self.rate, self.params.effects());
@@ -218,6 +223,7 @@ impl Plugin for Hazeum {
         #[cfg(feature = "editor")]
         {
             self.preview.reset(self.params.oversampling());
+            self.host_held.fill(0);
             self.params.active_notes.clear();
         }
         self.effects.reset(self.params.effects());
@@ -277,6 +283,8 @@ impl Plugin for Hazeum {
         if self.transport.stopped(playing) {
             // Some hosts stop the transport without sending note-offs. Handle
             // the edge before processing this block's live MIDI events.
+            #[cfg(feature = "editor")]
+            self.host_held.fill(0);
             self.sequence.stop(|action| {
                 sequencer::dispatch(&mut self.synth, &settings, action, |note| end(ctx, 0, note));
             });
@@ -300,12 +308,31 @@ impl Plugin for Hazeum {
             };
             match event {
                 NoteEvent::NoteOn { channel, note, voice_id, velocity, .. } => {
+                    #[cfg(feature = "editor")]
+                    {
+                        let slot = &mut self.host_held[usize::from(note & 127)];
+                        if velocity > 0.0 {
+                            *slot = slot.saturating_add(1);
+                        } else {
+                            *slot = slot.saturating_sub(1);
+                        }
+                    }
                     self.sequence.note_on(Note { channel, key: note, id: voice_id }, velocity, &mut apply);
                 }
                 NoteEvent::NoteOff { channel, note, voice_id, .. } => {
+                    #[cfg(feature = "editor")]
+                    {
+                        let slot = &mut self.host_held[usize::from(note & 127)];
+                        *slot = slot.saturating_sub(1);
+                    }
                     self.sequence.note_off(Note { channel, key: note, id: voice_id }, false, &mut apply);
                 }
                 NoteEvent::Choke { channel, note, voice_id, .. } => {
+                    #[cfg(feature = "editor")]
+                    {
+                        let slot = &mut self.host_held[usize::from(note & 127)];
+                        *slot = slot.saturating_sub(1);
+                    }
                     self.sequence.note_off(Note { channel, key: note, id: voice_id }, true, &mut apply);
                 }
                 NoteEvent::MidiPitchBend { channel, value, .. } => {
@@ -320,6 +347,8 @@ impl Plugin for Hazeum {
                     self.synth.poly_aftertouch(channel, note, pressure)
                 }
                 NoteEvent::MidiCC { channel, cc: cc @ (120 | 123), .. } => {
+                    #[cfg(feature = "editor")]
+                    self.host_held.fill(0);
                     self.synth.sustain(channel, false);
                     self.sequence.all_off(channel, cc == 120, &mut |action| {
                         sequencer::dispatch(&mut self.synth, &settings, action, |note| end(ctx, t as u32, note));
@@ -351,7 +380,13 @@ impl Plugin for Hazeum {
         process_effect_buses(&mut self.effects, (left, right), (direct_left, direct_right));
         #[cfg(feature = "editor")]
         {
-            self.params.active_notes.store(self.synth.active_note_mask());
+            let mut mask = 0u128;
+            for (key, &count) in self.host_held.iter().enumerate() {
+                if count > 0 {
+                    mask |= 1u128 << key;
+                }
+            }
+            self.params.active_notes.store(mask);
             if self.scope.active() {
                 self.scope.write(left, right);
             }

@@ -89,8 +89,7 @@ impl App {
         self.state.set_song_mode(true);
         // The initial values first (spec: ui/settings-choices.md "Advanced: Initialize controls automatically").
         crate::init::apply(&mut self.state.session);
-        let mut p = self.state.session.project.clone();
-        p.tempo = Some(self.state.tempo());
+        let p = crate::rack::play_project_in(&self.state.session);
         self.state.session.transport.stop();
         self.state.session.transport.set_loop(self.state.playlist.range);
         self.state.session.transport.play(&p, PlayMode::Song, f64::from(tick));

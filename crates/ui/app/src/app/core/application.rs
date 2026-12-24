@@ -14,6 +14,7 @@ pub struct App {
     pub(in crate::app) project_save_next: Option<crate::dialog::Next>,
     /// Set after the graphics restart confirmation; the shell exits and launches a new process.
     pub restart_requested: bool,
+    pub(crate) pending_native_dialog: Option<crate::dialog::PendingNativeDialog>,
     /// The dropout log's watch (`crate::dropout_log`), and whether the transport played at the last tick: a start is
     /// logged.
     #[cfg(target_os = "linux")]

@@ -125,7 +125,9 @@ impl Editor for View {
 
     fn animating(&self) -> bool {
         let audible = self.state.scope.audible();
+        let active = self.state.params.active_notes.snapshot();
         self.browser.search_pending()
+            || active != self.last_active_notes
             || (self.page == super::Page::Scope
                 && (audible != self.last_scope_audible
                     || (audible && self.scope_revision() != self.last_scope_revision)))
@@ -133,6 +135,7 @@ impl Editor for View {
     }
 
     fn revision(&self) -> u64 {
+        let active = self.state.params.active_notes.snapshot();
         self.vals.signature()
             ^ self.state.params.table.revision().rotate_left(17)
             ^ self.shape_signature().rotate_left(29)
@@ -141,6 +144,8 @@ impl Editor for View {
             ^ u64::from(self.import.as_ref().is_some_and(|j| j.done.load(std::sync::atomic::Ordering::Acquire)))
                 .rotate_left(59)
             ^ (self.events.len() as u64).rotate_left(41)
+            ^ (active as u64).rotate_left(31)
+            ^ ((active >> 64) as u64).rotate_left(47)
             ^ self.scope_revision()
     }
 }

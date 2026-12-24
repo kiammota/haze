@@ -725,6 +725,8 @@ pub fn tick(ses: &mut crate::session::Session, scanning: bool) -> Option<bool> {
     {
         ses.loading = None;
         ses.samples.wait = false;
+        ses.dirty = false;
+        let _ = ses.project.take_written();
         ses.sync_live();
         return Some(true);
     }
@@ -839,13 +841,15 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
         loading.sampler_cursor = cursor;
     }
     if added {
-        ses.transport.set_instruments(ses.plugins.instruments());
         ses.dirty = true;
         // A new instance starts without its reversed copy: an opened project's reversed clips need it before they
         // play (spec: ui/audio-clip-pitch-reverse.md "How it plays").
         if ses.project.arrangements.iter().flat_map(|arrangement| &arrangement.clips).any(|clip| clip.reversed()) {
             crate::clip_reverse::sync(ses);
         }
+    }
+    if (added && ses.loading.is_none()) || (done && ses.loading.is_some()) {
+        ses.transport.set_instruments(ses.plugins.instruments());
     }
     done
 }

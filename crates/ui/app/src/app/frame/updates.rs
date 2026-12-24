@@ -28,7 +28,10 @@ impl App {
     /// True when short-interval scheduling is needed for playback/animations or pending UI work.
     /// One-shot CPU panel deadlines are separate; without either, the loop rests in `ControlFlow::Wait`.
     pub fn needs_schedule(&self) -> bool {
-        self.animating() || crate::ui_events::has_pending_ui_events() || self.has_damage()
+        self.animating()
+            || crate::ui_events::has_pending_ui_events()
+            || self.has_damage()
+            || self.state.session.plugins.has_pending_sampler_precompute()
     }
 
     /// The next one-shot refresh needed to finish a time-based CPU panel update.

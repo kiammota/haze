@@ -122,7 +122,7 @@ impl State {
                 audition_marker(canvas, rect, false);
             }
             if index % WHITE.len() == 0 {
-                let label = format!("C{}", key / 12 - 1);
+                let label = format!("C{}", key / 12);
                 canvas.text_center(
                     Font::new(10).bold(),
                     Rect::new(rect.x, rect.bottom() - 16.0, rect.w, 14.0),

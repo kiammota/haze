@@ -122,6 +122,15 @@ pub fn held(path: &Path) -> bool {
     live().lock().is_ok_and(|map| map.get(path).is_some_and(|(w, _)| w.strong_count() > 0))
 }
 
+/// The length in frames and sample rate of `path` if its decode is already held in memory (`load_shared`),
+/// without decoding or opening the audio stream.
+pub fn cached_length(path: &Path) -> Option<(usize, u32)> {
+    let st = stamp(path)?;
+    let map = live().lock().ok()?;
+    let s = map.get(path).filter(|(_, version)| *version == st).and_then(|(w, _)| w.upgrade())?;
+    Some((s.frames(), s.rate))
+}
+
 /// `load`, shared: while any holder keeps a decoded file alive, loading the same unchanged file again returns that
 /// copy instead of decoding it again. Project loading decodes samples on worker threads this way so that the plugin
 /// instances made afterwards on the UI thread find them ready (spec: ui/project-loading.md).

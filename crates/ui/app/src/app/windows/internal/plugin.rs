@@ -476,6 +476,7 @@ impl crate::app::App {
             self.drag = Some(crate::app::Drag::InlinePlugin { row, last: self.mouse });
         }
         self.inline_acts(row, acts);
+        self.sync_sampler_waveforms_tick();
         if opens_overlay {
             self.invalidate();
         } else {

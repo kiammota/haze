@@ -363,6 +363,7 @@ impl Session {
             // Play already supplied the running graph and its live-note target. Sending it
             // again when a channel editor opens rebuilds that graph during sustained notes.
             if !self.transport.playing() {
+                self.transport.set_preferred_song_mode(self.song_mode());
                 self.transport.update(&crate::edit::rack::play_project_in(self));
             }
         }

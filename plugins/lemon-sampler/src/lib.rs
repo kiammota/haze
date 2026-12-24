@@ -744,6 +744,11 @@ impl Shared {
         queue_build(Box::new(move || s.run_precompute(&p)));
     }
 
+    /// True while a background precompute build is running or queued.
+    pub fn busy(&self) -> bool {
+        self.busy.load(Ordering::Acquire) || self.again.load(Ordering::Acquire)
+    }
+
     /// True when the processed sample is out of date for the current settings.
     pub fn stale(&self, params: &SamplerParams) -> bool {
         let version = self.raw_version.load(Ordering::Acquire);
@@ -1002,8 +1007,10 @@ impl Plugin for LemonSampler {
         } else if path.is_empty() && !self.shared.loaded_path().is_empty() {
             // A restored state without a sample (the host undid a load into an empty channel): nothing plays.
             self.shared.clear(&self.params);
-        } else {
+        } else if self.offline {
             self.shared.precompute(&self.params);
+        } else {
+            self.shared.precompute_async(&self.params);
         }
         if self.offline {
             self.shared.precompute_wait(&self.params);

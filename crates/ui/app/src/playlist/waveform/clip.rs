@@ -25,10 +25,12 @@ pub(crate) fn render_clip(
     let (c, g, s) = (clip, grid, session);
     let (ch, col) = (channel, colour);
     let (body_x, body_w) = extent;
-    let Some(channel) = s.project.channel(ch) else { return };
+    let Some(row) = s.project.channels.iter().position(|c| c.index == ch) else { return };
+    let channel = &s.project.channels[row];
     let Some(path) = channel.sample_path.as_deref() else { return };
-    let sample_reversed = channel.sound.fx.flags & model::SampleFx::REVERSE != 0;
-    let Some(wave) = s.samples.display_wave(&s.settings, path) else { return };
+    let want_tones = colours.is_some_and(|(w, _)| w.on());
+    let raw_wave = s.samples.display_wave(&s.settings, path);
+    let processed = s.samples.channel_wave(&s.plugins, ch, row, want_tones);
     let (w0, w1) = pl::window(s, c);
     let rev = c.reversed();
     let ppt = f64::from(g.ppt);
@@ -36,22 +38,48 @@ pub(crate) fn render_clip(
     if !ms_per_x.is_finite() || ms_per_x <= 0.0 || w1 <= w0 {
         return;
     }
-    let source = clip_source((w0, w1), wave.frames, wave.rate, rev, sample_reversed, ms_per_x, (body_x, body_w));
     let bounds = body.intersect(&g.grid);
-    let window =
-        if wave.pcm().is_none() && source.frames_per_x.abs() / f64::from(canvas.scale.max(1.0)) < wave.per as f64 {
-            canvas.paint_bounds().map(|paint| bounds.intersect(&paint)).filter(|visible| !visible.is_empty()).and_then(
-                |visible| {
-                    let a = source.frame(f64::from(visible.x));
-                    let b = source.frame(f64::from(visible.right()));
-                    let first = (a.min(b).floor() - 2.0).max(0.0) as usize;
-                    let end = (a.max(b).ceil() + 2.0).max(0.0) as usize;
-                    s.samples.display_window(&s.settings, path, first, end, wave.frames)
-                },
-            )
-        } else {
-            None
+    let (wave, source, window, tones) = if let Some(cw) = processed {
+        let raw_frames = raw_wave.as_ref().map_or(0.0, |w| w.frames as f64);
+        let raw_ms = raw_wave.as_ref().map(|w| w.secs() * 1000.0).filter(|&ms| ms > 0.0);
+        let stretched = raw_frames > 0.0 && cw.file_frames > 0.0 && (cw.file_frames - raw_frames).abs() > 1.0;
+        let frames_per_ms = match raw_ms {
+            Some(ms) if stretched => cw.file_frames / ms,
+            _ => f64::from(cw.wave.rate) / 1000.0,
         };
+        let source = clip_source_processed(
+            (w0, w1),
+            cw.wave.frames,
+            frames_per_ms,
+            rev,
+            cw.start_offset,
+            ms_per_x,
+            (body_x, body_w),
+        );
+        (cw.wave, source, None, if want_tones { cw.tones } else { None })
+    } else {
+        let Some(wave) = raw_wave else { return };
+        let sample_reversed = channel.sound.fx.flags & model::SampleFx::REVERSE != 0;
+        let source = clip_source((w0, w1), wave.frames, wave.rate, rev, sample_reversed, ms_per_x, (body_x, body_w));
+        let window =
+            if wave.pcm().is_none() && source.frames_per_x.abs() / f64::from(canvas.scale.max(1.0)) < wave.per as f64 {
+                canvas
+                    .paint_bounds()
+                    .map(|paint| bounds.intersect(&paint))
+                    .filter(|visible| !visible.is_empty())
+                    .and_then(|visible| {
+                        let a = source.frame(f64::from(visible.x));
+                        let b = source.frame(f64::from(visible.right()));
+                        let first = (a.min(b).floor() - 2.0).max(0.0) as usize;
+                        let end = (a.max(b).ceil() + 2.0).max(0.0) as usize;
+                        s.samples.display_window(&s.settings, path, first, end, wave.frames)
+                    })
+            } else {
+                None
+            };
+        let tones = want_tones.then(|| s.samples.display_tones(&s.settings, path)).flatten();
+        (wave, source, window, tones)
+    };
     let (clip_start, clip_end) = c.precise_range();
     let side = body_x - g.x64(clip_start);
     let fade_ms = pl::fade_ms_per_tick(s);
@@ -68,7 +96,6 @@ pub(crate) fn render_clip(
         }
         k
     };
-    let tones = colours.filter(|(w, _)| w.on()).and_then(|_| s.samples.display_tones(&s.settings, path));
     let pixel = 1.0 / f64::from(canvas.scale.max(1.0));
     let mut colour_at = |x: f64| {
         let (Some((waves, dim)), Some(tones)) = (colours, tones.as_ref()) else { return col };
@@ -99,6 +126,32 @@ fn clip_source(
         x0,
         x1: x0 + width.min((w1 - w0) / ms_per_x),
         frame0: first_ms * frames_per_ms,
+        frames_per_x: direction * ms_per_x * frames_per_ms,
+    }
+}
+
+fn clip_source_processed(
+    window: (f64, f64),
+    frames: usize,
+    frames_per_ms: f64,
+    clip_reversed: bool,
+    start_offset: f32,
+    ms_per_x: f64,
+    extent: (f64, f64),
+) -> Source {
+    let (w0, w1) = window;
+    let (x0, width) = extent;
+    let offset_frames = f64::from(start_offset.clamp(0.0, 1.0)) * frames as f64;
+    let frame0 = if clip_reversed {
+        w1 * frames_per_ms - offset_frames
+    } else {
+        offset_frames + w0 * frames_per_ms
+    };
+    let direction = if clip_reversed { -1.0 } else { 1.0 };
+    Source {
+        x0,
+        x1: x0 + width.min((w1 - w0) / ms_per_x),
+        frame0,
         frames_per_x: direction * ms_per_x * frames_per_ms,
     }
 }

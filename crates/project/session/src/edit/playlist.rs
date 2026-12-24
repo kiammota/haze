@@ -984,6 +984,16 @@ pub fn plugin_cpu(s: &crate::session::Session, key: usize) -> Option<model::Plug
 /// them: the session's, since what a clip's length is follows from them (`source_len`).
 mod display;
 
+/// Cached processed waveform + optional tones for a hosted Lemon Sampler channel.
+#[derive(Debug, Clone)]
+pub struct ChannelWave {
+    pub stamp: (u64, u32),
+    pub wave: Rc<Wave>,
+    pub file_frames: f64,
+    pub start_offset: f32,
+    pub tones: Option<Rc<dsp::tone::Tones>>,
+}
+
 #[derive(Debug, Default)]
 pub struct Samples {
     /// Background work and bounded PCM retention for drawing.
@@ -992,6 +1002,10 @@ pub struct Samples {
     pub waves: RefCell<HashMap<String, Option<Rc<Wave>>>>,
     /// Tones of the same samples for colourful waveforms, analysed when first needed (`tones`).
     pub tones: RefCell<HashMap<String, Option<Rc<dsp::tone::Tones>>>>,
+    /// Per-channel processed waveforms from hosted Lemon Samplers, keyed by channel `index`.
+    channel_waves: RefCell<HashMap<u16, ChannelWave>>,
+    /// Last observed sampler waveform stamp per channel `index` for live playlist redraws.
+    channel_stamps: RefCell<HashMap<u16, (u64, u32)>>,
     /// A project is loading and its files decode off the UI thread: waveforms wait (spec: ui/project-loading.md).
     pub wait: bool,
 }
@@ -1077,6 +1091,82 @@ impl Samples {
             }
         }
         self.display.borrow_mut().invalidate_paths(keys);
+    }
+
+    /// Returns the live processed waveform for a hosted Lemon Sampler channel, built once per
+    /// processed-sample stamp and sharing the sampler's own `Arc<engine::Sample>` PCM weakly.
+    pub fn channel_wave(
+        &self,
+        plugins: &crate::plugins::Plugins,
+        channel: u16,
+        row: usize,
+        need_tones: bool,
+    ) -> Option<ChannelWave> {
+        let Some(snap) = plugins.sampler_waveform_snapshot(row) else {
+            if plugins.sampler_waveform_stamp(row).is_some() {
+                // Keep showing the previous processed wave while the sampler's lock is briefly busy.
+                return self.channel_waves.borrow().get(&channel).cloned();
+            }
+            self.channel_waves.borrow_mut().remove(&channel);
+            return None;
+        };
+        let Some(sample) = snap.sample else {
+            // Streaming raw audio directly from disk with no precomputed modifications.
+            self.channel_waves.borrow_mut().remove(&channel);
+            return None;
+        };
+        {
+            let mut cache = self.channel_waves.borrow_mut();
+            if let Some(entry) = cache.get_mut(&channel)
+                && entry.stamp == snap.stamp
+            {
+                if need_tones && entry.tones.is_none() && !sample.left.is_empty() {
+                    entry.tones =
+                        Some(Rc::new(dsp::tone::Tones::analyse_stereo(&sample.left, &sample.right, sample.rate)));
+                }
+                return Some(entry.clone());
+            }
+        }
+        let wave = Rc::new(Wave::from_shared_sample(&sample));
+        let tones = (need_tones && !sample.left.is_empty())
+            .then(|| Rc::new(dsp::tone::Tones::analyse_stereo(&sample.left, &sample.right, sample.rate)));
+        let entry = ChannelWave {
+            stamp: snap.stamp,
+            wave,
+            file_frames: snap.file_frames,
+            start_offset: snap.start_offset,
+            tones,
+        };
+        self.channel_waves.borrow_mut().insert(channel, entry.clone());
+        Some(entry)
+    }
+
+    /// Polls every hosted Lemon Sampler's waveform stamp and returns the channel rows whose
+    /// processed waveform changed since the last tick, invalidating their cached entries.
+    pub fn sync_sampler_waveforms(
+        &self,
+        plugins: &crate::plugins::Plugins,
+        channels: &[model::Channel],
+    ) -> Vec<usize> {
+        let mut changed = Vec::new();
+        let mut stamps = self.channel_stamps.borrow_mut();
+        let mut cache = self.channel_waves.borrow_mut();
+        let mut alive = std::collections::HashSet::with_capacity(channels.len());
+        for (row, ch) in channels.iter().enumerate() {
+            alive.insert(ch.index);
+            if let Some(stamp) = plugins.sampler_waveform_stamp(row) {
+                if stamps.insert(ch.index, stamp) != Some(stamp) {
+                    cache.remove(&ch.index);
+                    changed.push(row);
+                }
+            } else if stamps.remove(&ch.index).is_some() {
+                cache.remove(&ch.index);
+                changed.push(row);
+            }
+        }
+        stamps.retain(|idx, _| alive.contains(idx));
+        cache.retain(|idx, _| alive.contains(idx));
+        changed
     }
 }
 

@@ -18,33 +18,87 @@ use crate::keys::{Key, NamedKey};
 use crate::app::{App, Drag};
 use crate::filedlg::{FileDlg, Focus, Outcome, SortBy, ROW_H};
 
-#[cfg(not(any(test, feature = "test-util")))]
-fn native_file_dialog_available() -> bool {
-    // On Linux/Wayland (e.g. Hyprland), synchronous rfd/portal dialogs spawn an external OS window
-    // and block winit's event loop, triggering compositor "not responding" warnings. Always use
-    // Haze's built-in non-blocking in-window FileDlg on Linux so Haze owns every dialog.
-    cfg!(windows) || cfg!(target_os = "macos")
+/// Tracks a non-blocking OS native file dialog running on a worker thread (Linux/Wayland).
+pub struct PendingNativeDialog {
+    #[cfg(all(target_os = "linux", not(any(test, feature = "test-util"))))]
+    rx: std::sync::mpsc::Receiver<(Option<PathBuf>, std::time::Duration)>,
+    #[cfg(all(target_os = "linux", not(any(test, feature = "test-util"))))]
+    dlg: Box<FileDlg>,
+}
+
+#[cfg(all(target_os = "linux", not(any(test, feature = "test-util"))))]
+fn xdg_portal_installed() -> bool {
+    let has_bus = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some()
+        || std::env::var_os("XDG_RUNTIME_DIR").is_some_and(|d| std::path::PathBuf::from(d).join("bus").exists());
+    if !has_bus {
+        return false;
+    }
+    let data_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    data_dirs
+        .split(':')
+        .filter(|d| !d.is_empty())
+        .map(std::path::PathBuf::from)
+        .chain(std::iter::once(std::path::PathBuf::from("/run/current-system/sw/share")))
+        .any(|dir| dir.join("dbus-1/services/org.freedesktop.portal.Desktop.service").exists())
 }
 
 #[cfg(not(any(test, feature = "test-util")))]
-fn native_file_dialog(dlg: &FileDlg) -> Option<std::path::PathBuf> {
-    let mut dialog = rfd::FileDialog::new().set_title(&dlg.title);
-    if let Some(directory) = dlg.native_directory() {
-        dialog = dialog.set_directory(directory);
+fn native_file_dialog_available() -> bool {
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        true
     }
-    if let Some(name) = dlg.native_initial_name() {
-        dialog = dialog.set_file_name(name);
+    #[cfg(target_os = "linux")]
+    {
+        (std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some())
+            && xdg_portal_installed()
     }
-    for filter in &dlg.filters {
-        let extensions: Vec<&str> = filter.exts.iter().map(String::as_str).collect();
-        if !extensions.is_empty() {
-            dialog = dialog.add_filter(&filter.name, &extensions);
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+    {
+        false
+    }
+}
+
+#[cfg(not(any(test, feature = "test-util")))]
+struct NativeDialogRequest {
+    title: String,
+    directory: Option<PathBuf>,
+    initial_name: Option<String>,
+    filters: Vec<(String, Vec<String>)>,
+    mode: crate::filedlg::Mode,
+}
+
+#[cfg(not(any(test, feature = "test-util")))]
+impl NativeDialogRequest {
+    fn from_dlg(dlg: &FileDlg) -> Self {
+        Self {
+            title: dlg.title.clone(),
+            directory: dlg.native_directory().map(std::path::Path::to_path_buf),
+            initial_name: dlg.native_initial_name().map(str::to_owned),
+            filters: dlg.filters.iter().map(|f| (f.name.clone(), f.exts.clone())).collect(),
+            mode: dlg.mode,
         }
     }
-    match dlg.mode {
-        crate::filedlg::Mode::Open => dialog.pick_file(),
-        crate::filedlg::Mode::Save => dialog.save_file(),
-        crate::filedlg::Mode::Folder => dialog.pick_folder(),
+
+    fn run(self) -> Option<PathBuf> {
+        let mut dialog = rfd::FileDialog::new().set_title(&self.title);
+        if let Some(directory) = self.directory {
+            dialog = dialog.set_directory(directory);
+        }
+        if let Some(name) = self.initial_name {
+            dialog = dialog.set_file_name(name);
+        }
+        for (name, exts) in &self.filters {
+            let extensions: Vec<&str> = exts.iter().map(String::as_str).collect();
+            if !extensions.is_empty() {
+                dialog = dialog.add_filter(name, &extensions);
+            }
+        }
+        match self.mode {
+            crate::filedlg::Mode::Open => dialog.pick_file(),
+            crate::filedlg::Mode::Save => dialog.save_file(),
+            crate::filedlg::Mode::Folder => dialog.pick_folder(),
+        }
     }
 }
 
@@ -518,23 +572,90 @@ impl App {
     }
 
     /// Shows a file dialog; its answer goes to its `then`.
+    /// Prefers the OS native file explorer when available, falling back to Haze's built-in `FileDlg`.
     pub fn file_dialog(&mut self, dlg: FileDlg) {
         #[cfg(any(test, feature = "test-util"))]
         if !fake::is_live() {
             let answer = fake::take(dlg.mode == crate::filedlg::Mode::Save);
             return self.dialog_done(dlg.then, Reply::File(answer));
         }
-        #[cfg(not(any(test, feature = "test-util")))]
+        #[cfg(all(target_os = "linux", not(any(test, feature = "test-util"))))]
         if native_file_dialog_available() {
-            let answer = native_file_dialog(&dlg).filter(|p| match dlg.mode {
+            if self.pending_native_dialog.is_some() {
+                return;
+            }
+            let req = NativeDialogRequest::from_dlg(&dlg);
+            let (tx, rx) = std::sync::mpsc::channel();
+            if std::thread::Builder::new()
+                .name("haze-file-dialog".into())
+                .spawn(move || {
+                    let started = std::time::Instant::now();
+                    let answer = req.run();
+                    let _ = tx.send((answer, started.elapsed()));
+                })
+                .is_ok()
+            {
+                self.pending_native_dialog = Some(PendingNativeDialog { rx, dlg: Box::new(dlg) });
+                return;
+            }
+        }
+        #[cfg(all(not(target_os = "linux"), not(any(test, feature = "test-util"))))]
+        if native_file_dialog_available() {
+            let answer = NativeDialogRequest::from_dlg(&dlg).run().filter(|p| match dlg.mode {
                 crate::filedlg::Mode::Open => p.is_file(),
                 crate::filedlg::Mode::Folder => p.is_dir(),
                 crate::filedlg::Mode::Save => true,
             });
+            if let Some(ref p) = answer {
+                dlg.remember(p);
+            }
             return self.dialog_done(dlg.then, Reply::File(answer));
         }
         self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
         self.modal_changed();
+    }
+
+    /// Polls any non-blocking native OS file dialog (Linux) and falls back to Haze's built-in
+    /// `FileDlg` if the system portal fails to open.
+    pub fn dialog_tick(&mut self) {
+        #[cfg(all(target_os = "linux", not(any(test, feature = "test-util"))))]
+        {
+            use std::sync::mpsc::TryRecvError;
+            let result = match self.pending_native_dialog.as_ref() {
+                Some(pending) => match pending.rx.try_recv() {
+                    Ok(v) => Some(Ok(v)),
+                    Err(TryRecvError::Empty) => None,
+                    Err(TryRecvError::Disconnected) => Some(Err(())),
+                },
+                None => None,
+            };
+            let Some(result) = result else { return };
+            let Some(pending) = self.pending_native_dialog.take() else { return };
+            let dlg = *pending.dlg;
+            match result {
+                Ok((None, elapsed)) if elapsed < std::time::Duration::from_millis(80) => {
+                    // System portal returned immediately without showing a dialog: fall back to Haze's own FileDlg.
+                    self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
+                    self.modal_changed();
+                }
+                Err(()) => {
+                    self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
+                    self.modal_changed();
+                }
+                Ok((raw, _)) => {
+                    let answer = raw.filter(|p| match dlg.mode {
+                        crate::filedlg::Mode::Open => p.is_file(),
+                        crate::filedlg::Mode::Folder => p.is_dir(),
+                        crate::filedlg::Mode::Save => true,
+                    });
+                    if let Some(ref p) = answer {
+                        dlg.remember(p);
+                    }
+                    self.dialog_done(dlg.then, Reply::File(answer));
+                    self.invalidate();
+                }
+            }
+        }
     }
 
     /// Closes the top dialog with `reply` and carries out what waited for it.

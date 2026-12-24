@@ -5,8 +5,8 @@ use std::rc::{Rc, Weak};
 use super::peaks::{Peak, Source};
 use super::{columns, Wave};
 
-const MAX_ENTRIES: usize = 32;
-const MAX_BYTES: usize = 2 * 1024 * 1024;
+const MAX_ENTRIES: usize = 256;
+const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 struct Entry {
     wave: Weak<Wave>,
@@ -33,9 +33,21 @@ impl Cache {
         let peaks: Rc<[Peak]> = columns::sample(wave, source, left, right, scale).into();
         let size = std::mem::size_of_val(&*peaks);
         if size <= MAX_BYTES {
-            while self.entries.len() >= MAX_ENTRIES || self.bytes + size > MAX_BYTES {
-                let old = self.entries.pop_back().unwrap();
-                self.bytes -= std::mem::size_of_val(&*old.peaks);
+            if self.entries.len() >= MAX_ENTRIES || self.bytes + size > MAX_BYTES {
+                let bytes = &mut self.bytes;
+                self.entries.retain(|e| {
+                    if e.wave.strong_count() > 0 {
+                        true
+                    } else {
+                        *bytes = bytes.saturating_sub(std::mem::size_of_val(&*e.peaks));
+                        false
+                    }
+                });
+            }
+            while (self.entries.len() >= MAX_ENTRIES || self.bytes + size > MAX_BYTES)
+                && let Some(old) = self.entries.pop_back()
+            {
+                self.bytes = self.bytes.saturating_sub(std::mem::size_of_val(&*old.peaks));
             }
             self.bytes += size;
             self.entries.push_front(Entry { wave: weak, key, peaks: Rc::clone(&peaks) });
