@@ -222,7 +222,8 @@ impl State {
         for (i, kind) in order.into_iter().enumerate() {
             let r = Self::slot_rect(i, b);
             let selected = self.slot == i;
-            c.fill_rrect(r, 5.0, if selected { t.accent_dim } else { t.sunken_dark });
+            c.fill_rrect(r, 2.0, if selected { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
+            c.stroke_rrect(r, 2.0, 1.0, if selected { t.accent } else { t.text.with_alpha(26) });
             let mix_id = knobs(kind)[0].0;
             let active = vals.plain(mix_id) > 0.0001;
             c.fill_rrect(Rect::new(r.x + 8.0, r.cy() - 3.0, 6.0, 6.0), 3.0, if active { t.accent } else { t.text_dim });
@@ -232,7 +233,8 @@ impl State {
             let i = effects::COUNT + j;
             let r = Self::slot_rect(i, b);
             let selected = self.slot == i;
-            c.fill_rrect(r, 5.0, if selected { t.accent_dim } else { t.sunken_dark });
+            c.fill_rrect(r, 2.0, if selected { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
+            c.stroke_rrect(r, 2.0, 1.0, if selected { t.accent } else { t.text.with_alpha(26) });
             let mix_id = ext_knobs(kind)[0].0;
             let active = vals.plain(mix_id) > 0.0001;
             c.fill_rrect(Rect::new(r.x + 8.0, r.cy() - 3.0, 6.0, 6.0), 3.0, if active { t.accent } else { t.text_dim });

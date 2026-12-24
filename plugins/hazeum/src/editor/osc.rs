@@ -200,7 +200,7 @@ impl OscUi {
 
     /// The waveform view owns the entire area returned here.
     pub(super) fn wave_bounds(&self, bounds: Rect) -> Rect {
-        Rect::new(bounds.x, bounds.y + 42.0, bounds.w, 196.0)
+        Rect::new(bounds.x, bounds.y + 38.0, bounds.w, 240.0)
     }
 
     pub(super) fn click(&mut self, x: f32, y: f32, bounds: Rect) -> bool {
@@ -214,20 +214,29 @@ impl OscUi {
     }
 
     pub(super) fn controls(&self, bounds: Rect, vals: &Vals) -> Vec<Control> {
-        let w = bounds.w / 4.0;
-        let top = bounds.y + 275.0;
-        let h = (bounds.bottom() - top) / 4.0;
-        self.specs()
+        let specs: Vec<Spec> = self
+            .specs()
             .iter()
             .copied()
             .filter(|spec| {
                 !(self.follows_a(vals) && matches!(spec.id, "ob_pos" | "oc_pos"))
                     && !(self.follows_table_a(vals) && matches!(spec.id, "ob_table" | "oc_table"))
             })
+            .collect();
+        let cols = specs.len().div_ceil(2).max(1);
+        let pad = 6.0;
+        let inner_x = bounds.x + pad;
+        let inner_w = bounds.w - pad * 2.0;
+        let top = bounds.y + 314.0;
+        let inner_h = (bounds.bottom() - top - pad).max(40.0);
+        let w = inner_w / cols as f32;
+        let h = inner_h / 2.0;
+        specs
+            .into_iter()
             .enumerate()
             .map(|(i, spec)| {
                 let rect =
-                    Rect::new(bounds.x + (i % 4) as f32 * w + 2.0, top + (i / 4) as f32 * h + 3.0, w - 4.0, h - 6.0);
+                    Rect::new(inner_x + (i % cols) as f32 * w + 2.0, top + (i / cols) as f32 * h + 2.0, w - 4.0, h - 4.0);
                 spec.control(rect)
             })
             .collect()
@@ -235,21 +244,32 @@ impl OscUi {
 
     /// Draws the tabs and section heading. The waveform and controls are painted separately.
     pub(super) fn paint(&self, c: &mut Canvas, t: &Palette, vals: &Vals, bounds: Rect) {
-        let font = Font::new(12).bold();
-        for (i, name) in ["Oscillator A", "Oscillator B", "Oscillator C"].iter().enumerate() {
+        let font = Font::new(11).bold();
+        for (i, name) in ["OSCILLATOR A", "OSCILLATOR B", "OSCILLATOR C"].iter().enumerate() {
             let r = Self::tab(bounds, i);
-            c.fill_rrect(r, 5.0, if i == self.selected { t.accent_dim } else { t.window_body });
-            c.text_center(font, r, if i == self.selected { t.text } else { t.text_dim }, name);
+            let active = i == self.selected;
+            c.fill_rrect(r, 2.0, if active { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
+            c.stroke_rrect(r, 2.0, 1.0, if active { t.text.with_alpha(44) } else { t.text.with_alpha(24) });
+            if active {
+                c.fill_rect(Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5), t.accent);
+            }
+            c.text_center(font, r, if active { t.text } else { t.text_dim }, name);
         }
-        c.text(Font::new(10).bold(), bounds.x + 2.0, bounds.y + 249.0, t.text_dim, "OSCILLATOR CONTROLS");
+        let panel = Rect::new(bounds.x, bounds.y + 286.0, bounds.w, bounds.bottom() - (bounds.y + 286.0));
+        c.fill_rrect(panel, 2.0, t.sunken_dark.mix(t.window_body, 0.42));
+        c.fill_rect(Rect::new(panel.x + 1.0, panel.y + 1.0, panel.w - 2.0, 24.0), t.sunken_dark.mix(t.window_body, 0.22));
+        c.fill_rect(Rect::new(panel.x + 1.0, panel.y + 1.0, 3.0, 24.0), t.accent);
+        c.line(panel.x + 1.0, panel.y + 25.0, panel.right() - 1.0, panel.y + 25.0, 1.0, t.text.with_alpha(26));
+        c.stroke_rrect(panel, 2.0, 1.0, t.text.with_alpha(34));
+        c.text(Font::new(10).bold(), panel.x + 10.0, panel.y + 7.0, t.text, "OSCILLATOR CONTROLS");
         if self.follows_a(vals) || self.follows_table_a(vals) {
             let note = match (self.follows_a(vals), self.follows_table_a(vals)) {
-                (true, true) => "Table and position follow A",
+                (true, true) => "Table & position follow A",
                 (true, false) => "Frame position follows A",
                 (false, true) => "Wavetable follows A",
                 (false, false) => unreachable!(),
             };
-            c.text(Font::new(10), bounds.x + 190.0, bounds.y + 249.0, t.text_dim, note);
+            c.text(Font::new(10), panel.x + 184.0, panel.y + 7.0, t.accent, note);
         }
     }
 }

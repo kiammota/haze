@@ -864,6 +864,7 @@ impl Frame {
         if !self.state.borrow().detached {
             let _ = self.conn.c.configure_window(self.win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
         }
+        self.conn.keyboard.focus_changed();
         self.state.borrow_mut().events.push(FrameEvent::Raise);
         clap::wake();
     }
@@ -1239,6 +1240,7 @@ pub fn pump() {
                     conn.c.get_property(false, conn.root, conn.atoms._NET_ACTIVE_WINDOW, AtomEnum::WINDOW, 0, 1);
                 let id = active.ok().and_then(|r| r.reply().ok()).and_then(|r| r.value32().and_then(|mut v| v.next()));
                 conn.frame_active.set(id.is_some_and(|id| conn.frames.borrow().contains_key(&id)));
+                conn.keyboard.focus_changed();
                 keep_above(&conn);
             }
             continue;

@@ -201,7 +201,12 @@ impl SourcePage {
         let font = Font::new(12).bold();
         for (i, label) in ["Oscillator A", "Oscillator B", "Oscillator C"].into_iter().enumerate() {
             let rect = Self::tab(i);
-            c.fill_rrect(rect, 5.0, if i == self.oscillator { t.accent_dim } else { t.window_body });
+            let active = i == self.oscillator;
+            c.fill_rrect(rect, 2.0, if active { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
+            c.stroke_rrect(rect, 2.0, 1.0, if active { t.text.with_alpha(44) } else { t.text.with_alpha(24) });
+            if active {
+                c.fill_rect(Rect::new(rect.x + 1.0, rect.bottom() - 2.5, rect.w - 2.0, 2.5), t.accent);
+            }
             c.text_center(font, rect, t.text, label);
         }
         let mode = self.mode(vals);

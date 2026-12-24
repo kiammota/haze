@@ -147,15 +147,17 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
         if !vals.ptrs.contains_key(control.id) {
             continue;
         }
-        c.fill_rrect(r.inset(2.0), 6.0, t.sunken_dark.mix(t.window_body, 0.36));
-        c.stroke_rrect(r.inset(2.0), 6.0, 1.0, t.text.with_alpha(18));
+        let cell = r.inset(1.5);
+        c.fill_rrect(cell, 2.0, t.sunken_dark.mix(t.window_body, 0.30));
+        c.stroke_rrect(cell, 2.0, 1.0, t.text.with_alpha(24));
         match control.kind {
             ControlKind::Knob => {
-                let radius = (r.h * 0.22).min(r.w * 0.24).clamp(11.0, 23.0);
+                let radius = (r.h * 0.21).min(r.w * 0.24).clamp(11.0, 22.0);
                 let norm = vals.norm(control.id);
                 let cx = r.cx();
-                let cy = r.y + radius + 5.0;
-                c.fill_circle(cx, cy, radius + 2.0, t.sunken_dark.with_alpha(200));
+                let cy = r.y + radius + 8.0;
+                c.fill_circle(cx, cy, radius + 2.5, t.sunken_dark);
+                c.stroke_circle(cx, cy, radius + 2.5, 1.0, t.text.with_alpha(28));
                 ui::kit::eq::arc_knob(
                     c,
                     cx,
@@ -169,44 +171,49 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
                 if mod_depth.abs() > 0.005 {
                     let bar_w = (r.w - 14.0).max(8.0);
                     let bar_x = r.x + 7.0;
-                    let bar_y = r.y + 3.0;
-                    c.fill_rrect(Rect::new(bar_x, bar_y, bar_w, 3.0), 1.5, t.window_body);
+                    let bar_y = r.y + 4.0;
+                    c.fill_rect(Rect::new(bar_x, bar_y, bar_w, 2.5), t.sunken_dark);
                     let start = (norm * bar_w).clamp(0.0, bar_w);
                     let end = ((norm + mod_depth).clamp(0.0, 1.0) * bar_w).clamp(0.0, bar_w);
                     let (lo, hi) = if start <= end { (start, end) } else { (end, start) };
                     let color = if mod_depth >= 0.0 { t.accent } else { t.text_dim };
-                    c.fill_rrect(Rect::new(bar_x + lo, bar_y, (hi - lo).max(2.0), 3.0), 1.5, color);
-                    c.fill_rrect(Rect::new(bar_x + start - 1.0, bar_y - 0.5, 2.0, 4.0), 1.0, t.text);
+                    c.fill_rect(Rect::new(bar_x + lo, bar_y, (hi - lo).max(2.0), 2.5), color);
+                    c.fill_rect(Rect::new(bar_x + start - 1.0, bar_y - 0.5, 2.0, 3.5), t.text);
                 }
-                c.text_center(label, Rect::new(r.x, r.bottom() - 34.0, r.w, 15.0), t.text, control.label);
-                c.text_center(
-                    value,
-                    Rect::new(r.x, r.bottom() - 18.0, r.w, 14.0),
-                    t.text_dim,
-                    &value_text(vals, control.id),
-                );
+                c.text_center(label, Rect::new(r.x + 3.0, r.bottom() - 36.0, r.w - 6.0, 14.0), t.text, control.label);
+                let readout = Rect::new(r.x + 8.0, r.bottom() - 20.0, (r.w - 16.0).max(24.0), 15.0);
+                c.fill_rrect(readout, 1.5, t.sunken_dark);
+                c.stroke_rrect(readout, 1.5, 1.0, t.text.with_alpha(20));
+                c.text_center(value, readout, t.text_dim, &value_text(vals, control.id));
             }
             ControlKind::Choice(labels) => {
-                let button = Rect::new(r.x + 5.0, r.y + 6.0, r.w - 10.0, (r.h - 28.0).min(30.0));
-                c.fill_rrect(button, 5.0, t.sunken_dark);
-                c.stroke_rrect(button, 5.0, 1.0, t.text.with_alpha(32));
+                let button = Rect::new(r.x + 6.0, r.y + 8.0, r.w - 12.0, (r.h - 32.0).clamp(22.0, 30.0));
+                c.fill_rrect(button, 2.0, t.sunken_dark);
+                c.stroke_rrect(button, 2.0, 1.0, t.text.with_alpha(38));
                 let index = vals.plain(control.id).round().max(0.0) as usize;
                 let text = labels.get(index).copied().unwrap_or("—");
                 c.text_center(label, button, t.text, text);
-                c.text_center(value, Rect::new(r.x, r.bottom() - 19.0, r.w, 15.0), t.text_dim, control.label);
+                c.text_center(value, Rect::new(r.x + 3.0, r.bottom() - 20.0, r.w - 6.0, 15.0), t.text_dim, control.label);
             }
             ControlKind::Toggle => {
                 let on = vals.norm(control.id) >= 0.5;
-                let button = Rect::new(r.x + 5.0, r.y + 6.0, r.w - 10.0, (r.h - 28.0).min(30.0));
-                c.fill_rrect(button, 5.0, if on { t.accent.with_alpha(38) } else { t.sunken_dark });
+                let button = Rect::new(r.x + 6.0, r.y + 8.0, r.w - 12.0, (r.h - 32.0).clamp(22.0, 30.0));
+                c.fill_rrect(button, 2.0, if on { t.accent.with_alpha(30) } else { t.sunken_dark });
                 c.stroke_rrect(
                     button,
-                    5.0,
+                    2.0,
                     1.0,
-                    if on { t.accent.with_alpha(180) } else { t.text.with_alpha(26) },
+                    if on { t.accent } else { t.text.with_alpha(32) },
                 );
-                c.text_center(label, button, if on { t.text } else { t.text_dim }, if on { "On" } else { "Off" });
-                c.text_center(value, Rect::new(r.x, r.bottom() - 19.0, r.w, 15.0), t.text_dim, control.label);
+                let led = Rect::new(button.x + 6.0, button.cy() - 3.0, 6.0, 6.0);
+                c.fill_rect(led, if on { t.accent } else { t.text_dim.with_alpha(90) });
+                c.text_center(
+                    label,
+                    Rect::new(button.x + 10.0, button.y, button.w - 10.0, button.h),
+                    if on { t.text } else { t.text_dim },
+                    if on { "ON" } else { "OFF" },
+                );
+                c.text_center(value, Rect::new(r.x + 3.0, r.bottom() - 20.0, r.w - 6.0, 15.0), t.text_dim, control.label);
             }
         }
     }
@@ -1854,42 +1861,44 @@ impl View {
         self.poll_import();
         self.vals.expire();
         c.begin_frame(None);
-        let chassis = t.sunken_dark.mix(t.window_body, 0.34);
+        let chassis = t.sunken_dark.mix(t.window_body, 0.24);
         c.clear(chassis);
-        // Sleek dark top bar surface with hairline divider.
-        c.fill_rect(Rect::new(0.0, 0.0, SIZE.0 as f32, 46.0), t.sunken_dark.mix(t.window_body, 0.52));
-        c.line(0.0, 46.0, SIZE.0 as f32, 46.0, 1.0, t.text.with_alpha(20));
-        c.fill_rrect(Rect::new(18.0, 13.0, 3.5, 22.0), 1.75, t.accent);
-        c.text(Font::condensed(28, 0).bold(), 28.0, 8.0, t.text, "HAZEUM");
-        c.text(Font::new(10).bold(), 896.0, 16.0, t.text_dim, "WAVETABLE SYNTH");
+        // Rigid dark hardware header plate with crisp 1px metallic divider.
+        c.fill_rect(Rect::new(0.0, 0.0, SIZE.0 as f32, 44.0), t.sunken_dark.mix(t.window_body, 0.44));
+        c.line(0.0, 44.0, SIZE.0 as f32, 44.0, 1.0, t.text.with_alpha(28));
+        c.fill_rect(Rect::new(18.0, 12.0, 3.0, 20.0), t.accent);
+        c.text(Font::condensed(26, 0).bold(), 27.0, 8.0, t.text, "HAZEUM");
+        c.text(Font::new(10).bold(), 902.0, 16.0, t.text_dim, "WAVETABLE SYNTH");
         let small = Font::new(11).bold();
         for (rect, label, active) in [
             (Self::preset_prev(), "‹".to_owned(), false),
             (Self::preset_bar(), self.preset_caption(), self.page == Page::Browser),
             (Self::preset_next(), "›".to_owned(), false),
-            (Self::browser_button(), "Browser".to_owned(), self.page == Page::Browser),
-            (Self::scope_button(), "Scope".to_owned(), self.page == Page::Scope),
+            (Self::browser_button(), "BROWSER".to_owned(), self.page == Page::Browser),
+            (Self::scope_button(), "SCOPE".to_owned(), self.page == Page::Scope),
         ] {
-            c.fill_rrect(rect, 5.0, if active { t.accent.with_alpha(38) } else { t.sunken_dark });
+            c.fill_rrect(rect, 2.0, if active { t.accent.with_alpha(30) } else { t.sunken_dark });
             c.stroke_rrect(
                 rect,
-                5.0,
+                2.0,
                 1.0,
-                if active { t.accent.with_alpha(180) } else { t.text.with_alpha(28) },
+                if active { t.accent } else { t.text.with_alpha(34) },
             );
             c.text_center(small, rect, t.text, &label);
         }
-        // Pro segmented tab bar with glowing accent underline instead of flat solid blocks.
-        let tab_trough = Rect::new(16.0, 52.0, SIZE.0 as f32 - 32.0, 34.0);
-        c.fill_rrect(tab_trough, 6.0, t.sunken_dark);
-        c.stroke_rrect(tab_trough, 6.0, 1.0, t.text.with_alpha(20));
+        // Pixel-aligned rigid hardware tab bar (Page::tab sits at y=49..81, x=18..SIZE.0-23).
+        let tab_trough = Rect::new(16.0, 47.0, SIZE.0 as f32 - 37.0, 36.0);
+        c.fill_rrect(tab_trough, 2.0, t.sunken_dark);
+        c.stroke_rrect(tab_trough, 2.0, 1.0, t.text.with_alpha(26));
         for (i, (page, label)) in Page::MAIN.iter().enumerate() {
             let r = Page::tab(i, SIZE.0 as f32);
             let active = self.page == *page;
             if active {
-                c.fill_rrect(r.inset(1.0), 5.0, t.window_body.mix(t.text, 0.08));
-                c.stroke_rrect(r.inset(1.0), 5.0, 1.0, t.text.with_alpha(36));
-                c.fill_rrect(Rect::new(r.x + 16.0, r.bottom() - 3.5, r.w - 32.0, 2.5), 1.25, t.accent);
+                c.fill_rrect(r, 1.5, t.sunken_dark.mix(t.window_body, 0.72));
+                c.stroke_rrect(r, 1.5, 1.0, t.text.with_alpha(44));
+                c.fill_rect(Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5), t.accent);
+            } else if i > 0 {
+                c.line(r.x - 2.5, r.y + 6.0, r.x - 2.5, r.bottom() - 6.0, 1.0, t.text.with_alpha(18));
             }
             c.text_center(Font::new(11).bold(), r, if active { t.text } else { t.text_dim }, label);
         }
@@ -1935,8 +1944,13 @@ impl View {
                 .enumerate()
                 {
                     let r = self.global_tab(i);
-                    c.fill_rrect(r, 5.0, if section == self.global { t.accent_dim } else { t.window_body });
-                    c.text_center(small, r, t.text, label);
+                    let active = section == self.global;
+                    c.fill_rrect(r, 2.0, if active { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
+                    c.stroke_rrect(r, 2.0, 1.0, if active { t.text.with_alpha(44) } else { t.text.with_alpha(24) });
+                    if active {
+                        c.fill_rect(Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5), t.accent);
+                    }
+                    c.text_center(small, r, if active { t.text } else { t.text_dim }, label);
                 }
             }
             Page::Browser => self.browser.paint(c, t, b, &self.library),
@@ -1953,14 +1967,14 @@ impl View {
             let name = mod_page::source_items()[source];
             let r = self.source_button(i);
             let dragging = self.route_drag.is_some_and(|d| d.source == source);
-            c.fill_rrect(r, 5.0, if dragging { t.accent.with_alpha(44) } else { t.sunken_dark });
+            c.fill_rrect(r, 2.0, if dragging { t.accent.with_alpha(38) } else { t.sunken_dark });
             c.stroke_rrect(
                 r,
-                5.0,
+                2.0,
                 1.0,
-                if dragging { t.accent } else { t.text.with_alpha(28) },
+                if dragging { t.accent } else { t.text.with_alpha(32) },
             );
-            c.fill_circle(r.x + 10.0, r.cy(), 2.5, t.accent);
+            c.fill_rect(Rect::new(r.x + 7.0, r.cy() - 2.5, 5.0, 5.0), t.accent);
             c.text_center(small, Rect::new(r.x + 8.0, r.y, r.w - 8.0, r.h), t.text, name);
         }
         if let Some(drag) = self.route_drag

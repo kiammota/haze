@@ -399,7 +399,12 @@ impl State {
         let text = Font::new(12).bold();
         for (i, page) in PAGES.iter().enumerate() {
             let r = Self::tab(i, b);
-            c.fill_rrect(r, 5.0, if self.page == *page { t.accent_dim } else { t.window_body });
+            let active = self.page == *page;
+            c.fill_rrect(r, 2.0, if active { t.sunken_dark.mix(t.window_body, 0.72) } else { t.sunken_dark });
+            c.stroke_rrect(r, 2.0, 1.0, if active { t.text.with_alpha(44) } else { t.text.with_alpha(24) });
+            if active {
+                c.fill_rect(Rect::new(r.x + 1.0, r.bottom() - 2.5, r.w - 2.0, 2.5), t.accent);
+            }
             c.text_center(text, r, t.text, PAGE_NAMES[i]);
         }
         match self.page {
@@ -492,7 +497,9 @@ impl State {
     fn paint_subtabs(&self, c: &mut Canvas, t: &Palette, b: Rect, selected: usize, names: [&str; 4]) {
         for (i, name) in names.into_iter().enumerate() {
             let r = Self::subtab(i, b);
-            c.fill_rrect(r, 5.0, if i == selected { t.accent_dim } else { t.window_body });
+            let active = i == selected;
+            c.fill_rrect(r, 2.0, if active { t.accent.with_alpha(30) } else { t.sunken_dark });
+            c.stroke_rrect(r, 2.0, 1.0, if active { t.accent } else { t.text.with_alpha(26) });
             c.text_center(Font::new(11).bold(), r, t.text, name);
         }
     }

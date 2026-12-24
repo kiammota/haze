@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
 
 use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _, EventMask, KeyPressEvent};
 use x11rb::protocol::Event;
@@ -12,6 +13,9 @@ use super::{in_frame, Conn, KeyMsg};
 pub(super) struct Keyboard {
     /// Focus changes on the frame or selected child request a new focus inspection.
     dirty: Cell<bool>,
+    /// Last periodic focus probe while plugin frames are open (needed on XWayland/Hyprland
+    /// where FocusIn/_NET_ACTIVE_WINDOW may not fire before a child window is observed).
+    last_probe: Cell<Option<Instant>>,
     /// The X input focus last inspected, including windows outside Haze.
     seen_focus: Cell<u32>,
     /// The focused plugin window and the event mask to restore when focus moves.
@@ -27,12 +31,16 @@ impl Keyboard {
     }
 
     pub(super) fn refresh(&self, conn: &Conn) {
-        if !self.dirty.replace(false) {
+        let has_frames = !conn.frames.borrow().is_empty();
+        if !has_frames && self.target.get().is_none() {
             return;
         }
-        if conn.frames.borrow().is_empty() && self.target.get().is_none() {
+        let periodic = has_frames
+            && self.last_probe.get().is_none_or(|t| t.elapsed() >= Duration::from_millis(60));
+        if !self.dirty.replace(false) && !periodic {
             return;
         }
+        self.last_probe.set(Some(Instant::now()));
         let Some(focus) = conn.c.get_input_focus().ok().and_then(|r| r.reply().ok()).map(|r| r.focus) else {
             return;
         };

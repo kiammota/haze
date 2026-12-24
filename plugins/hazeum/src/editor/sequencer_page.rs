@@ -132,7 +132,9 @@ impl State {
         for (i, ids) in STEP_IDS.iter().enumerate() {
             let r = Self::step_rect(b, i);
             let on = vals.plain(ids[0]) >= 0.5;
-            c.fill_rrect(r, 5.0, if i == self.step { t.accent_dim } else { t.sunken_dark });
+            let active = i == self.step;
+            c.fill_rrect(r, 2.0, if active { t.accent.with_alpha(32) } else { t.sunken_dark });
+            c.stroke_rrect(r, 2.0, 1.0, if active { t.accent } else { t.text.with_alpha(24) });
             c.text_center(small, Rect::new(r.x, r.y + 4.0, r.w, 19.0), t.text, &format!("{:02}", i + 1));
             let bar = Rect::new(r.x + r.w * 0.28, r.y + 28.0, r.w * 0.44, 87.0);
             c.fill_rrect(bar, 3.0, t.window_body);

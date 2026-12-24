@@ -416,23 +416,29 @@ impl WaveView {
         }
         let layout = Layout::new(bounds);
         let scale = self.cache.borrow_mut().scale(table, revision);
-        c.fill_rrect(bounds, 7.0, t.sunken_dark);
+        c.fill_rrect(bounds, 2.0, t.sunken_dark);
+        c.fill_rect(Rect::new(bounds.x + 1.0, bounds.y + 1.0, bounds.w - 2.0, 28.0), t.sunken_dark.mix(t.window_body, 0.22));
+        c.fill_rect(Rect::new(bounds.x + 1.0, bounds.y + 1.0, 3.0, 28.0), t.accent);
+        c.line(bounds.x + 1.0, bounds.y + 29.0, bounds.right() - 1.0, bounds.y + 29.0, 1.0, t.text.with_alpha(26));
+        c.stroke_rrect(bounds, 2.0, 1.0, t.text.with_alpha(34));
         let font = Font::new(10).bold();
-        c.text(font, bounds.x + 9.0, bounds.y + 9.0, t.text_dim, "WAVETABLE");
+        c.text(font, bounds.x + 10.0, bounds.y + 9.0, t.text, "WAVETABLE");
         if scale > 1.001 {
-            c.text(font, bounds.x + 86.0, bounds.y + 9.0, t.text_dim, &format!("±{scale:.1}"));
+            c.text(font, bounds.x + 86.0, bounds.y + 9.0, t.accent, &format!("±{scale:.1}"));
         }
         for (rect, label, active) in [
             (layout.modes[0], "2D", self.mode == Mode::TwoD),
             (layout.modes[1], "3D", self.mode == Mode::ThreeD),
-            (layout.draw, "Draw", self.draw),
-            (layout.import, "Import", false),
+            (layout.draw, "DRAW", self.draw),
+            (layout.import, "IMPORT", false),
         ] {
-            c.fill_rrect(rect, 4.0, if active { t.accent_dim } else { t.window_body });
+            c.fill_rrect(rect, 1.5, if active { t.accent.with_alpha(32) } else { t.sunken_dark });
+            c.stroke_rrect(rect, 1.5, 1.0, if active { t.accent } else { t.text.with_alpha(32) });
             c.text_center(font, rect, if active { t.text } else { t.text_dim }, label);
         }
-        c.fill_rrect(layout.size, 4.0, t.window_body);
-        c.text_center(font, layout.size, t.text_dim, &format!("Import {frame_size}"));
+        c.fill_rrect(layout.size, 1.5, t.sunken_dark);
+        c.stroke_rrect(layout.size, 1.5, 1.0, t.text.with_alpha(32));
+        c.text_center(font, layout.size, t.text_dim, &format!("SIZE {frame_size}"));
 
         let plot = layout.plot;
         c.push_clip(plot);
@@ -454,7 +460,8 @@ impl WaveView {
             draw_path(c, &cache.geometry.selected, 4.0, t.sunken_dark.with_alpha(215));
             draw_path(c, &cache.geometry.selected, 2.1, t.accent);
         } else {
-            draw_path(c, &cache.geometry.selected, 1.8, t.accent);
+            draw_path(c, &cache.geometry.selected, 3.6, t.accent.with_alpha(48));
+            draw_path(c, &cache.geometry.selected, 1.8, t.accent.mix(t.text, 0.22));
         }
         drop(cache);
         c.pop_clip();

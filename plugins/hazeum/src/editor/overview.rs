@@ -373,29 +373,29 @@ impl State {
 }
 
 fn frame(c: &mut Canvas, t: &Palette, b: Rect, label: &str) {
-    let surface = t.sunken_dark.mix(t.window_body, 0.58);
-    let header = t.sunken_dark.mix(t.window_body, 0.34);
-    c.fill_rrect(b, 6.0, surface);
-    c.fill_rrect(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, 25.0), 5.0, header);
-    c.line(b.x + 1.0, b.y + 26.0, b.right() - 1.0, b.y + 26.0, 1.0, t.text.with_alpha(20));
-    // Crisp studio accent bar on the module header.
-    c.fill_rrect(Rect::new(b.x + 6.0, b.y + 7.0, 2.5, 13.0), 1.25, t.accent);
-    c.stroke_rrect(b, 6.0, 1.0, t.text.with_alpha(26));
-    c.text(Font::new(10).bold(), b.x + 14.0, b.y + 7.0, t.text.mix(t.text_dim, 0.15), label);
+    let surface = t.sunken_dark.mix(t.window_body, 0.44);
+    let header = t.sunken_dark.mix(t.window_body, 0.22);
+    c.fill_rrect(b, 2.0, surface);
+    c.fill_rect(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, 24.0), header);
+    c.line(b.x + 1.0, b.y + 25.0, b.right() - 1.0, b.y + 25.0, 1.0, t.text.with_alpha(28));
+    // Sharp industrial hardware accent stripe.
+    c.fill_rect(Rect::new(b.x + 1.0, b.y + 1.0, 3.0, 24.0), t.accent);
+    c.stroke_rrect(b, 2.0, 1.0, t.text.with_alpha(36));
+    c.text(Font::new(10).bold(), b.x + 10.0, b.y + 7.0, t.text, label);
 }
 
 fn graph_grid(c: &mut Canvas, t: &Palette, b: Rect) {
-    c.fill_rrect(b, 4.0, t.sunken_dark);
+    c.fill_rrect(b, 1.5, t.sunken_dark);
     for i in 1..8 {
         let x = b.x + b.w * i as f32 / 8.0;
-        c.line(x, b.y + 1.0, x, b.bottom() - 1.0, 1.0, t.text_dim.with_alpha(18));
+        c.line(x, b.y + 1.0, x, b.bottom() - 1.0, 1.0, t.text_dim.with_alpha(20));
     }
     for i in 1..4 {
         let y = b.y + b.h * i as f32 / 4.0;
-        let alpha = if i == 2 { 38 } else { 18 };
+        let alpha = if i == 2 { 42 } else { 20 };
         c.line(b.x + 1.0, y, b.right() - 1.0, y, 1.0, t.text_dim.with_alpha(alpha));
     }
-    c.stroke_rrect(b, 4.0, 1.0, t.text.with_alpha(22));
+    c.stroke_rrect(b, 1.5, 1.0, t.text.with_alpha(30));
 }
 
 /// Oscilloscope-style curve with translucent area fill, subtle glow, and crisp trace.
@@ -490,7 +490,8 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
                 let radius = (r.h * 0.21).min(r.w * 0.24).clamp(9.0, 15.0);
                 let cx = r.cx();
                 let cy = r.y + radius + 2.0;
-                c.fill_circle(cx, cy, radius + 1.5, t.sunken_dark.with_alpha(180));
+                c.fill_circle(cx, cy, radius + 2.0, t.sunken_dark);
+                c.stroke_circle(cx, cy, radius + 2.0, 1.0, t.text.with_alpha(28));
                 ui::kit::eq::arc_knob(
                     c,
                     cx,
