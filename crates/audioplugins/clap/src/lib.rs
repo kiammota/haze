@@ -2070,8 +2070,10 @@ impl Plugin {
                 self.seq.push(Seq::Expr(self.exprs.len() - 1));
             } else if e.time < n && e.kind == Kind::Gain {
                 // A named voice's gain (`use_voice_gains`): CLAP volume expression with its note id; a voice that has
-                // ended is not sent one.
+                // ended is not sent one. Do not cap at 4.0: audio clips include `audio_clip_level()` (~2.57x) plus up
+                // to +36 dB clip gain (~63.1x), and Lemon Sampler applies linear gains directly without an upper bound.
                 let Some(&(_, id, key, channel)) = self.named.iter().find(|v| Some(v.0) == e.voice) else { continue };
+                let gain = f64::from(e.velocity);
                 self.exprs.push(clap_event_note_expression {
                     header: clap_event_header {
                         size: std::mem::size_of::<clap_event_note_expression>() as u32,
@@ -2085,7 +2087,7 @@ impl Plugin {
                     port_index: 0,
                     channel: i16::from(channel),
                     key: i16::from(key),
-                    value: f64::from(e.velocity).clamp(0.0, 4.0),
+                    value: if gain.is_finite() { gain.max(0.0) } else { 0.0 },
                 });
                 self.seq.push(Seq::Expr(self.exprs.len() - 1));
             } else if e.time < n {
