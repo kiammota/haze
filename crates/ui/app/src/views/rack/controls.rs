@@ -103,24 +103,8 @@ pub(super) fn spin_mark(ui: &mut Ui, x: f32, cy: f32, c: Color) {
 
 /// The add-channel "+" (§4) under the name column; `bottom` is the window's bottom edge.
 pub(super) fn add_button(ui: &mut Ui, x: f32, w: f32, bottom: f32) {
-    let t = ui.t;
     let area = Rect::span(x + 2.0, x + w, bottom - 26.0, bottom - 5.0);
-    let hov = ui.hit(area, Action::RackAdd, "Add a channel");
-    let (cx, cy) = ((x + w / 2.0 + 1.5).round() + 0.5, bottom - 15.5);
-    let c = if hov { ui.t.h(0xffc63b) } else { ui.t.tx(0xd4dade) };
-    ui.c.fill_rect(Rect::new(cx - 4.5, cy - 1.0, 9.0, 2.0), c);
-    ui.c.fill_rect(Rect::new(cx - 1.0, cy - 4.5, 2.0, 9.0), c);
-    if hov {
-        let (l, r) = (x + 3.0, x + w - 1.0);
-        let pts = [
-            (l, bottom - 24.0),
-            (r, bottom - 24.0),
-            (r - 8.0, bottom - 6.0),
-            (l + 7.0, bottom - 6.0),
-            (l, bottom - 24.0),
-        ];
-        ui.c.polyline(&pts, 2.0, t.add_hover);
-    }
+    crate::views::plus_button(ui, area, Action::RackAdd, "Add a channel");
 }
 
 pub fn insert_name(track: u16) -> String {

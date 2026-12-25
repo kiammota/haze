@@ -5,13 +5,47 @@ pub fn delete(s: &mut State, mut idx: Vec<usize>) {
     idx.sort_unstable();
     idx.dedup();
     let arrangement = s.session.project.current_arrangement;
+    let mut deleted_auto_chans: Vec<u16> = Vec::new();
     for &i in &idx {
         if let Some(c) = clips(&s.session).get(i).copied() {
             let selected = s.playlist.sel.contains(&i);
             s.motion.borrow_mut().ripple(c, selected, arrangement);
+            if let ClipSource::Channel(ch) = c.source
+                && s.session.project.automations.iter().any(|a| a.channel == ch)
+                && !deleted_auto_chans.contains(&ch)
+            {
+                deleted_auto_chans.push(ch);
+            }
         }
     }
     remove(s, idx);
+    if !deleted_auto_chans.is_empty() {
+        let orphaned_targets: Vec<u32> = {
+            let p = &s.session.project;
+            let has_clip = |ch: u16| {
+                p.arrangements.iter().any(|arr| arr.clips.iter().any(|c| c.source == ClipSource::Channel(ch)))
+            };
+            let mut out = Vec::new();
+            for ch in deleted_auto_chans {
+                if has_clip(ch) {
+                    continue;
+                }
+                for a in p.automations.iter().filter(|a| a.channel == ch) {
+                    for &t in &a.targets {
+                        let still_automated =
+                            p.automations.iter().any(|o| o.channel != ch && o.targets.contains(&t) && has_clip(o.channel));
+                        if !still_automated && !out.contains(&t) {
+                            out.push(t);
+                        }
+                    }
+                }
+            }
+            out
+        };
+        for t in orphaned_targets {
+            crate::init::put(&mut s.session, t, None);
+        }
+    }
 }
 
 /// Delete clips by index with no ripple, for edits that move what is around them too. `idx` is sorted, without

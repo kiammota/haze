@@ -432,18 +432,183 @@ pub fn snap_delta(s: &State, g: &PGeom, dt: f32, alt: bool) -> i64 {
     ((dt / u).round() * u) as i64
 }
 
-/// Place a clip of the current source at `(x, y)` using the active snap (fractional for audio clips).
+/// Outside attraction radius (logical px) when approaching an adjacent clip's edge on the same track.
+const MAGNET_PULL_PX: f64 = 6.0;
+/// Inside pushback/resistance radius (logical px) holding a clip flush against a same-track neighbor
+/// before breaking through into overlap.
+const MAGNET_RESIST_PX: f64 = 18.0;
+
+#[inline]
+fn magnet_limits(len: f64, other_len: f64, ppt: f64) -> (f64, f64) {
+    let min_len = if len > 0.0 { len.min(other_len) } else { other_len };
+    let cap = (min_len * ppt * 0.45).max(2.0);
+    (MAGNET_PULL_PX.min(cap), MAGNET_RESIST_PX.min(cap))
+}
+
+/// Magnetic edge pull and overlap resistance for a dragged clip selection on its target tracks.
+///
+/// Reuses `RenderIndex`'s sorted `order` and `by_end` arrays for O(log N) zero-allocation lookups.
+/// Returns a replacement tick delta when any dragged clip's edge is within the pull/resistance
+/// zone of an adjacent clip on the same track; `None` lets the active grid snap proceed untouched.
+pub(super) fn magnet_move_delta(
+    s: &State,
+    g: &PGeom,
+    orig: &[(usize, Clip)],
+    dk: i32,
+    raw_dt: f64,
+    skip: &[usize],
+) -> Option<f64> {
+    let ppt = f64::from(g.ppt);
+    if ppt <= 0.0 || orig.is_empty() {
+        return None;
+    }
+    {
+        let mut idx = s.playlist.render_index.borrow_mut();
+        idx.ensure(&s.session);
+    }
+    let idx = s.playlist.render_index.borrow();
+    let all = clips(&s.session);
+    if all.is_empty() {
+        return None;
+    }
+    let excluded: Option<std::collections::HashSet<usize>> =
+        (skip.len() >= 16).then(|| skip.iter().copied().collect());
+    let is_skipped = |j: usize| excluded.as_ref().map_or_else(|| skip.contains(&j), |set| set.contains(&j));
+    let pad = (MAGNET_RESIST_PX / ppt).ceil() as u32 + 2;
+
+    let mut best: Option<(f64, f64)> = None;
+    for &(_, c) in orig {
+        let cand_t = (i32::from(c.track) + dk) as u16;
+        let target_track = if crate::track_links::fits(&s.session, c.source, cand_t) { cand_t } else { c.track };
+        let (a, b) = c.precise_range();
+        let len = (b - a).max(1.0);
+        let raw_a = (a + raw_dt).max(0.0);
+        let raw_b = raw_a + len;
+
+        // Left edge approaching or pushing into a same-track neighbor's end.
+        let ca = raw_a.round() as u32;
+        for &j in idx.ends_in(all, ca.saturating_sub(pad), ca.saturating_add(pad)) {
+            if all[j].track != target_track || is_skipped(j) {
+                continue;
+            }
+            let (oa, ob) = all[j].precise_range();
+            let (pull, resist) = magnet_limits(len, (ob - oa).max(1.0), ppt);
+            let pen = (ob - raw_a) * ppt;
+            if pen >= -pull && pen <= resist {
+                let dist = pen.abs();
+                if best.is_none_or(|(_, d)| dist < d) {
+                    best = Some((ob - a, dist));
+                }
+            }
+        }
+
+        // Right edge approaching or pushing into a same-track neighbor's start.
+        let cb = raw_b.round() as u32;
+        for &j in idx.starts_in(all, cb.saturating_sub(pad), cb.saturating_add(pad)) {
+            if all[j].track != target_track || is_skipped(j) {
+                continue;
+            }
+            let (oa, ob) = all[j].precise_range();
+            if oa < len {
+                continue;
+            }
+            let (pull, resist) = magnet_limits(len, (ob - oa).max(1.0), ppt);
+            let pen = (raw_b - oa) * ppt;
+            if pen >= -pull && pen <= resist {
+                let dist = pen.abs();
+                if best.is_none_or(|(_, d)| dist < d) {
+                    best = Some(((oa - len) - a, dist));
+                }
+            }
+        }
+    }
+    best.map(|(dt, _)| dt)
+}
+
+/// Magnetic edge pull and overlap resistance when placing or dropping a clip at `raw_tick` on `track`.
+///
+/// Pass `len = 0.0` when the incoming clip's length is not yet known (snaps left edge only).
+pub(super) fn magnet_place_pos(s: &State, g: &PGeom, track: u16, raw_tick: f64, len: f64, alt: bool) -> Option<f64> {
+    let ppt = f64::from(g.ppt);
+    if alt || ppt <= 0.0 {
+        return None;
+    }
+    {
+        let mut idx = s.playlist.render_index.borrow_mut();
+        idx.ensure(&s.session);
+    }
+    let idx = s.playlist.render_index.borrow();
+    let all = clips(&s.session);
+    if all.is_empty() {
+        return None;
+    }
+    let pad = (MAGNET_RESIST_PX / ppt).ceil() as u32 + 2;
+    let raw_a = raw_tick.max(0.0);
+    let mut best: Option<(f64, f64)> = None;
+
+    // Left edge flush against a same-track neighbor's end.
+    let ca = raw_a.round() as u32;
+    for &j in idx.ends_in(all, ca.saturating_sub(pad), ca.saturating_add(pad)) {
+        if all[j].track != track {
+            continue;
+        }
+        let (oa, ob) = all[j].precise_range();
+        let (pull, resist) = magnet_limits(len, (ob - oa).max(1.0), ppt);
+        let pen = (ob - raw_a) * ppt;
+        if pen >= -pull && pen <= resist {
+            let dist = pen.abs();
+            if best.is_none_or(|(_, d)| dist < d) {
+                best = Some((ob, dist));
+            }
+        }
+    }
+
+    // Right edge flush against a same-track neighbor's start (when length is known).
+    if len > 0.0 {
+        let raw_b = raw_a + len;
+        let cb = raw_b.round() as u32;
+        for &j in idx.starts_in(all, cb.saturating_sub(pad), cb.saturating_add(pad)) {
+            if all[j].track != track {
+                continue;
+            }
+            let (oa, ob) = all[j].precise_range();
+            if oa < len {
+                continue;
+            }
+            let (pull, resist) = magnet_limits(len, (ob - oa).max(1.0), ppt);
+            let pen = (raw_b - oa) * ppt;
+            if pen >= -pull && pen <= resist {
+                let dist = pen.abs();
+                if best.is_none_or(|(_, d)| dist < d) {
+                    best = Some((oa - len, dist));
+                }
+            }
+        }
+    }
+    best.map(|(pos, _)| pos)
+}
+
+/// Place a clip of the current source at `(x, y)` using the active snap (fractional for audio clips),
+/// with magnetic edge pull and overlap resistance against adjacent clips on the same track.
 pub fn place_at(s: &mut State, g: &PGeom, x: f32, y: f32, alt: bool) -> Option<usize> {
     let track = g.track_at(y);
     let src = source_for(s, track);
     if !crate::track_links::fits(&s.session, src, track) {
         return None;
     }
-    let tick = g.tick_at(x).max(0.0);
-    let start = snap_place(s, g, tick, alt);
+    let raw_tick = g.tick_at64(x).max(0.0);
+    let dur = match brush(s) {
+        Some((b, false)) if b.source == src => {
+            let (ba, bb) = b.precise_range();
+            (bb - ba).max(1.0)
+        }
+        _ => f64::from(source_len(&s.session, src).max(1)),
+    };
+    let magnet = magnet_place_pos(s, g, track, raw_tick, dur, alt);
+    let start = magnet.map_or_else(|| snap_place(s, g, raw_tick as f32, alt), |p| p.round().max(0.0) as u32);
     let i = place(s, track, start);
     if source_kind(&s.session, src) == PickKind::Audio {
-        let precise = snap_place_precise(s, g, g.tick_at64(x).max(0.0), alt);
+        let precise = magnet.unwrap_or_else(|| snap_place_precise(s, g, raw_tick, alt));
         let c = &mut arr_mut(&mut s.session).clips[i];
         let (a, b) = c.precise_range();
         c.set_precise_range(precise, precise + (b - a).max(1.0));
@@ -461,11 +626,7 @@ pub fn paint_at(s: &mut State, g: &PGeom, x: f32, y: f32, alt: bool) -> Option<u
         return None;
     }
     let is_audio = source_kind(&s.session, src) == PickKind::Audio;
-    let pos = if is_audio {
-        snap_place_precise(s, g, g.tick_at64(x).max(0.0), alt)
-    } else {
-        f64::from(snap_place(s, g, g.tick_at(x).max(0.0), alt))
-    };
+    let raw_tick = g.tick_at64(x).max(0.0);
     let dur = match brush(s) {
         Some((b, false)) if b.source == src => {
             let (ba, bb) = b.precise_range();
@@ -473,6 +634,13 @@ pub fn paint_at(s: &mut State, g: &PGeom, x: f32, y: f32, alt: bool) -> Option<u
         }
         _ => f64::from(source_len(&s.session, src).max(1)),
     };
+    let pos = magnet_place_pos(s, g, track, raw_tick, dur, alt).unwrap_or_else(|| {
+        if is_audio {
+            snap_place_precise(s, g, raw_tick, alt)
+        } else {
+            f64::from(snap_place(s, g, raw_tick as f32, alt))
+        }
+    });
     let end = pos + dur;
     if s.playlist
         .paint_placed

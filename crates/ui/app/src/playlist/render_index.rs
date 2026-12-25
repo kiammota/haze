@@ -106,6 +106,26 @@ impl RenderIndex {
         out
     }
 
+    /// Clips whose integer `end()` lies in `[from, to]`, in O(log N) with zero allocations.
+    pub fn ends_in(&self, clips: &[Clip], from: u32, to: u32) -> &[usize] {
+        if from > to {
+            return &[];
+        }
+        let lo = self.by_end.partition_point(|&i| clips[i].end() < from);
+        let hi = self.by_end.partition_point(|&i| clips[i].end() <= to);
+        &self.by_end[lo..hi]
+    }
+
+    /// Clips whose integer `position` lies in `[from, to]`, in O(log N) with zero allocations.
+    pub fn starts_in(&self, clips: &[Clip], from: u32, to: u32) -> &[usize] {
+        if from > to {
+            return &[];
+        }
+        let lo = self.order.partition_point(|&i| clips[i].position < from);
+        let hi = self.order.partition_point(|&i| clips[i].position <= to);
+        &self.order[lo..hi]
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn collect(
         &self,

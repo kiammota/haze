@@ -214,6 +214,10 @@ pub(super) fn run_global(
             app.import_midi_dialog(piano);
             ControlFlow::Break(None)
         }
+        Cmd::AudioImport => {
+            app.import_audio_dialog();
+            ControlFlow::Break(None)
+        }
         Cmd::MidiExport(piano) => {
             app.export_midi_dialog(piano);
             ControlFlow::Break(None)

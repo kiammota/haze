@@ -155,10 +155,8 @@ pub(super) fn pattern(ui: &mut Ui, c: &Ctx) {
     } else {
         ui.c.text_clip(pf, pb.x + 4.0, ty, end - (pb.x + 4.0), t.glyph, &name);
     }
-    let add = Rect::new(pb.right() + 3.0, pb.y, 14.0, pb.h);
-    ui.hit(add, Action::PatternAdd, "New pattern (find first / next empty)");
-    let plus_r = Rect::new((add.cx() - 6.0).round(), (add.cy() - 6.0).round(), 12.0, 12.0);
-    icons::draw(ui.c, Icon::Plus, plus_r, t.glyph);
+    let add = Rect::new(pb.right() + 2.0, pb.y + 3.0, 16.0, (pb.h - 6.0).max(16.0));
+    crate::views::plus_button(ui, add, Action::PatternAdd, "New pattern (find first / next empty)");
 }
 
 /// Window buttons `which` of the row of nine (spec: ui/toolbar-buttons.md §2; right clicks in `App::toolbar_right`):

@@ -145,8 +145,38 @@ impl Engine {
         // choke on the next tick. What is still there plays on as it was. An audio clip the old project did not have
         // there (added or moved) that is under way starts at once, inside the clip as playback started there would.
         if !self.live_only {
-            let new: Vec<Trigger> = self
-                .clips_under_way(tick)
+            let under_way = self.clips_under_way(tick);
+            // Refresh playlist track routing for continuing clips/voices when a clip was moved to another track.
+            let peak_tracks = self.playlist_peaks.len();
+            for t in &under_way {
+                let origin = t.origin();
+                let track = t.playlist_track.filter(|&tr| usize::from(tr) < peak_tracks);
+                if let Some(dst) = self.instrument_playlist_tracks.get_mut(t.channel) {
+                    *dst = track;
+                }
+                for v in &mut self.voices {
+                    if v.origin == Some(origin) {
+                        v.playlist_track = track;
+                    }
+                }
+            }
+            for v in &mut self.voices {
+                if v.cut.is_none()
+                    && let Some(origin) = v.origin
+                    && let Some(t) = self.triggers[..self.next_trigger].iter().rev().find(|t| t.origin() == origin)
+                {
+                    v.playlist_track = t.playlist_track.filter(|&tr| usize::from(tr) < peak_tracks);
+                }
+            }
+            for o in &self.inst_offs {
+                if let Some(origin) = o.4
+                    && let Some(t) = self.triggers[..self.next_trigger].iter().rev().find(|t| t.origin() == origin)
+                    && let Some(dst) = self.instrument_playlist_tracks.get_mut(o.1)
+                {
+                    *dst = t.playlist_track.filter(|&tr| usize::from(tr) < peak_tracks);
+                }
+            }
+            let new: Vec<Trigger> = under_way
                 .into_iter()
                 .filter(|t| {
                     let origin = t.origin();

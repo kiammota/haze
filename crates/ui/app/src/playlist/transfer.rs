@@ -22,10 +22,12 @@ impl PlaylistSpot {
         }
         let g = PGeom::new(s, grid);
         let track = g.track_at(y);
+        let raw_tick = g.tick_at64(x).max(0.0);
+        let magnet = super::magnet_place_pos(s, &g, track, raw_tick, 0.0, alt);
         (track < TRACKS).then(|| Self {
             track,
-            tick: super::snap_place(s, &g, g.tick_at(x), alt),
-            precise_tick: super::snap_place_precise(s, &g, g.tick_at64(x), alt),
+            tick: magnet.map_or_else(|| super::snap_place(s, &g, g.tick_at(x), alt), |p| p.round().max(0.0) as u32),
+            precise_tick: magnet.unwrap_or_else(|| super::snap_place_precise(s, &g, raw_tick, alt)),
         })
     }
 }

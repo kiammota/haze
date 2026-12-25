@@ -583,6 +583,16 @@ pub fn vzoom_corner_button(ui: &mut Ui, b: Rect, act: Action, hint: &'static str
     ui.c.fill_rrect(Rect::new(cx - 1.0, cy - (bar_h / 2.0).round(), 2.0, bar_h), 1.0, col);
 }
 
+/// Canonical shared "+" button with theme-colored hover highlight and luminous click flash.
+pub fn plus_button(ui: &mut Ui, r: Rect, act: Action, hint: &'static str) -> bool {
+    let hov = ui.hit(r, act.clone(), hint);
+    let pressed = ui.down(r, &act);
+    let key = crate::motion::key(("plus_btn", std::mem::discriminant(&act), r.x.round() as i32, r.y.round() as i32));
+    let hover_t = ui.hover_fade(key, hov, r, crate::motion::SLOT_HOVER);
+    ui::kit::plus_button(ui.c, ui.t, r, ui::kit::State::new(hov, pressed, false), hover_t);
+    hov
+}
+
 /// Raised surface: soft vertical gradient (lighter at the top) so panels don't look flat.
 pub fn raised(ui: &mut Ui, r: Rect, base: Color, radius: f32) {
     kit::raised_in(ui.c, ui.t, r, base, radius);

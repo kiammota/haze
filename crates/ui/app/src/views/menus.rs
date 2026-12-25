@@ -457,7 +457,10 @@ pub fn sub_items(cmd: MenuCmd) -> Option<fn(&State) -> Vec<crate::playlist::PIte
     let MenuCmd::Sub(sub) = cmd else { return None };
     Some(match sub {
         // spec: ui/midi-files.md §1: FL's Import holds only MIDI file...
-        Sub::Import => |_| vec![crate::playlist::PItem::new("MIDI file...", crate::playlist::Cmd::MidiImport(false))],
+        Sub::Import => |_| vec![
+            crate::playlist::PItem::new("MIDI file...", crate::playlist::Cmd::MidiImport(false)),
+            crate::playlist::PItem::new("Audio file...", crate::playlist::Cmd::AudioImport),
+        ],
         // spec: ui/project-templates.md
         Sub::Templates => crate::project_files_ui::template_items,
         // spec: ui/plugin-menu.md §1: the effects, a pick into the selected mixer track's first empty slot as from F8.

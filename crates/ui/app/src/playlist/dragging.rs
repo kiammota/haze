@@ -72,6 +72,11 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             let lo = orig.iter().map(|(_, c)| i32::from(c.track)).min().unwrap_or(0);
             let hi = orig.iter().map(|(_, c)| i32::from(c.track)).max().unwrap_or(0);
             let dk = dk.clamp(-lo, i32::from(TRACKS) - 1 - hi);
+            if !alt && (delta.abs() * f64::from(g.ppt) >= 0.5 || dk != 0)
+                && let Some(mag_dt) = magnet_move_delta(s, &g, &orig, dk, delta, &skip)
+            {
+                dt = mag_dt.max(-min_pos);
+            }
             // A clip an instrument track can't take (an audio clip) stays on its own track (§6c).
             for (i, mut c) in orig {
                 let t = (i32::from(c.track) + dk) as u16;

@@ -4,19 +4,20 @@
 
 //! Canonical playhead asset shared by every timeline and preview in the UI.
 //!
-//! Draws a warm amber-gold playhead with a bevelled downward-pointing head,
-//! soft directional glow/shadow around the vertical line, and a vertical
-//! luminous shader sweep driven deterministically by playback position.
+//! Draws a crisp FL Studio-style playhead: a bevelled downward-pointing amber-gold head,
+//! a razor-thin 1 px bright leading edge with a hard right cutoff, an asymmetrical warm
+//! amber-orange trailing glow strictly to the left, and a subtle luminous sweep driven
+//! deterministically by playback position.
 
 use theme::design::PlayheadPalette;
 use theme::{Color, Palette};
 
 use crate::{Canvas, Rect};
 
-/// Left horizontal damage margin (logical px) required to repaint the glow trail and head cleanly.
+/// Left horizontal damage margin (logical px) required to repaint the trailing glow and head cleanly.
 pub const DAMAGE_LEFT: f32 = 16.0;
-/// Right horizontal damage margin (logical px) required to repaint the forward halo and head cleanly.
-pub const DAMAGE_RIGHT: f32 = 12.0;
+/// Right horizontal damage margin (logical px) required to repaint the head cleanly.
+pub const DAMAGE_RIGHT: f32 = 10.0;
 /// Total horizontal damage width (`DAMAGE_LEFT + DAMAGE_RIGHT`).
 pub const DAMAGE_WIDTH: f32 = DAMAGE_LEFT + DAMAGE_RIGHT;
 
@@ -50,12 +51,12 @@ fn resolved_colors(t: &Palette) -> (Color, Color, Color, Color, Color, Color, Co
     (head_top, head_mid, head_tip, spec, glow, rim, shadow)
 }
 
-/// Draws the canonical downward-pointing playhead head in a time ruler, centred at `x` with top at `top_y`.
+/// Draws the canonical downward-pointing playhead head in a time ruler, aligned to the 1 px line at `x`.
 pub fn draw_head(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, active: bool) {
     let scale = c.scale();
-    let cx = snap(x, scale);
+    let cx = snap(x, scale) + 0.5;
     let y = snap(top_y, scale);
-    let (head_top, head_mid, head_tip, spec, glow, rim, shadow) = resolved_colors(t);
+    let (head_top, head_mid, head_tip, spec, _glow, rim, shadow) = resolved_colors(t);
 
     // Subtle soft drop shadow behind the head.
     let drop_poly = [
@@ -115,15 +116,11 @@ pub fn draw_head(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, active: bool) 
         Rect::new(cx - 4.4, y + 1.0, 8.8, 1.0),
         spec.with_alpha(if active { 220 } else { 145 }),
     );
-
-    // Subtle warm halo at the base of the tip linking head and vertical beam.
-    if active {
-        c.fill_rect(Rect::new(cx - 2.0, y + 9.0, 4.0, 2.5), glow.with_alpha(75));
-    }
 }
 
-/// Draws the canonical vertical playhead beam from `top_y` to `bottom_y` centred at `x`,
-/// including directional amber-gold glow, subtle contrast shadow, core beam, and animated shader sweep.
+/// Draws the canonical vertical playhead beam from `top_y` to `bottom_y` at `x`:
+/// a razor-thin 1 px bright pale-gold leading edge with a hard right cutoff and
+/// an asymmetrical warm amber-orange trailing glow strictly to the left (FL Studio style).
 pub fn draw_line(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32, playing: bool, sweep_phase: f32) {
     let h = bottom_y - top_y;
     if h <= 0.0 {
@@ -131,63 +128,57 @@ pub fn draw_line(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32,
     }
     let scale = c.scale();
     let cx = snap(x, scale);
-    let (head_top, head_mid, head_tip, spec, glow, _rim, shadow) = resolved_colors(t);
-    let intensity = if playing { 1.0_f32 } else { 0.72_f32 };
+    let (head_top, head_mid, head_tip, spec, glow, _rim, _shadow) = resolved_colors(t);
+    let intensity = if playing { 1.0_f32 } else { 0.78_f32 };
 
-    // 1. Directional warm glow & soft shadow trail (wider on the trailing/left side like FL's playhead shader).
-    // Trailing side (left of x): 11 logical px smooth quadratic falloff.
+    // 1. Asymmetrical warm amber trailing glow ONLY on the left side of the leading edge.
+    // Zero glow and zero dark border on the right side for a razor-sharp FL Studio leading edge.
     const TRAIL_LEFT: i32 = 11;
     for step in 1..=TRAIL_LEFT {
-        let u = 1.0 - (step as f32 / (TRAIL_LEFT + 1) as f32);
-        let alpha = (u * u * 105.0 * intensity).round().clamp(0.0, 255.0) as u8;
+        let u = 1.0 - ((step - 1) as f32 / TRAIL_LEFT as f32);
+        let falloff = u.powf(1.45);
+        let alpha = (falloff * 142.0 * intensity).round().clamp(0.0, 255.0) as u8;
         if alpha > 0 {
-            let col = glow.mix(head_tip, 1.0 - u).with_alpha(alpha);
-            c.fill_rect(Rect::new(cx - 1.0 - step as f32, top_y, 1.0, h), col);
-        }
-    }
-    // Leading side (right of x): 5 logical px soft warm halo.
-    const TRAIL_RIGHT: i32 = 5;
-    for step in 1..=TRAIL_RIGHT {
-        let u = 1.0 - (step as f32 / (TRAIL_RIGHT + 1) as f32);
-        let alpha = (u * u * 68.0 * intensity).round().clamp(0.0, 255.0) as u8;
-        if alpha > 0 {
-            c.fill_rect(Rect::new(cx + 1.0 + (step - 1) as f32, top_y, 1.0, h), glow.with_alpha(alpha));
+            let col = glow.mix(head_tip, (1.0 - u) * 0.45).with_alpha(alpha);
+            c.fill_rect(Rect::new(cx - step as f32, top_y, 1.0, h), col);
         }
     }
 
-    // 2. Crisp dark contrast shadow hugging the core beam so it pops over bright notes and clips.
-    let shadow_a = if playing { 85 } else { 65 };
-    c.fill_rect(Rect::new(cx - 2.0, top_y, 1.0, h), shadow.with_alpha(shadow_a));
-    c.fill_rect(Rect::new(cx + 1.0, top_y, 1.0, h), shadow.with_alpha(shadow_a));
+    // 2. Razor-thin 1 px bright warm pale-gold leading line right at `cx`.
+    let core_top = if playing {
+        head_top.mix(spec, 0.36).with_alpha(240)
+    } else {
+        head_mid.mix(spec, 0.24).with_alpha(215)
+    };
+    let core_bot = if playing {
+        head_mid.mix(spec, 0.26).with_alpha(232)
+    } else {
+        head_mid.mix(head_tip, 0.25).with_alpha(200)
+    };
+    c.fill_rect_gradient(Rect::new(cx, top_y, 1.0, h), core_top, core_bot, 0.0);
 
-    // 3. Core luminous amber-gold beam (2 logical px, subtle vertical gradient).
-    let core_top = if playing { head_top } else { head_mid };
-    let core_bot = if playing { head_tip.mix(head_mid, 0.45) } else { head_tip.shade(-0.05) };
-    c.fill_rect_gradient(Rect::new(cx - 1.0, top_y, 2.0, h), core_top, core_bot, 0.0);
-
-    // 4. Luminous vertical shader sweep passing along the playhead beam.
+    // 3. Subtle luminous vertical sweep strictly confined to the 1 px edge and left trail.
     let p = if playing { sweep_phase.rem_euclid(1.0) } else { 0.12 };
-    let band_h = (h * 0.28).clamp(28.0, 160.0).min(h);
+    let band_h = (h * 0.26).clamp(28.0, 150.0).min(h);
     let half_band = band_h * 0.5;
     let center_y = top_y + p * h;
 
-    // Upper half of sweep (transparent -> peak).
     let y0 = (center_y - half_band).max(top_y);
     let y_mid = center_y.clamp(top_y, bottom_y);
     let y1 = (center_y + half_band).min(bottom_y);
 
-    let peak_core = spec.with_alpha(if playing { 225 } else { 110 });
-    let peak_halo = head_top.with_alpha(if playing { 92 } else { 42 });
+    let peak_core = spec.with_alpha(if playing { 115 } else { 45 });
+    let peak_trail = head_top.with_alpha(if playing { 34 } else { 14 });
     let zero_core = spec.with_alpha(0);
-    let zero_halo = head_top.with_alpha(0);
+    let zero_trail = head_top.with_alpha(0);
 
     if y_mid > y0 + 0.5 {
-        c.fill_rect_gradient(Rect::new(cx - 3.5, y0, 7.0, y_mid - y0), zero_halo, peak_halo, 0.0);
-        c.fill_rect_gradient(Rect::new(cx - 1.0, y0, 2.0, y_mid - y0), zero_core, peak_core, 0.0);
+        c.fill_rect_gradient(Rect::new(cx - 4.0, y0, 4.0, y_mid - y0), zero_trail, peak_trail, 0.0);
+        c.fill_rect_gradient(Rect::new(cx, y0, 1.0, y_mid - y0), zero_core, peak_core, 0.0);
     }
     if y1 > y_mid + 0.5 {
-        c.fill_rect_gradient(Rect::new(cx - 3.5, y_mid, 7.0, y1 - y_mid), peak_halo, zero_halo, 0.0);
-        c.fill_rect_gradient(Rect::new(cx - 1.0, y_mid, 2.0, y1 - y_mid), peak_core, zero_core, 0.0);
+        c.fill_rect_gradient(Rect::new(cx - 4.0, y_mid, 4.0, y1 - y_mid), peak_trail, zero_trail, 0.0);
+        c.fill_rect_gradient(Rect::new(cx, y_mid, 1.0, y1 - y_mid), peak_core, zero_core, 0.0);
     }
 }
 
@@ -242,16 +233,16 @@ pub fn draw_line_hits(
         let c0 = (yt - pad_core).max(top_y);
         let c1 = (yb + pad_core).min(bottom_y);
 
-        // Layered horizontal/vertical golden bloom along the playhead line.
-        draw_band(c, cx - 10.0, 17.0, o0, yt, yb, o1, glow.with_alpha(42));
-        draw_band(c, cx - 6.0, 11.0, m0, yt, yb, m1, head_top.with_alpha(78));
-        draw_band(c, cx - 3.0, 6.0, m0, yt, yb, m1, head_top.with_alpha(130));
-        // Hot luminous core right on the playhead beam where it crosses the note.
-        draw_band(c, cx - 1.5, 3.0, c0, yt, yb, c1, spec.with_alpha(235));
+        // Directional golden bloom biased to the trailing side, keeping the 1 px leading edge sharp.
+        draw_band(c, cx - 9.0, 10.0, o0, yt, yb, o1, glow.with_alpha(44));
+        draw_band(c, cx - 5.0, 6.0, m0, yt, yb, m1, head_top.with_alpha(82));
+        draw_band(c, cx - 2.0, 3.0, m0, yt, yb, m1, head_top.with_alpha(132));
+        // Hot luminous 1 px core right on the playhead leading edge where it crosses the note.
+        draw_band(c, cx, 1.0, c0, yt, yb, c1, spec.with_alpha(240));
     }
 }
 
-/// Compact variant of the canonical playhead (mini head + glow + beam + shader sweep)
+/// Compact variant of the canonical playhead (mini head + left trail + 1 px edge)
 /// for smaller surfaces such as the Browser sample preview and Theme preview cards.
 pub fn draw_compact(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32, playing: bool, sweep_phase: f32) {
     let h = bottom_y - top_y;
@@ -261,46 +252,49 @@ pub fn draw_compact(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f
     let scale = c.scale();
     let cx = snap(x, scale);
     let y = snap(top_y, scale);
-    let (head_top, head_mid, head_tip, spec, glow, rim, shadow) = resolved_colors(t);
+    let (head_top, head_mid, head_tip, spec, glow, rim, _shadow) = resolved_colors(t);
 
-    // Compact glow & beam.
-    let intensity = if playing { 1.0_f32 } else { 0.72_f32 };
-    for step in 1..=6 {
-        let u = 1.0 - (step as f32 / 7.0);
-        let a = (u * u * 95.0 * intensity).round().clamp(0.0, 255.0) as u8;
-        c.fill_rect(Rect::new(cx - 0.5 - step as f32, top_y, 1.0, h), glow.with_alpha(a));
+    // Compact asymmetrical left trail + 1 px crisp leading edge.
+    let intensity = if playing { 1.0_f32 } else { 0.78_f32 };
+    const COMPACT_TRAIL: i32 = 7;
+    for step in 1..=COMPACT_TRAIL {
+        let u = 1.0 - ((step - 1) as f32 / COMPACT_TRAIL as f32);
+        let a = (u.powf(1.45) * 128.0 * intensity).round().clamp(0.0, 255.0) as u8;
+        if a > 0 {
+            let col = glow.mix(head_tip, (1.0 - u) * 0.45).with_alpha(a);
+            c.fill_rect(Rect::new(cx - step as f32, top_y, 1.0, h), col);
+        }
     }
-    for step in 1..=3 {
-        let u = 1.0 - (step as f32 / 4.0);
-        let a = (u * u * 55.0 * intensity).round().clamp(0.0, 255.0) as u8;
-        c.fill_rect(Rect::new(cx + 0.5 + (step - 1) as f32, top_y, 1.0, h), glow.with_alpha(a));
-    }
-    c.fill_rect(Rect::new(cx - 1.5, top_y, 1.0, h), shadow.with_alpha(70));
-    c.fill_rect(Rect::new(cx + 0.5, top_y, 1.0, h), shadow.with_alpha(70));
-    c.fill_rect_gradient(Rect::new(cx - 0.5, top_y, 1.5, h), head_top, head_tip, 0.0);
+    c.fill_rect_gradient(
+        Rect::new(cx, top_y, 1.0, h),
+        head_top.mix(spec, 0.34).with_alpha(238),
+        head_mid.mix(spec, 0.22).with_alpha(225),
+        0.0,
+    );
 
-    // Shader sweep along the compact beam.
+    // Subtle sweep along the 1 px compact leading edge.
     let p = if playing { sweep_phase.rem_euclid(1.0) } else { 0.2 };
     let band_h = (h * 0.35).clamp(12.0, 48.0).min(h);
     let mid_y = (top_y + p * h).clamp(top_y, bottom_y);
     let y0 = (mid_y - band_h * 0.5).max(top_y);
     let y1 = (mid_y + band_h * 0.5).min(bottom_y);
-    let peak = spec.with_alpha(if playing { 215 } else { 110 });
+    let peak = spec.with_alpha(if playing { 110 } else { 45 });
     let zero = spec.with_alpha(0);
     if mid_y > y0 + 0.5 {
-        c.fill_rect_gradient(Rect::new(cx - 0.5, y0, 1.5, mid_y - y0), zero, peak, 0.0);
+        c.fill_rect_gradient(Rect::new(cx, y0, 1.0, mid_y - y0), zero, peak, 0.0);
     }
     if y1 > mid_y + 0.5 {
-        c.fill_rect_gradient(Rect::new(cx - 0.5, mid_y, 1.5, y1 - mid_y), peak, zero, 0.0);
+        c.fill_rect_gradient(Rect::new(cx, mid_y, 1.0, y1 - mid_y), peak, zero, 0.0);
     }
 
-    // Compact downward head at the top edge.
+    // Compact downward head at the top edge aligned to the 1 px line.
+    let hx = cx + 0.5;
     let head_w = if h >= 64.0 { 4.5 } else { 3.0 };
     let head_h = if h >= 64.0 { 6.5 } else { 4.2 };
     c.fill_polygon(
-        &[(cx - head_w - 0.8, y), (cx + head_w + 0.8, y), (cx, y + head_h + 1.0)],
+        &[(hx - head_w - 0.8, y), (hx + head_w + 0.8, y), (hx, y + head_h + 1.0)],
         rim,
     );
-    c.fill_polygon(&[(cx - head_w, y + 0.6), (cx + head_w, y + 0.6), (cx, y + head_h)], head_mid);
-    c.fill_rect(Rect::new(cx - head_w + 0.8, y + 0.6, (head_w - 0.8) * 2.0, 1.0), head_top);
+    c.fill_polygon(&[(hx - head_w, y + 0.6), (hx + head_w, y + 0.6), (hx, y + head_h)], head_mid);
+    c.fill_rect(Rect::new(hx - head_w + 0.8, y + 0.6, (head_w - 0.8) * 2.0, 1.0), head_top);
 }

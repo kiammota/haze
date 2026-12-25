@@ -423,6 +423,11 @@ impl App {
                     self.midi_file_chosen(p, piano);
                 }
             }
+            Then::AudioImport => {
+                if let Some(p) = file {
+                    self.audio_file_chosen(p);
+                }
+            }
             Then::MidiExport(piano) => {
                 if let Some(p) = file {
                     self.midi_export_chosen(p, piano);
@@ -525,5 +530,31 @@ pub fn retime_views(s: &mut State, from: u16, to: u16) {
     crate::playlist::rescale(s, from, to);
     if let Some(rows) = &mut s.rack.clipboard {
         rows.iter_mut().flatten().for_each(|n| n.rescale(from, to));
+    }
+}
+
+impl App {
+    /// FILE ▸ Import ▸ Audio file...: open dialog for all supported audio formats.
+    pub fn import_audio_dialog(&mut self) {
+        use crate::filedlg::{FileDlg, Mode};
+        let dlg = FileDlg::new(Mode::Open, "Import audio file", "audio", crate::dialog::Then::AudioImport)
+            .filter(
+                "Audio files",
+                &["wav", "wave", "mp3", "ogg", "oga", "flac", "aif", "aiff", "aifc", "m4a", "mp4", "aac", "opus", "wv"],
+            )
+            .filter("WAV", &["wav", "wave"])
+            .filter("MP3", &["mp3"])
+            .filter("OGG / Opus", &["ogg", "oga", "opus"])
+            .filter("FLAC", &["flac"])
+            .filter("AIFF", &["aif", "aiff", "aifc"])
+            .filter("M4A / AAC", &["m4a", "mp4", "aac"]);
+        self.file_dialog(dlg);
+    }
+
+    /// An audio file chosen via FILE ▸ Import ▸ Audio file...: adds it as an audio clip at the
+    /// current song position on the first free playlist track.
+    pub fn audio_file_chosen(&mut self, path: PathBuf) {
+        let path_str = path.to_string_lossy().into_owned();
+        self.sample_from_plugin(path_str, hostlink::AudioTo::Playlist);
     }
 }

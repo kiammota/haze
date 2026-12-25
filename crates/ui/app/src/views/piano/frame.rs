@@ -254,10 +254,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     };
     super::super::scrollbar(ui, track, true, s.piano.scroll_y, l.grid.h, (TOP_KEY + 1) as f32 * g.row, Scroll::PianoY);
 
-    let panel_head = active_head
-        .map(|tick| (tick as f32, true))
-        .or_else(|| (!f.playing).then_some((ruler_tick as f32, false)));
-    velocity_panel(ui, s, &l, &g, notes, ch, &sel, panel_head);
+    velocity_panel(ui, s, &l, &g, notes, ch, &sel);
     if s.lane_menu {
         ui.scaled(super::super::popup_scale(ui.c.scale), |ui, k| lane_menu(ui, s, &l, k));
     }

@@ -890,8 +890,19 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
                 || idx.get(&c.channel()).map(|&m| c.kind = (u32::from(m) << 16) | u32::from(c.param())).is_some()
         });
     }
+    let mut dropped_auto_targets: Vec<u32> = Vec::new();
     p.automations.retain_mut(|a| {
-        let Some(&m) = idx.get(&a.channel) else { return false };
+        let Some(&m) = idx.get(&a.channel) else {
+            for &t in &a.targets {
+                let hi = (t >> 16) as u16;
+                if t == target::TEMPO || hi >= 0x2000 {
+                    dropped_auto_targets.push(t);
+                } else if let Some(&n) = idx.get(&hi) {
+                    dropped_auto_targets.push(target::channel(n, t as u16));
+                }
+            }
+            return false;
+        };
         a.channel = m;
         // Channel targets keep the channel in the high half (spec: flp/events/automation.md "Targets").
         a.targets.retain_mut(|t| {
@@ -912,9 +923,17 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
     // Instrument tracks follow their channel; one whose channel goes is unassigned (spec: ui/playlist.md §6c).
     p.remap_link_channels(|c| idx.get(&c).copied());
     // Initial values: a place below 0x2000 is a channel's index (spec: flp/layouts.md "Mixer places").
+    // Also drop orphaned start values whose automation channel was deleted and no other automation targets.
     p.init_controls.retain_mut(|c| {
         let hi = (c.target >> 16) as u16;
-        hi >= 0x2000 || idx.get(&hi).map(|&n| c.target = u32::from(n) << 16 | (c.target & 0xFFFF)).is_some()
+        let kept = hi >= 0x2000 || idx.get(&hi).map(|&n| c.target = u32::from(n) << 16 | (c.target & 0xFFFF)).is_some();
+        if !kept {
+            return false;
+        }
+        if dropped_auto_targets.contains(&c.target) && !p.automations.iter().any(|a| a.targets.contains(&c.target)) {
+            return false;
+        }
+        true
     });
     // Controller links: a channel's target, and a controller that is a channel, follow it; a link whose channel goes
     // goes (spec: audio/automation.md "Targets follow moves").

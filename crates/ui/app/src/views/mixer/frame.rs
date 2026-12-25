@@ -123,12 +123,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // "+" after the last strip, at the fader handle's height (spec: ui/mixer.md §1).
     let (pb, area_right) = add_button_rect(s, &docks);
     if pb.cx() < area_right + 10.0 {
-        let hov = ui.hit(pb, Action::Mix(MHit::Add), "Add more tracks");
-        if hov {
-            ui.c.stroke_rrect(pb, 3.0, 1.0, ui.t.h(0xf09a28));
-        }
-        let ink = ui.hover_ink(hov, pb, ui.t.tx(0x9aa1a5), ui.t.tx(0xffffff));
-        icons::draw(ui.c, Icon::Plus, pb.inset(3.0), ink);
+        crate::views::plus_button(ui, pb, Action::Mix(MHit::Add), "Add more tracks");
     }
     ui.c.pop_clip();
     strip(ui, s, 0, r.x + 44.0, STRIP_W, bottom, f, &ly);
@@ -256,9 +251,7 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     ui.c.glyph(dim(ui.t.h(0xf3b234)), &g);
     ui.c.fill_rect(Rect::new(r.x + 101.5 + ix, y - 4.5, 2.0, 9.0), dim(Color::rgb(0xd03a2a)));
     let pb = Rect::new(r.x + 109.0 + px, y - 8.0, 16.0, 16.0);
-    let hov = ui.hit(pb, Action::Mix(MHit::AddAfter), "Add a new track after the selected track");
-    let ink = ui.hover_ink(hov, pb, ui.t.tx(0xc4ccd0), ui.t.tx(0xffffff));
-    icons::draw(ui.c, Icon::Plus, Rect::new(r.x + 110.0 + px, y - 7.0, 14.0, 14.0), ink);
+    crate::views::plus_button(ui, pb, Action::Mix(MHit::AddAfter), "Add a new track after the selected track");
     // The combo shows the current layout's name; its hit rect is at least 50 px and grows with a longer name.
     let label = mx::LAYOUTS.get(usize::from(s.mixer.layout)).copied().unwrap_or("Wide");
     let lw = (ui.c.text_width(Font::new(17), label) + 8.0).max(50.0);

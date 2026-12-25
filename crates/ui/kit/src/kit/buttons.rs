@@ -155,3 +155,60 @@ pub fn spin_mark(c: &mut Canvas, x: f32, cy: f32, col: Color) {
     c.polyline(&[(x - 1.5, cy - 6.0), (x + 1.0, cy - 4.0), (x - 1.5, cy - 2.0)], 1.0, col);
     c.polyline(&[(x + 1.0, cy + 2.0), (x - 1.5, cy + 4.0), (x + 1.0, cy + 6.0)], 1.0, col);
 }
+
+/// Canonical shared "+" add-button asset used across the toolbar, playlist, channel rack,
+/// mixer, and container views.
+///
+/// - Idle: crisp understated "+" glyph matching the active theme.
+/// - Hover: soft theme-accent highlight fill, 1 px highlight rim, and lit "+" glyph.
+/// - Pressed: luminous radial light burst ("click flash") with a bright theme-accent core.
+pub fn plus_button(c: &mut Canvas, t: &Palette, r: Rect, st: State, hover_t: f32) {
+    let ht = if st.disabled { 0.0 } else { hover_t.clamp(0.0, 1.0) };
+    let box_r = r.inset(0.5);
+    let rad = 3.0_f32.min(box_r.w * 0.3).min(box_r.h * 0.3).max(0.0);
+    let accent = t.h(0xf5b338);
+    let bright = t.h(0xffe69c);
+    let core_flash = t.h(0xfff7dc);
+
+    let (cx, cy) = (r.cx().round(), r.cy().round());
+    let arm = ((r.w.min(r.h) * 0.27).clamp(3.5, 5.0)).round();
+    let thick = if arm >= 5.0 { 2.0 } else { 1.6 };
+    let half = thick * 0.5;
+
+    if !st.disabled && box_r.w > 1.0 && box_r.h > 1.0 {
+        if st.pressed {
+            // Subtle luminous click light strictly clipped inside the rounded border so it never hides the "+".
+            c.fill_rrect(box_r, rad, accent.with_alpha(56));
+            let inner = box_r.inset(1.0);
+            if inner.w > 1.0 && inner.h > 1.0 {
+                c.fill_rrect(inner, (rad - 1.0).max(0.0), bright.with_alpha(30));
+            }
+            c.stroke_rrect(box_r, rad, 1.0, bright.with_alpha(215));
+        } else if ht > 0.005 {
+            // Smoothly animated theme-accent hover highlight strictly respecting rounded corners.
+            let fill_a = (ht * 34.0).round().clamp(0.0, 255.0) as u8;
+            let rim_a = (ht * 155.0).round().clamp(0.0, 255.0) as u8;
+            if fill_a > 0 {
+                c.fill_rrect(box_r, rad, accent.with_alpha(fill_a));
+            }
+            if rim_a > 0 {
+                c.stroke_rrect(box_r, rad, 1.0, accent.with_alpha(rim_a));
+            }
+        }
+    }
+
+    let idle_ink = t.glyph.with_alpha(205);
+    let hover_ink = bright.mix(accent, 0.2);
+    let ink = if st.disabled {
+        t.text_faint
+    } else if st.pressed {
+        core_flash
+    } else if ht > 0.005 {
+        idle_ink.mix(hover_ink, ht)
+    } else {
+        idle_ink
+    };
+
+    c.fill_rrect(Rect::new(cx - arm, cy - half, arm * 2.0, thick), half, ink);
+    c.fill_rrect(Rect::new(cx - half, cy - arm, thick, arm * 2.0), half, ink);
+}

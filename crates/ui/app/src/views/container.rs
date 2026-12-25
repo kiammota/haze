@@ -125,15 +125,22 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         (false, true) => "Add an instrument or an effect at the end of the chain",
         (false, false) => "Add an effect at the end of the chain",
     };
-    let hov = ui.hit(add, Action::Container(CAct::Add), hint);
+    let act = Action::Container(CAct::Add);
+    let hov = ui.hit(add, act.clone(), hint);
+    let pressed = ui.down(add, &act);
     super::button_face(ui, add, if hov { Look::Hover } else { Look::Off });
+    let st = ui::kit::State::new(hov, pressed, full);
+    let badge = Rect::new(add.x + 3.0, add.cy() - 8.0, 16.0, 16.0);
+    let hover_t = ui.hover_fade(crate::motion::key(("plus_container", channel)), hov && !full, badge, crate::motion::SLOT_HOVER);
+    ui::kit::plus_button(ui.c, t, badge, st, hover_t);
     let ink = if full {
         t.text_faint
+    } else if pressed {
+        t.h(0xfff7dc)
     } else if hov {
-        t.tx(0xffffff)
+        t.h(0xffe69c)
     } else {
         t.text
     };
-    icons::draw(ui.c, Icon::Plus, Rect::new(add.x + 6.0, add.cy() - 6.0, 12.0, 12.0), ink);
     super::strum::label(ui, lf, add.x + 22.0, add.cy(), -1, ink, if channel { "Add plugin" } else { "Add effect" });
 }

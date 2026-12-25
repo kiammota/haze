@@ -233,7 +233,12 @@ fn channel(p: &Project, row: usize) -> ChannelGone {
             a.tracks.iter().enumerate().filter(|(_, t)| t.link.channel == Some(c)).map(|(i, t)| (a.id.0, i, t.link))
         })
         .collect();
-    let init = take(&p.init_controls, |x| (x.target >> 16) as u16 == c);
+    let dropped_targets: Vec<u32> = automations
+        .iter()
+        .flat_map(|(_, a)| a.targets.iter().copied())
+        .filter(|t| !p.automations.iter().any(|other| other.channel != c && other.targets.contains(t)))
+        .collect();
+    let init = take(&p.init_controls, |x| (x.target >> 16) as u16 == c || dropped_targets.contains(&x.target));
     let controller_links = take(&p.controller_links, |l| {
         let (hi, source) = ((l.target() >> 16) as u16, l.source());
         hi == c || source == c

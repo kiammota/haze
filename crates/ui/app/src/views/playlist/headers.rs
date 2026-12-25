@@ -61,11 +61,7 @@ pub(super) fn paint_header_strip(ui: &mut Ui, s: &State, strip: Rect) {
     ui.c.fill_rect(Rect::new(strip.x, strip.bottom() - 1.0, strip.w, 1.0), t.grid_gap.with_alpha(180));
 
     let add = Rect::new(strip.x + 5.0, strip.y + (strip.h - 22.0) * 0.5, 22.0, 22.0);
-    let hov = ui.hit(add, Action::PlPickAdd, "Add pattern / source");
-    if hov {
-        ui.c.fill_rrect(add, 3.0, t.button_hi.with_alpha(110));
-    }
-    icons::draw(ui.c, Icon::Plus, add.inset(3.0), if hov { t.glyph } else { t.text });
+    crate::views::plus_button(ui, add, Action::PlPickAdd, "Add pattern / source");
 
     ui.c.fill_rect(Rect::new(add.right() + 4.0, strip.y + 6.0, 1.0, strip.h - 12.0), t.text_faint.with_alpha(70));
 

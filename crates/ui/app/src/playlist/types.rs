@@ -425,6 +425,7 @@ pub enum Cmd {
     /// FILE ▸ Import ▸ MIDI file... and the piano roll's Import MIDI file... (true), Export MIDI... and Export as MIDI
     /// file... (spec: ui/midi-files.md §1).
     MidiImport(bool),
+    AudioImport,
     MidiExport(bool),
     /// The Arpeggiate dialog's menus (spec: ui/piano-arpeggiate.md §1).
     Arp(crate::arpeggiate::ACmd),

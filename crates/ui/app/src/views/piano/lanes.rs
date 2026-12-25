@@ -13,7 +13,6 @@ pub(super) fn velocity_panel(
     notes: &[Note],
     ch: Option<u16>,
     sel: &[usize],
-    playhead: Option<(f32, bool)>,
 ) {
     let t = ui.t;
     // Splitter with a grip (§1): drag to share the height, double-click to hide / show the event panel (spec:
@@ -108,19 +107,6 @@ pub(super) fn velocity_panel(
         ui.c.fill_rect(Rect::new(x + 4.0, top, (end - x - 4.0).max(0.0), 1.0), stem);
         ui.c.fill_circle(x + 1.0, top + 0.5, 3.5, stem);
         ui.c.fill_circle(x + 1.0, top + 0.5, 2.5, dot);
-    }
-    // Extend canonical playhead line through the Control/Velocity panel, matching FL Studio.
-    if let Some((tick, playing)) = playhead {
-        let x = g.x_of(tick);
-        ui::kit::playhead::draw_line(
-            ui.c,
-            t,
-            x,
-            p.y,
-            p.bottom(),
-            playing,
-            ui::kit::playhead::phase(f64::from(tick)),
-        );
     }
     ui.c.pop_clip();
 }

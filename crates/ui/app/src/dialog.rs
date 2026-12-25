@@ -213,6 +213,7 @@ pub enum Then {
     ClientSave(PathBuf),
     /// The MIDI file to import (`crate::midi_file`); true: from the piano roll.
     MidiImport(bool),
+    AudioImport,
     /// Where to export a MIDI file; true: the piano roll's channel.
     MidiExport(bool),
     /// The file mixer track n's next recording goes to (the disk-record button's right click, `App::rec_file_chosen`).

@@ -199,12 +199,8 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect, f: &FrameInfo) {
     let tr = Rect::span(track.x + 1.0, track.right(), track.y, track.bottom());
     classic_pick_bar(ui, tr, scroll, list.h, total);
     // Footer "+": new pattern (find first empty).
-    let foot = Rect::new(p.x, bottom, bx.w, FOOT_H);
-    let hov = ui.hit(foot, Action::PlPickAdd, "New pattern (find first empty)");
-    let pc = if hov { ui.t.tx(0xa0a4a6) } else { ui.t.s(0x545657) };
-    let (cx, cy) = ((list.x + list.right()) / 2.0, foot.y + FOOT_H / 2.0);
-    ui.c.fill_rect(Rect::new(cx - 3.5, cy - 0.5, 8.0, 2.0), pc);
-    ui.c.fill_rect(Rect::new(cx - 0.5, cy - 3.5, 2.0, 8.0), pc);
+    let foot = Rect::new(p.x + 2.0, bottom + 1.0, (bx.w - 4.0).max(14.0), (FOOT_H - 2.0).max(14.0));
+    crate::views::plus_button(ui, foot, Action::PlPickAdd, "New pattern (find first empty)");
 }
 
 /// The picker's scroll bar in the Classic design (§1a, measured from FL): bordered dithered track, raised thumb with

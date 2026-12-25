@@ -194,29 +194,18 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     if can_add {
         let add_row = Rect::new(r.x + 1.0, slots_rect.y + pitch * n_slots as f32 - scroll, row_w, row_h);
         if add_row.bottom() > slots_rect.y && add_row.y < slots_rect.bottom() {
-            let hov = hit_clip(
-                ui,
-                add_row,
-                Action::Mix(MHit::AddSlot),
-                "Add effect slot".into(),
-            );
-            let face = if hov { ui.t.s(0x313639) } else { ui.t.s(0x25282a) };
+            let act = Action::Mix(MHit::AddSlot);
+            let hov = hit_clip(ui, add_row, act.clone(), "Add effect slot".into());
+            let pressed = ui.down(add_row, &act);
+            let face = ui.t.s(0x25282a);
             if t.style.borderless {
                 ui.c.fill_rect(add_row.inset(0.5), face);
             } else {
                 ui.c.fill_rect(add_row, ui.t.s(0x1f2224));
                 ui.c.fill_rect(add_row.inset(1.0), face);
             }
-            let arm = (5.0 * kp.max(0.75)).round();
-            let ink = ui.hover_ink(hov, add_row, ui.t.tx(0xc4ccd0), ui.t.tx(0xffffff));
-            let mut g = Glyph::new();
-            g.rect(add_row.cx() - arm, add_row.cy() - 1.0, arm * 2.0, 2.0).rect(
-                add_row.cx() - 1.0,
-                add_row.cy() - arm,
-                2.0,
-                arm * 2.0,
-            );
-            ui.c.glyph(ink, &g);
+            let hover_t = ui.hover_fade(crate::motion::key(("plus_slot", n)), hov, add_row, crate::motion::SLOT_HOVER);
+            ui::kit::plus_button(ui.c, t, add_row.inset(1.0), ui::kit::State::new(hov, pressed, false), hover_t);
         }
     }
     ui.c.pop_clip();
