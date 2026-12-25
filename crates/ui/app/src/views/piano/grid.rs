@@ -19,7 +19,7 @@ pub(super) fn overview(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[No
         arrow_button(ui, Rect::new(o.x, o.y, arrow, o.h), 0, Scroll::PianoX);
         arrow_button(ui, Rect::new(l.grid.right() - arrow, o.y, arrow, o.h), 1, Scroll::PianoX);
     }
-    corner_button(ui, Rect::new(l.vscroll.x, o.y, l.vscroll.w, o.h));
+    corner_button(ui, s, Rect::new(l.vscroll.x, o.y, l.vscroll.w, o.h));
     let track = Rect::new(o.x + arrow, o.y, (l.grid.right() - o.x - 2.0 * arrow).max(0.0), o.h);
     super::super::scrollbar(ui, track, false, g.scroll_x * g.ppt, l.grid.w, span * g.ppt, Scroll::PianoX);
     // Mini-map inside the scrollbar track: 2 px note bars auto-ranged vertically to the channel's pitch span.

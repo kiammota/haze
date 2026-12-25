@@ -158,21 +158,50 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Use the shared geometry helper so painting and hit-testing use identical coordinates.
     // Recomputing this from `client.y + 1.0` can differ by one f32 ULP from `grid.y - 41.0`.
     let over = overview_rect(s, grid);
-    super::scrollbar(ui, over, false, sx, grid_w, bars * bar_w, crate::app::Scroll::PlaylistX);
+    let arrow = if super::small_scrollbars() { 0.0 } else { over.h };
+    let over_track = if arrow > 0.0 && over.w > arrow * 2.0 + 12.0 {
+        super::scroll_arrow_button(ui, Rect::new(over.x, over.y, arrow, over.h), 0, crate::app::Scroll::PlaylistX);
+        super::scroll_arrow_button(
+            ui,
+            Rect::new(over.right() - arrow, over.y, arrow, over.h),
+            1,
+            crate::app::Scroll::PlaylistX,
+        );
+        Rect::new(over.x + arrow, over.y, over.w - 2.0 * arrow, over.h)
+    } else {
+        over
+    };
+    super::scrollbar(ui, over_track, false, sx, grid_w, bars * bar_w, crate::app::Scroll::PlaylistX);
     // High visibility: two lighter edges at the top and bottom of the track, around the thumb (spec:
     // ui/settings-choices.md "Display: PPI ruler, Force refreshes, Thick lines, High visibility").
-    if crate::high_visibility::on() && over.h >= 6.0 {
+    if crate::high_visibility::on() && over_track.h >= 6.0 {
         for (i, hex) in crate::high_visibility::PLAYLIST_EDGES.into_iter().enumerate() {
             let k = i as f32;
-            ui.c.fill_rect(Rect::new(over.x, over.y + k, over.w, 1.0), t.s(hex));
-            ui.c.fill_rect(Rect::new(over.x, over.bottom() - 1.0 - k, over.w, 1.0), t.s(hex));
+            ui.c.fill_rect(Rect::new(over_track.x, over_track.y + k, over_track.w, 1.0), t.s(hex));
+            ui.c.fill_rect(Rect::new(over_track.x, over_track.bottom() - 1.0 - k, over_track.w, 1.0), t.s(hex));
         }
     }
-    overview(ui, s, over, bars * bar_t);
+    overview(ui, s, over_track, bars * bar_t);
     let ruler = ruler_rect(s, grid);
     ruler_paint(ui, s, &g, ruler, f);
-    ui.c.fill_rect(Rect::new(grid_x + grid_w + 4.0, client.y + 1.0, vbar, client.h), t.scrollbar);
-    let vtrack = Rect::new(grid_x + grid_w + 4.0, grid_y, vbar, (r.bottom() - grid_y).max(0.0));
+    let vx = grid_x + grid_w + 4.0;
+    ui.c.fill_rect(Rect::new(vx, client.y + 1.0, vbar, client.h), t.scrollbar);
+    super::vzoom_corner_button(
+        ui,
+        Rect::new(vx, over.y, vbar, over.h),
+        Action::PlaylistZoomFit,
+        "Drag vertically: zoom track height  -  double-click: zoom to fit / reset",
+        super::vzoom_frac(s.playlist.row_h, pl::TRACK_MIN_H, pl::ROW_MAX),
+    );
+    let vtrack = if arrow > 0.0 && (r.bottom() - grid_y) > arrow * 2.0 + 12.0 {
+        let up = Rect::new(vx, (grid_y - arrow).max(over.bottom()), vbar, arrow);
+        let down = Rect::new(vx, r.bottom() - arrow, vbar, arrow);
+        super::scroll_arrow_button(ui, up, 2, crate::app::Scroll::PlaylistY);
+        super::scroll_arrow_button(ui, down, 3, crate::app::Scroll::PlaylistY);
+        Rect::new(vx, up.bottom(), vbar, (down.y - up.bottom()).max(0.0))
+    } else {
+        Rect::new(vx, grid_y, vbar, (r.bottom() - grid_y).max(0.0))
+    };
     super::scrollbar(ui, vtrack, true, sy, vtrack.h, g.rows.total(), crate::app::Scroll::PlaylistY);
     if has_markers {
         markers_paint(ui, s, &g, Rect::new(grid_x, lane_y, grid_w, MARKER_H));

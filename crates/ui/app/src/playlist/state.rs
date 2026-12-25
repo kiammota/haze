@@ -87,12 +87,16 @@ pub struct PlaylistState {
     pub brush_whole: bool,
     /// Track row pitch (vertical zoom: Alt+wheel; saved in the project's playlist view).
     pub row_h: f32,
+    /// Per-track height multipliers adjusted via the track header `...` grip (default 1.0).
+    pub track_scales: std::collections::HashMap<u16, f32>,
     /// Last header click (track, time) for double-click rename.
     pub last_header: Option<(u16, std::time::Instant)>,
     /// Last left click on an audio clip (clip, time): a second one soon after opens its sampler.
     pub last_clip: Option<(usize, std::time::Instant)>,
     /// Last left click in the ruler: a second one soon after clears the time selection.
     pub last_ruler: Option<std::time::Instant>,
+    /// Last click on the vertical-zoom corner button for double-click fit/reset.
+    pub zoom_click: Option<std::time::Instant>,
     /// Performance mode's progress displays on the zone's clips and in the track headers, and whether Ctrl+click
     /// triggers a +Scene instead of a Scene (spec: ui/performance-mode.md §3, §3a).
     pub perf_clip_progress: bool,
@@ -150,9 +154,11 @@ impl Default for PlaylistState {
             brush: None,
             brush_whole: false,
             row_h: ROW_H,
+            track_scales: std::collections::HashMap::new(),
             last_header: None,
             last_clip: None,
             last_ruler: None,
+            zoom_click: None,
             perf_clip_progress: true,
             perf_track_progress: false,
             perf_plus_scene: false,

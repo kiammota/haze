@@ -175,6 +175,8 @@ pub const PICK_ROW: f32 = 31.0;
 pub const PICK_ROW_MAX: f32 = 200.0;
 /// Track heights Alt+wheel can reach, and the step per wheel notch (§6; FL's `16 + 2 × h`, h = 0..=132, 3 per notch).
 pub const ROW_MIN: f32 = 16.0;
+/// Minimum interactive track height so header name, LED, and `...` grip never overlap.
+pub const TRACK_MIN_H: f32 = 30.0;
 pub const ROW_MAX: f32 = 280.0;
 pub const ROW_STEP: f32 = 6.0;
 /// Title strip of a clip incl. its top border (spec: ui/playlist.md §2).

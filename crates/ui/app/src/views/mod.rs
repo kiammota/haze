@@ -515,6 +515,74 @@ pub fn scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, 
     ui.bars.push(Bar { target, track, vertical, max, view, thumb });
 }
 
+/// Unified modern scroll-bar stepper arrow used by both the Piano Roll and Playlist.
+/// `dir`: 0 left, 1 right, 2 up, 3 down.
+pub fn scroll_arrow_button(ui: &mut Ui, b: Rect, dir: u8, target: Scroll) {
+    use ui::kit::{self, Dir};
+    let (d, step) = match dir {
+        0 => (Dir::Left, -1),
+        1 => (Dir::Right, 1),
+        2 => (Dir::Up, -1),
+        _ => (Dir::Down, 1),
+    };
+    let act = Action::ScrollStep(target, step);
+    let hov = ui.hit(b, act.clone(), "Scroll");
+    let st = kit::State::new(hov, ui.down(b, &act), false);
+    let t = ui.t;
+    ui.c.fill_rect(b, t.scrollbar);
+    let pill = b.inset(1.5);
+    if pill.w > 2.0 && pill.h > 2.0 {
+        let rad = 2.5_f32.min(pill.w / 2.0).min(pill.h / 2.0);
+        if st.pressed {
+            ui.c.fill_rrect(pill, rad, t.overview.shade(0.22));
+            ui.c.stroke_rrect(pill.inset(0.5), rad, 1.0, t.h(0xf5b338).with_alpha(150));
+        } else if st.hover {
+            ui.c.fill_rrect(pill, rad, t.overview.shade(0.14));
+            ui.c.stroke_rrect(pill.inset(0.5), rad, 1.0, t.s(0x4b5259));
+        }
+    }
+    let col = kit::scroll_arrow(t, st, kit::high_visibility())
+        .unwrap_or_else(|| if st.pressed { t.h(0xffd27a) } else if st.hover { t.tx(0xffffff) } else { t.glyph.with_alpha(145) });
+    kit::chevron(ui.c, b.cx().round(), b.cy().round(), 4.2, d, col);
+}
+
+/// Logarithmic 0..=1 vertical-zoom ratio used to scale the FL-style vertical-zoom bar handle.
+pub fn vzoom_frac(cur: f32, min: f32, max: f32) -> f32 {
+    let min = min.max(1.0);
+    let max = max.max(min + 1.0);
+    ((cur.clamp(min, max).ln() - min.ln()) / (max.ln() - min.ln())).clamp(0.0, 1.0)
+}
+
+/// Unified FL Studio-style vertical-zoom corner handle above the vertical scrollbar
+/// in both the Piano Roll (`Action::PianoZoomFit`) and Playlist (`Action::PlaylistZoomFit`).
+/// The inner vertical bar grows/shrinks live with `zoom_frac` (`0.0..=1.0`).
+pub fn vzoom_corner_button(ui: &mut Ui, b: Rect, act: Action, hint: &'static str, zoom_frac: f32) {
+    use ui::kit;
+    let hov = ui.hit(b, act.clone(), hint);
+    let pressed = ui.down(b, &act);
+    let st = kit::State::new(hov, pressed, false);
+    let t = ui.t;
+    ui.c.fill_rect(b, t.scrollbar);
+    let pill = b.inset(1.5);
+    if pill.w > 2.0 && pill.h > 2.0 {
+        let rad = 2.5_f32.min(pill.w / 2.0).min(pill.h / 2.0);
+        if st.pressed {
+            ui.c.fill_rrect(pill, rad, t.overview.shade(0.22));
+            ui.c.stroke_rrect(pill.inset(0.5), rad, 1.0, t.h(0xf5b338).with_alpha(150));
+        } else if st.hover {
+            ui.c.fill_rrect(pill, rad, t.overview.shade(0.14));
+            ui.c.stroke_rrect(pill.inset(0.5), rad, 1.0, t.s(0x4b5259));
+        }
+    }
+    let (cx, cy) = (b.cx().round(), b.cy().round());
+    let col = kit::scroll_arrow(t, st, kit::high_visibility())
+        .unwrap_or_else(|| if st.pressed { t.h(0xffd27a) } else if st.hover { t.tx(0xffffff) } else { t.glyph.with_alpha(155) });
+    let min_h = 2.0_f32;
+    let max_h = (b.h - 6.0).max(min_h);
+    let bar_h = (min_h + (max_h - min_h) * zoom_frac.clamp(0.0, 1.0)).round();
+    ui.c.fill_rrect(Rect::new(cx - 1.0, cy - (bar_h / 2.0).round(), 2.0, bar_h), 1.0, col);
+}
+
 /// Raised surface: soft vertical gradient (lighter at the top) so panels don't look flat.
 pub fn raised(ui: &mut Ui, r: Rect, base: Color, radius: f32) {
     kit::raised_in(ui.c, ui.t, r, base, radius);

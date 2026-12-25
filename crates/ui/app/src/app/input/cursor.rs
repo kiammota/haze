@@ -65,7 +65,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         Drag::PianoSplit { .. } => Cursor::ResizeVertical,
         Drag::BrowserSplit { .. } => Cursor::ResizeHorizontal,
         Drag::Transfer { .. } => Cursor::Grabbing,
-        Drag::PianoRowZoom { .. } => Cursor::ResizeVertical,
+        Drag::PianoRowZoom { .. } | Drag::PlaylistRowZoom { .. } | Drag::PlTrackResize { .. } => Cursor::ResizeVertical,
         Drag::Scroll { axes, .. } if axes.len() == 1 => {
             if axes[0].1 {
                 Cursor::ResizeVertical
@@ -131,7 +131,7 @@ impl App {
             return edge_cursor(edges);
         }
         match self.hover {
-            Some(Action::PianoSplitter | Action::PianoZoomFit) => return Cursor::ResizeVertical,
+            Some(Action::PianoSplitter | Action::PianoZoomFit | Action::PlaylistZoomFit | Action::PlTrackResize(_)) => return Cursor::ResizeVertical,
             Some(Action::BrowserSplitter) => return Cursor::ResizeHorizontal,
             Some(Action::RackResize(edges)) => {
                 return match edges {

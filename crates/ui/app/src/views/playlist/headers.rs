@@ -156,7 +156,7 @@ pub(super) fn header(
     if strip {
         return;
     }
-    let short = g.rows.row_h < pl::ROW_H - 8.0;
+    let short = bh < 28.0;
     let led_y = (hr.y + (bh - 14.0).max(0.0) * 0.5).min(hr.bottom() - 14.0).max(hr.y);
     let led = Rect::new(hr.right() - 32.0, led_y, 14.0, 14.0);
     ui.hit_in(heads, led, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
@@ -173,7 +173,7 @@ pub(super) fn header(
     let text = if on { text } else { text.shade(-0.35) };
     let editing = matches!(s.playlist.edit.as_ref().map(|e| e.target), Some(pl::EditTarget::TrackName(r)) if r == row);
     let mut name_x = hr.x + 7.0;
-    let name_y = if short { hr.y + ((bh - 14.0).max(0.0) * 0.5) } else { hr.y + 4.0 };
+    let name_y = if short { hr.y + ((bh - 14.0).max(0.0) * 0.5) } else { hr.y + 3.0 };
     if let Some((letter, hint)) = badge {
         let b = Rect::new(hr.x + 6.0, name_y + 1.5, 11.0, 11.0);
         ui.c.fill_circle(b.cx(), b.cy(), 5.5, text);
@@ -195,8 +195,29 @@ pub(super) fn header(
         let name_w = (hr.right() - right_reserved - name_x).max(8.0);
         ui.c.text_clip(Font::new(14), name_x, name_y, name_w, text, &pl::track_name(&s.session, row));
     }
+    // Interactive `...` track-height resize grip (click: toggle expand/reset, drag: resize vertically).
+    let grip_h = if short { 9.0 } else { 14.0 };
+    let grip = Rect::new(hr.x + 2.0, (hr.bottom() - grip_h).max(hr.y), 28.0, grip_h);
+    let grip_act = Action::PlTrackResize(row);
+    let grip_hov = ui.hit_in(
+        heads,
+        grip,
+        grip_act.clone(),
+        "Click: expand/reset track height  -  drag vertically: resize track",
+    );
+    let grip_down = ui.down(grip, &grip_act);
+    let dot_col = if grip_down {
+        t.h(0xffcf70)
+    } else if grip_hov {
+        ui.t.tx(0xffffff)
+    } else {
+        text.shade(-0.22)
+    };
     if !short {
-        ui.c.text(Font::new(12), hr.x + 8.0, hr.bottom() - 16.0, text.shade(-0.25), "...");
+        let dot_y = (hr.bottom() - 6.0).round();
+        for k in 0..3 {
+            ui.c.fill_rect(Rect::new(hr.x + 8.0 + k as f32 * 4.0, dot_y, 2.0, 2.0), dot_col);
+        }
     }
     if has_clip_lock {
         let x = if lead { led.x - 32.0 } else { led.x - 16.0 };

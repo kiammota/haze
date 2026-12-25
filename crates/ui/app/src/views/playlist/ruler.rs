@@ -233,33 +233,41 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
         }
         if bar_stride == 1 {
             let beat = bars.beat_ticks(at);
-            // None, Events and Markers have no periodic snap. Keep only musical guides for orientation.
-            let unit = if sn == pl::Snap::None { f64::from(beat) } else { pl::grid_interval(sn, beat, len, ppt) };
-            // Skip only whole intervals when lines would otherwise overlap on screen.
-            let stride = (4.0 / (unit * ppt * f64::from(scale))).ceil().max(1.0);
-            let inc = unit * stride;
-            let lo = ((f64::from(g.scroll_x) - edge) / ppt - f64::from(at)).max(0.0);
-            let hi = ((f64::from(g.scroll_x + grid.w) + edge) / ppt - f64::from(at)).min(f64::from(len));
-            let mut rel = (lo / inc).ceil().max(1.0) * inc;
-            while rel < f64::from(len) && rel <= hi {
-                let at_multiple = |n: f64| (rel / n - (rel / n).round()).abs() < 1e-8;
-                if !at_multiple(f64::from(beat)) {
-                    let col = if at_multiple(f64::from(beat) / 2.0) {
-                        beat_color.mix(t.grid, 0.25).with_alpha(190)
-                    } else {
-                        beat_color.mix(t.grid, 0.40).with_alpha(145)
-                    };
-                    let x = pixel_snap(g.x64(f64::from(at) + rel) as f32, scale);
-                    ui.c.fill_rect(pixel_line(x, top, bottom, scale), col);
+            let beat_px = f64::from(beat) * ppt;
+            // Only draw beat and sub-beat lines when zoomed in enough (logical px), keeping zoomed-out views clean.
+            if beat_px >= 18.0 {
+                let lo = ((f64::from(g.scroll_x) - edge) / ppt - f64::from(at)).max(0.0);
+                let hi = ((f64::from(g.scroll_x + grid.w) + edge) / ppt - f64::from(at)).min(f64::from(len));
+                // Sub-beat / step subdivisions appear only at closer zoom levels and must divide the beat evenly.
+                if beat_px >= 32.0 {
+                    let unit = if sn == pl::Snap::None { f64::from(beat) } else { pl::grid_interval(sn, beat, len, ppt) };
+                    let beat_f = f64::from(beat);
+                    let mut inc = unit;
+                    while inc * ppt < 12.0 && inc < beat_f {
+                        inc *= 2.0;
+                    }
+                    let divs = beat_f / inc;
+                    if inc > 0.0 && inc < beat_f && (divs - divs.round()).abs() < 1e-6 {
+                        let mut rel = (lo / inc).ceil().max(1.0) * inc;
+                        while rel < f64::from(len) && rel <= hi {
+                            let at_multiple = |n: f64| (rel / n - (rel / n).round()).abs() < 1e-8;
+                            if !at_multiple(beat_f) {
+                                let col = if at_multiple(beat_f / 2.0) {
+                                    beat_color.mix(t.grid, 0.25).with_alpha(190)
+                                } else {
+                                    beat_color.mix(t.grid, 0.40).with_alpha(145)
+                                };
+                                let x = pixel_snap(g.x64(f64::from(at) + rel) as f32, scale);
+                                ui.c.fill_rect(pixel_line(x, top, bottom, scale), col);
+                            }
+                            let next = rel + inc;
+                            if next == rel {
+                                break;
+                            }
+                            rel = next;
+                        }
+                    }
                 }
-                let next = rel + inc;
-                if next == rel {
-                    break;
-                }
-                rel = next;
-            }
-            // Beat lines stay visible even when thin subdivision lines are skipped at low zoom.
-            if f64::from(beat) * ppt * f64::from(scale) >= 4.0 {
                 let mut b = ((lo / f64::from(beat)).ceil().max(1.0) as u32).saturating_mul(beat);
                 while b < len && f64::from(b) <= hi {
                     ui.c.fill_rect(

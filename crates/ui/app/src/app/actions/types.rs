@@ -173,6 +173,10 @@ pub enum Action {
     PianoOptionsMenu,
     /// Corner button above vertical scrollbar: zoom to fit notes.
     PianoZoomFit,
+    /// Corner button above Playlist vertical scrollbar: drag to zoom track height, double-click to fit/reset.
+    PlaylistZoomFit,
+    /// Track header `...` grip: click to toggle height or drag vertically to resize a single track.
+    PlTrackResize(u16),
     /// Toolbar "Piano roll tools" button: the Tools menu (spec: ui/piano-roll.md §11).
     PianoToolsMenu,
     /// The colour tab's Slide (`true`) or Portamento toggle: the type of new notes (spec: ui/piano-note-properties.md §5).

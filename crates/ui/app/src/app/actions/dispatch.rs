@@ -467,6 +467,41 @@ impl App {
                     self.drag = Some(Drag::PianoRowZoom { y0: self.mouse.1, row0, anchor_y });
                 }
             }
+            Action::PlTrackResize(row) => {
+                let h0 = crate::playlist::Rows::new(&self.state).height(row);
+                self.drag = Some(Drag::PlTrackResize { row, y0: self.mouse.1, h0, moved: false });
+            }
+            Action::PlaylistZoomFit => {
+                let now = crate::anim::now();
+                let double = self
+                    .state
+                    .playlist
+                    .zoom_click
+                    .is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
+                let grid = self.pl_grid.or_else(|| views::playlist::grid_of(&self.state));
+                let anchor_y = grid.map_or(self.mouse.1, |g| g.cy());
+                if double {
+                    self.state.playlist.zoom_click = None;
+                    self.drag = None;
+                    let cur = self.row_zoom_target(crate::smooth::TimeZoom::Playlist);
+                    let target = if (cur - crate::playlist::ROW_H).abs() > 1.0 {
+                        crate::playlist::ROW_H
+                    } else if let Some(g) = grid {
+                        let clips = crate::playlist::clips(&self.state.session);
+                        let max_tr = clips.iter().map(|c| c.track).max().unwrap_or(0);
+                        let n = f32::from(max_tr.saturating_add(1)).max(1.0);
+                        let fit = crate::playlist::ROW_MIN + ((g.h / n - crate::playlist::ROW_MIN) / 2.0).floor() * 2.0;
+                        fit.clamp(crate::playlist::ROW_MIN, crate::playlist::ROW_MAX)
+                    } else {
+                        crate::playlist::ROW_H
+                    };
+                    self.smooth_row_zoom(crate::smooth::TimeZoom::Playlist, anchor_y, target);
+                } else {
+                    self.state.playlist.zoom_click = Some(now);
+                    let row0 = self.row_zoom_target(crate::smooth::TimeZoom::Playlist);
+                    self.drag = Some(Drag::PlaylistRowZoom { y0: self.mouse.1, row0, anchor_y });
+                }
+            }
             Action::PianoToolsMenu => {
                 let (x, y) = self.mouse;
                 s.playlist.popup = Some(crate::piano_tools::tools_menu(s, x - 6.0, y + 10.0));

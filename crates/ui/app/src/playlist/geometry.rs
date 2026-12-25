@@ -22,7 +22,13 @@ impl Rows {
             if !grouped {
                 collapsed = tr.is_some_and(|x| x.collapsed);
             }
-            y += if grouped && collapsed { STRIP_H } else { row_h };
+            y += if grouped && collapsed {
+                STRIP_H
+            } else if let Some(&scale) = s.playlist.track_scales.get(&(t as u16)) {
+                snap(f64::from(((row_h * scale) / 2.0).round() * 2.0).clamp(f64::from(TRACK_MIN_H), f64::from(ROW_MAX)))
+            } else {
+                row_h
+            };
         }
         top[usize::from(TRACKS)] = y;
         Rows { top, row_h }
@@ -31,6 +37,11 @@ impl Rows {
     /// A clip's height: its row less the 3 px gap.
     pub fn clip_h(&self) -> f32 {
         self.row_h - 3.0
+    }
+
+    /// Clip height for a specific track `t`, respecting per-track height overrides.
+    pub fn clip_h_for(&self, t: u16) -> f32 {
+        (self.height(t) - 3.0).max(1.0)
     }
 
     pub fn top(&self, t: u16) -> f32 {
@@ -44,7 +55,7 @@ impl Rows {
 
     /// A collapsed group's member: drawn as a strip.
     pub fn strip(&self, t: u16) -> bool {
-        self.height(t) < self.row_h - 0.5
+        self.height(t) <= STRIP_H + 0.5
     }
 
     /// The track at content height `y`.
@@ -131,7 +142,7 @@ impl PGeom {
         if self.rows.strip(c.track) {
             return Rect::new(x, self.y_of(c.track) + 1.0, w, STRIP_H - 2.0);
         }
-        Rect::new(x, self.y_of(c.track), w, self.rows.clip_h())
+        Rect::new(x, self.y_of(c.track), w, self.rows.clip_h_for(c.track))
     }
 
     /// `clip_rect` for drawing: an edge further than 2048 px outside the grid is pulled in to that distance, so every
@@ -152,6 +163,6 @@ impl PGeom {
     /// The body of a clip below its title strip (automation curves, notes, waveforms).
     pub fn body(&self, c: &Clip) -> Rect {
         let r = self.clip_rect(c);
-        Rect::new(r.x, r.y + TITLE_H, r.w, (self.rows.clip_h() - TITLE_H - 1.0).max(1.0))
+        Rect::new(r.x, r.y + TITLE_H, r.w, (self.rows.clip_h_for(c.track) - TITLE_H - 1.0).max(1.0))
     }
 }

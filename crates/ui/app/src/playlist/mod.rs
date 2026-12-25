@@ -26,7 +26,7 @@ mod arrangements;
 use self::arrangements::*;
 pub(crate) use self::arrangements::{clip_ids};
 pub use self::arrangements::{
-    arr_edit, arr_begin, arr_commit, auto_begin, auto_commit, track_cmd, ROW_H, PICK_ROW, PICK_ROW_MAX, ROW_MIN,
+    arr_edit, arr_begin, arr_commit, auto_begin, auto_commit, track_cmd, ROW_H, PICK_ROW, PICK_ROW_MAX, ROW_MIN, TRACK_MIN_H,
     ROW_MAX, ROW_STEP, TITLE_H, MARKER_H, EDGE, grid_ticks,
 };
 

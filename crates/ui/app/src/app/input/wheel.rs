@@ -534,6 +534,16 @@ impl App {
             }
             return Some(Win::PianoRoll);
         }
+        if matches!(area, Some(Action::PlaylistZoomFit)) {
+            let g = self.pl_grid.or_else(|| views::playlist::grid_of(&self.state))?;
+            let delta = dy + dx;
+            if delta != 0.0 {
+                let from = self.row_zoom_target(crate::smooth::TimeZoom::Playlist);
+                let target = from * piano::ROW_ZOOM_STEP.powf(delta);
+                self.smooth_row_zoom(crate::smooth::TimeZoom::Playlist, g.cy(), target);
+            }
+            return Some(Win::Playlist);
+        }
         if matches!(area, Some(Action::PianoGrid | Action::PianoNote(_) | Action::PianoKeys | Action::PianoVelocity)) {
             let g = self.piano_geom()?;
             if ctrl && shift {

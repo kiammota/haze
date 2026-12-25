@@ -223,6 +223,19 @@ pub enum Drag {
         row0: f32,
         anchor_y: f32,
     },
+    /// Dragging the Playlist vertical-zoom ("stretch") corner button zooms track height around `anchor_y`.
+    PlaylistRowZoom {
+        y0: f32,
+        row0: f32,
+        anchor_y: f32,
+    },
+    /// Dragging a track header's `...` grip resizes that single track's height; a quick click toggles expand/reset.
+    PlTrackResize {
+        row: u16,
+        y0: f32,
+        h0: f32,
+        moved: bool,
+    },
     /// Right-drag on a horizontal scroll bar: horizontal mouse movement scrolls the bar, vertical movement
     /// zooms its axis around the view centre (up = zoom in).
     BarZoom {

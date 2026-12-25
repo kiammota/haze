@@ -5,32 +5,21 @@
 
 use super::*;
 
-/// Scroll arrow button (§1a): raised face with a 1 px dark rim and a chevron pointing `dir`
-/// (0 left, 1 right, 2 up, 3 down); a click steps `target` that way.
+/// Scroll arrow button (§1a): delegates to the unified modern editor scrollbar arrow.
 pub(super) fn arrow_button(ui: &mut Ui, b: Rect, dir: u8, target: Scroll) {
-    use ui::kit::{self, Dir};
-    let (d, step) = match dir {
-        0 => (Dir::Left, -1),
-        1 => (Dir::Right, 1),
-        2 => (Dir::Up, -1),
-        _ => (Dir::Down, 1),
-    };
-    let act = Action::ScrollStep(target, step);
-    let hov = ui.hit(b, act.clone(), "Scroll");
-    let st = kit::State::new(hov, ui.down(b, &act), false);
-    kit::scroll_arrow_button(ui.c, ui.t, b, d, st);
+    super::super::scroll_arrow_button(ui, b, dir, target);
 }
 
-/// The square button with a dot above the vertical scroll bar (§1a): click to zoom-to-fit notes.
-pub(super) fn corner_button(ui: &mut Ui, b: Rect) {
-    use ui::kit;
-    let act = Action::PianoZoomFit;
-    let hov = ui.hit(b, act.clone(), "Drag vertically: zoom key height  -  double-click: zoom to fit");
-    let st = kit::State::new(hov, ui.down(b, &act), false);
-    kit::flat_button(ui.c, ui.t, b, st);
-    let (cx, cy) = ((b.x + b.w / 2.0).round(), (b.y + b.h / 2.0).round());
-    let dot = if hov { ui.t.tx(0xffffff) } else { ui.t.glyph };
-    ui.c.fill_rect(Rect::new(cx - 2.0, cy - 2.0, 4.0, 4.0), dot);
+/// Vertical-zoom ("stretch") corner button above the vertical scroll bar (§1a).
+pub(super) fn corner_button(ui: &mut Ui, s: &State, b: Rect) {
+    let frac = super::super::vzoom_frac(s.piano.row_h, piano::MIN_ROW, piano::MAX_ROW);
+    super::super::vzoom_corner_button(
+        ui,
+        b,
+        Action::PianoZoomFit,
+        "Drag vertically: zoom key height  -  double-click: zoom to fit",
+        frac,
+    );
 }
 
 /// Toolbar icons in the title bar (§2): the editing tools and undo; the menus and helpers that are not available yet

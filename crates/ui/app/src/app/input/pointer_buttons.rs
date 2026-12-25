@@ -802,6 +802,12 @@ impl App {
             Some(Drag::Touch) => self.touch_hold(None),
             Some(Drag::Events(st)) => self.events_release(st),
             Some(Drag::BarEdge { .. }) => self.state.piano.bar_span = None,
+            Some(Drag::PlTrackResize { row, moved: false, .. }) => {
+                if self.state.playlist.track_scales.remove(&row).is_none() {
+                    self.state.playlist.track_scales.insert(row, 2.0);
+                }
+                self.damage_win(Win::Playlist);
+            }
             Some(Drag::ThemeKnob { .. } | Drag::PickSv(_) | Drag::PickHue(_)) => self.theme_store(),
             _ => {}
         }

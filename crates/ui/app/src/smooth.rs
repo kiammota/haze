@@ -360,7 +360,7 @@ impl App {
     pub fn smooth_row_zoom(&mut self, w: TimeZoom, anchor_y: f32, target: f32) {
         let target = match w {
             TimeZoom::Piano => target.clamp(crate::piano::MIN_ROW, crate::piano::MAX_ROW),
-            TimeZoom::Playlist => target.clamp(crate::playlist::ROW_MIN, crate::playlist::ROW_MAX),
+            TimeZoom::Playlist => target.clamp(crate::playlist::TRACK_MIN_H, crate::playlist::ROW_MAX),
         };
         let value = smoothing();
         if value <= 0.0 || anim::level() == Level::Off {

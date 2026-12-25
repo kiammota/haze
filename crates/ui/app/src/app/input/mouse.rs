@@ -99,6 +99,29 @@ impl App {
                     let row = row0 * piano::ROW_ZOOM_STEP.powf((y0 - y) / piano::ROW_ZOOM_PX);
                     self.smooth_row_zoom(crate::smooth::TimeZoom::Piano, anchor_y, row);
                 }
+                Drag::PlaylistRowZoom { y0, row0, anchor_y } => {
+                    let row = row0 * piano::ROW_ZOOM_STEP.powf((y0 - y) / piano::ROW_ZOOM_PX);
+                    self.smooth_row_zoom(crate::smooth::TimeZoom::Playlist, anchor_y, row);
+                }
+                Drag::PlTrackResize { row, y0, h0, moved } => {
+                    let dy = y - y0;
+                    let moved = moved || dy.abs() >= 3.0;
+                    if moved {
+                        let base = self.state.playlist.row_h.clamp(crate::playlist::TRACK_MIN_H, crate::playlist::ROW_MAX);
+                        let target = (h0 + dy).clamp(crate::playlist::TRACK_MIN_H, crate::playlist::ROW_MAX);
+                        let scale = (target / base).clamp(
+                            crate::playlist::TRACK_MIN_H / base,
+                            crate::playlist::ROW_MAX / base,
+                        );
+                        if (scale - 1.0).abs() < 0.02 {
+                            self.state.playlist.track_scales.remove(&row);
+                        } else {
+                            self.state.playlist.track_scales.insert(row, scale);
+                        }
+                        self.damage_win(Win::Playlist);
+                    }
+                    self.drag = Some(Drag::PlTrackResize { row, y0, h0, moved });
+                }
                 Drag::Scroll { m0, axes } => {
                     for (t, vertical, p0, ratio) in axes {
                         let d = if vertical { y - m0.1 } else { x - m0.0 };
