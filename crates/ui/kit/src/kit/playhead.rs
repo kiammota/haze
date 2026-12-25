@@ -191,6 +191,66 @@ pub fn draw_line(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32,
     }
 }
 
+/// Draws FL Studio-style luminous amber-gold flares directly along the vertical playhead line
+/// at every active note's vertical span `(y_top, y_bottom)`.
+///
+/// Stays strictly within `[-DAMAGE_LEFT, +DAMAGE_RIGHT]` horizontally so existing playhead
+/// damage rects repaint and clear every flare without artifacts.
+pub fn draw_line_hits(
+    c: &mut Canvas,
+    t: &Palette,
+    x: f32,
+    top_y: f32,
+    bottom_y: f32,
+    hits: &[(f32, f32)],
+) {
+    if hits.is_empty() || bottom_y <= top_y {
+        return;
+    }
+    let scale = c.scale();
+    let cx = snap(x, scale);
+    let (head_top, _head_mid, _head_tip, spec, glow, _rim, _shadow) = resolved_colors(t);
+
+    let draw_band = |c: &mut Canvas, rx: f32, rw: f32, y0: f32, yt: f32, yb: f32, y1: f32, col: Color| {
+        let zero = col.with_alpha(0);
+        if yt > y0 + 0.5 {
+            c.fill_rect_gradient(Rect::new(rx, y0, rw, yt - y0), zero, col, 0.0);
+        }
+        if yb > yt {
+            c.fill_rect(Rect::new(rx, yt, rw, yb - yt), col);
+        }
+        if y1 > yb + 0.5 {
+            c.fill_rect_gradient(Rect::new(rx, yb, rw, y1 - yb), col, zero, 0.0);
+        }
+    };
+
+    for &(raw_top, raw_bot) in hits {
+        let yt = raw_top.max(top_y);
+        let yb = raw_bot.min(bottom_y);
+        if yb <= yt {
+            continue;
+        }
+        let note_h = yb - yt;
+        let pad_outer = (note_h * 1.35).clamp(12.0, 24.0);
+        let pad_mid = (note_h * 0.95).clamp(8.0, 18.0);
+        let pad_core = (note_h * 0.35).clamp(3.0, 8.0);
+
+        let o0 = (yt - pad_outer).max(top_y);
+        let o1 = (yb + pad_outer).min(bottom_y);
+        let m0 = (yt - pad_mid).max(top_y);
+        let m1 = (yb + pad_mid).min(bottom_y);
+        let c0 = (yt - pad_core).max(top_y);
+        let c1 = (yb + pad_core).min(bottom_y);
+
+        // Layered horizontal/vertical golden bloom along the playhead line.
+        draw_band(c, cx - 10.0, 17.0, o0, yt, yb, o1, glow.with_alpha(42));
+        draw_band(c, cx - 6.0, 11.0, m0, yt, yb, m1, head_top.with_alpha(78));
+        draw_band(c, cx - 3.0, 6.0, m0, yt, yb, m1, head_top.with_alpha(130));
+        // Hot luminous core right on the playhead beam where it crosses the note.
+        draw_band(c, cx - 1.5, 3.0, c0, yt, yb, c1, spec.with_alpha(235));
+    }
+}
+
 /// Compact variant of the canonical playhead (mini head + glow + beam + shader sweep)
 /// for smaller surfaces such as the Browser sample preview and Theme preview cards.
 pub fn draw_compact(c: &mut Canvas, t: &Palette, x: f32, top_y: f32, bottom_y: f32, playing: bool, sweep_phase: f32) {

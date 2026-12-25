@@ -17,7 +17,6 @@ pub(super) fn draw_notes(
     notes: &[Note],
     ch: Option<u16>,
     sel: &[usize],
-    active: &[usize],
 ) {
     let t = ui.t;
     let ghost = t.text_faint.with_alpha(110);
@@ -52,12 +51,6 @@ pub(super) fn draw_notes(
         } else {
             (t.note_top, t.note_bottom, t.note_rim, t.note_text)
         };
-        if active.contains(&i) {
-            // Subtle FL Studio-style internal brightness lift on playing notes (no outer selection border).
-            let glow = ui.t.tx(0xffffff);
-            top = top.mix(glow, 0.28);
-            bottom = bottom.mix(glow, 0.22);
-        }
         if hovered.is_some() {
             top = top.shade(0.08);
             bottom = bottom.shade(0.06);

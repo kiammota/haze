@@ -176,7 +176,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         "Piano roll: click to add a note, drag a note to move it or its end to resize, right-click to delete",
     );
     ui.c.push_clip(l.grid);
-    draw_notes(ui, s, f, &l, &g, notes, ch, &sel, &active);
+    draw_notes(ui, s, f, &l, &g, notes, ch, &sel);
     // Tool overlays (§9): marquee and zoom box (orange, rounded), slice and scrub lines.
     match s.piano.overlay {
         Some(Overlay::Marquee(selection)) => {
@@ -216,6 +216,17 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             true,
             ui::kit::playhead::phase(tick),
         );
+        if !active.is_empty() {
+            let hits: Vec<(f32, f32)> = active
+                .iter()
+                .filter_map(|&i| notes.get(i))
+                .map(|n| {
+                    let y = g.y_of(i32::from(n.key));
+                    (y, y + g.row)
+                })
+                .collect();
+            ui::kit::playhead::draw_line_hits(ui.c, t, x, l.grid.y, l.grid.bottom(), &hits);
+        }
     } else if !f.playing {
         let x = g.x_of(ruler_tick as f32);
         ui::kit::playhead::draw_line(
