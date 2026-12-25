@@ -20,6 +20,7 @@ pub mod gpu;
 mod layer;
 pub mod piano_keys;
 mod raster;
+pub use raster::WaveColumn;
 mod shapes;
 pub mod tabler;
 pub mod typography;

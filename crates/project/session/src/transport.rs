@@ -1026,6 +1026,11 @@ impl Transport {
     /// `start_tick` while the metronome counts in.
     pub fn play_counted(&self, project: &Project, mode: PlayMode, start_tick: f64, bars: u32) {
         self.forget_sent();
+        // Seed `sent` with the project Play is starting from so subsequent live edits (clip gain,
+        // channel/mixer knobs) apply in place via `Cmd::LiveEdits` instead of triggering a rebuild.
+        if let Ok(mut sent) = self.sent.lock() {
+            sent.project = Some(project.clone());
+        }
         // A queued edit may still be waiting for the audio thread. Let it finish
         // before Play so its prepared graph can be used for this project.
         let generation = self.shared.generation.fetch_add(1, Ordering::AcqRel) + 1;

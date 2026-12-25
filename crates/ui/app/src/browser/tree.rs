@@ -25,6 +25,10 @@ fn matches_prepared(s: &State, row: &Row, pq: &crate::fuzzy::PreparedQuery, raw_
     if !(opt(s, OPT_FOLDERS) || row.open.is_none()) {
         return false;
     }
+    // In disk folders, search only matches audio files (skip sidecars like .asd, images, html, txt, etc.).
+    if row.path.is_some() && row.open.is_none() && !matches!(row.item, Item::Sample(_)) {
+        return false;
+    }
     let kit_match = row
         .key
         .strip_prefix(&format!("0:{HAZE_KITS}/"))

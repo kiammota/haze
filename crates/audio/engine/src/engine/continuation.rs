@@ -135,6 +135,10 @@ impl Engine {
         self.inst_offs.retain(|o| o.1 < n);
         self.inst_shapes = std::mem::take(&mut old.inst_shapes);
         self.inst_shapes.retain(|s| s.channel < n);
+        // Keep hosted audio-clip playlist track routing so track peak meters keep updating across rebuilds.
+        for (dst, &src) in self.instrument_playlist_tracks.iter_mut().zip(&old.instrument_playlist_tracks) {
+            *dst = src.filter(|&t| usize::from(t) < self.playlist_peaks.len());
+        }
         // An edit while the song plays (spec: audio/transport.md "Edits while playing"): an audio clip still sounding
         // from a clip the new project no longer has where it was (deleted or moved) ends now, faded out as a live note
         // is; a hosted instrument's note or audio clip that the new project no longer has gets its note off or its

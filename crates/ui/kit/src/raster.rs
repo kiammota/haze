@@ -225,6 +225,127 @@ impl Canvas {
     }
 
 
+    /// Direct analytic anti-aliased waveform envelope rasterizer (zero heap allocations, zero path/mask
+    /// overhead). Each [`WaveColumn`] covers one device-pixel column `x` with sub-pixel device Y bounds
+    /// `[top, bot]`; neighboring columns (`x - 1`, `x + 1`) form exact piecewise-linear top/bottom contours
+    /// so slopes and transients render smooth like a filled polygon while interior pixels write solid.
+    pub fn fill_waveform_columns(&mut self, cols: &[WaveColumn]) {
+        if cols.is_empty() {
+            return;
+        }
+        for i in 0..self.clip_count() {
+            let clip = self.clip_at(i);
+            self.fill_waveform_columns_in(clip, cols);
+        }
+    }
+
+    fn fill_waveform_columns_in(&mut self, (cx0, cy0, cx1, cy1): (i32, i32, i32, i32), cols: &[WaveColumn]) {
+        if cx0 >= cx1 || cy0 >= cy1 {
+            return;
+        }
+        let mut mx0 = cx1;
+        let mut mx1 = cx0;
+        let mut my0 = cy1;
+        let mut my1 = cy0;
+        for c in cols {
+            if c.x < cx0 || c.x >= cx1 || c.color.a == 0 {
+                continue;
+            }
+            let y0 = (c.top.floor() as i32 - 1).max(cy0);
+            let y1 = (c.bot.ceil() as i32 + 1).min(cy1);
+            if y0 < y1 {
+                mx0 = mx0.min(c.x);
+                mx1 = mx1.max(c.x + 1);
+                my0 = my0.min(y0);
+                my1 = my1.max(y1);
+            }
+        }
+        if mx0 >= mx1 || my0 >= my1 {
+            return;
+        }
+        self.mark(mx0, my0, mx1, my1);
+        let pw = self.pixmap.width() as usize;
+        let data = self.pixmap.data_mut();
+        let div = |x: u32| (x * 0x8081) >> 23;
+        let blend_px = |data: &mut [u8], x: usize, y: usize, c: Color, cov: u8| {
+            if cov == 0 {
+                return;
+            }
+            let off = (y * pw + x) * 4;
+            let al = div(u32::from(cov) * u32::from(c.a) + 127);
+            if al == 0 {
+                return;
+            }
+            if al == 255 {
+                data[off] = c.r;
+                data[off + 1] = c.g;
+                data[off + 2] = c.b;
+                data[off + 3] = 255;
+            } else {
+                let inv = 255 - al;
+                data[off] = div(u32::from(c.r) * al + u32::from(data[off]) * inv + 127) as u8;
+                data[off + 1] = div(u32::from(c.g) * al + u32::from(data[off + 1]) * inv + 127) as u8;
+                data[off + 2] = div(u32::from(c.b) * al + u32::from(data[off + 2]) * inv + 127) as u8;
+                data[off + 3] = div(255 * al + u32::from(data[off + 3]) * inv + 127) as u8;
+            }
+        };
+        for idx in 0..cols.len() {
+            let col = cols[idx];
+            if col.x < cx0 || col.x >= cx1 || col.color.a == 0 {
+                continue;
+            }
+            let prev = idx.checked_sub(1).map(|j| cols[j]).filter(|p| p.x == col.x - 1).unwrap_or(col);
+            let next = cols.get(idx + 1).copied().filter(|n| n.x == col.x + 1).unwrap_or(col);
+            let t_l = 0.5 * (prev.top + col.top);
+            let t_r = 0.5 * (col.top + next.top);
+            let b_l = 0.5 * (prev.bot + col.bot);
+            let b_r = 0.5 * (col.bot + next.bot);
+            let top_min = t_l.min(col.top).min(t_r);
+            let top_max = t_l.max(col.top).max(t_r);
+            let bot_min = b_l.min(col.bot).min(b_r);
+            let bot_max = b_l.max(col.bot).max(b_r);
+            let y0 = (top_min.floor() as i32).max(cy0);
+            let y1 = (bot_max.ceil() as i32).min(cy1);
+            if y0 >= y1 {
+                continue;
+            }
+            let solid_y0 = (top_max.ceil() as i32).clamp(y0, y1);
+            let solid_y1 = (bot_min.floor() as i32).clamp(solid_y0, y1);
+            let x = col.x as usize;
+            let c = col.color;
+            // Top anti-aliased edge fringe.
+            for y in y0..solid_y0 {
+                let yf = y as f32;
+                let cov_top = 0.5 * (edge_cov_below(yf, t_l, col.top) + edge_cov_below(yf, col.top, t_r));
+                let cov_bot = 0.5 * (edge_cov_below(yf, b_l, col.bot) + edge_cov_below(yf, col.bot, b_r));
+                let cov = ((cov_top - cov_bot).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                blend_px(data, x, y as usize, c, cov);
+            }
+            // Fully covered vertical interior: zero edge math.
+            if c.a == 255 {
+                for y in solid_y0..solid_y1 {
+                    let off = (y as usize * pw + x) * 4;
+                    data[off] = c.r;
+                    data[off + 1] = c.g;
+                    data[off + 2] = c.b;
+                    data[off + 3] = 255;
+                }
+            } else {
+                for y in solid_y0..solid_y1 {
+                    blend_px(data, x, y as usize, c, 255);
+                }
+            }
+            // Bottom anti-aliased edge fringe.
+            for y in solid_y1..y1 {
+                let yf = y as f32;
+                let cov_top = 0.5 * (edge_cov_below(yf, t_l, col.top) + edge_cov_below(yf, col.top, t_r));
+                let cov_bot = 0.5 * (edge_cov_below(yf, b_l, col.bot) + edge_cov_below(yf, col.bot, b_r));
+                let cov = ((cov_top - cov_bot).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                blend_px(data, x, y as usize, c, cov);
+            }
+        }
+    }
+
     /// One cell of a picture made of adjacent cells (meter and analyzer columns, waveform columns, heatmap cells):
     /// both edges rounded, so neighbours tile without gaps or overlaps at any scale. `fill_rect` keeps a thin
     /// rect's width instead, right for a lone line but at 150 % it leaves a gap after every other 1 px column
@@ -510,4 +631,40 @@ pub(super) fn blend_cov_row(row: &mut [[u8; 4]], cov: &[u8], c: Color) {
             d[k] = div(u32::from(s) * al + u32::from(d[k]) * inv + 127) as u8;
         }
     }
+}
+
+/// One device-pixel column of an anti-aliased waveform envelope, in device-pixel Y coordinates.
+#[derive(Clone, Copy)]
+pub struct WaveColumn {
+    /// Device-pixel X coordinate of this column.
+    pub x: i32,
+    /// Sub-pixel device Y of the upper envelope (smaller Y = higher on screen).
+    pub top: f32,
+    /// Sub-pixel device Y of the lower envelope (`bot >= top`).
+    pub bot: f32,
+    /// Column color.
+    pub color: Color,
+}
+
+/// Exact area fraction of pixel row `[y, y + 1]` that lies below the linear segment `(0, a) -> (1, b)`.
+#[inline]
+fn edge_cov_below(y: f32, a: f32, b: f32) -> f32 {
+    let lo = a.min(b);
+    let hi = a.max(b);
+    let y_next = y + 1.0;
+    if y_next <= lo {
+        return 0.0;
+    }
+    if y >= hi {
+        return 1.0;
+    }
+    let d = hi - lo;
+    if d < 1e-4 {
+        return (y_next - lo).clamp(0.0, 1.0);
+    }
+    let y0 = y.max(lo);
+    let y1 = y_next.min(hi);
+    let slope_area = (y1 - y0) * 0.5 * ((y0 - lo) + (y1 - lo)) / d;
+    let solid_area = (y_next - hi).max(0.0);
+    (slope_area + solid_area).clamp(0.0, 1.0)
 }
