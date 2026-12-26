@@ -12,7 +12,7 @@
 //!   that window, floats it, keeps it on Haze's workspace, and centers it over Haze's main window (`plain`).
 
 use std::collections::HashSet;
-use std::io::{Read as _, Write as _};
+use std::io::{BufRead as _, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Mutex;
@@ -35,6 +35,8 @@ static PLAIN_REARM: AtomicBool = AtomicBool::new(false);
 static DRAGGING: AtomicBool = AtomicBool::new(false);
 /// Cached Hyprland IPC dialect: 0 = unknown, 1 = classic dispatcher syntax, 2 = Lua dispatcher syntax.
 static IPC_DIALECT: AtomicU8 = AtomicU8::new(0);
+/// Ensures at most one `.socket2.sock` workspace-guard thread is active.
+static GUARD_STARTED: AtomicBool = AtomicBool::new(false);
 
 struct MainWindow {
     ws_id: i64,
@@ -115,8 +117,50 @@ pub fn plain() {
     }
 }
 
-/// One-shot non-blocking check when Haze regains focus: if Haze was moved to another workspace,
-/// pulls any open detached plugin frames onto Haze's current workspace without spinning.
+/// Starts a single event-driven watcher on Hyprland's `.socket2.sock` so any plugin frame moved
+/// to another workspace (e.g. via compositor keybinds) is immediately pulled back onto Haze's
+/// workspace, and moving Haze itself to another workspace brings its plugin frames along.
+pub fn ensure_workspace_guard() {
+    if !running() || GUARD_STARTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("haze-hyprland-guard".into()).spawn(|| {
+        struct Guard;
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                GUARD_STARTED.store(false, Ordering::Release);
+            }
+        }
+        let _guard = Guard;
+        let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else { return };
+        let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") else { return };
+        let path = std::path::Path::new(&dir).join("hypr").join(sig).join(".socket2.sock");
+        let Ok(stream) = UnixStream::connect(path) else { return };
+        let mut reader = std::io::BufReader::new(stream);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    if line.starts_with("movewindow>>")
+                        || line.starts_with("movewindowv2>>")
+                        || line.starts_with("workspace>>")
+                        || line.starts_with("workspacev2>>")
+                    {
+                        sync_workspace();
+                    }
+                }
+            }
+        }
+    });
+    if spawned.is_err() {
+        GUARD_STARTED.store(false, Ordering::Release);
+    }
+}
+
+/// One-shot non-blocking check when Haze regains focus or Hyprland reports a workspace/window move:
+/// pulls any open plugin frames onto Haze's current workspace without spinning.
 pub fn sync_workspace() {
     if !running() {
         return;
@@ -133,10 +177,16 @@ pub fn sync_workspace() {
             }
         }
         let _guard = Guard;
-        if let Some((targets, main)) = ours()
-            && !targets.is_empty()
-        {
-            apply_targets(targets, main.as_ref());
+        loop {
+            PLAIN_REARM.store(false, Ordering::Release);
+            if let Some((targets, main)) = ours()
+                && !targets.is_empty()
+            {
+                apply_targets(targets, main.as_ref());
+            }
+            if !PLAIN_REARM.load(Ordering::Acquire) {
+                break;
+            }
         }
     });
     if spawned.is_err() {
@@ -186,14 +236,24 @@ pub fn set_zorder(top: bool) {
         return;
     }
     let _ = std::thread::Builder::new().name("haze-hyprland-zorder".into()).spawn(move || {
+        let pid = std::process::id() as u64;
+        // If focus moved to a popup menu or dialog owned by an isolated plugin worker (e.g. JUCE/Surge XT),
+        // keep Haze's plugin frames raised so the plugin window and its popup stay above Haze.
+        if !top
+            && let Some(active_raw) = ask("j/activewindow")
+            && let Ok(active) = serde_json::from_str::<serde_json::Value>(&active_raw)
+            && active["pid"].as_u64().is_some_and(|p| p == pid || is_worker_pid(p, pid))
+        {
+            return;
+        }
         let Some(raw) = ask("j/clients") else { return };
         let Ok(list) = serde_json::from_str::<serde_json::Value>(&raw) else { return };
         let Some(clients) = list.as_array() else { return };
-        let pid = std::process::id() as u64;
         let dir = if top { "top" } else { "bottom" };
+        // Only adjust Haze's own plugin frame windows — never touch worker-owned popup menus or dialogs.
         for c in clients {
             if c["xwayland"].as_bool() == Some(true)
-                && c["pid"].as_u64().is_some_and(|p| is_ours_pid(p, pid))
+                && c["pid"].as_u64() == Some(pid)
                 && let Some(addr) = c["address"].as_str()
             {
                 let _ = ask(&format!("dispatch alterzorder {dir},address:{addr}"));
@@ -207,6 +267,8 @@ pub struct Drag {
     address: String,
     /// The pointer from the window's top-left (Hyprland's logical px).
     hold: (f64, f64),
+    /// Optional `(min_x, min_y, max_x, max_y)` clamp inside Haze's main window for non-detached frames.
+    bounds: Option<(i64, i64, i64, i64)>,
     last: Instant,
     last_pos: Option<(i64, i64)>,
 }
@@ -219,24 +281,35 @@ impl Drop for Drag {
 
 impl Drag {
     /// Starts dragging the frame under the pointer; `None` when Hyprland does not answer or none of ours is there (the
-    /// most recently focused one, where they overlap).
-    pub fn start() -> Option<Drag> {
+    /// most recently focused one, where they overlap). When `clamp_to_main` is true, dragging stays inside Haze's
+    /// main window bounds.
+    pub fn start(clamp_to_main: bool) -> Option<Drag> {
         let (cx, cy) = cursor()?;
         let list: serde_json::Value = serde_json::from_str(&ask("j/clients")?).ok()?;
+        let clients = list.as_array()?;
         let pid = std::process::id() as u64;
         let num = |v: &serde_json::Value, i: usize| v[i].as_f64().unwrap_or(0.0);
-        let (c, at) = list
-            .as_array()?
+        let (c, at, win_size) = clients
             .iter()
             .filter(|c| {
                 c["xwayland"].as_bool() == Some(true)
-                    && c["pid"].as_u64().is_some_and(|p| is_ours_pid(p, pid))
+                    && c["pid"].as_u64() == Some(pid)
             })
             .map(|c| (c, (num(&c["at"], 0), num(&c["at"], 1)), (num(&c["size"], 0), num(&c["size"], 1))))
             .filter(|(_, at, size)| cx >= at.0 && cy >= at.1 && cx < at.0 + size.0 && cy < at.1 + size.1)
-            .min_by_key(|(c, ..)| c["focusHistoryID"].as_i64().unwrap_or(i64::MAX))
-            .map(|(c, at, _)| (c, at))?;
+            .min_by_key(|(c, ..)| c["focusHistoryID"].as_i64().unwrap_or(i64::MAX))?;
         let address = c["address"].as_str()?.to_owned();
+        let bounds = clamp_to_main
+            .then(|| find_main_window(clients, pid))
+            .flatten()
+            .filter(|m| m.size.0 > 0.0 && m.size.1 > 0.0)
+            .map(|m| {
+                let min_x = m.at.0.round() as i64;
+                let min_y = m.at.1.round() as i64;
+                let max_x = (m.at.0 + m.size.0 - win_size.0).round() as i64;
+                let max_y = (m.at.1 + m.size.1 - win_size.1).round() as i64;
+                (min_x, min_y, max_x.max(min_x), max_y.max(min_y))
+            });
         // Ensure compositor move animations are disabled immediately before the first drag step
         // so Hyprland never rubber-bands the window behind the cursor.
         set_prop(&address, "no_anim", "noanim", "1");
@@ -244,6 +317,7 @@ impl Drag {
         Some(Drag {
             address,
             hold: (cx - at.0, cy - at.1),
+            bounds,
             last: Instant::now() - Duration::from_secs(1),
             last_pos: Some((at.0.round() as i64, at.1.round() as i64)),
         })
@@ -256,7 +330,13 @@ impl Drag {
         }
         self.last = Instant::now();
         let Some((cx, cy)) = cursor() else { return };
-        let pos = ((cx - self.hold.0).round() as i64, (cy - self.hold.1).round() as i64);
+        let mut x = (cx - self.hold.0).round() as i64;
+        let mut y = (cy - self.hold.1).round() as i64;
+        if let Some((min_x, min_y, max_x, max_y)) = self.bounds {
+            x = x.clamp(min_x, max_x);
+            y = y.clamp(min_y, max_y);
+        }
+        let pos = (x, y);
         if !now && self.last_pos == Some(pos) {
             return;
         }
@@ -296,10 +376,10 @@ fn find_main_window(clients: &[serde_json::Value], pid: u64) -> Option<MainWindo
     Some(MainWindow { ws_id, ws_spec, at, size })
 }
 
-/// Returns true for Haze's own PID or a direct child process (such as `haze-plugin-worker`).
-fn is_ours_pid(client_pid: u64, self_pid: u64) -> bool {
-    if client_pid == self_pid {
-        return true;
+/// Returns true when `client_pid` is a direct child process of Haze (such as `haze-plugin-worker`).
+pub(super) fn is_worker_pid(client_pid: u64, self_pid: u64) -> bool {
+    if client_pid == 0 || client_pid == self_pid {
+        return false;
     }
     let Ok(stat) = std::fs::read_to_string(format!("/proc/{client_pid}/stat")) else {
         return false;
@@ -328,8 +408,9 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>)> {
     let xw: Vec<(&str, Option<i64>, bool, (f64, f64))> = clients
         .iter()
         .filter(|c| {
+            // Only manage Haze's own XWayland frame windows; never hijack worker-owned popup menus or dialogs.
             c["xwayland"].as_bool() == Some(true)
-                && c["pid"].as_u64().is_some_and(|p| is_ours_pid(p, pid))
+                && c["pid"].as_u64() == Some(pid)
         })
         .filter_map(|c| {
             let addr = c["address"].as_str()?;

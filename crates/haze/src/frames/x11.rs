@@ -191,6 +191,14 @@ struct Frame {
     last_press: Cell<Option<(u32, i16, i16)>>,
     /// A title-bar drag Hyprland carries out (`hyprland::Drag`).
     hypr_drag: RefCell<Option<super::hyprland::Drag>>,
+    /// Logical detached state requested by the user. Under Wayland (`owner == 0`) the XWayland frame stays
+    /// a top-level OS window (`state.detached == true`) while logical docking (`user_detached == false`)
+    /// stows the frame whenever another Haze window or popup is raised above it.
+    user_detached: Cell<bool>,
+    /// Temporarily unmapped on Wayland because another Haze window or popup is above this docked frame in `State::z`.
+    stowed: Cell<bool>,
+    /// Hidden on Wayland by clicking the minimize button (restored on `raise`).
+    minimized: Cell<bool>,
 }
 
 /// A plugin window. Dropping it destroys the native window (close the plugin's editor first).
@@ -245,6 +253,7 @@ impl FrameWindow {
             | EventMask::BUTTON_RELEASE
             | EventMask::FOCUS_CHANGE
             | EventMask::POINTER_MOTION
+            | EventMask::LEAVE_WINDOW
             | EventMask::STRUCTURE_NOTIFY;
         let canvas = Canvas::new(u32::from(px(w, k)), u32::from(px(h, k)), k)?;
         let made = (|| -> Result<(), Box<dyn std::error::Error>> {
@@ -328,20 +337,12 @@ impl FrameWindow {
             }
             // A detached frame tells the window manager where it opens (`centred`).
             size_hints(c, win, px(w, k), px(h, k), (!docked).then_some(at))?;
-            // Clicks in the plugin's editor come here first (then go on to it, `pump`): they bring the window to the
-            // front of the app's windows, as clicks on the frame do.
-            for b in [xproto::ButtonIndex::M1, xproto::ButtonIndex::M2, xproto::ButtonIndex::M3] {
-                c.grab_button(
-                    false,
-                    area,
-                    EventMask::BUTTON_PRESS,
-                    xproto::GrabMode::SYNC,
-                    xproto::GrabMode::ASYNC,
-                    x11rb::NONE,
-                    x11rb::NONE,
-                    b,
-                    xproto::ModMask::ANY,
-                )?;
+            // Only install a synchronous click-to-raise grab on docked X11 child frames.
+            // Detached top-level frames (including all XWayland/Hyprland plugin windows) are raised
+            // natively by the window manager; a SYNC grab on `area` freezes X11 pointer delivery on
+            // every click until Haze's main UI tick replays it, stalling plugin UIs and popup menus.
+            if docked {
+                set_area_grab(c, area, true)?;
             }
             c.map_window(area)?;
             // The plugin parents its editor into `area` through its own X11 connection (including
@@ -368,25 +369,46 @@ impl FrameWindow {
             dirty: Cell::new(true),
             last_press: Cell::new(None),
             hypr_drag: RefCell::new(None),
+            user_detached: Cell::new(detached),
+            stowed: Cell::new(false),
+            minimized: Cell::new(false),
         });
         conn.frames.borrow_mut().insert(win, Rc::downgrade(&f));
         conn.keyboard.focus_changed();
+        if owner == 0 && super::hyprland::running() {
+            super::hyprland::ensure_workspace_guard();
+        }
         Ok(FrameWindow { f })
     }
 
-    /// A top-level window, not a child of the main window (always under Wayland).
+    /// Whether the window is logically detached (stays floating above Haze's windows rather than participating
+    /// in `State::z`). Under Wayland (`owner == 0`), non-detached plugins auto-stow when another Haze window is raised.
     pub fn detached(&self) -> bool {
-        self.f.state.borrow().detached
+        if self.f.conn.owner.get() == 0 {
+            self.f.user_detached.get()
+        } else {
+            self.f.state.borrow().detached
+        }
     }
 
     /// Docks the window into `owner` (a child, same place on screen) or detaches it (a top-level window transient for
-    /// `owner`). The plugin's editor stays embedded. Only when the main window is an X11 one.
+    /// `owner`). Under Wayland (`owner == 0`), toggles logical docking (auto-stow on z-order occlusion + drag clamp).
     pub fn set_detached(&self, owner: isize, on: bool) {
         let f = &self.f;
         let owner = owner as xproto::Window;
-        if owner == 0 || f.state.borrow().detached == on {
+        if owner == 0 {
+            if f.user_detached.replace(on) == on {
+                return;
+            }
+            if on && f.stowed.replace(false) && !f.conn.modal_hidden.get() && !f.minimized.get() {
+                self.raise();
+            }
             return;
         }
+        if f.state.borrow().detached == on {
+            return;
+        }
+        f.user_detached.set(on);
         {
             let mut st = f.state.borrow_mut();
             st.detached = on;
@@ -421,13 +443,38 @@ impl FrameWindow {
             f.pos.set(at);
             let _ = c.reparent_window(f.win, owner, at.0 as i16, at.1 as i16);
         }
+        let _ = set_area_grab(c, f.area, !on);
         self.raise();
     }
 
     /// Clips a docked window to `work` minus the `covers` (the app's windows and popups above it), all in the main
-    /// window (physical px). Moving the window by its title bar re-clips with the same rects.
+    /// window (physical px). Under Wayland (`owner == 0`), auto-stows non-detached frames whenever another Haze
+    /// window or popup is raised above them, and un-stows them when raised back to the top.
     pub fn clip_to(&self, work: [i32; 4], covers: &[[i32; 4]]) {
-        if self.detached() {
+        if self.f.conn.owner.get() == 0 {
+            if self.f.user_detached.get() {
+                return;
+            }
+            let should_stow = !covers.is_empty();
+            if self.f.stowed.replace(should_stow) != should_stow {
+                let (c, win) = (&self.f.conn.c, self.f.win);
+                if should_stow {
+                    let _ = c.unmap_window(win);
+                    let _ = c.flush();
+                } else if !self.f.conn.modal_hidden.get() && !self.f.minimized.get() {
+                    let _ = c.map_window(win);
+                    let _ = c.configure_window(win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
+                    let _ = c.flush();
+                    if super::hyprland::running() {
+                        super::hyprland::plain();
+                    }
+                    self.f.dirty.set(true);
+                    self.f.paint();
+                }
+            }
+            return;
+        }
+        if self.f.state.borrow().detached {
             return;
         }
         let changed = self.f.state.borrow().clip.as_ref().is_none_or(|c| c.0 != work);
@@ -454,10 +501,12 @@ impl FrameWindow {
 
     /// Shows the window and brings it to the front (a docked one in front of the other docked windows).
     pub fn raise(&self) {
+        self.f.stowed.set(false);
+        self.f.minimized.set(false);
         let (c, a, win) = (&self.f.conn.c, &self.f.conn.atoms, self.f.win);
         let _ = c.map_window(win);
         let _ = c.configure_window(win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
-        if !self.detached() {
+        if !self.f.state.borrow().detached {
             self.f.dirty.set(true);
             self.f.paint();
             return;
@@ -578,6 +627,10 @@ impl Drop for FrameWindow {
             expose();
         }
         f.conn.frames.borrow_mut().remove(&f.win);
+        f.conn.keyboard.focus_changed();
+        if f.conn.frames.borrow().is_empty() {
+            f.conn.keyboard.release_held();
+        }
         let _ = f.conn.c.free_gc(f.gc);
         let _ = f.conn.c.destroy_window(f.win);
         let _ = f.conn.c.flush();
@@ -823,8 +876,8 @@ impl Frame {
             }
             Reply::Move if super::hyprland::running() => {
                 // Hyprland ignores the request below: it moves the frame on our asking, in its own coordinates, as the
-                // pointer goes (the press's grab brings the motion here).
-                *self.hypr_drag.borrow_mut() = super::hyprland::Drag::start();
+                // pointer goes (the press's grab brings the motion here). Non-detached frames stay clamped inside Haze.
+                *self.hypr_drag.borrow_mut() = super::hyprland::Drag::start(!self.user_detached.get());
                 let (x, y) = self.top_left();
                 self.state.borrow_mut().moving = Some((i32::from(root.0), i32::from(root.1), x, y));
             }
@@ -840,8 +893,10 @@ impl Frame {
                 );
                 let _ = c.flush();
             }
-            Reply::Minimize if !self.state.borrow().detached => {
-                // A docked window hides (its channel's name button shows it again).
+            Reply::Minimize if !self.state.borrow().detached || self.conn.owner.get() == 0 => {
+                // A docked window (or a Wayland/XWayland frame, where Hyprland ignores ICONIC_STATE)
+                // hides cleanly until its channel or FX slot button raises it again.
+                self.minimized.set(true);
                 let _ = c.unmap_window(self.win);
                 let _ = c.flush();
                 expose();
@@ -929,6 +984,12 @@ impl Frame {
                 let fine = u16::from(e.state) & u16::from(KeyButMask::CONTROL) != 0;
                 let r = self.state.borrow_mut().motion(f32::from(e.event_x) / k, f32::from(e.event_y) / k, fine);
                 self.reply(r, (e.root_x, e.root_y));
+            }
+            Event::LeaveNotify(_) => {
+                let r = self.state.borrow_mut().leave();
+                if matches!(r, Reply::Repaint) {
+                    self.dirty.set(true);
+                }
             }
             Event::ClientMessage(e)
                 if e.type_ == self.conn.atoms.WM_PROTOCOLS
@@ -1221,6 +1282,7 @@ fn window_of(e: &Event) -> Option<xproto::Window> {
         Event::ButtonPress(e) => e.event,
         Event::ButtonRelease(e) => e.event,
         Event::MotionNotify(e) => e.event,
+        Event::LeaveNotify(e) => e.event,
         Event::ClientMessage(e) => e.window,
         _ => return None,
     })
@@ -1239,7 +1301,7 @@ pub fn pump() {
                 let active =
                     conn.c.get_property(false, conn.root, conn.atoms._NET_ACTIVE_WINDOW, AtomEnum::WINDOW, 0, 1);
                 let id = active.ok().and_then(|r| r.reply().ok()).and_then(|r| r.value32().and_then(|mut v| v.next()));
-                conn.frame_active.set(id.is_some_and(|id| conn.frames.borrow().contains_key(&id)));
+                conn.frame_active.set(id.is_some_and(|id| is_frame_or_plugin_window(&conn, id)));
                 conn.keyboard.focus_changed();
                 keep_above(&conn);
             }
@@ -1262,10 +1324,9 @@ pub fn pump() {
                 .and_then(Weak::upgrade)
                 .or_else(|| frames.values().filter_map(Weak::upgrade).find(|f| f.area == w))
         });
-        // A click caught by an editor area's grab froze the pointer: pass it on to the editor, whatever became of the
-        // frame (a no-op for clicks on the frame itself).
+        // A click caught by a docked editor area's SYNC grab froze the pointer: replay it to the editor.
         let replay = match &e {
-            Event::ButtonPress(b) => Some(b.time),
+            Event::ButtonPress(b) if frame.as_ref().is_some_and(|f| f.area == b.event) => Some(b.time),
             _ => None,
         };
         if let Some(f) = frame {
@@ -1276,8 +1337,9 @@ pub fn pump() {
             let _ = conn.c.flush();
         }
     }
-    conn.keyboard.enqueue(keys);
+    let fresh_presses = conn.keyboard.enqueue(keys);
     conn.keyboard.refresh(&conn);
+    conn.keyboard.reconcile_held(&conn, &fresh_presses);
 }
 
 /// Keys sent to the focused plugin child since the last UI tick.
@@ -1289,6 +1351,10 @@ pub fn take_keys() -> Vec<KeyMsg> {
 pub fn main_focused(focused: bool) {
     MAIN_FOCUSED.with(|m| m.set(focused));
     if let Some(conn) = CONN.with(|c| c.borrow().clone()) {
+        conn.keyboard.focus_changed();
+        if focused && conn.owner.get() == 0 {
+            conn.keyboard.release_held();
+        }
         keep_above(&conn);
         if focused && conn.owner.get() == 0 && !conn.frames.borrow().is_empty() {
             super::hyprland::sync_workspace();
@@ -1323,16 +1389,18 @@ impl Drop for Unpinned {
 fn keep_above(conn: &Conn) {
     let modal_open = conn.owner.get() == 0 && MODAL.with(Cell::get) > 0;
     if conn.modal_hidden.replace(modal_open) != modal_open {
-        let wins: Vec<xproto::Window> = conn.frames.borrow().keys().copied().collect();
-        for win in wins {
+        let frames: Vec<Rc<Frame>> = conn.frames.borrow().values().filter_map(Weak::upgrade).collect();
+        let mut any_remapped = false;
+        for f in &frames {
             if modal_open {
-                let _ = conn.c.unmap_window(win);
-            } else {
-                let _ = conn.c.map_window(win);
+                let _ = conn.c.unmap_window(f.win);
+            } else if !f.stowed.get() && !f.minimized.get() {
+                let _ = conn.c.map_window(f.win);
+                any_remapped = true;
             }
         }
         let _ = conn.c.flush();
-        if !modal_open && super::hyprland::running() {
+        if !modal_open && any_remapped && super::hyprland::running() {
             super::hyprland::plain();
         }
     }
@@ -1345,8 +1413,12 @@ fn keep_above(conn: &Conn) {
     let a = &conn.atoms;
     // _NET_WM_STATE: 1 = add, 0 = remove; source 1 = an application.
     let data = [u32::from(want), a._NET_WM_STATE_ABOVE, 0, 1, 0];
-    for &win in conn.frames.borrow().keys() {
-        let m = ClientMessageEvent::new(32, win, a._NET_WM_STATE, data);
+    let frames: Vec<Rc<Frame>> = conn.frames.borrow().values().filter_map(Weak::upgrade).collect();
+    for f in &frames {
+        if f.stowed.get() || f.minimized.get() {
+            continue;
+        }
+        let m = ClientMessageEvent::new(32, f.win, a._NET_WM_STATE, data);
         let _ =
             conn.c.send_event(false, conn.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, m);
     }
@@ -1435,6 +1507,67 @@ pub fn focus_main() {
     }
     let _ = conn.c.set_input_focus(xproto::InputFocus::PARENT, owner, x11rb::CURRENT_TIME);
     let _ = conn.c.flush();
+}
+
+/// Installs or removes the synchronous passive click-to-raise grab on a docked frame's editor area.
+fn set_area_grab(
+    c: &RustConnection,
+    area: xproto::Window,
+    grab: bool,
+) -> Result<(), x11rb::errors::ConnectionError> {
+    for b in [xproto::ButtonIndex::M1, xproto::ButtonIndex::M2, xproto::ButtonIndex::M3] {
+        if grab {
+            c.grab_button(
+                false,
+                area,
+                EventMask::BUTTON_PRESS,
+                xproto::GrabMode::SYNC,
+                xproto::GrabMode::ASYNC,
+                x11rb::NONE,
+                x11rb::NONE,
+                b,
+                xproto::ModMask::ANY,
+            )?;
+        } else {
+            c.ungrab_button(b, area, xproto::ModMask::ANY)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether `w` is one of Haze's plugin frames, a child inside one, transient for one, or a popup/dialog
+/// belonging to an isolated plugin worker process (so opening a plugin menu never drops `frame_active`).
+fn is_frame_or_plugin_window(conn: &Conn, w: xproto::Window) -> bool {
+    if w == 0 {
+        return false;
+    }
+    if conn.frames.borrow().contains_key(&w) || in_frame(conn, w) {
+        return true;
+    }
+    if let Some(transient) = conn
+        .c
+        .get_property(false, w, AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW, 0, 1)
+        .ok()
+        .and_then(|r| r.reply().ok())
+        .and_then(|r| r.value32().and_then(|mut v| v.next()))
+        && (conn.frames.borrow().contains_key(&transient) || in_frame(conn, transient))
+    {
+        return true;
+    }
+    if let Some(pid) = conn
+        .c
+        .get_property(false, w, conn.atoms._NET_WM_PID, AtomEnum::CARDINAL, 0, 1)
+        .ok()
+        .and_then(|r| r.reply().ok())
+        .and_then(|r| r.value32().and_then(|mut v| v.next()))
+    {
+        let self_pid = std::process::id() as u64;
+        let pid = u64::from(pid);
+        if pid == self_pid || super::hyprland::is_worker_pid(pid, self_pid) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Whether `w` is one of the frames or inside one (a plugin's editor).

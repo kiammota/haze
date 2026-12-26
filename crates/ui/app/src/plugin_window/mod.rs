@@ -448,6 +448,8 @@ pub struct State {
     /// A title-bar button (close, minimize) pressed and not released yet: it acts on the release over it (owner,
     /// 2026-10-15: acting on the press made accidental closes easy).
     pub armed: Option<Part>,
+    /// Frame chrome control currently under the pointer (for unified hover highlight).
+    pub hover: Option<Part>,
     /// A top-level window (menu arrow > Detached) instead of a child of the main window (always when the main window is
     /// a native Wayland one).
     pub detached: bool,
@@ -482,6 +484,7 @@ impl State {
             wheel_at: None,
             moving: None,
             armed: None,
+            hover: None,
             detached,
             clip: None,
             clip_key: None,
@@ -914,6 +917,8 @@ impl State {
         }
         // Over a greyed-out control the title bar says it is not available yet; over a value box, its value.
         let part = part_at(self, x, y);
+        let hover_changed = self.hover != part;
+        self.hover = part;
         let off = match part {
             Some(Part::Off(name)) => Some(name),
             _ => None,
@@ -923,12 +928,23 @@ impl State {
             Some(Part::Track) => Some(Knob::Track),
             _ => None,
         };
-        if off != self.off_hint || boxed != self.box_hint {
+        if hover_changed || off != self.off_hint || boxed != self.box_hint {
             self.off_hint = off;
             self.box_hint = boxed;
             return Reply::Repaint;
         }
         if hover { Reply::Repaint } else { Reply::None }
+    }
+
+    /// The pointer left the frame window: clear hover highlights and hover hints.
+    pub fn leave(&mut self) -> Reply {
+        if self.hover.is_none() && self.off_hint.is_none() && self.box_hint.is_none() {
+            return Reply::None;
+        }
+        self.hover = None;
+        self.off_hint = None;
+        self.box_hint = None;
+        Reply::Repaint
     }
 
     /// The left button was released at (x, y): an armed title-bar button acts if the mouse is still over it, then

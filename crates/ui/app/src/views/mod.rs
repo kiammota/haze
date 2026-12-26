@@ -345,8 +345,8 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
                 if !editor.borrow().window().get().mini && body.h > 0.0 {
                     editor.borrow_mut().paint(ui.c, body, ui.t);
                     ui.hit(body, Action::InlinePlugin(row), "");
-                    if editor.borrow().sampler().is_some() {
-                        sampler_route::paint(ui, s, row, body);
+                    if let Some(tab) = editor.borrow().sampler().map(|sp| sp.logic.view.tab) {
+                        sampler_route::paint(ui, s, row, body, tab);
                     }
                 }
                 resize_zones(ui, s, win, r);

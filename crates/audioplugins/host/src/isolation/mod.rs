@@ -2512,6 +2512,50 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
             if loop_result.is_err() {
                 break;
             }
+        } else if cmd_wake.is_unix_poll() {
+            // On Linux/Unix, park in a single `poll(2)` across the command wake pipe and all
+            // plugin-registered X11/GUI FDs + timers (`host::runloop`). Every X11 input event,
+            // JUCE MessageManager event, timer, and host IPC command wakes in 0 ms with ~0% idle CPU.
+            crate::runloop::dispatch();
+            let woke = crate::runloop::wait_and_dispatch(cmd_wake.read_fd(), interval);
+            if woke {
+                cmd_wake.drain();
+            }
+            while !stop {
+                match rx.try_recv() {
+                    Ok((kind, payload)) => {
+                        match handle_command(
+                            &plugin,
+                            &audio,
+                            &mut editor,
+                            ipc_out,
+                            kind,
+                            &payload,
+                            instance_id,
+                            Duration::from_secs(5),
+                        ) {
+                            Ok(done) => {
+                                stop = done;
+                                reader_finished = done;
+                            }
+                            Err(error) => {
+                                loop_result = Err(error);
+                                stop = true;
+                                break;
+                            }
+                        }
+                    }
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        stop = true;
+                        reader_finished = true;
+                        break;
+                    }
+                }
+            }
+            if loop_result.is_err() {
+                break;
+            }
         } else {
             match rx.recv_timeout(interval) {
                 Ok((kind, payload)) => {
@@ -2545,7 +2589,9 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
 
         if let Some(gui) = editor.as_mut() {
             editor::pump_events();
-            if last_editor_tick.elapsed() >= Duration::from_millis(33) && !has_active_audio(&audio) {
+            // Never starve `gui.tick()` while audio is streaming: CLAP's `GuiProxy` is lock-free
+            // and `GenericWorkerEditor::tick` uses `try_lock`, so it never blocks the audio thread.
+            if last_editor_tick.elapsed() >= Duration::from_millis(16) {
                 last_editor_tick = Instant::now();
                 match gui.tick() {
                     Ok(Some(EditorUpdate::Resize(width, height))) => {
@@ -2567,11 +2613,10 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
         let mut automation_requests = Vec::new();
         let mut menu_out = None;
         let mut notes_out = Vec::new();
-        let idle_interval = if editor_is_open { Duration::from_millis(100) } else { Duration::from_millis(200) };
+        let idle_interval = if editor_is_open { Duration::from_millis(50) } else { Duration::from_millis(200) };
         let do_idle = last_idle.elapsed() >= idle_interval;
-        let do_poll = editor_is_open && last_poll.elapsed() >= Duration::from_millis(33);
+        let do_poll = editor_is_open && last_poll.elapsed() >= Duration::from_millis(16);
         if (do_idle || do_poll)
-            && !has_active_audio(&audio)
             && let Ok(mut p) = plugin.try_lock()
         {
             last_poll = Instant::now();
@@ -2647,6 +2692,14 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
 struct CmdWake {
     #[cfg(windows)]
     handle: Option<Arc<Win32Event>>,
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pipe: Option<Arc<UnixWakePipe>>,
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+struct UnixWakePipe {
+    rx: std::os::fd::OwnedFd,
+    tx: std::os::fd::OwnedFd,
 }
 
 #[cfg(windows)]
@@ -2684,7 +2737,21 @@ impl CmdWake {
             };
             Self { handle: (!h.is_null()).then(|| Arc::new(Win32Event(h))) }
         }
-        #[cfg(not(windows))]
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            use std::os::fd::FromRawFd;
+            let mut fds = [0i32; 2];
+            // SAFETY: pipe2 writes two fresh file descriptors into `fds`.
+            let pipe = if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } == 0 {
+                // SAFETY: both descriptors are newly created and owned here.
+                let (rx, tx) = unsafe { (std::os::fd::OwnedFd::from_raw_fd(fds[0]), std::os::fd::OwnedFd::from_raw_fd(fds[1])) };
+                Some(Arc::new(UnixWakePipe { rx, tx }))
+            } else {
+                None
+            };
+            Self { pipe }
+        }
+        #[cfg(target_os = "macos")]
         {
             Self {}
         }
@@ -2701,12 +2768,51 @@ impl CmdWake {
         }
     }
 
+    fn is_unix_poll(&self) -> bool {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            self.pipe.is_some()
+        }
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        {
+            false
+        }
+    }
+
+    fn read_fd(&self) -> Option<i32> {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            use std::os::fd::AsRawFd;
+            self.pipe.as_ref().map(|p| p.rx.as_raw_fd())
+        }
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        {
+            None
+        }
+    }
+
+    fn drain(&self) {
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if let Some(p) = &self.pipe {
+            use std::os::fd::AsRawFd;
+            let mut buf = [0u8; 64];
+            // SAFETY: reads into a valid buffer from our own non-blocking pipe.
+            while unsafe { libc::read(p.rx.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+        }
+    }
+
     fn signal(&self) {
         #[cfg(windows)]
         if let Some(ev) = &self.handle {
             unsafe {
                 windows_sys::Win32::System::Threading::SetEvent(ev.0);
             }
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if let Some(p) = &self.pipe {
+            use std::os::fd::AsRawFd;
+            // SAFETY: writes 1 byte into our own non-blocking wake pipe.
+            let _ = unsafe { libc::write(p.tx.as_raw_fd(), [1u8].as_ptr().cast(), 1) };
         }
     }
 
@@ -2926,14 +3032,6 @@ fn send_metadata(plugin: &SharedPlugin, ipc_out: &mut WorkerIpcOut) -> Result<()
         .collect();
     let bytes = encode_metadata(latency, tail, puts_out_notes, help_url.as_deref(), &params, &names)?;
     write_frame(ipc_out, MSG_READY, &bytes)
-}
-
-fn has_active_audio(audio: &SharedMemory) -> bool {
-    audio
-        .header()
-        .slots
-        .iter()
-        .any(|slot| matches!(slot.state.load(Ordering::Acquire), READY | PROCESSING))
 }
 
 fn find_ready_slot(audio: &SharedMemory) -> Option<usize> {

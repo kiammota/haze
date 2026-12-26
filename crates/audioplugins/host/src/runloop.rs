@@ -112,18 +112,19 @@ fn registered(token: Token) -> bool {
     })
 }
 
-/// UI thread: runs the callbacks of ready descriptors and due timers. Never blocks.
-pub fn dispatch() {
-    let watched: Vec<(Token, i32, u32, FdCall)> =
-        LOOP.with(|l| l.borrow().fds.iter().map(|f| (f.token, f.fd, f.flags, f.call.clone())).collect());
-    if !watched.is_empty() {
-        for (token, fd, ready, call) in ready(&watched) {
-            // An earlier callback may have removed this one.
-            if registered(token) {
-                (call.borrow_mut())(fd, ready);
-            }
-        }
-    }
+/// Time remaining until the earliest registered timer becomes due, or `None` if no timers exist.
+pub fn next_timer_delay() -> Option<Duration> {
+    let now = Instant::now();
+    LOOP.with(|l| {
+        l.borrow()
+            .timers
+            .iter()
+            .map(|t| t.due.saturating_duration_since(now))
+            .min()
+    })
+}
+
+fn dispatch_due_timers() {
     let now = Instant::now();
     let due: Vec<(Token, TimerCall)> = LOOP.with(|l| {
         let mut l = l.borrow_mut();
@@ -142,6 +143,92 @@ pub fn dispatch() {
             (call.borrow_mut())();
         }
     }
+}
+
+/// UI thread: runs the callbacks of ready descriptors and due timers. Never blocks.
+pub fn dispatch() {
+    let watched: Vec<(Token, i32, u32, FdCall)> =
+        LOOP.with(|l| l.borrow().fds.iter().map(|f| (f.token, f.fd, f.flags, f.call.clone())).collect());
+    if !watched.is_empty() {
+        for (token, fd, ready, call) in ready(&watched) {
+            // An earlier callback may have removed this one.
+            if registered(token) {
+                (call.borrow_mut())(fd, ready);
+            }
+        }
+    }
+    dispatch_due_timers();
+}
+
+/// UI thread (Unix): blocks in a single `poll(2)` on all registered plugin descriptors and an
+/// optional `wake_fd`, up to `min(max_wait, next_timer_delay)`, then dispatches any ready
+/// descriptors and due timers immediately. Returns `true` if `wake_fd` became readable.
+#[cfg(unix)]
+pub fn wait_and_dispatch(wake_fd: Option<i32>, max_wait: Duration) -> bool {
+    let watched: Vec<(Token, i32, u32, FdCall)> =
+        LOOP.with(|l| l.borrow().fds.iter().map(|f| (f.token, f.fd, f.flags, f.call.clone())).collect());
+    let timeout = next_timer_delay().map_or(max_wait, |d| d.min(max_wait));
+    let timeout_ms = if timeout.is_zero() {
+        0
+    } else {
+        timeout.as_millis().clamp(1, i32::MAX as u128) as i32
+    };
+
+    let mut polls: Vec<libc::pollfd> = Vec::with_capacity(watched.len() + usize::from(wake_fd.is_some()));
+    if let Some(fd) = wake_fd {
+        polls.push(libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+    }
+    let fd_offset = usize::from(wake_fd.is_some());
+    for &(_, fd, flags, _) in &watched {
+        let mut events = 0;
+        if flags & READ != 0 {
+            events |= libc::POLLIN;
+        }
+        if flags & WRITE != 0 {
+            events |= libc::POLLOUT;
+        }
+        polls.push(libc::pollfd { fd, events, revents: 0 });
+    }
+
+    let mut woke = false;
+    if polls.is_empty() {
+        if !timeout.is_zero() {
+            std::thread::sleep(timeout);
+        }
+    } else {
+        // SAFETY: `polls` is a valid contiguous array of `pollfd` for its length.
+        let n = unsafe { libc::poll(polls.as_mut_ptr(), polls.len() as libc::nfds_t, timeout_ms) };
+        if n > 0 {
+            if wake_fd.is_some() && polls[0].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0 {
+                woke = true;
+            }
+            for ((token, fd, flags, call), p) in watched.iter().zip(&polls[fd_offset..]) {
+                let mut got = 0;
+                if p.revents & libc::POLLIN != 0 {
+                    got |= READ;
+                }
+                if p.revents & libc::POLLOUT != 0 {
+                    got |= WRITE;
+                }
+                if p.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+                    got |= ERROR;
+                }
+                let got = got & (*flags | ERROR);
+                if got != 0 && registered(*token) {
+                    (call.borrow_mut())(*fd, got);
+                }
+            }
+        }
+    }
+
+    dispatch_due_timers();
+    woke
+}
+
+/// Non-Unix fallback (Windows uses `MsgWaitForMultipleObjects`; macOS has no POSIX fd runloop).
+#[cfg(not(unix))]
+pub fn wait_and_dispatch(_wake_fd: Option<i32>, _max_wait: Duration) -> bool {
+    false
 }
 
 /// The descriptors among `watched` that are ready now, with what they are ready for.
@@ -238,6 +325,42 @@ mod tests {
         unsafe {
             libc::close(r);
             libc::close(w);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn wait_and_dispatch_wakes_immediately_on_fd_or_wake_pipe() {
+        let mut wake_fds = [0i32; 2];
+        let mut plug_fds = [0i32; 2];
+        assert_eq!(unsafe { libc::pipe(wake_fds.as_mut_ptr()) }, 0);
+        assert_eq!(unsafe { libc::pipe(plug_fds.as_mut_ptr()) }, 0);
+        let seen = Rc::new(Cell::new(0u32));
+        let s = seen.clone();
+        let token = add_fd(plug_fds[0], READ, move |fd, got| {
+            let mut b = [0u8; 8];
+            let _ = unsafe { libc::read(fd, b.as_mut_ptr().cast(), b.len()) };
+            s.set(s.get() | got);
+        });
+        assert_eq!(unsafe { libc::write(plug_fds[1], b"a".as_ptr().cast(), 1) }, 1);
+        let t0 = Instant::now();
+        let woke = wait_and_dispatch(Some(wake_fds[0]), Duration::from_millis(200));
+        assert!(!woke);
+        assert_eq!(seen.get(), READ);
+        assert!(t0.elapsed() < Duration::from_millis(80));
+
+        assert_eq!(unsafe { libc::write(wake_fds[1], b"w".as_ptr().cast(), 1) }, 1);
+        let t1 = Instant::now();
+        let woke = wait_and_dispatch(Some(wake_fds[0]), Duration::from_millis(200));
+        assert!(woke);
+        assert!(t1.elapsed() < Duration::from_millis(80));
+
+        remove(token);
+        unsafe {
+            libc::close(wake_fds[0]);
+            libc::close(wake_fds[1]);
+            libc::close(plug_fds[0]);
+            libc::close(plug_fds[1]);
         }
     }
 }

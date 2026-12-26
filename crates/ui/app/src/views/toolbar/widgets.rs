@@ -22,10 +22,13 @@ pub(super) fn caption(ui: &mut Ui, c: &Ctx) {
     .enumerate()
     {
         let r = Rect::new(start_x + i as f32 * (btn_s + gap), y, btn_s, btn_s);
+        let down = ui.down(r, &action);
         let hov = ui.hit(r, action, hint);
-        super::super::button_face(ui, r, if hov { super::super::Look::Hover } else { super::super::Look::Off });
-        let icon_r = Rect::new((r.cx() - 6.0).round(), (r.cy() - 6.0).round(), 12.0, 12.0);
-        icons::draw(ui.c, icon, icon_r, if hov { ui.t.tx(0xffffff) } else { t.glyph });
+        let close = i == 2;
+        ui::kit::title_button_back(ui.c, t, r, close, hov || down, down);
+        let icon_r = Rect::new((r.cx() - 6.5).round(), (r.cy() - 6.5).round(), 13.0, 13.0);
+        let ink = ui::kit::title_button_ink(t, close, hov || down, down, t.text_dim.mix(t.glyph, 0.6));
+        icons::draw(ui.c, icon, icon_r, ink);
     }
 }
 

@@ -70,9 +70,9 @@ impl App {
     /// the octave keys while the switch is on, or the release of a held note); the caller then
     /// skips the normal shortcut handling. Spec: ui/typing-keyboard.md.
     pub fn typing_key(&mut self, code: KeyCode, pressed: bool, ctrl: bool, alt: bool) -> bool {
-        if let Some(i) = self.typing_blocked.iter().position(|&k| k == code) {
+        if self.typing_blocked.contains(&code) {
             if !pressed {
-                self.typing_blocked.remove(i);
+                self.typing_blocked.retain(|&k| k != code);
             }
             return true;
         }

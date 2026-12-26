@@ -274,6 +274,7 @@ impl App {
                         self.close_song_info();
                         self.state.raise(Win::Hosted(row));
                         self.select_window_track(row);
+                        crate::focus::sync_focus_midi_guard(self);
                         continue;
                     }
                     // A native Wayland main window (Linux): the popups cannot be lifted above a plugin window there.

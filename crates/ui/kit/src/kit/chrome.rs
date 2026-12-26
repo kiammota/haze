@@ -72,15 +72,43 @@ pub fn tooltip(c: &mut Canvas, t: &Palette, at: (f32, f32), name: &str, caption:
     b
 }
 
-/// The back of a title bar button (minimize / maximize / close, or a window's own close ✕) under its glyph: a rounded
-/// fill while the mouse is over it (red for `close`), darker while it is held down; nothing otherwise.
+/// Unified hover / pressed highlight for title-bar and chrome buttons (minimize, maximize, close,
+/// preset arrows, menu arrow, gear), matching `plus_button`'s crisp accent fill + 1 px rim.
 pub fn title_button_back(c: &mut Canvas, t: &Palette, b: Rect, close: bool, hover: bool, down: bool) {
     if !hover && !down {
         return;
     }
-    c.fill_rrect(b, 3.0, if close { t.record.with_alpha(170) } else { t.button_hi });
+    let box_r = b.inset(0.5);
+    if box_r.w <= 1.0 || box_r.h <= 1.0 {
+        return;
+    }
+    let rad = 3.0_f32.min(box_r.w * 0.3).min(box_r.h * 0.3).max(0.0);
+    let (accent, bright) = if close {
+        (t.record, t.record.mix(t.tx(0xffffff), 0.35))
+    } else {
+        (t.h(0xf5b338), t.h(0xffe69c))
+    };
     if down {
-        c.fill_rrect(b, 3.0, Color::rgb(0).with_alpha(70));
+        c.fill_rrect(box_r, rad, accent.with_alpha(if close { 165 } else { 56 }));
+        let inner = box_r.inset(1.0);
+        if inner.w > 1.0 && inner.h > 1.0 {
+            c.fill_rrect(inner, (rad - 1.0).max(0.0), bright.with_alpha(if close { 40 } else { 30 }));
+        }
+        c.stroke_rrect(box_r, rad, 1.0, bright.with_alpha(215));
+    } else {
+        c.fill_rrect(box_r, rad, accent.with_alpha(if close { 115 } else { 34 }));
+        c.stroke_rrect(box_r, rad, 1.0, accent.with_alpha(if close { 205 } else { 155 }));
+    }
+}
+
+/// Unified glyph tint for a chrome button in idle / hover / pressed states.
+pub fn title_button_ink(t: &Palette, close: bool, hover: bool, down: bool, idle: Color) -> Color {
+    if down {
+        t.tx(0xffffff)
+    } else if hover {
+        if close { t.tx(0xffffff) } else { t.h(0xffe69c) }
+    } else {
+        idle
     }
 }
 
@@ -96,11 +124,15 @@ pub fn window_buttons(
 ) -> [Rect; 3] {
     use crate::tabler as tb;
     let mut out = [Rect::default(); 3];
+    let idle = t.text_dim.mix(t.glyph, 0.6);
     for (i, icon) in [&tb::MINUS, &tb::SQUARES, &tb::X].into_iter().enumerate() {
         let b = Rect::new(x0 + i as f32 * 19.5, y + 3.0, 17.0, 17.0);
-        let hov = hovered == Some(i) || down == Some(i);
-        title_button_back(c, t, b, i == 2, hov, down == Some(i));
-        c.icon(icon, b.inset(2.0), if hov { t.tx(0xffffff) } else { t.text_dim.mix(t.glyph, 0.6) });
+        let is_down = down == Some(i);
+        let hov = hovered == Some(i) || is_down;
+        let close = i == 2;
+        title_button_back(c, t, b, close, hov, is_down);
+        let ink = title_button_ink(t, close, hov, is_down, idle);
+        c.icon(icon, b.inset(2.0), ink);
         out[i] = b;
     }
     out

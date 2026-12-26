@@ -635,12 +635,10 @@ impl EditorHost {
             return self.open_fallback(pl, row, reason.unwrap_or_else(|| "The plugin has no embeddable editor".into()));
         }
         let e = self.editors.entry(row).or_default();
-        // A plugin without an in-process editor may still support a native window.
-        // A Wayland parent cannot host an X11 child, so use an explicit detached fallback.
-        let native_fallback = cfg!(target_os = "linux") && owner == 0 && h.inline.is_none();
-        if native_fallback {
-            e.detached = true;
-        } else if !crate::app::WindowManagement::native_allowed() {
+        // External plugins on Linux Wayland still use an XWayland frame, but stay logically docked
+        // inside Haze (auto-stowing when another Haze window is raised and locked to Haze's workspace)
+        // unless the user explicitly detaches them or selects Native window management.
+        if !crate::app::WindowManagement::native_allowed() {
             e.detached = false;
         } else if crate::app::WindowManagement::configured() == crate::app::WindowManagement::Native {
             e.detached = true;
@@ -783,12 +781,7 @@ impl EditorHost {
         self.sync(pl);
         let owner = pl.owner;
         #[cfg(target_os = "linux")]
-        if owner == 0 {
-            let linked = pl.hosted.get(&row).is_some_and(|h| h.inline.is_some());
-            if !linked {
-                // Native fallback cannot be reparented to a Wayland surface.
-                return;
-            }
+        if owner == 0 && pl.hosted.get(&row).is_some_and(|h| h.inline.is_some()) {
             if on && self.inline(row).is_some() {
                 let e = self.editors.get_mut(&row).unwrap();
                 e.close();
