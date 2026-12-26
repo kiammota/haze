@@ -42,6 +42,77 @@ fn is_open(s: &State, key: &str) -> bool {
     !s.browser_search.is_empty() || s.browser_open.contains(key)
 }
 
+fn rows_fingerprint(s: &State) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut h = DefaultHasher::new();
+    s.browser_tab.hash(&mut h);
+    s.browser_search.hash(&mut h);
+    s.browser_folders.hash(&mut h);
+    s.browser_favs.len().hash(&mut h);
+    for fav in &s.browser_favs {
+        fav.path.hash(&mut h);
+        fav.label.hash(&mut h);
+    }
+    // Order-independent XOR hashes for HashSet / HashMap fields.
+    s.browser_open.len().hash(&mut h);
+    let mut open_xor = 0u64;
+    for k in &s.browser_open {
+        let mut kh = DefaultHasher::new();
+        k.hash(&mut kh);
+        open_xor ^= kh.finish();
+    }
+    open_xor.hash(&mut h);
+
+    s.browser_opts.len().hash(&mut h);
+    let mut opts_xor = 0u64;
+    for k in &s.browser_opts {
+        let mut kh = DefaultHasher::new();
+        k.hash(&mut kh);
+        opts_xor ^= kh.finish();
+    }
+    opts_xor.hash(&mut h);
+
+    s.browser_names.len().hash(&mut h);
+    let mut names_xor = 0u64;
+    for (k, v) in &s.browser_names {
+        let mut kh = DefaultHasher::new();
+        k.hash(&mut kh);
+        v.hash(&mut kh);
+        names_xor ^= kh.finish();
+    }
+    names_xor.hash(&mut h);
+
+    s.browser_dirs.borrow().len().hash(&mut h);
+    s.browser_index.entry_count().hash(&mut h);
+    s.browser_index.building().hash(&mut h);
+    s.plugdb.lists.gens.len().hash(&mut h);
+    s.plugdb.lists.fx.len().hash(&mut h);
+    s.session.history.changes().hash(&mut h);
+    s.session.history.steps.len().hash(&mut h);
+    s.session.history.at().hash(&mut h);
+    s.session.project.channels.len().hash(&mut h);
+    s.session.project.patterns.len().hash(&mut h);
+    s.session.project.mixer.len().hash(&mut h);
+    s.session.path.hash(&mut h);
+    h.finish()
+}
+
+/// Cached visible rows of the active tab (`Rc<Vec<Row>>`).
+/// Avoids rebuilding the tree and re-running fuzzy search on every scroll tick or repaint.
+pub fn rows_cached(s: &State) -> std::rc::Rc<Vec<Row>> {
+    let fp = rows_fingerprint(s);
+    if let Some((cached_fp, rows)) = s.browser_rows_cache.borrow().as_ref()
+        && *cached_fp == fp
+    {
+        return rows.clone();
+    }
+    let built = std::rc::Rc::new(rows(s));
+    *s.browser_rows_cache.borrow_mut() = Some((fp, built.clone()));
+    built
+}
+
 /// The visible rows of the active tab, top to bottom (filtered while searching, spec §5).
 pub fn rows(s: &State) -> Vec<Row> {
     let all = tree(s);

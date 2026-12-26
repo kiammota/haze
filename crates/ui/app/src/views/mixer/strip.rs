@@ -191,7 +191,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
     }
 
     let enabled = track.is_none_or(|m| m.enabled);
-    ui.hit(Rect::new(kx - 7.0, ly.y(LED_Y) - 7.0, 14.0, 14.0), Action::Mix(MHit::Led(n)), "Mute / solo");
+    ui.hit(Rect::new(kx - 11.0, ly.y(LED_Y) - 10.0, 22.0, 20.0), Action::Mix(MHit::Led(n)), "Mute / solo");
     if track.is_some_and(|m| m.mute_lock) {
         // The mute lock (spec: ui/mixer-selection.md §4): a padlock in the LED's place, green on, grey muted.
         let col = if enabled { ui.t.led(0xa0dd48) } else { ui.t.s(0x7f868a) };

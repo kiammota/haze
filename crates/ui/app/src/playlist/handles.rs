@@ -177,7 +177,7 @@ pub fn xfade_handle(g: &PGeom, b: &Clip, x: &Xfade) -> (f32, f32, f32) {
 
 /// Radius of the crossfade handle's big circle, and how far from its middle a press grabs it.
 pub const XFADE_R: f32 = 4.5;
-pub(super) const XFADE_GRAB: f32 = 6.0;
+pub(super) const XFADE_GRAB: f32 = 9.5;
 
 /// The middle of a fade curve drawn across `body` from `x0` to `x1` (the same height for a fade-in and a fade-out).
 pub fn fade_mid(body: Rect, x0: f32, x1: f32, tension: f32, _out: bool) -> (f32, f32) {
@@ -224,23 +224,23 @@ pub fn handle_at(s: &State, g: &PGeom, i: usize, x: f32, y: f32) -> Option<Handl
     }
     if let Some((_, t)) = c.stored_fade_in().filter(|_| !managed(&s.session, c, false)) {
         let (mx, my) = fade_mid(body, body.x, fx_in, t, false);
-        if fx_in - body.x > 10.0 && near(mx, my, 5.0) {
+        if fx_in - body.x > 10.0 && near(mx, my, 8.5) {
             return Some(Handle::TensionIn);
         }
     }
     if let Some((_, t)) = c.stored_fade_out().filter(|_| !managed(&s.session, c, true)) {
         let (mx, my) = fade_mid(body, fx_out, body.right(), t, true);
-        if body.right() - fx_out > 10.0 && near(mx, my, 5.0) {
+        if body.right() - fx_out > 10.0 && near(mx, my, 8.5) {
             return Some(Handle::TensionOut);
         }
     }
-    if near(fx_in + 3.0, body.y + 3.0, 5.0) {
+    if near(fx_in + 3.0, body.y + 3.0, 9.0) {
         return Some(Handle::FadeIn);
     }
-    if near(fx_out - 3.0, body.y + 3.0, 5.0) {
+    if near(fx_out - 3.0, body.y + 3.0, 9.0) {
         return Some(Handle::FadeOut);
     }
-    if gain_handle_pos(body, g.grid).is_some_and(|(gx, gy)| near(gx, gy - 2.0, 6.0)) {
+    if gain_handle_pos(body, g.grid).is_some_and(|(gx, gy)| near(gx, gy - 2.0, 9.5)) {
         return Some(Handle::Gain);
     }
     None
@@ -260,7 +260,7 @@ pub fn handle_hint(c: &Clip, h: Handle) -> String {
 
 /// Edge of a clip under x: -1 left, 1 right, 0 body.
 pub(super) fn edge(r: Rect, x: f32) -> i32 {
-    let z = EDGE.min(r.w / 4.0);
+    let z = EDGE.min(r.w / 3.5);
     if x <= r.x + z {
         -1
     } else if x >= r.right() - z {

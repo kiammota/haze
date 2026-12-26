@@ -61,6 +61,7 @@ impl App {
                 browser_names: crate::browser::load_names(),
                 value_clip: None,
                 browser_dirs: Default::default(),
+                browser_rows_cache: Default::default(),
                 cables: std::cell::RefCell::new({
                     let mut c = crate::cable::Cables::with(load_cable_cfg());
                     // General settings ▸ Animations, kept from the last run (tests keep their own thread's level).

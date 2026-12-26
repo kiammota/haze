@@ -132,6 +132,8 @@ pub struct State {
     pub browser_names: std::collections::BTreeMap<PathBuf, String>,
     /// Directory listings of dropped folders, until reread.
     pub browser_dirs: std::cell::RefCell<std::collections::HashMap<PathBuf, std::rc::Rc<Vec<crate::browser::Entry>>>>,
+    /// Cached visible browser rows keyed by a fast state fingerprint so scrolling never rebuilds/re-searches the tree.
+    pub browser_rows_cache: std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<crate::browser::Row>>)>>,
     /// The mixer's routing cables, hung by the mixer view as it paints and swung on the tick.
     pub cables: std::cell::RefCell<crate::cable::Cables>,
     /// The interface's motions between frames (menus appearing, the drag tag, hover fades, flashes), moved as they

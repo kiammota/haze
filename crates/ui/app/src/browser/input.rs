@@ -275,8 +275,14 @@ impl App {
     /// Wheel over the browser list.
     pub fn browser_wheel(&mut self, dy: f32) {
         let s = &mut self.state;
+        let prev = s.browser_scroll;
         s.browser_scroll = (s.browser_scroll - dy * 3.0 * view::ROW_H).clamp(0.0, view::max_scroll(s));
-        self.invalidate();
+        if (s.browser_scroll - prev).abs() > 0.01 {
+            let bw = crate::views::browser_w(&self.state);
+            let top = view::list_top(&self.state);
+            let h = (self.state.screen.1 - top).max(0.0);
+            self.damage_rect(Rect::new(0.0, top, bw, h));
+        }
     }
 
     /// Mouse moved while an item is pressed: start the drag, track logical target 1:1, and update smoothed card motion.

@@ -27,7 +27,7 @@ use crate::browser::{FILE, FOLDER};
 
 /// Height of the list viewport for a browser of height `h` (from `WORK_Y`).
 pub fn list_h(s: &State) -> f32 {
-    (s.screen.1 - list_top(s) - FOOTER_H - info_h(&rows(s), s)).max(0.0)
+    (s.screen.1 - list_top(s) - FOOTER_H - info_h(&rows_cached(s), s)).max(0.0)
 }
 
 /// The selected disk entry, shown in the info panel (spec §6), unless it is a sample (its waveform panel, §7b).
@@ -47,7 +47,7 @@ fn wave_of(rows: &[Row], s: &State) -> Option<String> {
 
 /// The sample the waveform panel shows, if any (spec §7b).
 pub fn wave_sample(s: &State) -> Option<String> {
-    wave_of(&rows(s), s)
+    wave_of(&rows_cached(s), s)
 }
 
 /// The height the panel above the footer takes: the waveform panel's or the info panel's, else none.
@@ -277,7 +277,7 @@ const SEARCH_ROW: f32 = 27.0;
 
 /// Largest useful scroll offset.
 pub fn max_scroll(s: &State) -> f32 {
-    (rows(s).len() as f32 * ROW_H - list_h(s)).max(0.0)
+    { let r = rows_cached(s); (r.len() as f32 * ROW_H - (s.screen.1 - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0)).max(0.0) }
 }
 
 /// The scroll's pause at either end (s) and speed (px/s).
@@ -380,7 +380,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         ui.c.fill_rect(Rect::new(0.0, LIST_Y + dy, bw, SEARCH_ROW), t.browser_footer);
         search_box(ui, s, Rect::new(13.0, LIST_Y + dy + 4.0, bw - 38.0, 20.0));
     }
-    let rows = rows(s);
+    let rows = rows_cached(s);
     let info = info_path(&rows, s);
     let wave = wave_of(&rows, s);
     let ih = info_h(&rows, s);
@@ -393,7 +393,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let scroll = s.browser_scroll.min((rows.len() as f32 * ROW_H - list.h).max(0.0)).max(0.0);
     let sel = s.browser_sel.as_deref();
     let mut marquee = None;
-    for (i, row) in rows.iter().enumerate() {
+    let search_pq = (!s.browser_search.trim().is_empty())
+        .then(|| crate::fuzzy::PreparedQuery::new(&s.browser_search));
+    let start = ((scroll / ROW_H).floor().max(0.0) as usize).min(rows.len());
+    let end = (((scroll + list.h) / ROW_H).ceil().max(0.0) as usize + 1).min(rows.len());
+    for (i, row) in rows[start..end].iter().enumerate().map(|(k, r)| (start + k, r)) {
         let y = top + ROW_H * i as f32 - scroll;
         if y + ROW_H < list.y || y > list.bottom() {
             continue;
@@ -476,10 +480,15 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             marquee = Some(Marquee { key: row.key.clone(), since, rect: lr, over, off });
             continue;
         }
-        let label = if row.path.is_some() { middle_cut(ui, f, &row.label, w) } else { row.label.clone() };
-        if !s.browser_search.trim().is_empty() && label == row.label {
-            let pq = crate::fuzzy::PreparedQuery::new(&s.browser_search);
-            let hi = crate::fuzzy::match_query(&pq, &label, "").map_or_else(Vec::new, |m| m.title_indices);
+        let label: std::borrow::Cow<'_, str> = if over > 0.0 && row.path.is_some() {
+            std::borrow::Cow::Owned(middle_cut(ui, f, &row.label, w))
+        } else {
+            std::borrow::Cow::Borrowed(&row.label)
+        };
+        if let Some(ref pq) = search_pq
+            && label.as_ref() == row.label.as_str()
+        {
+            let hi = crate::fuzzy::match_query(pq, &label, "").map_or_else(Vec::new, |m| m.title_indices);
             super::draw_highlighted_text(ui.c, f, x + 25.0, ty, w, c, t.accent, &label, &hi);
         } else {
             ui.c.text_clip(f, x + 25.0, ty, w, c, &label);

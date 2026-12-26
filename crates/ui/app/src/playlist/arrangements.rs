@@ -184,7 +184,7 @@ pub const TITLE_H: f32 = 15.0;
 /// Marker lane under the ruler, when the arrangement has time markers (§1).
 pub const MARKER_H: f32 = 17.0;
 /// Edge grab zone for resizing (OS choice, §3).
-pub const EDGE: f32 = 6.0;
+pub const EDGE: f32 = 9.0;
 
 /// Ticks between the drawn grid lines: steps when a beat is wide, beats normally, bars when zoomed far out.
 /// Adaptive vertical subdivision spacing (in ticks) inspired by FL Studio:

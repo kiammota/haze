@@ -70,7 +70,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         }
         // Mute LED, or the padlock of a locked channel (§10).
         let lr = Rect::new(x + 11.5, ry + 6.5, 12.0, 12.0);
-        ui.hit(lr, Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
+        ui.hit(lr.outset(4.0), Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
         if ch.rack.locked {
             padlock(ui, x + 17.5, ry + 12.5, ch.enabled);
         } else {
@@ -204,7 +204,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             // end (Haze's design: a speaker, struck through while the channel is muted).
             if s.rack.opts.contains(rk::PREVIEW_MUTE) {
                 let mb = Rect::new(block.x + 4.0, block.cy() - 7.0, 14.0, 14.0);
-                let hov = ui.hit(mb.intersect(&rows_clip), Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
+                let hov = ui.hit(mb.outset(3.0).intersect(&rows_clip), Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
                 let col = if hov {
                     ui.t.tx(0xffffff)
                 } else if ch.enabled {

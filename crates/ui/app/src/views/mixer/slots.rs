@@ -185,7 +185,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         ui.c.stroke_circle(row.right() - 33.0, row.cy(), 11.8 * q, 1.5, ui.t.s(0x55595c));
         hit_clip(
             ui,
-            Rect::new(row.right() - 18.0, row.y, 18.0, row.h),
+            Rect::new(row.right() - 20.0, row.y, 20.0, row.h),
             Action::Mix(MHit::SlotLed(k)),
             "Mute / solo  (ctrl)0..9".into(),
         );

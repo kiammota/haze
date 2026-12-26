@@ -155,7 +155,8 @@ pub(super) fn header(
     let short = bh < 28.0;
     let led_y = (hr.y + (bh - 14.0).max(0.0) * 0.5).min(hr.bottom() - 14.0).max(hr.y);
     let led = Rect::new(hr.right() - 32.0, led_y, 14.0, 14.0);
-    ui.hit_in(heads, led, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
+    let led_hit = led.outset(4.0).intersect(&hr);
+    ui.hit_in(heads, led_hit, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
     // An audio or instrument track (§6c): a light disc with "A" / "I" before its name, which is drawn bright.
     let link = crate::track_links::link(&s.session, row);
     let badge = match link.kind {
@@ -192,8 +193,8 @@ pub(super) fn header(
         ui.c.text_clip(Font::new(14), name_x, name_y, name_w, text, &pl::track_name(&s.session, row));
     }
     // Interactive `...` track-height resize grip (click: toggle expand/reset, drag: resize vertically).
-    let grip_h = if short { 9.0 } else { 14.0 };
-    let grip = Rect::new(hr.x + 2.0, (hr.bottom() - grip_h).max(hr.y), 28.0, grip_h);
+    let grip_h = if short { 11.0 } else { 17.0 };
+    let grip = Rect::new(hr.x + 2.0, (hr.bottom() - grip_h).max(hr.y), 32.0, grip_h).intersect(&hr);
     let grip_act = Action::PlTrackResize(row);
     let grip_hov = ui.hit_in(
         heads,
@@ -228,7 +229,11 @@ pub(super) fn header(
     }
     if lead {
         let a = Rect::new(led.x - 16.0, led.y, 14.0, 14.0);
-        let hov = ui.hit_in(heads, a, Action::PlGroupArrow(row), "Collapse / expand the group");
+        let mut a_hit = a.outset(3.0).intersect(&hr);
+        if a_hit.right() > led_hit.x {
+            a_hit.w = (led_hit.x - a_hit.x).max(0.0);
+        }
+        let hov = ui.hit_in(heads, a_hit, Action::PlGroupArrow(row), "Collapse / expand the group");
         let col = if hov { ui.t.tx(0xffffff) } else { text };
         let (cx, cy) = (a.cx(), a.cy());
         if info.is_some_and(|i| i.collapsed) {

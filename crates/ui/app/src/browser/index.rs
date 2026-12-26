@@ -101,10 +101,15 @@ impl Index {
         *self.cache.borrow_mut() = None;
     }
 
+    /// Number of entries in the finished index (used for fast browser row cache fingerprinting).
+    pub fn entry_count(&self) -> usize {
+        self.done.as_ref().map_or(0, |b| b.entries.len())
+    }
+
     /// Number of entries in the finished index.
     #[cfg(test)]
     fn len(&self) -> usize {
-        self.done.as_ref().map_or(0, |b| b.entries.len())
+        self.entry_count()
     }
 
     /// Whether the finished index stopped at `MAX_ENTRIES`.

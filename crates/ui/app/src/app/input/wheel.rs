@@ -503,12 +503,15 @@ impl App {
             }
             return None;
         }
-        if matches!(area, Some(Action::PlPick(_) | Action::PlPickList)) {
-            self.scroll_set(
-                Scroll::PlPick,
-                self.scroll_get(Scroll::PlPick) - (dy + dx) * self.state.playlist.pick_row(),
-            );
-            return Some(Win::Playlist);
+        if matches!(area, Some(Action::PlPick(_) | Action::PlPickList)) && !ctrl && !self.alt && !shift {
+            let max_pick = self.bar(Scroll::PlPick).map_or(0.0, |b| b.max);
+            if max_pick > 0.5 {
+                let prev = self.scroll_get(Scroll::PlPick);
+                self.scroll_set(Scroll::PlPick, prev - (dy + dx) * self.state.playlist.pick_row());
+                if (self.scroll_get(Scroll::PlPick) - prev).abs() > 0.01 {
+                    return Some(Win::Playlist);
+                }
+            }
         }
         if matches!(area, Some(Action::PatternNext)) {
             let d = self.notch(area.as_ref(), dy + dx);
@@ -519,11 +522,14 @@ impl App {
             return None;
         }
         if let Some(Action::Scrollbar(t)) = area {
-            let step = if t == Scroll::PianoY { self.state.piano.row_h * 3.0 } else { 60.0 };
-            // An editor's bar scrolls at the scrolling speeds (`crate::scroll_speed`); the picker list keeps its step.
-            let (dx, dy) = if shift || t == Scroll::PlPick { (dx, dy) } else { crate::scroll_speed::scaled(dx, dy) };
-            self.scroll_set(t, self.scroll_get(t) - (dy + dx) * step);
-            return scroll_win(t);
+            let empty_pick_bar = t == Scroll::PlPick && self.bar(Scroll::PlPick).map_or(0.0, |b| b.max) <= 0.5;
+            if !empty_pick_bar {
+                let step = if t == Scroll::PianoY { self.state.piano.row_h * 3.0 } else { 60.0 };
+                // An editor's bar scrolls at the scrolling speeds (`crate::scroll_speed`); the picker list keeps its step.
+                let (dx, dy) = if shift || t == Scroll::PlPick { (dx, dy) } else { crate::scroll_speed::scaled(dx, dy) };
+                self.scroll_set(t, self.scroll_get(t) - (dy + dx) * step);
+                return scroll_win(t);
+            }
         }
         // Piano roll (spec: ui/piano-roll.md §3a): Alt+wheel over the ruler zooms time; the keyboard takes the wheel
         // like the grid (scroll, Ctrl = time zoom); the keys zoom with Ctrl+middle-drag.
@@ -802,6 +808,17 @@ impl App {
         let alt = self.alt;
         let pl_grid = self.pl_grid;
         let zoom_from = self.zoom_from(crate::smooth::TimeZoom::Playlist);
+        let pl_picker_area = matches!(
+            area,
+            Some(
+                Action::PlPick(_)
+                    | Action::PlPickList
+                    | Action::PlPickTab(_)
+                    | Action::PlPickAdd
+                    | Action::Scrollbar(Scroll::PlPick)
+            )
+        );
+        let pl_win_bg = self.top_hit(x, y).is_some_and(|h| h.win == Some(Win::Playlist));
         let pl_area = matches!(
             area,
             Some(
@@ -812,7 +829,7 @@ impl App {
                     | Action::PlLed(_)
                     | Action::PlGroupArrow(_)
             )
-        );
+        ) || pl_picker_area;
         let s = &mut self.state;
         let (dx, dy) = if shift { (dy, dx) } else { (dx, dy) };
         // What the playlist and the mixer scroll by (`crate::scroll_speed`); zooms take the wheel's own steps.
@@ -860,7 +877,7 @@ impl App {
                 s.playlist_scroll.1 = (s.playlist_scroll.1 - sy * row_h).max(0.0);
                 Some(Win::Playlist)
             }
-            Some(Action::PlaylistArea) => {
+            _ if matches!(area, Some(Action::PlaylistArea)) || pl_picker_area || pl_win_bg => {
                 s.playlist_scroll.0 = (s.playlist_scroll.0 - sx * 60.0).max(0.0);
                 s.playlist_scroll.1 = (s.playlist_scroll.1 - sy * row_h).max(0.0);
                 Some(Win::Playlist)

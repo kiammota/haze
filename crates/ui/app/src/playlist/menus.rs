@@ -493,7 +493,7 @@ pub fn point_near(s: &crate::session::Session, g: &PGeom, ci: usize, x: f32, y: 
         .iter()
         .enumerate()
         .map(|(i, p)| (i, (point_x(s, g, c, p.beat) - x).hypot(value_y(body, p.value) - y)))
-        .filter(|&(_, d)| d <= 8.0)
+        .filter(|&(_, d)| d <= 11.0)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
 }
@@ -512,7 +512,7 @@ pub fn handle_near(s: &crate::session::Session, g: &PGeom, ci: usize, x: f32, y:
         let mid = (p.beat + q.beat) / 2.0;
         let hx = point_x(s, g, c, mid);
         let hy = value_y(body, a.value_at(mid).unwrap_or(0.0));
-        (hx - x).hypot(hy - y) <= 6.0 && (point_x(s, g, c, q.beat) - point_x(s, g, c, p.beat)) > 16.0
+        (hx - x).hypot(hy - y) <= 9.5 && (point_x(s, g, c, q.beat) - point_x(s, g, c, p.beat)) > 16.0
     })
 }
 
