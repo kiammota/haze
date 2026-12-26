@@ -109,13 +109,23 @@ pub struct Cpu {
 }
 
 impl Cpu {
-    /// The panel with the settings kept in the user folder (`cpu_panel.txt`).
+    /// The panel with the settings kept in `settings.toml` (falling back to legacy `cpu_panel.txt`).
     pub fn saved() -> Cpu {
         let mut c = Cpu::default();
-        if !cfg!(test)
-            && let Some(t) = paths::user_file(SETTINGS).and_then(|f| std::fs::read_to_string(f).ok())
-        {
-            c.parse(&t);
+        if !cfg!(test) {
+            let mut raw = String::new();
+            for key in ["refresh", "view", "misc"] {
+                if let Some(v) = crate::settings_file::get(&format!("cpu.{key}")) {
+                    raw.push_str(&format!("{key}={v}
+"));
+                }
+            }
+            if !raw.is_empty() {
+                c.parse(&raw);
+            } else if let Some(t) = paths::user_file(SETTINGS).and_then(|f| std::fs::read_to_string(f).ok()) {
+                c.parse(&t);
+                c.save();
+            }
         }
         c
     }
@@ -143,15 +153,16 @@ impl Cpu {
         )
     }
 
-    /// Keeps the panel's settings for the next start.
+    /// Keeps the panel's settings in `settings.toml` for the next start.
     pub fn save(&self) {
         if cfg!(test) {
             return;
         }
-        if let Some(dir) = paths::user_dir() {
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(dir.join(SETTINGS), self.text());
-        }
+        crate::settings_file::write_all(&[
+            ("cpu.refresh".into(), self.refresh.label().into()),
+            ("cpu.view".into(), if self.fps_view { "fps" } else { "voices" }.into()),
+            ("cpu.misc".into(), u8::from(self.misc).to_string()),
+        ]);
     }
 
     /// A menu command that changes the panel (the others are the app's). The next reading comes at once.

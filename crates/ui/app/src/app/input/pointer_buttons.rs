@@ -463,6 +463,20 @@ impl App {
                 }
                 return self.invalidate();
             }
+            // Settings > Appearance smooth-tuning table: right-click resets that parameter to default live.
+            Some(Action::Settings(
+                views::settings::SAct::MotionSlider(idx, ..) | views::settings::SAct::MotionEdit(idx),
+            )) => {
+                if let Some(p) = crate::motion::TUNING_PARAMS.get(*idx) {
+                    let v = crate::motion::tuning_set(*idx, p.default);
+                    self.state.settings.motion_edit = None;
+                    let msg = format!("{}: reset to {}", p.label, crate::motion::tuning_format(*idx, v));
+                    self.state.settings.feedback = Some(msg.clone());
+                    self.hint = Cow::Owned(msg);
+                    self.invalidate();
+                }
+                return;
+            }
             // Settings > MIDI's Port and offset boxes: right-click resets (spec: ui/midi-settings.md §1).
             Some(Action::Settings(views::settings::SAct::Midi(m))) if m.is_value() => return self.midi_page_reset(*m),
             Some(Action::PatternNext) => {

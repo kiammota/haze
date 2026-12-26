@@ -92,7 +92,7 @@ pub(super) fn file_box(ui: &mut Ui, s: &State, m: &Modal, f: &FileDlg) {
         button(ui, b, label, is_main, hov, down, false);
     }
     if let (Some(c), true) = (l.combo, f.filter_open) {
-        filter_list(ui, f, c, r);
+        filter_list(ui, s, f, c, r);
     }
 }
 
@@ -279,23 +279,26 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
 }
 
 /// The type combo's list, under the combo (above it when there is no room).
-fn filter_list(ui: &mut Ui, f: &FileDlg, c: Rect, dlg: Rect) {
+fn filter_list(ui: &mut Ui, s: &State, f: &FileDlg, c: Rect, dlg: Rect) {
     let t = ui.t;
     let h = f.filters.len() as f32 * 22.0 + 6.0;
     let below = Rect::new(c.x, c.bottom() + 2.0, c.w, h);
     let p = if below.bottom() > dlg.bottom() - 4.0 { Rect::new(c.x, c.y - 2.0 - h, c.w, h) } else { below };
-    ui.c.fill_rect(p, t.menu_pop_border);
-    ui.c.fill_rect(p.inset(1.0), t.menu_pop);
-    hit(ui, p, DHit::Body, "");
-    let font = Font::new(13);
-    let lh = ui.c.line_height(font);
-    for (i, flt) in f.filters.iter().enumerate() {
-        let row = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * 22.0, p.w - 2.0, 22.0);
-        let hov = hit(ui, row, DHit::FilterItem(i), "");
-        if hov {
-            ui.c.fill_rect(row, t.menu_pop_hi);
+    let key = crate::motion::key(("file_filter", c.x.to_bits(), c.y.to_bits(), f.filters.len()));
+    crate::views::animated_menu(ui, s, key, p, (c.x, c.cy()), 1.0, |ui| {
+        ui.c.fill_rect(p, t.menu_pop_border);
+        ui.c.fill_rect(p.inset(1.0), t.menu_pop);
+        hit(ui, p, DHit::Body, "");
+        let font = Font::new(13);
+        let lh = ui.c.line_height(font);
+        for (i, flt) in f.filters.iter().enumerate() {
+            let row = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * 22.0, p.w - 2.0, 22.0);
+            let hov = hit(ui, row, DHit::FilterItem(i), "");
+            if hov {
+                ui.c.fill_rect(row, t.menu_pop_hi);
+            }
+            let col = if i == f.filter { t.glyph } else { t.text };
+            ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, &flt.label());
         }
-        let col = if i == f.filter { t.glyph } else { t.text };
-        ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, &flt.label());
-    }
+    });
 }

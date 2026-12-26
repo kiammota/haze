@@ -126,6 +126,12 @@ fn row_searchable_labels(row: &settings::Row, out: &mut Vec<String>) {
             }
         }
         settings::Row::ShortcutRef(act, _) => out.push((*act).to_string()),
+        settings::Row::MotionTuning => {
+            out.push("Smooth & animation tuning (debug)".to_string());
+            for p in &crate::motion::TUNING_PARAMS {
+                out.push(p.label.to_string());
+            }
+        }
         _ => {}
     }
 }

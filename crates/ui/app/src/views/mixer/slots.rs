@@ -123,7 +123,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             crate::motion::key(("slot turn", n, k)),
             hov && plugin.is_none(),
             Rect::new(row.x, row.y, 19.0, row.h),
-            crate::motion::BUTTON_HOVER,
+            crate::motion::button_hover(),
         );
         let shift = if crate::anim::level() >= crate::anim::Level::Polished {
             2.0 * ui.hover_fade(

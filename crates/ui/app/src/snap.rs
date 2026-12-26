@@ -179,24 +179,48 @@ pub fn text(s: &Saved) -> String {
     )
 }
 
-/// The saved settings (tests: the defaults).
+/// The saved settings from `settings.toml` (falling back to legacy `snap.txt`; tests: defaults).
 pub fn load() -> Saved {
     #[cfg(test)]
     return Saved::default();
     #[cfg(not(test))]
-    paths::user_file("snap.txt").and_then(|f| std::fs::read_to_string(f).ok()).map(|t| parse(&t)).unwrap_or_default()
+    {
+        let mut raw = String::new();
+        for key in ["global", "last", "piano", "playlist"] {
+            if let Some(v) = crate::settings_file::get(&format!("snap.{key}")) {
+                raw.push_str(&format!("{key}={v}
+"));
+            }
+        }
+        if !raw.is_empty() {
+            return parse(&raw);
+        }
+        if let Some(legacy) = paths::user_file("snap.txt").and_then(|f| std::fs::read_to_string(f).ok()) {
+            let saved = parse(&legacy);
+            crate::settings_file::write_all(&[
+                ("snap.global".into(), saved.global.now.label().into()),
+                ("snap.last".into(), saved.global.last.label().into()),
+                ("snap.piano".into(), saved.piano.label().into()),
+                ("snap.playlist".into(), saved.playlist.label().into()),
+            ]);
+            return saved;
+        }
+        Saved::default()
+    }
 }
 
-/// Keeps the three settings for the next run (tests: nothing is written).
+/// Keeps the three settings in `settings.toml` for the next run (tests: nothing is written).
 pub fn save(s: &State) {
-    let t = text(&Saved::of(s));
+    let saved = Saved::of(s);
     #[cfg(not(test))]
-    if let Some(dir) = paths::user_dir() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("snap.txt"), t);
-    }
+    crate::settings_file::write_all(&[
+        ("snap.global".into(), saved.global.now.label().into()),
+        ("snap.last".into(), saved.global.last.label().into()),
+        ("snap.piano".into(), saved.piano.label().into()),
+        ("snap.playlist".into(), saved.playlist.label().into()),
+    ]);
     #[cfg(test)]
-    let _ = t;
+    let _ = text(&saved);
 }
 
 #[cfg(test)]

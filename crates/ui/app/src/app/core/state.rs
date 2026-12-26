@@ -249,6 +249,20 @@ impl State {
     /// what closed is known while the canvas still shows it.
     pub fn note_closed_menus(&mut self) {
         let popup = self.playlist.popup.as_ref();
+        let has_floating = self.lane_menu
+            || self.settings.picker.is_some()
+            || self.pat_ui.name_box.as_ref().is_some_and(|b| b.suggestions || b.palette)
+            || self.dialogs.iter().any(|m| match &m.body {
+                crate::dialog::Body::File(f) => f.filter_open,
+                crate::dialog::Body::Shortcuts(f) => f.open.is_some(),
+                crate::dialog::Body::Project(f) => match f {
+                    crate::project_forms::Form::Save(sf) => sf.list.is_some(),
+                    crate::project_forms::Form::Export(ef) => ef.list.is_some(),
+                    crate::project_forms::Form::Midi(mf) => mf.list.is_some(),
+                    crate::project_forms::Form::Rename(_) => false,
+                },
+                _ => false,
+            });
         let closed = [
             popup.is_none(),
             popup.is_none_or(|p| p.sub.is_none()),
@@ -257,6 +271,7 @@ impl State {
             !self.cmd_palette.open,
             !self.settings.open,
             false,
+            !has_floating,
         ];
         self.motion.get_mut().menus_closed(closed);
     }

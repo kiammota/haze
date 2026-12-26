@@ -397,6 +397,16 @@ impl App {
             }
             return None;
         }
+        if let Some(Action::Settings(
+            views::settings::SAct::MotionSlider(idx, ..) | views::settings::SAct::MotionEdit(idx),
+        )) = area
+        {
+            let n = self.notch(area.as_ref(), dy + dx);
+            if n != 0 {
+                self.motion_param_step(idx, n);
+            }
+            return None;
+        }
         // General ▸ Display's PPI ruler: 1 PPI a notch, up for more (spec: ui/settings-choices.md "Display: PPI ruler,
         // Force refreshes, Thick lines, High visibility (2026-10-16)").
         // Theme ▸ Adjustments: a knob steps its value, up for more (`crate::theme_adjust`).

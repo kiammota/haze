@@ -614,6 +614,7 @@ impl App {
                 Drag::BrowserSearchSelect { anchor } => self.browser_search_drag(anchor, x),
                 Drag::SongPosHold { .. } => {}
                 Drag::PrefSlider { label, x: x0, w } => self.pref_slider_drag(label, x0, w),
+                Drag::MotionSlider { idx, x: x0, w } => self.motion_slider_drag(idx, x0, w),
                 Drag::Ppi { x0, n0 } => self.ppi_set(crate::ppi::dragged(n0, x - x0, self.px_scale)),
                 Drag::ThemeKnob { i, y0, p0 } => self.theme_knob_drag(i, y0, p0, y),
                 Drag::PickSv(r) => self.picker_sv(r, x, y),

@@ -13,6 +13,8 @@
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use model::Clip;
@@ -34,30 +36,222 @@ pub enum Slot {
     CommandPalette = 4,
     Settings = 5,
     MenuBar = 6,
+    /// Generic floating menu, combo dropdown, or popover (piano lane menu, dialog combos,
+    /// rename suggestions/palette, theme colour picker).
+    Floating = 7,
 }
 
-const SLOT_COUNT: usize = 7;
+const SLOT_COUNT: usize = 8;
+
+/// Descriptor for a live-tunable smooth / animation parameter (persisted under `[motion]` in `settings.toml`
+/// and editable in real time from Settings ▸ Appearance without recompiling).
+#[derive(Debug, Clone, Copy)]
+pub struct TuningParam {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub unit: &'static str,
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+    pub default: f32,
+    pub decimals: u8,
+}
+
+pub const TUNING_PARAMS: [TuningParam; 18] = [
+    TuningParam { key: "motion.menu_open_ms", label: "Menu open", unit: "ms", min: 20.0, max: 500.0, step: 10.0, default: 120.0, decimals: 0 },
+    TuningParam { key: "motion.sub_open_ms", label: "Submenu open", unit: "ms", min: 20.0, max: 500.0, step: 10.0, default: 100.0, decimals: 0 },
+    TuningParam { key: "motion.menu_close_ms", label: "Menu close fade", unit: "ms", min: 10.0, max: 400.0, step: 10.0, default: 70.0, decimals: 0 },
+    TuningParam { key: "motion.menu_slide_px", label: "Menu slide", unit: "px", min: 0.0, max: 32.0, step: 1.0, default: 6.0, decimals: 1 },
+    TuningParam { key: "motion.sub_slide_px", label: "Submenu slide", unit: "px", min: 0.0, max: 32.0, step: 1.0, default: 8.0, decimals: 1 },
+    TuningParam { key: "motion.menu_zoom", label: "Menu start scale", unit: "x", min: 0.80, max: 1.00, step: 0.005, default: 0.97, decimals: 3 },
+    TuningParam { key: "motion.palette_open_ms", label: "Palette open", unit: "ms", min: 30.0, max: 600.0, step: 10.0, default: 180.0, decimals: 0 },
+    TuningParam { key: "motion.cmd_palette_open_ms", label: "Cmd palette open", unit: "ms", min: 30.0, max: 600.0, step: 10.0, default: 150.0, decimals: 0 },
+    TuningParam { key: "motion.settings_open_ms", label: "Settings open", unit: "ms", min: 30.0, max: 600.0, step: 10.0, default: 160.0, decimals: 0 },
+    TuningParam { key: "motion.overlay_slide_px", label: "Overlay slide", unit: "px", min: 0.0, max: 40.0, step: 1.0, default: 12.0, decimals: 1 },
+    TuningParam { key: "motion.hover_in_ms", label: "Hover fade in", unit: "ms", min: 10.0, max: 500.0, step: 10.0, default: 120.0, decimals: 0 },
+    TuningParam { key: "motion.hover_out_ms", label: "Hover fade out", unit: "ms", min: 10.0, max: 600.0, step: 10.0, default: 200.0, decimals: 0 },
+    TuningParam { key: "motion.btn_hover_in_ms", label: "Button hover in", unit: "ms", min: 10.0, max: 500.0, step: 10.0, default: 145.0, decimals: 0 },
+    TuningParam { key: "motion.btn_hover_out_ms", label: "Button hover out", unit: "ms", min: 10.0, max: 800.0, step: 15.0, default: 340.0, decimals: 0 },
+    TuningParam { key: "motion.glide_hz", label: "Highlight spring", unit: "Hz", min: 4.0, max: 40.0, step: 0.5, default: 15.5, decimals: 1 },
+    TuningParam { key: "motion.snap_tau_ms", label: "Clip snap glide", unit: "ms", min: 2.0, max: 120.0, step: 2.0, default: 24.0, decimals: 0 },
+    TuningParam { key: "motion.drag_tau_ms", label: "Drag follow tau", unit: "ms", min: 1.0, max: 80.0, step: 1.0, default: 15.0, decimals: 0 },
+    TuningParam { key: "motion.smooth_ms_unit", label: "Smooth ms/unit", unit: "ms", min: 0.05, max: 1.50, step: 0.05, default: 0.25, decimals: 2 },
+];
+
+const TP_MENU_OPEN: usize = 0;
+const TP_SUB_OPEN: usize = 1;
+const TP_MENU_CLOSE: usize = 2;
+const TP_MENU_SLIDE: usize = 3;
+const TP_SUB_SLIDE: usize = 4;
+const TP_MENU_ZOOM: usize = 5;
+const TP_PALETTE_OPEN: usize = 6;
+const TP_CMD_PALETTE_OPEN: usize = 7;
+const TP_SETTINGS_OPEN: usize = 8;
+const TP_OVERLAY_SLIDE: usize = 9;
+const TP_HOVER_IN: usize = 10;
+const TP_HOVER_OUT: usize = 11;
+const TP_BTN_HOVER_IN: usize = 12;
+const TP_BTN_HOVER_OUT: usize = 13;
+const TP_GLIDE_HZ: usize = 14;
+const TP_SNAP_TAU: usize = 15;
+const TP_DRAG_TAU: usize = 16;
+const TP_SMOOTH_MS_UNIT: usize = 17;
+
+static TUNING_VALUES: OnceLock<[AtomicU32; 18]> = OnceLock::new();
+
+fn tuning_store() -> &'static [AtomicU32; 18] {
+    TUNING_VALUES.get_or_init(|| {
+        std::array::from_fn(|i| {
+            let p = TUNING_PARAMS[i];
+            let v = if cfg!(test) {
+                p.default
+            } else {
+                crate::settings_file::get(p.key)
+                    .and_then(|s| s.parse::<f32>().ok())
+                    .filter(|v| v.is_finite())
+                    .map(|v| v.clamp(p.min, p.max))
+                    .unwrap_or(p.default)
+            };
+            AtomicU32::new(v.to_bits())
+        })
+    })
+}
+
+/// Parses a user-typed value from the controlled smooth-tuning input box.
+/// Accepts decimal `.` or `,`, optional surrounding whitespace, and optional trailing unit letters
+/// (e.g. `"120"`, `"120ms"`, `"15,5 Hz"`, `"0.97x"`). Rejects non-finite or non-numeric strings.
+pub fn parse_tuning_input(raw: &str) -> Option<f32> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let stripped = trimmed
+        .trim_end_matches(|c: char| c.is_ascii_alphabetic() || c.is_ascii_whitespace())
+        .trim();
+    if stripped.is_empty() {
+        return None;
+    }
+    let normalized = stripped.replace(',', ".");
+    normalized.parse::<f32>().ok().filter(|v| v.is_finite())
+}
+
+/// Formats a tuning parameter's numeric value (without unit) for TOML storage or input boxes.
+pub fn tuning_format_num(idx: usize, v: f32) -> String {
+    let p = TUNING_PARAMS[idx];
+    match p.decimals {
+        0 => format!("{}", v.round() as i64),
+        1 => format!("{v:.1}"),
+        2 => format!("{v:.2}"),
+        _ => format!("{v:.3}"),
+    }
+}
+
+/// Formats a tuning parameter's value with its unit (e.g. `"120 ms"`, `"0.970 x"`).
+pub fn tuning_format(idx: usize, v: f32) -> String {
+    let p = TUNING_PARAMS[idx];
+    format!("{} {}", tuning_format_num(idx, v), p.unit)
+}
+
+/// Live value of tuning parameter `idx` (lock-free atomic read).
+#[inline]
+pub fn tuning_get(idx: usize) -> f32 {
+    f32::from_bits(tuning_store()[idx].load(Ordering::Relaxed))
+}
+
+/// Sets tuning parameter `idx` immediately (clamped to `[min, max]`) and persists it to `settings.toml`.
+pub fn tuning_set(idx: usize, value: f32) -> f32 {
+    let p = TUNING_PARAMS[idx];
+    let clamped = if value.is_finite() { value.clamp(p.min, p.max) } else { p.default };
+    let scale = 10f32.powi(i32::from(p.decimals));
+    let rounded = (clamped * scale).round() / scale;
+    tuning_store()[idx].store(rounded.to_bits(), Ordering::Relaxed);
+    crate::settings_file::write(p.key, &tuning_format_num(idx, rounded));
+    rounded
+}
+
+/// Steps tuning parameter `idx` by `delta` increments of `step`, applying and persisting immediately.
+pub fn tuning_step(idx: usize, delta: i32) -> f32 {
+    let p = TUNING_PARAMS[idx];
+    tuning_set(idx, tuning_get(idx) + p.step * delta as f32)
+}
+
+/// Resets all live tuning parameters to their defaults and persists them to `settings.toml`.
+pub fn tuning_reset_all() {
+    let store = tuning_store();
+    let mut pairs = Vec::with_capacity(TUNING_PARAMS.len());
+    for (i, p) in TUNING_PARAMS.iter().enumerate() {
+        store[i].store(p.default.to_bits(), Ordering::Relaxed);
+        pairs.push((p.key.to_string(), tuning_format_num(i, p.default)));
+    }
+    crate::settings_file::write_all(&pairs);
+}
+
+/// Reloads all live tuning parameters from `settings.toml` (called right after importing a TOML file).
+pub fn tuning_reload() {
+    let store = tuning_store();
+    for (i, p) in TUNING_PARAMS.iter().enumerate() {
+        let v = crate::settings_file::get(p.key)
+            .and_then(|s| s.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(p.min, p.max))
+            .unwrap_or(p.default);
+        store[i].store(v.to_bits(), Ordering::Relaxed);
+    }
+}
+
+/// Ensures all `[motion]` tuning parameters are materialized in `settings.toml` (e.g. before exporting).
+pub fn tuning_ensure_saved() {
+    let pairs: Vec<(String, String)> = TUNING_PARAMS
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (p.key.to_string(), tuning_format_num(i, tuning_get(i))))
+        .collect();
+    crate::settings_file::write_all(&pairs);
+}
+
+/// Live button hover fade-in / fade-out durations (seconds).
+#[inline]
+pub fn button_hover() -> (f64, f64) {
+    (f64::from(tuning_get(TP_BTN_HOVER_IN)) * 0.001, f64::from(tuning_get(TP_BTN_HOVER_OUT)) * 0.001)
+}
+
+/// Live smoothing time constant per unit (milliseconds, default `0.25`).
+#[inline]
+pub fn smooth_ms_per_unit() -> f64 {
+    f64::from(tuning_get(TP_SMOOTH_MS_UNIT))
+}
+
 
 /// A popup menu opens in 120 ms, a submenu in 100 ms (spec: ui/animations.md §4.2).
+#[allow(dead_code)]
 const MENU_OPEN: Duration = Duration::from_millis(120);
+#[allow(dead_code)]
 const SUB_OPEN: Duration = Duration::from_millis(100);
 /// How far a menu slides on opening (toward where it was opened from), a submenu sideways, and how small it starts.
+#[allow(dead_code)]
 const MENU_SLIDE: f32 = 6.0;
+#[allow(dead_code)]
 const SUB_SLIDE: f32 = 8.0;
+#[allow(dead_code)]
 const MENU_ZOOM: f32 = 0.97;
 /// Command Palette and Settings overlays open smoothly with fade, vertical lift, and subtle zoom.
+#[allow(dead_code)]
 const CMD_PALETTE_OPEN: Duration = Duration::from_millis(150);
+#[allow(dead_code)]
 const SETTINGS_OPEN: Duration = Duration::from_millis(160);
+#[allow(dead_code)]
 const OVERLAY_SLIDE: f32 = 12.0;
 const OVERLAY_ZOOM_POLISHED: f32 = 0.975;
 const OVERLAY_ZOOM_PLAYFUL: f32 = 0.955;
 /// A menu sent away (Esc, a click elsewhere) fades in 70 ms; one chosen from goes at once and leaves the chosen row
 /// fading with FL's time constant (§4.2). Under 2 % it is gone.
+#[allow(dead_code)]
 const MENU_CLOSE: Duration = Duration::from_millis(70);
 const ROW_TAU: Duration = Duration::from_millis(145);
 const ROW_GONE: f64 = 0.02;
 /// The plugin palette opens in 180 ms from 96 % and closes in 120 ms to 97 % (§4.3). At Playful its rows also fade in
 /// one after another, 12 ms apart for the first ten, over 120 ms each.
+#[allow(dead_code)]
 const PALETTE_OPEN: Duration = Duration::from_millis(180);
 const PALETTE_ZOOM: f32 = 0.96;
 const PALETTE_CLOSE: Duration = Duration::from_millis(120);
@@ -70,15 +264,19 @@ const LIST_MOVE: Duration = Duration::from_millis(160);
 /// A control's drawn value follows its value with the time constant Smoothing gives (value x 0.25 ms, so
 /// 32 ms at the default 128), at most 15 ms while something is dragged, and has arrived within 0.1 % of its travel
 /// (§4.5). It sets off with one frame's move, so a jump shows on the frame it happens.
+#[allow(dead_code)]
 const DRAG_TAU: f64 = 0.015;
 const FIRST_STEP: f64 = 0.016;
 const ARRIVED: f32 = 0.001;
 /// Controls' drawn values are forgotten past this many (they are few; this is only a bound).
 const MAX_DRAWN: usize = 4096;
 /// The highlight bar's spring: critically damped, settled in about 60 ms.
+#[allow(dead_code)]
 const GLIDE_HZ: f64 = 15.5;
 /// Hover helpers fade in over 120 ms and out over 200 ms (§4.6).
+#[allow(dead_code)]
 const HOVER_IN: f64 = 0.120;
+#[allow(dead_code)]
 const HOVER_OUT: f64 = 0.200;
 /// Drag drop-target highlights respond quickly so fast pointer movement never lags behind.
 const DROP_GLOW_IN: f64 = 0.055;
@@ -133,6 +331,7 @@ const RIPPLE_TIME: f64 = 0.280;
 const RIPPLE_MAX: usize = 256;
 /// A clip the magnet moved is drawn on its way there with this time constant: the step is felt rather than seen
 /// (§4.10). Haze's own: FL's clip jumps. The one number to change if it should be more or less.
+#[allow(dead_code)]
 const SNAP_TAU: f64 = 0.024;
 /// A clip this close to its place (px) is there.
 const SNAP_ARRIVED: f32 = 0.25;
@@ -678,7 +877,7 @@ impl Motion {
                 let fade = if matches!(i, x if x == Slot::Palette as usize || x == Slot::CommandPalette as usize || x == Slot::Settings as usize) {
                     Fade::Close(PALETTE_CLOSE, shrink)
                 } else {
-                    Fade::Close(MENU_CLOSE, 1.0)
+                    Fade::Close(Duration::from_secs_f32(tuning_get(TP_MENU_CLOSE) * 0.001), 1.0)
                 };
                 self.takes.push(Take { r: o.rect, win: o.win, fade, noted: now });
             }
@@ -697,11 +896,13 @@ impl Motion {
         }
         let Some(o) = &self.menus[slot as usize] else { return 0.0 };
         let full = match slot {
-            Slot::Sub => SUB_OPEN,
-            Slot::Palette => PALETTE_OPEN,
-            Slot::CommandPalette => CMD_PALETTE_OPEN,
-            Slot::Settings => SETTINGS_OPEN,
-            Slot::Popup | Slot::Dropdown | Slot::MenuBar => MENU_OPEN,
+            Slot::Sub => Duration::from_secs_f32(tuning_get(TP_SUB_OPEN) * 0.001),
+            Slot::Palette => Duration::from_secs_f32(tuning_get(TP_PALETTE_OPEN) * 0.001),
+            Slot::CommandPalette => Duration::from_secs_f32(tuning_get(TP_CMD_PALETTE_OPEN) * 0.001),
+            Slot::Settings => Duration::from_secs_f32(tuning_get(TP_SETTINGS_OPEN) * 0.001),
+            Slot::Popup | Slot::Dropdown | Slot::MenuBar | Slot::Floating => {
+                Duration::from_secs_f32(tuning_get(TP_MENU_OPEN) * 0.001)
+            }
         };
         let tw = Tween::new(o.at, anim::level().dur(full));
         if tw.done(anim::now()) { 1.0 } else { tw.eased(anim::now()) as f32 }
@@ -711,10 +912,10 @@ impl Motion {
     /// when it first shows or rests; after a jump it follows `v` by the Smoothing slider, closer while something is
     /// being dragged. `area` (window px) is painted again until it has arrived. At Off or Smoothing 0, always `v`.
     pub fn value(&mut self, key: u64, v: f32, area: Rect) -> f32 {
-        // A quarter of a ms for each unit of Smoothing: FL's, measured from 0 to 100 % of the slider (§2.2).
-        let mut tau = f64::from(crate::smooth::smoothing()) * 0.000_25;
+        // Smoothing time constant per unit (default 0.25 ms, live-tunable in Settings ▸ Appearance).
+        let mut tau = f64::from(crate::smooth::smoothing()) * (smooth_ms_per_unit() * 0.001);
         if self.dragging {
-            tau = tau.min(DRAG_TAU);
+            tau = tau.min(f64::from(tuning_get(TP_DRAG_TAU)) * 0.001);
         }
         if anim::instant() || tau <= 0.0 {
             self.drawn.clear();
@@ -926,11 +1127,13 @@ impl Motion {
         };
         let level = anim::level();
         let full = match slot {
-            Slot::Sub => SUB_OPEN,
-            Slot::Palette => PALETTE_OPEN,
-            Slot::CommandPalette => CMD_PALETTE_OPEN,
-            Slot::Settings => SETTINGS_OPEN,
-            Slot::Popup | Slot::Dropdown | Slot::MenuBar => MENU_OPEN,
+            Slot::Sub => Duration::from_secs_f32(tuning_get(TP_SUB_OPEN) * 0.001),
+            Slot::Palette => Duration::from_secs_f32(tuning_get(TP_PALETTE_OPEN) * 0.001),
+            Slot::CommandPalette => Duration::from_secs_f32(tuning_get(TP_CMD_PALETTE_OPEN) * 0.001),
+            Slot::Settings => Duration::from_secs_f32(tuning_get(TP_SETTINGS_OPEN) * 0.001),
+            Slot::Popup | Slot::Dropdown | Slot::MenuBar | Slot::Floating => {
+                Duration::from_secs_f32(tuning_get(TP_MENU_OPEN) * 0.001)
+            }
         };
         let tw = Tween::new(at, level.dur(full));
         let pivot = (anchor.0.clamp(r.x, r.right()), anchor.1.clamp(r.y, r.bottom()));
@@ -943,21 +1146,25 @@ impl Motion {
         }
         let u = tw.eased(now) as f32;
         d.alpha = u;
-        let mut pad = SUB_SLIDE + 2.0;
+        let sub_slide = tuning_get(TP_SUB_SLIDE);
+        let menu_slide = tuning_get(TP_MENU_SLIDE);
+        let menu_zoom = tuning_get(TP_MENU_ZOOM);
+        let overlay_slide = tuning_get(TP_OVERLAY_SLIDE);
+        let mut pad = sub_slide.max(menu_slide) + 2.0;
         match slot {
             // Out of its row: from the left when it opens to the right of it.
             Slot::Sub if level >= Level::Polished => {
                 let side = if r.cx() >= anchor.0 { 1.0 } else { -1.0 };
-                d.dx = -SUB_SLIDE * (1.0 - u) * side;
+                d.dx = -sub_slide * (1.0 - u) * side;
             }
             Slot::Palette if level >= Level::Polished => d.zoom = PALETTE_ZOOM + (1.0 - PALETTE_ZOOM) * u,
             Slot::CommandPalette | Slot::Settings => {
-                pad = OVERLAY_SLIDE + 10.0;
+                pad = overlay_slide + 10.0;
                 d.dy = match level {
                     Level::Off => 0.0,
                     Level::Subtle => -4.0 * (1.0 - u),
-                    Level::Polished => -OVERLAY_SLIDE * 0.85 * (1.0 - u),
-                    Level::Playful => -OVERLAY_SLIDE * (1.0 - u),
+                    Level::Polished => -overlay_slide * 0.85 * (1.0 - u),
+                    Level::Playful => -overlay_slide * (1.0 - u),
                 };
                 if level == Level::Polished {
                     d.zoom = OVERLAY_ZOOM_POLISHED + (1.0 - OVERLAY_ZOOM_POLISHED) * u;
@@ -974,14 +1181,14 @@ impl Motion {
                     pad = 26.0;
                 }
             }
-            Slot::Popup | Slot::Dropdown => {
+            Slot::Popup | Slot::Dropdown | Slot::Floating => {
                 // Away from where it was opened: a menu below its anchor starts higher up.
                 if level >= Level::Polished {
                     let side = if r.cy() >= anchor.1 { 1.0 } else { -1.0 };
-                    d.dy = -MENU_SLIDE * (1.0 - u) * side;
+                    d.dy = -menu_slide * (1.0 - u) * side;
                 }
                 if level == Level::Playful {
-                    d.zoom = MENU_ZOOM + (1.0 - MENU_ZOOM) * u;
+                    d.zoom = menu_zoom + (1.0 - menu_zoom) * u;
                 }
             }
             _ => {}
@@ -1139,7 +1346,7 @@ impl Motion {
         g.last = now;
         let mut still = true;
         for s in &mut g.rect {
-            still &= s.step(dt, GLIDE_HZ, 1.0, 0.2);
+            still &= s.step(dt, f64::from(tuning_get(TP_GLIDE_HZ)), 1.0, 0.2);
         }
         let [x, y, w, h] = g.rect.map(|s| s.x as f32);
         if !still {
@@ -1307,7 +1514,12 @@ impl Motion {
     /// over it (`on`) or not: 120 ms in, 200 ms out from Subtle up, at once at Off (spec: ui/animations.md §4.6).
     /// `area` (window px) is painted again while it fades.
     pub fn hover(&mut self, key: u64, on: bool, area: Rect) -> f32 {
-        self.hover_timed(key, on, area, (HOVER_IN, HOVER_OUT))
+        self.hover_timed(
+            key,
+            on,
+            area,
+            (f64::from(tuning_get(TP_HOVER_IN)) * 0.001, f64::from(tuning_get(TP_HOVER_OUT)) * 0.001),
+        )
     }
 
     /// As `hover`, fading in over `times.0` s and out over `times.1` s.
@@ -1526,7 +1738,7 @@ impl Motion {
             self.clip_glides.insert(key, ClipGlide { left, right, down, at });
             return Some((left, right, down));
         };
-        let k = (-since(now, g.at) / SNAP_TAU).exp() as f32;
+        let k = (-since(now, g.at) / (f64::from(tuning_get(TP_SNAP_TAU)) * 0.001)).exp() as f32;
         (g.left, g.right, g.down, g.at) = (g.left * k + left, g.right * k + right, g.down * k + down, at);
         Some((g.left, g.right, g.down))
     }
@@ -1540,7 +1752,7 @@ impl Motion {
     /// it is there.
     pub fn clip_glide(&mut self, key: u64) -> Option<(f32, f32, f32)> {
         let g = self.clip_glides.get(&key)?;
-        let k = (-since(anim::now(), g.at) / SNAP_TAU).exp() as f32;
+        let k = (-since(anim::now(), g.at) / (f64::from(tuning_get(TP_SNAP_TAU)) * 0.001)).exp() as f32;
         let at = (g.left * k, g.right * k, g.down * k);
         if at.0.abs().max(at.1.abs()).max(at.2.abs()) < SNAP_ARRIVED {
             self.clip_glides.remove(&key);

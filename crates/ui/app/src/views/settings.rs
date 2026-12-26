@@ -87,6 +87,12 @@ pub enum SAct {
     ShortcutCombo(usize, f32, f32),
     /// Reset all configurable shortcuts to defaults.
     ResetShortcuts,
+    /// Live smooth/animation tuning slider `(param_index, track_x, track_w)`.
+    MotionSlider(usize, f32, f32),
+    /// Step a live smooth/animation tuning parameter `(param_index, dir: -1 or +1)`.
+    MotionStep(usize, i8),
+    /// Focus the controlled numeric/alphanumeric input box for tuning parameter `param_index`.
+    MotionEdit(usize),
 }
 
 /// Plugin manager controls. Rows count in `plugin_db::search_dirs` order (folders) or in `Db::rows` (table).
@@ -214,6 +220,9 @@ pub const LIVE: &[&str] = &[
     "Cancel scan",
     "Load theme...",
     "Reset",
+    "Import TOML...",
+    "Export TOML...",
+    "Reset smooth defaults",
     ASSOCIATE_CHECK,
     SHOW_ASIO_PANEL,
     CHECK_UPDATES,
@@ -493,6 +502,8 @@ pub enum Row {
     ShortcutItem(usize),
     /// Read-only keyboard shortcut reference row: `(action description, key chord)`.
     ShortcutRef(&'static str, &'static str),
+    /// Responsive live-editable debug table for smooth & animation parameters (`crate::motion::TUNING_PARAMS`).
+    MotionTuning,
 }
 
 /// The tile list of Settings > Theme.

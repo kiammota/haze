@@ -246,15 +246,31 @@ pub fn text(s: &Settings) -> String {
 
 #[cfg_attr(test, allow(dead_code))]
 fn load() -> Settings {
-    paths::user_file("tapper.txt").and_then(|f| std::fs::read_to_string(f).ok()).map(|t| parse(&t)).unwrap_or_default()
+    let mut raw = String::new();
+    for key in ["apply", "sync", "mute"] {
+        if let Some(v) = crate::settings_file::get(&format!("tapper.{key}")) {
+            raw.push_str(&format!("{key}={v}
+"));
+        }
+    }
+    if !raw.is_empty() {
+        return parse(&raw);
+    }
+    if let Some(legacy) = paths::user_file("tapper.txt").and_then(|f| std::fs::read_to_string(f).ok()) {
+        let saved = parse(&legacy);
+        save(&saved);
+        return saved;
+    }
+    Settings::default()
 }
 
 #[cfg_attr(test, allow(dead_code))]
 fn save(s: &Settings) {
-    if let Some(dir) = paths::user_dir() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("tapper.txt"), text(s));
-    }
+    crate::settings_file::write_all(&[
+        ("tapper.apply".into(), u8::from(s.apply).to_string()),
+        ("tapper.sync".into(), u8::from(s.sync).to_string()),
+        ("tapper.mute".into(), u8::from(s.mute).to_string()),
+    ]);
 }
 
 #[cfg(test)]

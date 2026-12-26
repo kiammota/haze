@@ -139,7 +139,41 @@ impl Index {
 /// Whether the browser takes a file for audio, by its extension (spec §6 table).
 pub fn is_audio_file(name: &str) -> bool {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "wav" | "mp3" | "ogg" | "flac" | "aif" | "aiff" | "m4a")
+    matches!(ext.as_str(), "wav" | "mp3" | "ogg" | "oga" | "flac" | "aif" | "aiff" | "m4a" | "aac" | "opus")
+}
+
+/// Whether a regular file is a music/DAW file that belongs in the file browser (audio, MIDI/scores,
+/// projects, presets, channel states, or soundfonts). Filters out sidecar/analysis files like `.asd`,
+/// `.reapeaks`, `.pkf`, documents, images, etc.
+pub fn is_music_file(name: &str) -> bool {
+    if is_audio_file(name) {
+        return true;
+    }
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    matches!(
+        ext.as_str(),
+        "mid"
+            | "midi"
+            | "fsc"
+            | "flp"
+            | "hz"
+            | "lemon"
+            | "fxp"
+            | "fxb"
+            | "fst"
+            | "vstpreset"
+            | "nmsv"
+            | "spf"
+            | "h2p"
+            | "clap-preset"
+            | "ospreset"
+            | "oschannel"
+            | "hzum"
+            | "sf2"
+            | "sfz"
+            | "dwp"
+            | "nki"
+    )
 }
 
 /// How a disk entry is labelled in the tree (spec §6): audio files and presets without their extension, other files
@@ -149,8 +183,8 @@ pub fn disk_label(name: &str, path: &Path, dir: bool) -> String {
     if !dir && (is_audio_file(name) || crate::presets::is_preset_file(path)) { stem() } else { name.to_string() }
 }
 
-/// Whether a directory entry is listed in the browser: hidden and system entries, dot files, `desktop.ini` and
-/// `Thumbs.db` are not (spec §6).
+/// Whether a directory entry is listed in the browser: hidden and system entries, dot files, `desktop.ini`,
+/// `Thumbs.db`, and macOS archive metadata (`__MACOSX`) are not (spec §6).
 pub fn listed(name: &str, md: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -163,17 +197,26 @@ pub fn listed(name: &str, md: &std::fs::Metadata) -> bool {
     #[cfg(not(windows))]
     let _ = md;
     let low = name.to_ascii_lowercase();
-    !(name.starts_with('.') || low == "desktop.ini" || low == "thumbs.db")
+    !(name.starts_with('.')
+        || matches!(
+            low.as_str(),
+            "desktop.ini" | "thumbs.db" | "__macosx" | "$recycle.bin" | "system volume information"
+        ))
 }
 
 /// A listed directory entry's metadata, with a link followed so that a link to a folder is that folder (issue #443).
 /// `None` when the entry is not listed (by its own name and attributes) or is a broken link.
 pub fn listed_metadata(e: &std::fs::DirEntry) -> Option<std::fs::Metadata> {
     let md = e.metadata().ok()?;
-    if !listed(&e.file_name().to_string_lossy(), &md) {
+    let name = e.file_name().to_string_lossy().into_owned();
+    if !listed(&name, &md) {
         return None;
     }
-    if md.file_type().is_symlink() { std::fs::metadata(e.path()).ok() } else { Some(md) }
+    let resolved = if md.file_type().is_symlink() { std::fs::metadata(e.path()).ok()? } else { md };
+    if !resolved.is_dir() && !is_music_file(&name) {
+        return None;
+    }
+    Some(resolved)
 }
 
 /// Reads everything below `roots`, breadth first, skipping what the browser does not list; stops at `MAX_ENTRIES`.
@@ -227,16 +270,23 @@ mod tests {
         std::fs::create_dir_all(&deep).unwrap();
         std::fs::create_dir_all(root.join("Loops")).unwrap();
         std::fs::write(deep.join("Big Kick.wav"), b"").unwrap();
+        std::fs::write(deep.join("Big Kick.wav.asd"), b"").unwrap();
+        std::fs::create_dir_all(root.join("__MACOSX")).unwrap();
+        std::fs::write(root.join("__MACOSX").join("._Big Kick.wav"), b"").unwrap();
+        std::fs::write(root.join("Loops").join("chord.mid"), b"").unwrap();
         std::fs::write(root.join("Loops").join("notes.txt"), b"").unwrap();
         std::fs::write(root.join(".hidden.wav"), b"").unwrap();
         let mut ix = Index::default();
         ix.start(vec![root.clone()]);
         assert!(ix.covers(std::slice::from_ref(&root)) && !ix.building());
-        assert_eq!(ix.len(), 5, "two folders, a folder inside, two files; the dot file left out");
+        assert_eq!(ix.len(), 5, "two folders, a folder inside, two music files; dot/non-music files left out");
         let set = ix.match_dirs("kick", true).unwrap();
         assert_eq!(*set, HashSet::from([root.clone(), root.join("Kits"), deep.clone()]));
         assert!(ix.match_dirs("big kick.wav", true).unwrap().is_empty(), "audio labels have no extension");
-        assert!(ix.match_dirs("notes.txt", true).unwrap().contains(&root.join("Loops")));
+        assert!(ix.match_dirs("chord.mid", true).unwrap().contains(&root.join("Loops")));
+        assert!(ix.match_dirs("notes.txt", true).unwrap().is_empty(), "non-music files are hidden");
+        assert!(ix.match_dirs("asd", true).unwrap().is_empty(), "sidecar .asd files are hidden");
+        assert!(ix.match_dirs("macosx", true).unwrap().is_empty(), "__MACOSX metadata folder is hidden");
         // A folder's name matches only with "Search for folders".
         assert!(ix.match_dirs("808", true).unwrap().contains(&root.join("Kits")));
         assert!(ix.match_dirs("808", false).unwrap().is_empty());

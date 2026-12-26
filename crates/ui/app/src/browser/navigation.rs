@@ -48,9 +48,20 @@ pub(super) fn parse_opts(text: &str) -> std::collections::HashSet<&'static str> 
     }
 }
 
-/// The options kept from the last run (tests: the defaults).
+/// The options kept from the last run (`settings.toml`, falling back to legacy `browser.txt`; tests: defaults).
 pub fn load_opts() -> std::collections::HashSet<&'static str> {
-    parse_opts(&width_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default())
+    if cfg!(test) {
+        return parse_opts("");
+    }
+    if let Some(v) = crate::settings_file::get("browser.options") {
+        return parse_opts(&format!("options={v}
+"));
+    }
+    let legacy = width_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    if let Some(v) = value(&legacy, "options") {
+        crate::settings_file::write("browser.options", v);
+    }
+    parse_opts(&legacy)
 }
 
 /// `browser.txt` with `key=` set to `v`, its other lines kept.
@@ -65,12 +76,10 @@ pub(super) fn with_value(text: &str, key: &str, v: &str) -> String {
 }
 
 pub(super) fn save_value(key: &str, v: &str) {
-    let Some(p) = width_file() else { return };
-    if let Some(d) = p.parent() {
-        let _ = std::fs::create_dir_all(d);
+    if cfg!(test) {
+        return;
     }
-    let old = std::fs::read_to_string(&p).unwrap_or_default();
-    let _ = std::fs::write(p, with_value(&old, key, v));
+    crate::settings_file::write(&format!("browser.{key}"), v);
 }
 
 /// Keeps the options for the next run.
@@ -79,9 +88,20 @@ pub(super) fn save_opts(opts: &std::collections::HashSet<&'static str>) {
     save_value("options", &on.join(","));
 }
 
-/// The browser's width kept from the last run (spec §9; tests: the default).
+/// The browser's width kept from the last run (`settings.toml`, falling back to legacy `browser.txt`; tests: default).
 pub fn load_width() -> f32 {
-    width_file().and_then(|p| std::fs::read_to_string(p).ok()).map_or(crate::views::BROWSER_W, |t| parse_width(&t))
+    if cfg!(test) {
+        return crate::views::BROWSER_W;
+    }
+    if let Some(v) = crate::settings_file::get("browser.width") {
+        return parse_width(&format!("width={v}
+"));
+    }
+    let legacy = width_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    if let Some(v) = value(&legacy, "width") {
+        crate::settings_file::write("browser.width", v);
+    }
+    parse_width(&legacy)
 }
 
 /// Keeps the browser's width for the next run.

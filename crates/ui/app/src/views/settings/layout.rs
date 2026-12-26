@@ -68,6 +68,10 @@ pub(super) fn row_h(r: &Row, gw: f32) -> f32 {
         Row::Midi(m) => m.height(),
         Row::ShortcutItem(_) => 29.0,
         Row::ShortcutRef(..) => 24.0,
+        Row::MotionTuning => {
+            let per_row = if gw < 450.0 { 46.0 } else { 28.0 };
+            24.0 + crate::motion::TUNING_PARAMS.len() as f32 * per_row + 8.0
+        }
     }
 }
 

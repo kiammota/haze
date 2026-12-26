@@ -405,32 +405,35 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
         button(ui, b, label, main, hov, down, false);
     }
     if let Some((row, b)) = open_box {
-        shortcut_list(ui, f, row, b, r);
+        shortcut_list(ui, s, f, row, b, r);
     }
 }
 
 /// The open list of a Manage shortcuts box: its choices under the box (above it when there is no room), the chosen one
 /// marked.
-fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, dlg: Rect) {
+fn shortcut_list(ui: &mut Ui, s: &State, f: &crate::shortcuts::Form, row: usize, b: Rect, dlg: Rect) {
     let t = ui.t;
     let choices = crate::shortcuts::ROWS[row].choices;
     let h = choices.len() as f32 * SC_ITEM_H + 6.0;
     let below = Rect::new(b.x, b.bottom() + 2.0, b.w, h);
     let p = if below.bottom() > dlg.bottom() - 4.0 { Rect::new(b.x, b.y - 2.0 - h, b.w, h) } else { below };
-    ui.c.fill_rect(p, t.menu_pop_border);
-    ui.c.fill_rect(p.inset(1.0), t.menu_pop);
-    hit(ui, p, DHit::Body, "");
-    let font = Font::new(13);
-    let lh = ui.c.line_height(font);
-    for (i, ch) in choices.iter().enumerate() {
-        let rr = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * SC_ITEM_H, p.w - 2.0, SC_ITEM_H);
-        let hov = hit(ui, rr, DHit::ShortcutChoice(i), "");
-        if hov {
-            ui.c.fill_rect(rr, t.menu_pop_hi);
+    let key = crate::motion::key(("shortcut_list", row, b.x.to_bits(), b.y.to_bits()));
+    crate::views::animated_menu(ui, s, key, p, (b.x, b.cy()), 1.0, |ui| {
+        ui.c.fill_rect(p, t.menu_pop_border);
+        ui.c.fill_rect(p.inset(1.0), t.menu_pop);
+        hit(ui, p, DHit::Body, "");
+        let font = Font::new(13);
+        let lh = ui.c.line_height(font);
+        for (i, ch) in choices.iter().enumerate() {
+            let rr = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * SC_ITEM_H, p.w - 2.0, SC_ITEM_H);
+            let hov = hit(ui, rr, DHit::ShortcutChoice(i), "");
+            if hov {
+                ui.c.fill_rect(rr, t.menu_pop_hi);
+            }
+            let col = if i == f.vals[row] { t.glyph } else { t.text };
+            ui.c.text_clip(font, rr.x + 10.0, (rr.cy() - lh / 2.0).round(), rr.w - 16.0, col, ch);
         }
-        let col = if i == f.vals[row] { t.glyph } else { t.text };
-        ui.c.text_clip(font, rr.x + 10.0, (rr.cy() - lh / 2.0).round(), rr.w - 16.0, col, ch);
-    }
+    });
 }
 
 /// A section panel with its header tab (as the Settings window's groups and FL's Save as form).

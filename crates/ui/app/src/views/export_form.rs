@@ -219,17 +219,20 @@ pub(super) fn list<S: AsRef<str>>(ui: &mut Ui, s: &State, items: &[S], now: usiz
     } else {
         below
     };
-    ui.c.fill_rect(p, t.menu_pop_border);
-    ui.c.fill_rect(p.inset(1.0), t.menu_pop);
-    hit(ui, p, DHit::Body, "");
-    let font = Font::new(13);
-    let lh = ui.c.line_height(font);
-    for (i, text) in items.iter().enumerate() {
-        let row = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * ITEM_H, p.w - 2.0, ITEM_H);
-        if hit(ui, row, DHit::Form(FHit::Item(i as u8)), "") {
-            ui.c.fill_rect(row, t.menu_pop_hi);
+    let key = crate::motion::key(("form_combo", b.x.to_bits(), b.y.to_bits(), items.len()));
+    crate::views::animated_menu(ui, s, key, p, (b.x, b.cy()), 1.0, |ui| {
+        ui.c.fill_rect(p, t.menu_pop_border);
+        ui.c.fill_rect(p.inset(1.0), t.menu_pop);
+        hit(ui, p, DHit::Body, "");
+        let font = Font::new(13);
+        let lh = ui.c.line_height(font);
+        for (i, text) in items.iter().enumerate() {
+            let row = Rect::new(p.x + 1.0, p.y + 3.0 + i as f32 * ITEM_H, p.w - 2.0, ITEM_H);
+            if hit(ui, row, DHit::Form(FHit::Item(i as u8)), "") {
+                ui.c.fill_rect(row, t.menu_pop_hi);
+            }
+            let col = if i == now { t.glyph } else { t.text };
+            ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, text.as_ref());
         }
-        let col = if i == now { t.glyph } else { t.text };
-        ui.c.text_clip(font, row.x + 10.0, (row.cy() - lh / 2.0).round(), row.w - 16.0, col, text.as_ref());
-    }
+    });
 }

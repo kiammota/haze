@@ -2,7 +2,7 @@
 
 use model::{ChannelKind, ClipSource};
 
-use crate::app::{Action, App, Drag, Win};
+use crate::app::{App, Drag, Win};
 use crate::playlist as pl;
 use crate::views::browser::Item;
 

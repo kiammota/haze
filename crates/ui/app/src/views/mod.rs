@@ -688,7 +688,7 @@ pub fn lit_button(ui: &mut Ui, r: Rect, icon: Icon, look: Look, hover: Look, lit
 /// How lit a toolbar button in `r` shows: its times and its curve are FL's, measured (spec: ui/animations.md §2.2, §4.6).
 pub fn button_glow(ui: &mut Ui, r: Rect, lit: bool) -> f32 {
     let key = crate::motion::key((r.x.to_bits(), r.y.to_bits()));
-    ui.hover_linear(key, lit, r, crate::motion::BUTTON_HOVER).powf(1.5)
+    ui.hover_linear(key, lit, r, crate::motion::button_hover()).powf(1.5)
 }
 
 /// A sunken panel (hint bar, monitors): flat fill inside a 1 px dark border.
@@ -762,6 +762,23 @@ pub fn remember_check(ui: &mut Ui, x: f32, cy: f32, on: bool, action: Action) {
     }
     let lh = ui.c.line_height(f);
     ui.c.text(f, x + 20.0, (cy - lh / 2.0).round(), if hov { t.glyph } else { t.text }, REMEMBER);
+}
+
+/// Paints any floating menu, combo dropdown, or popover with Haze's standard smooth menu open/close
+/// animation (`Motion::menu_begin` / `Motion::menu_end`, matching the menu bar dropdowns).
+pub fn animated_menu<R>(
+    ui: &mut Ui,
+    s: &State,
+    key: u64,
+    r: Rect,
+    anchor: (f32, f32),
+    k: f32,
+    paint: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let draw = s.motion.borrow_mut().menu_begin(ui.c, crate::motion::Slot::Floating, key, r, anchor, k);
+    let out = paint(ui);
+    crate::motion::Motion::menu_end(ui.c, draw);
+    out
 }
 
 /// Channel / clip colors from the model.

@@ -428,6 +428,16 @@ impl App {
                     self.audio_file_chosen(p);
                 }
             }
+            Then::SettingsImport => {
+                if let Some(p) = file {
+                    self.import_settings_toml(p);
+                }
+            }
+            Then::SettingsExport => {
+                if let Some(p) = file {
+                    self.export_settings_toml(p);
+                }
+            }
             Then::MidiExport(piano) => {
                 if let Some(p) = file {
                     self.midi_export_chosen(p, piano);

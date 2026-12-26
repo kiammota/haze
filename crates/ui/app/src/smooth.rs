@@ -41,7 +41,7 @@ pub fn smoothing() -> f32 {
 /// That is FL's `1 - 2^(-n / value)` with `n` = 40 for a nominal 10 ms frame (its Ultrasmooth), counted in time so
 /// that the ease takes as long at any frame rate. All of it at 0.
 pub fn share(dt_ms: f64, value: f64) -> f64 {
-    if value <= 0.0 { 1.0 } else { 1.0 - (-dt_ms / (value * 0.25)).exp2() }
+    if value <= 0.0 { 1.0 } else { 1.0 - (-dt_ms / (value * crate::motion::smooth_ms_per_unit())).exp2() }
 }
 
 /// Configured animation frame cap. Ultrasmooth: none (the display's own rate); Smooth: 60 Hz; Less smooth: 40 Hz.

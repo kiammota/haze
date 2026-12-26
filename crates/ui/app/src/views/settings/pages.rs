@@ -72,6 +72,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
     let st = &s.settings;
     match tab {
         GENERAL => vec![
+            #[cfg(windows)]
             gf("System", false, vec![Check(ASSOCIATE_CHECK, s.settings.assoc)]),
             gf("Language", false, vec![
                 combo("English (US) (en)", 176.0, "Language"),
@@ -350,6 +351,14 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     Text(crate::ppi::label(crate::ppi::ppi(s.display_scale), s.display_scale), true),
                     Ppi,
                 ]),
+                gf("Smooth & animation tuning (debug)", false, vec![
+                    Row::MotionTuning,
+                    Buttons(vec![
+                        ("Import TOML...", 116.0),
+                        ("Export TOML...", 116.0),
+                        ("Reset smooth defaults", 156.0),
+                    ]),
+                ]),
                 g(
                     "",
                     vec![Buttons(vec![("Load theme...", 110.0), ("Reset", 64.0), (SAVE_PRESET, 100.0), (THEME_UNDO, 64.0), (THEME_REDO, 64.0)])],
@@ -524,6 +533,11 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
             .iter()
             .filter_map(|&(c, _)| score(c))
             .chain(rows.iter().flat_map(|r| r.iter().filter_map(|c| score(c))))
+            .max(),
+        Row::MotionTuning => crate::motion::TUNING_PARAMS
+            .iter()
+            .filter_map(|p| score(p.label).max(score(p.key)))
+            .chain(score("smooth animation tuning debug toml motion fade slide spring hover import export"))
             .max(),
         Row::Gap(_) => None,
     }

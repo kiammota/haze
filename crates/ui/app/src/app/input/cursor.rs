@@ -38,6 +38,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         | Drag::SongPos { .. }
         | Drag::Ppi { .. }
         | Drag::PrefSlider { .. }
+        | Drag::MotionSlider { .. }
         | Drag::RackDots { .. }
         | Drag::Pl(PlDrag::ResizeL { .. } | PlDrag::ResizeR { .. } | PlDrag::Fade { .. } | PlDrag::SongPos) => {
             Cursor::ResizeHorizontal

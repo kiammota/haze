@@ -136,34 +136,40 @@ pub fn paint(ui: &mut Ui, s: &State) {
                 .collect();
             let rows = cols.iter().map(Vec::len).max().unwrap_or(0) as f32;
             let p = Rect::new(r.x, r.bottom(), SUG_W * cols.len() as f32 + 2.0, rows * SUG_ROW + 2.0);
-            panel(ui, p, t.menu_pop);
-            ui.hit(p, Action::Pat(Hit::Inside), "");
-            for (ci, col) in cols.iter().enumerate() {
-                let cx = p.x + 1.0 + ci as f32 * SUG_W;
-                if ci > 0 {
-                    ui.c.fill_rect(Rect::new(cx - 1.0, p.y + 1.0, 1.0, p.h - 2.0), t.menu_pop_head);
-                }
-                for (ri, w) in col.iter().enumerate() {
-                    let rr = Rect::new(cx, p.y + 1.0 + ri as f32 * SUG_ROW, SUG_W - 1.0, SUG_ROW);
-                    if ui.hit(rr, Action::Pat(Hit::Suggest(ci, ri)), "Use this name") {
-                        ui.c.fill_rect(rr, t.menu_pop_hi);
+            let key = crate::motion::key(("pat_suggestions", p.x.to_bits(), p.y.to_bits()));
+            crate::views::animated_menu(ui, s, key, p, (p.x, p.y), 1.0, |ui| {
+                panel(ui, p, t.menu_pop);
+                ui.hit(p, Action::Pat(Hit::Inside), "");
+                for (ci, col) in cols.iter().enumerate() {
+                    let cx = p.x + 1.0 + ci as f32 * SUG_W;
+                    if ci > 0 {
+                        ui.c.fill_rect(Rect::new(cx - 1.0, p.y + 1.0, 1.0, p.h - 2.0), t.menu_pop_head);
                     }
-                    ui.c.text_clip(Font::new(13), rr.x + 6.0, rr.y + 1.0, rr.w - 8.0, t.menu_pop_text, w);
+                    for (ri, w) in col.iter().enumerate() {
+                        let rr = Rect::new(cx, p.y + 1.0 + ri as f32 * SUG_ROW, SUG_W - 1.0, SUG_ROW);
+                        if ui.hit(rr, Action::Pat(Hit::Suggest(ci, ri)), "Use this name") {
+                            ui.c.fill_rect(rr, t.menu_pop_hi);
+                        }
+                        ui.c.text_clip(Font::new(13), rr.x + 6.0, rr.y + 1.0, rr.w - 8.0, t.menu_pop_text, w);
+                    }
                 }
-            }
+            });
         }
         if b.palette {
             let p = Rect::new(r.right() - SW * 10.0 - 2.0, r.bottom(), SW * 10.0 + 2.0, SW * 2.0 + 2.0);
-            ui.c.fill_rect(p, t.menu_pop);
-            ui.hit(p, Action::Pat(Hit::Inside), "");
-            for (i, &c) in SWATCHES.iter().enumerate() {
-                let sr = Rect::new(p.x + 1.0 + (i % 10) as f32 * SW, p.y + 1.0 + (i / 10) as f32 * SW, SW, SW);
-                let hov = ui.hit(sr, Action::Pat(Hit::Swatch(i)), "Set the colour");
-                ui.c.fill_rect(sr.inset(2.0), Color::rgb(c));
-                if hov {
-                    ui.c.stroke_rrect(sr.inset(1.0), 0.0, 1.0, t.glyph);
+            let key = crate::motion::key(("pat_palette", p.x.to_bits(), p.y.to_bits()));
+            crate::views::animated_menu(ui, s, key, p, (p.right(), p.y), 1.0, |ui| {
+                ui.c.fill_rect(p, t.menu_pop);
+                ui.hit(p, Action::Pat(Hit::Inside), "");
+                for (i, &c) in SWATCHES.iter().enumerate() {
+                    let sr = Rect::new(p.x + 1.0 + (i % 10) as f32 * SW, p.y + 1.0 + (i / 10) as f32 * SW, SW, SW);
+                    let hov = ui.hit(sr, Action::Pat(Hit::Swatch(i)), "Set the colour");
+                    ui.c.fill_rect(sr.inset(2.0), Color::rgb(c));
+                    if hov {
+                        ui.c.stroke_rrect(sr.inset(1.0), 0.0, 1.0, t.glyph);
+                    }
                 }
-            }
+            });
         }
     }
     if s.pat_ui.confirm {

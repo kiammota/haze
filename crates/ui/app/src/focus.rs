@@ -101,7 +101,7 @@ pub fn active_text_focus(app: &App) -> Option<TextFocus> {
     if s.settings.open && s.settings.tab == crate::views::settings::PLUGINS && s.plugdb.finding {
         return Some(TextFocus::PluginManagerFind);
     }
-    if s.settings.open && s.settings.finding {
+    if s.settings.open && (s.settings.finding || s.settings.motion_edit.is_some()) {
         return Some(TextFocus::SettingsFind);
     }
     if s.perf.finding {
@@ -218,6 +218,9 @@ pub fn blur_inline_text_inputs_except(app: &mut App, action: Option<&Action>) {
     if action != Some(&Action::Settings(SAct::Find)) {
         app.state.settings.finding = false;
     }
+    if !matches!(action, Some(Action::Settings(SAct::MotionEdit(_)))) && app.state.settings.motion_edit.is_some() {
+        app.commit_motion_edit();
+    }
     if action != Some(&Action::Settings(SAct::Plug(Plug::Find))) {
         app.state.plugdb.finding = false;
     }
@@ -332,8 +335,15 @@ pub fn commit_ime_text(app: &mut App, text: &str) -> bool {
         }
         TextFocus::SettingsFind => {
             let st = &mut s.settings;
-            crate::line_edit::insert_text(&mut st.find, &mut st.find_cursor, &mut st.find_anchor, &clean);
-            st.scroll = 0.0;
+            if let Some((idx, ref mut text, ref mut cur, ref mut anc)) = st.motion_edit {
+                crate::line_edit::insert_text(text, cur, anc, &clean);
+                if let Some(v) = crate::motion::parse_tuning_input(text) {
+                    crate::motion::tuning_set(idx, v);
+                }
+            } else {
+                crate::line_edit::insert_text(&mut st.find, &mut st.find_cursor, &mut st.find_anchor, &clean);
+                st.scroll = 0.0;
+            }
         }
         TextFocus::PluginManagerFind => {
             crate::line_edit::insert_text(

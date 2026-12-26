@@ -475,6 +475,141 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             ui.c.text_center(Font::new(12), pill, t.text, chord);
             ui.c.text_clip(f, x0, ty, pill.x - 10.0 - x0, t.text_dim, action);
         }
+        Row::MotionTuning => {
+            let compact = g.w < 450.0;
+            let per_row = if compact { 46.0 } else { 28.0 };
+            let header_h = 22.0;
+            let table_w = (g.right() - 12.0 - x0).max(160.0);
+            let table_h = header_h + crate::motion::TUNING_PARAMS.len() as f32 * per_row + 4.0;
+            let box_r = Rect::new(x0, y + 2.0, table_w, table_h);
+            let edge = t.window_border.mix(t.window_body, 0.35);
+            ui.c.fill_rrect(box_r, 4.0, t.sunken_dark);
+            ui.c.stroke_rrect(box_r, 4.0, 1.0, edge);
+
+            // Header bar
+            let hdr = Rect::new(box_r.x + 1.0, box_r.y + 1.0, (box_r.w - 2.0).max(0.0), header_h - 1.0);
+            ui.c.fill_rect(hdr, t.window_body.mix(t.sunken_dark, 0.35));
+            ui.c.fill_rect(Rect::new(box_r.x + 1.0, box_r.y + header_h, (box_r.w - 2.0).max(0.0), 1.0), edge);
+            let hf = Font::new(11);
+            let hty = (hdr.cy() - ui.c.line_height(hf) / 2.0).round();
+            let ctrl_w = 128.0_f32.min(table_w * 0.48);
+            let label_w = if compact {
+                (table_w - ctrl_w - 20.0).max(70.0)
+            } else {
+                (table_w * 0.30).clamp(108.0, 156.0)
+            };
+            ui.c.text(hf, box_r.x + 8.0, hty, t.text_dim, "Parameter");
+            if !compact {
+                ui.c.text(hf, box_r.x + 10.0 + label_w, hty, t.text_dim, "Live response");
+            }
+            ui.c.text_right(hf, box_r.right() - 8.0, hty, t.text_dim, "Value (click to type)");
+
+            let val_f = Font::new(12);
+            let val_lh = ui.c.line_height(val_f);
+            let btn_w = 18.0;
+            let unit_w = 24.0;
+            let input_w = (ctrl_w - btn_w * 2.0 - unit_w - 8.0).clamp(44.0, 68.0);
+
+            for (i, p) in crate::motion::TUNING_PARAMS.iter().enumerate() {
+                let ry = box_r.y + header_h + 2.0 + i as f32 * per_row;
+                let row_r = Rect::new(box_r.x + 1.0, ry, (box_r.w - 2.0).max(0.0), per_row);
+                if i % 2 == 1 {
+                    ui.c.fill_rect(row_r, t.window_body.with_alpha(28));
+                }
+                let val = crate::motion::tuning_get(i);
+                let norm = ((val - p.min) / (p.max - p.min).max(1e-6)).clamp(0.0, 1.0);
+                let modified = (val - p.default).abs() > p.step * 0.05;
+
+                // Right-aligned controls: [-] [input] [+] unit
+                let unit_r = Rect::new(box_r.right() - 6.0 - unit_w, ry + 3.0, unit_w, 20.0);
+                let plus_r = Rect::new(unit_r.x - 2.0 - btn_w, ry + 3.0, btn_w, 20.0);
+                let inp_r = Rect::new(plus_r.x - 3.0 - input_w, ry + 3.0, input_w, 20.0);
+                let minus_r = Rect::new(inp_r.x - 3.0 - btn_w, ry + 3.0, btn_w, 20.0);
+
+                // Parameter label
+                let l_y = (ry + 13.0 - ui.c.line_height(f) / 2.0).round();
+                let l_max = (if compact { minus_r.x - 6.0 } else { box_r.x + 8.0 + label_w } - (box_r.x + 8.0)).max(24.0);
+                let l_col = if modified { t.accent } else { t.text };
+                ui.c.text_clip(f, box_r.x + 8.0, l_y, l_max, l_col, p.label);
+
+                // Responsive slider track
+                let tr = if compact {
+                    Rect::new(box_r.x + 10.0, ry + 26.0, (box_r.w - 20.0).max(40.0), 16.0)
+                } else {
+                    let sx = box_r.x + 12.0 + label_w;
+                    let sw = (minus_r.x - 10.0 - sx).max(36.0);
+                    Rect::new(sx, ry + 4.0, sw, 18.0)
+                };
+                let tip = format!(
+                    "{} ({}) — {}..{} {} (default {}, wheel/drag/type)",
+                    p.label,
+                    p.key,
+                    crate::motion::tuning_format_num(i, p.min),
+                    crate::motion::tuning_format_num(i, p.max),
+                    p.unit,
+                    crate::motion::tuning_format_num(i, p.default),
+                );
+                let _shov = ui.hit(tr, Action::Settings(SAct::MotionSlider(i, tr.x, tr.w)), tip.clone());
+                slider_track(ui, tr, tr.cy(), norm);
+
+                // Step - button (same kit button style)
+                let mhov = ui.hit(minus_r, Action::Settings(SAct::MotionStep(i, -1)), format!("Decrease {}", p.label));
+                if t.style.borderless {
+                    ui.c.fill_rrect(minus_r, 3.0, kit::face(t.s(0x313438), kit::State::hover(mhov)));
+                } else {
+                    kit::bordered(ui.c, minus_r, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(mhov)));
+                }
+                ui.c.text_center(val_f, minus_r, if mhov { t.glyph } else { t.text }, "-");
+
+                // Controlled numeric/alphanumeric input box
+                let editing = matches!(s.settings.motion_edit, Some((ei, ..)) if ei == i);
+                let ihov = ui.hit(inp_r, Action::Settings(SAct::MotionEdit(i)), tip);
+                ui.c.fill_rrect(inp_r, 3.0, t.window_body.mix(t.sunken_dark, 0.65));
+                let iedge = if editing {
+                    t.accent
+                } else if ihov {
+                    t.window_border
+                } else {
+                    edge
+                };
+                ui.c.stroke_rrect(inp_r, 3.0, if editing { 1.5 } else { 1.0 }, iedge);
+                let iy = (inp_r.cy() - val_lh / 2.0).round();
+                let inner = Rect::new(inp_r.x + 4.0, inp_r.y + 1.0, (inp_r.w - 8.0).max(0.0), inp_r.h - 2.0);
+                if let Some((ei, ref buf, cur, anc)) = s.settings.motion_edit
+                    && ei == i
+                {
+                    let style = crate::line_edit::Style {
+                        font: val_f,
+                        text: t.text,
+                        sel_bg: t.accent.with_alpha(95),
+                        sel_text: Some(t.text),
+                        caret: t.accent,
+                        caret_w: 1.5,
+                        sel_pad_x: 1.0,
+                        sel_inset_y: 1.0,
+                        caret_inset_y: 1.0,
+                    };
+                    let anchor = anc.filter(|&a| a != cur);
+                    crate::line_edit::draw(ui, style, inner, iy, buf, cur, anchor, true, None);
+                } else {
+                    let num = crate::motion::tuning_format_num(i, val);
+                    ui.c.text_right(val_f, inner.right(), iy, if modified { t.accent } else { t.text }, &num);
+                }
+
+                // Step + button (same kit button style)
+                let phov = ui.hit(plus_r, Action::Settings(SAct::MotionStep(i, 1)), format!("Increase {}", p.label));
+                if t.style.borderless {
+                    ui.c.fill_rrect(plus_r, 3.0, kit::face(t.s(0x313438), kit::State::hover(phov)));
+                } else {
+                    kit::bordered(ui.c, plus_r, 2.0, t.s(0x4d545a), kit::face(t.s(0x2a2d30), kit::State::hover(phov)));
+                }
+                ui.c.text_center(val_f, plus_r, if phov { t.glyph } else { t.text }, "+");
+
+                // Unit
+                let uy = (unit_r.cy() - ui.c.line_height(hf) / 2.0).round();
+                ui.c.text_right(hf, unit_r.right(), uy, t.text_dim, p.unit);
+            }
+        }
     }
 }
 

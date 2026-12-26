@@ -326,6 +326,12 @@ pub enum Drag {
         x: f32,
         w: f32,
     },
+    /// A live smooth/animation tuning slider in Settings ▸ Appearance.
+    MotionSlider {
+        idx: usize,
+        x: f32,
+        w: f32,
+    },
     /// General ▸ Display's PPI ruler, pressed at `x0` while it showed `n0` (`crate::ppi::dragged`).
     Ppi {
         x0: f32,

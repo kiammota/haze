@@ -794,6 +794,12 @@ impl App {
                 }
             }
             SAct::Button("Load theme...") => self.theme_dialog(),
+            SAct::Button("Import TOML...") => self.import_toml_dialog(),
+            SAct::Button("Export TOML...") => self.export_toml_dialog(),
+            SAct::Button("Reset smooth defaults") => self.reset_motion_defaults(),
+            SAct::MotionSlider(idx, x, w) => return self.motion_slider_press(idx, x, w),
+            SAct::MotionStep(idx, dir) => return self.motion_param_step(idx, i32::from(dir)),
+            SAct::MotionEdit(idx) => return self.motion_edit_start(idx),
             SAct::Button(views::settings::SHOW_ASIO_PANEL) => self.state.session.transport.asio_panel(),
             SAct::Button(views::settings::CHECK_UPDATES) => self.check_updates_now(),
             SAct::Button(views::settings::WEBSITE) => self.open_web(crate::help_links::WEBSITE_URL),
@@ -828,6 +834,9 @@ impl App {
         }
         if !matches!(a, SAct::Find) {
             self.state.settings.finding = false;
+        }
+        if !matches!(a, SAct::MotionEdit(_)) && self.state.settings.motion_edit.is_some() {
+            self.commit_motion_edit();
         }
         self.invalidate();
     }
@@ -946,14 +955,57 @@ impl App {
         self.invalidate();
     }
 
-    /// Keyboard input for the unified Settings search bar (`Ctrl+F`, typing, `Esc` clears search first).
+    /// Keyboard input for the unified Settings search bar (`Ctrl+F`, typing, `Esc`) and active smooth-tuning inputs.
     pub fn settings_find_key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
         use crate::keys::{Key, NamedKey};
-        let st = &mut self.state.settings;
-        if !st.open {
-            st.finding = false;
+        if !self.state.settings.open {
+            self.state.settings.finding = false;
+            self.state.settings.motion_edit = None;
             return false;
         }
+        if let Some((idx, _, _, _)) = self.state.settings.motion_edit {
+            match key {
+                Key::Named(NamedKey::Enter) => {
+                    self.commit_motion_edit();
+                    return true;
+                }
+                Key::Named(NamedKey::Escape) => {
+                    self.state.settings.motion_edit = None;
+                    self.invalidate();
+                    return true;
+                }
+                Key::Named(NamedKey::Tab) => {
+                    self.commit_motion_edit();
+                    let n = crate::motion::TUNING_PARAMS.len();
+                    let next = if shift { (idx + n - 1) % n } else { (idx + 1) % n };
+                    self.motion_edit_start(next);
+                    return true;
+                }
+                Key::Named(NamedKey::ArrowUp) if !ctrl && !alt && !shift => {
+                    self.motion_param_step(idx, 1);
+                    self.motion_edit_start(idx);
+                    return true;
+                }
+                Key::Named(NamedKey::ArrowDown) if !ctrl && !alt && !shift => {
+                    self.motion_param_step(idx, -1);
+                    self.motion_edit_start(idx);
+                    return true;
+                }
+                _ => {
+                    if let Some((idx, ref mut buf, ref mut cur, ref mut anc)) = self.state.settings.motion_edit {
+                        let outcome = crate::line_edit::handle_key(buf, cur, anc, key, ctrl, alt, shift);
+                        if outcome == crate::line_edit::KeyOutcome::Changed
+                            && let Some(v) = crate::motion::parse_tuning_input(buf)
+                        {
+                            crate::motion::tuning_set(idx, v);
+                        }
+                    }
+                    self.invalidate();
+                    return true;
+                }
+            }
+        }
+        let st = &mut self.state.settings;
         if let Key::Character(c) = key
             && ctrl
             && !alt
@@ -998,6 +1050,164 @@ impl App {
         }
         self.invalidate();
         true
+    }
+
+    /// Starts dragging a live smooth/animation tuning slider in Settings ▸ Appearance.
+    pub fn motion_slider_press(&mut self, idx: usize, x: f32, w: f32) {
+        self.state.settings.motion_edit = None;
+        self.motion_slider_drag(idx, x, w);
+        self.drag = Some(crate::app::Drag::MotionSlider { idx, x, w });
+    }
+
+    /// Updates a live smooth/animation tuning parameter while dragging its slider track.
+    pub fn motion_slider_drag(&mut self, idx: usize, x: f32, w: f32) {
+        let Some(p) = crate::motion::TUNING_PARAMS.get(idx) else { return };
+        let at = ((self.mouse.0 - x) / w.max(1.0)).clamp(0.0, 1.0);
+        let raw = p.min + at * (p.max - p.min);
+        let snapped = (raw / p.step).round() * p.step;
+        let v = crate::motion::tuning_set(idx, snapped);
+        self.hint = Cow::Owned(format!("{}: {}", p.label, crate::motion::tuning_format(idx, v)));
+        self.invalidate();
+    }
+
+    /// Steps a live smooth/animation tuning parameter by `notches` (wheel or `-`/`+` button).
+    pub fn motion_param_step(&mut self, idx: usize, notches: i32) {
+        let Some(p) = crate::motion::TUNING_PARAMS.get(idx) else { return };
+        let v = crate::motion::tuning_step(idx, notches);
+        let msg = format!("{}: {}", p.label, crate::motion::tuning_format(idx, v));
+        self.state.settings.feedback = Some(msg.clone());
+        self.hint = Cow::Owned(msg);
+        self.invalidate();
+    }
+
+    /// Opens controlled keyboard editing for smooth-tuning parameter `idx` (selects all text for instant typing).
+    pub fn motion_edit_start(&mut self, idx: usize) {
+        if idx >= crate::motion::TUNING_PARAMS.len() {
+            return;
+        }
+        let text = crate::motion::tuning_format_num(idx, crate::motion::tuning_get(idx));
+        let len = crate::line_edit::char_len(&text);
+        self.state.settings.finding = false;
+        self.state.settings.motion_edit = Some((idx, text, len, (len > 0).then_some(0)));
+        self.invalidate();
+    }
+
+    /// Commits the active controlled smooth-tuning input box, clamping to valid range and saving to `settings.toml`.
+    pub fn commit_motion_edit(&mut self) {
+        let Some((idx, buf, _, _)) = self.state.settings.motion_edit.take() else { return };
+        let Some(p) = crate::motion::TUNING_PARAMS.get(idx) else { return };
+        if let Some(v) = crate::motion::parse_tuning_input(&buf) {
+            let applied = crate::motion::tuning_set(idx, v);
+            let msg = format!("{}: {} (applied live)", p.label, crate::motion::tuning_format(idx, applied));
+            self.state.settings.feedback = Some(msg.clone());
+            self.state.message = Some(msg);
+        } else {
+            self.state.settings.feedback = Some(format!(
+                "{}: enter a value between {} and {}",
+                p.label,
+                crate::motion::tuning_format_num(idx, p.min),
+                crate::motion::tuning_format_num(idx, p.max),
+            ));
+        }
+        self.invalidate();
+    }
+
+    /// Resets all live smooth & animation tuning parameters to factory defaults immediately.
+    pub fn reset_motion_defaults(&mut self) {
+        self.state.settings.motion_edit = None;
+        crate::motion::tuning_reset_all();
+        let msg = "Smooth & animation parameters reset to defaults (applied live)".to_string();
+        self.state.settings.feedback = Some(msg.clone());
+        self.state.message = Some(msg);
+        self.invalidate();
+    }
+
+    /// Opens the file picker to import a `.toml` settings file and apply it live.
+    pub(in crate::app) fn import_toml_dialog(&mut self) {
+        let dir = paths::user_dir();
+        let dlg = crate::filedlg::FileDlg::new(
+            crate::filedlg::Mode::Open,
+            "Import settings (TOML)",
+            "settings_toml",
+            crate::dialog::Then::SettingsImport,
+        )
+        .filter("TOML settings", &["toml"])
+        .start(dir.as_deref());
+        self.file_dialog(dlg);
+    }
+
+    /// Opens the save dialog to export all current settings and smooth parameters to a `.toml` file.
+    pub(in crate::app) fn export_toml_dialog(&mut self) {
+        let dir = paths::user_dir();
+        let dlg = crate::filedlg::FileDlg::new(
+            crate::filedlg::Mode::Save,
+            "Export settings (TOML)",
+            "settings_toml",
+            crate::dialog::Then::SettingsExport,
+        )
+        .filter("TOML settings", &["toml"])
+        .start(dir.as_deref())
+        .name("haze-settings.toml");
+        self.file_dialog(dlg);
+    }
+
+    /// Reads a `.toml` settings file, persists it into `settings.toml`, and applies all values live to the UI.
+    pub(in crate::app) fn import_settings_toml(&mut self, path: std::path::PathBuf) {
+        let text = match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) => {
+                let msg = format!("Could not read {}: {e}", path.display());
+                self.state.settings.feedback = Some(msg.clone());
+                self.state.message = Some(msg);
+                return;
+            }
+        };
+        let count = crate::settings_file::import_toml(&text);
+        if count == 0 {
+            let msg = format!("No valid settings found in {}", path.display());
+            self.state.settings.feedback = Some(msg.clone());
+            self.state.message = Some(msg);
+            return;
+        }
+        // Reload all live caches & UI state immediately without restart.
+        crate::motion::tuning_reload();
+        crate::anim::set_level(crate::anim::load());
+        let snap = crate::snap::load();
+        self.state.global_snap = snap.global;
+        self.state.piano.snap = snap.piano;
+        self.state.playlist.snap = snap.playlist;
+        self.state.browser_w = crate::browser::load_width();
+        self.state.browser_opts = crate::browser::load_opts();
+        crate::mix_threads::apply(&self.state.session.settings);
+        self.state.settings.motion_edit = None;
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        let msg = format!("Imported {count} settings from {name} (applied live)");
+        self.state.settings.feedback = Some(msg.clone());
+        self.state.message = Some(msg);
+        self.invalidate();
+    }
+
+    /// Materializes current smooth tuning and writes a full `.toml` snapshot to `path`.
+    pub(in crate::app) fn export_settings_toml(&mut self, mut path: std::path::PathBuf) {
+        if path.extension().is_none() {
+            path.set_extension("toml");
+        }
+        crate::motion::tuning_ensure_saved();
+        let content = crate::settings_file::export_toml();
+        match std::fs::write(&path, content) {
+            Ok(()) => {
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+                let msg = format!("Exported settings to {name}");
+                self.state.settings.feedback = Some(msg.clone());
+                self.state.message = Some(msg);
+            }
+            Err(e) => {
+                let msg = format!("Could not export {}: {e}", path.display());
+                self.state.settings.feedback = Some(msg.clone());
+                self.state.message = Some(msg);
+            }
+        }
+        self.invalidate();
     }
 
     /// The automation target, name and current value of a control, for "Create automation clip" (Â§8).

@@ -2,65 +2,205 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! The program's choices that outlive a run: one file in the user folder, `settings.txt`, never the project. Every
-//! app-wide choice the user makes and should find again at the next start is kept here under a stable key; a new
-//! feature adds keys, not a file of its own.
+//! The program's choices that outlive a run: one TOML file in the user folder, `settings.toml`, never the project.
+//! Every app-wide choice the user makes and should find again at the next start is kept here under a stable key; a new
+//! feature adds keys (or a `[section]` table via `section.key`), not a file of its own.
 //!
-//! The file is `key=value` lines. A key's value is its last line's; setting one replaces its first line (dropping any
-//! later one) or adds a line at the end; lines of keys this version does not know are written back as they were, so an
-//! older or newer Haze keeps what the other wrote. A missing or unreadable value is the reader's default. The
-//! file is read when its store is made (`SettingsStore::at`) and written whole whenever a value changes. A session has its
-//! store (`Session::settings`); tests keep theirs in memory and never read or write the user folder.
-//!
-//! Keys so far: `toolbar_separators`, `toolbar_flat_buttons`, `toolbar_hint_bar` (`views::toolbar::Opts`),
-//! `clock_mode`, `clock_middle_unit` (`clock::Clock`), `step_edit` (`crate::step_edit`), the `window_*` positions
-//! (`crate::layout`), `factory_folder` (`crate::factory_folder`), the settings window's declared controls
-//! (`crate::prefs`), and `recent_project_1` .. `recent_project_50` (`crate::recent`).
+//! If `settings.toml` does not exist yet and a legacy `settings.txt` is present in the user folder, it is read and
+//! automatically migrated to `settings.toml` on load. Unknown keys and sections are preserved on write. A session has
+//! its store (`Session::settings`); tests keep theirs in memory and never read or write the user folder.
 
+use std::collections::BTreeMap;
 use std::sync::Mutex; // This code is a part of L e m o n S t u d i o.
 
-/// The file's lines as read: lines of keys this version does not know are written back as they were.
+/// The settings key-value map parsed from `settings.toml` (or legacy `settings.txt`).
+/// Dotted keys like `motion.menu_open_ms` are serialized under `[motion]` tables in TOML.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Store {
-    lines: Vec<String>,
+    entries: BTreeMap<String, String>,
+}
+
+/// Strips an inline `# ...` comment outside of single- or double-quoted TOML strings.
+fn strip_inline_comment(raw: &str) -> &str {
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut escaped = false;
+    for (i, ch) in raw.char_indices() {
+        if in_double {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_double = false;
+            }
+        } else if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+        } else {
+            match ch {
+                '"' => in_double = true,
+                '\'' => in_single = true,
+                '#' => return raw[..i].trim_end(),
+                _ => {}
+            }
+        }
+    }
+    raw.trim_end()
+}
+
+/// Parses a single TOML value (basic string, literal string, bool, number, or legacy raw text) into a String.
+fn parse_toml_value(raw: &str) -> String {
+    let s = strip_inline_comment(raw).trim();
+    if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
+        let mut out = String::with_capacity(s.len() - 2);
+        let mut chars = s[1..s.len() - 1].chars();
+        while let Some(ch) = chars.next() {
+            if ch == '\\' {
+                match chars.next() {
+                    Some('n') => out.push('\n'),
+                    Some('r') => out.push('\r'),
+                    Some('t') => out.push('\t'),
+                    Some('"') => out.push('"'),
+                    Some('\\') => out.push('\\'),
+                    Some(other) => {
+                        out.push('\\');
+                        out.push(other);
+                    }
+                    None => out.push('\\'),
+                }
+            } else {
+                out.push(ch);
+            }
+        }
+        return out;
+    }
+    if s.len() >= 2 && s.starts_with('\'') && s.ends_with('\'') {
+        return s[1..s.len() - 1].to_string();
+    }
+    s.to_string()
+}
+
+/// Formats a TOML key (bare if `[A-Za-z0-9_-]+`, otherwise double-quoted).
+fn format_toml_key(k: &str) -> String {
+    if !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+        k.to_string()
+    } else {
+        format_toml_string(k)
+    }
+}
+
+/// Formats a string as a TOML basic string with escaping.
+fn format_toml_string(v: &str) -> String {
+    let mut out = String::with_capacity(v.len() + 2);
+    out.push('"');
+    for ch in v.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Formats a value as a valid TOML literal (bool, integer, float, or quoted string).
+fn format_toml_value(v: &str) -> String {
+    if v == "true" || v == "false" {
+        return v.to_string();
+    }
+    // Valid bare TOML integer (no leading zeros on multi-digit integers).
+    let int_body = v.strip_prefix('-').unwrap_or(v);
+    if !int_body.is_empty()
+        && int_body.bytes().all(|b| b.is_ascii_digit())
+        && (int_body.len() == 1 || !int_body.starts_with('0'))
+        && v.parse::<i64>().is_ok()
+    {
+        return v.to_string();
+    }
+    // Valid bare TOML float (must have digits on both sides of '.').
+    if let Some((lhs, rhs)) = v.split_once('.') {
+        let lhs_body = lhs.strip_prefix('-').unwrap_or(lhs);
+        if !lhs_body.is_empty()
+            && !rhs.is_empty()
+            && lhs_body.bytes().all(|b| b.is_ascii_digit())
+            && rhs.bytes().all(|b| b.is_ascii_digit())
+            && (lhs_body.len() == 1 || !lhs_body.starts_with('0'))
+            && v.parse::<f64>().is_ok_and(f64::is_finite)
+        {
+            return v.to_string();
+        }
+    }
+    format_toml_string(v)
 }
 
 impl Store {
     pub fn parse(text: &str) -> Store {
-        Store { lines: text.lines().map(String::from).collect() }
-    }
-
-    fn text(&self) -> String {
-        self.lines.iter().map(|l| format!("{l}\n")).collect()
-    }
-
-    /// The value of `key`: its last line's.
-    pub fn get(&self, key: &str) -> Option<&str> {
-        self.lines.iter().rev().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == key).map(|(_, v)| v.trim())
-    }
-
-    /// Sets `key` to `value`: its first line is replaced (and any later one dropped), or a line is added at the end.
-    fn set(&mut self, key: &str, value: &str) {
-        let line = format!("{key}={value}");
-        let mut found = false;
-        self.lines.retain_mut(|l| {
-            if l.split_once('=').is_none_or(|(k, _)| k.trim() != key) {
-                return true;
+        let mut entries = BTreeMap::new();
+        let mut section = String::new();
+        for raw_line in text.lines() {
+            let trimmed = raw_line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                continue;
             }
-            if found {
-                return false;
+            if trimmed.starts_with('[') && !trimmed.starts_with("[[") {
+                let header = strip_inline_comment(trimmed).trim();
+                if let Some(inner) = header.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                    section = inner.trim().to_string();
+                    continue;
+                }
             }
-            found = true;
-            l.clone_from(&line);
-            true
-        });
-        if !found {
-            self.lines.push(line);
+            let Some((raw_k, raw_v)) = trimmed.split_once('=') else { continue };
+            let key_part = parse_toml_value(raw_k.trim());
+            if key_part.is_empty() {
+                continue;
+            }
+            let full_key = if section.is_empty() { key_part } else { format!("{section}.{key_part}") };
+            let val = parse_toml_value(raw_v);
+            entries.insert(full_key, val);
         }
+        Store { entries }
+    }
+
+    pub fn text(&self) -> String {
+        let mut out = String::new();
+        let mut sections: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+        for (k, v) in &self.entries {
+            if let Some((sec, sub)) = k.split_once('.') {
+                sections.entry(sec).or_default().push((sub, v.as_str()));
+            } else {
+                out.push_str(&format!("{} = {}\n", format_toml_key(k), format_toml_value(v)));
+            }
+        }
+        for (sec, items) in sections {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&format!("[{sec}]\n"));
+            for (sub, v) in items {
+                out.push_str(&format!("{} = {}\n", format_toml_key(sub), format_toml_value(v)));
+            }
+        }
+        out
+    }
+
+    /// The value of `key`.
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.entries.get(key).map(String::as_str)
+    }
+
+    /// Sets `key` to `value`.
+    fn set(&mut self, key: &str, value: &str) {
+        self.entries.insert(key.to_string(), value.to_string());
     }
 }
 
-/// The settings a session keeps: `settings.txt` of a folder (the user folder for Haze), or memory only (tests,
+/// The settings a session keeps: `settings.toml` of a folder (the user folder for Haze), or memory only (tests,
 /// a frontend that keeps none). Clones share one store.
 #[derive(Clone, Debug, Default)]
 pub struct SettingsStore {
@@ -69,11 +209,24 @@ pub struct SettingsStore {
 }
 
 impl SettingsStore {
-    /// `settings.txt` in `dir`: read now, written whole whenever a value changes.
+    /// `settings.toml` in `dir`: read now (falling back to legacy `settings.txt` with auto-migration),
+    /// written whole whenever a value changes.
     pub fn at(dir: impl Into<std::path::PathBuf>) -> SettingsStore {
-        let file = dir.into().join("settings.txt");
-        let store = std::fs::read_to_string(&file).map(|t| Store::parse(&t)).unwrap_or_default();
-        SettingsStore { store: std::sync::Arc::new(Mutex::new(store)), file: Some(file) }
+        let dir = dir.into();
+        let file = dir.join("settings.toml");
+        let (store, migrated) = if let Ok(t) = std::fs::read_to_string(&file) {
+            (Store::parse(&t), false)
+        } else if let Ok(t) = std::fs::read_to_string(dir.join("settings.txt")) {
+            (Store::parse(&t), true)
+        } else {
+            (Store::default(), false)
+        };
+        let ss = SettingsStore { store: std::sync::Arc::new(Mutex::new(store)), file: Some(file) };
+        if migrated {
+            let s = ss.store.lock().unwrap_or_else(|e| e.into_inner());
+            ss.keep(&s);
+        }
+        ss
     }
 
     /// Kept in memory only, empty at the start.
@@ -123,11 +276,11 @@ impl SettingsStore {
         self.read(|s| s.get(key).filter(|v| !v.is_empty()).map(String::from))
     }
 
-    /// A switch kept as `1` / `0` under `key`; `default` when it is not set or is something else.
+    /// A switch kept as `1` / `0` (or `true` / `false`) under `key`; `default` when unset or unreadable.
     pub fn flag(&self, key: &str, default: bool) -> bool {
         self.read(|s| match s.get(key) {
-            Some("1") => true,
-            Some("0") => false,
+            Some("1" | "true") => true,
+            Some("0" | "false") => false,
             _ => default,
         })
     }
@@ -137,6 +290,28 @@ impl SettingsStore {
         self.write(key, if on { "1" } else { "0" });
     }
 
+    /// Serializes all current settings as valid TOML.
+    pub fn export_toml(&self) -> String {
+        self.read(Store::text)
+    }
+
+    /// Parses `toml_text`, merges all keys into the live store, persists `settings.toml`, and returns
+    /// how many settings were imported.
+    pub fn import_toml(&self, toml_text: &str) -> usize {
+        let incoming = Store::parse(toml_text);
+        let count = incoming.entries.len();
+        if count == 0 {
+            return 0;
+        }
+        let mut s = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        for (k, v) in incoming.entries {
+            let v = v.replace(['\r', '\n'], " ");
+            s.set(&k, &v);
+        }
+        self.keep(&s);
+        count
+    }
+
     /// Writes a whole new file beside the old one and then puts it in its place, so a crash part-way leaves the old
     /// file.
     fn keep(&self, s: &Store) {
@@ -144,7 +319,7 @@ impl SettingsStore {
         if let Some(dir) = file.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let tmp = file.with_extension("txt.tmp");
+        let tmp = file.with_extension("toml.tmp");
         if std::fs::write(&tmp, s.text()).is_ok() && std::fs::rename(&tmp, file).is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
@@ -155,33 +330,29 @@ impl SettingsStore {
 mod tests {
     use super::*;
 
-    /// The file's rules: the last line of a key wins on reading; setting replaces its first line and drops the later
-    /// ones, or adds a line; unknown lines and lines without `=` are written back as they were.
     #[test]
-    fn lines_are_kept_and_the_last_wins() {
+    fn toml_sections_and_roundtrip() {
         let mut s = Store::parse(
-            "theme=dark\nnot a setting\ntoolbar_flat_buttons=0\nfuture_key = x \ntoolbar_flat_buttons=1\n",
+            "# comment\ntheme = \"dark\"\ntoolbar_flat_buttons = 0\nfuture_key = \"x\" # inline\ntoolbar_flat_buttons = 1\n\n[motion]\nmenu_open_ms = 120\nmenu_zoom = 0.97\n",
         );
         assert_eq!(
-            (s.get("toolbar_flat_buttons"), s.get("future_key"), s.get("missing")),
-            (Some("1"), Some("x"), None)
+            (s.get("toolbar_flat_buttons"), s.get("future_key"), s.get("motion.menu_open_ms"), s.get("missing")),
+            (Some("1"), Some("x"), Some("120"), None)
         );
         s.set("toolbar_flat_buttons", "0");
         s.set("clock_mode", "SMPTE 25 fps");
-        assert_eq!(
-            s.text(),
-            "theme=dark\nnot a setting\ntoolbar_flat_buttons=0\nfuture_key = x \nclock_mode=SMPTE 25 fps\n"
-        );
-        assert_eq!(Store::parse(&s.text()), s);
+        let serialized = s.text();
+        assert!(serialized.contains("[motion]\n"));
+        assert!(serialized.contains("clock_mode = \"SMPTE 25 fps\"\n"));
+        assert_eq!(Store::parse(&serialized), s);
     }
 
-    /// Switches read their default when unset or unreadable; values are one line; a store in memory starts empty.
     #[test]
     fn flags_and_text() {
         let st = SettingsStore::memory();
         assert!(st.flag("toolbar_separators", true) && !st.flag("toolbar_hint_bar", false));
         st.write("toolbar_hint_bar", "yes");
-        assert!(!st.flag("toolbar_hint_bar", false), "not 1 or 0: the default");
+        assert!(!st.flag("toolbar_hint_bar", false), "not 1/0/true/false: the default");
         st.set_flag("toolbar_hint_bar", true);
         st.set_flag("toolbar_separators", false);
         assert!(st.flag("toolbar_hint_bar", false) && !st.flag("toolbar_separators", true));
@@ -191,18 +362,19 @@ mod tests {
         assert_eq!(st.get("clock_mode"), None);
     }
 
-    /// A store at a folder reads its file when made and writes it whole on a change; a second store at the same folder
-    /// reads what the first wrote.
     #[test]
-    fn a_store_at_a_folder_keeps_its_file() {
+    fn migrates_legacy_settings_txt_to_toml() {
         let dir = std::env::temp_dir().join(format!("lemon-settings-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("settings.txt"), "future_key=x\n").unwrap();
         let st = SettingsStore::at(&dir);
         assert_eq!(st.get("future_key").as_deref(), Some("x"));
+        assert!(dir.join("settings.toml").exists());
         st.set_flag("toolbar_hint_bar", true);
-        assert_eq!(std::fs::read_to_string(dir.join("settings.txt")).unwrap(), "future_key=x\ntoolbar_hint_bar=1\n");
+        let toml_text = std::fs::read_to_string(dir.join("settings.toml")).unwrap();
+        assert!(toml_text.contains("future_key = \"x\""));
+        assert!(toml_text.contains("toolbar_hint_bar = 1"));
         assert!(SettingsStore::at(&dir).flag("toolbar_hint_bar", false));
         let _ = std::fs::remove_dir_all(&dir);
     }

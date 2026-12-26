@@ -369,6 +369,9 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     let text = adj::applied_text(s);
     let parts = adj::parts(&text, p.swatch);
     let rr = adj::picker_rects(p, parts.len(), win);
+    let bounds = rr.panel.outset(3.0);
+    let key = crate::motion::key(("theme_picker", p.swatch, rr.panel.x.to_bits(), rr.panel.y.to_bits()));
+    crate::views::animated_menu(ui, s, key, bounds, (rr.panel.cx(), rr.panel.y), 1.0, |ui| {
     ui.hit(rr.panel, Action::Settings(SAct::PickBody), "");
     ui.c.fill_rrect(rr.panel.outset(3.0), 6.0, t.window_border.with_alpha(75));
     ui.c.fill_rrect(rr.panel, 4.0, t.window_border);
@@ -431,6 +434,7 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     let hov = ui.hit(b, Action::Settings(SAct::PickRevert), "Back to the colours from before the picker opened");
     kit::bordered(ui.c, b, 3.0, t.window_border, kit::face(t.button, kit::State::hover(hov)));
     ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, "Revert");
+    });
 }
 
 fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Rect) {

@@ -124,6 +124,9 @@ pub struct SettingsUi {
     pub find_cursor: usize,
     pub find_anchor: Option<usize>,
     pub finding: bool,
+    /// Active controlled inline input for a live smooth-tuning parameter:
+    /// `(param_index, text_buffer, cursor_char_pos, selection_anchor)`.
+    pub motion_edit: Option<(usize, String, usize, Option<usize>)>,
     /// Immediate inline feedback / validation banner inside the Settings window.
     pub feedback: Option<String>,
 }

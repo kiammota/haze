@@ -53,3 +53,13 @@ pub fn flag(key: &str, default: bool) -> bool {
 pub fn set_flag(key: &str, on: bool) {
     store().set_flag(key, on);
 }
+
+/// Serializes all current settings as valid TOML.
+pub fn export_toml() -> String {
+    store().export_toml()
+}
+
+/// Imports settings from TOML text directly into the live store and persists `settings.toml`.
+pub fn import_toml(toml_text: &str) -> usize {
+    store().import_toml(toml_text)
+}

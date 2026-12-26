@@ -176,28 +176,31 @@ pub(super) fn lane_menu(ui: &mut Ui, s: &State, l: &Layout, k: f32) {
     let h = HEAD + 7.0 * ROW;
     let win_h = ui.c.size().1;
     let r = Rect::new((l.label.x + 9.0) / k, ((l.label.y + 24.0) / k).min(win_h - h - 8.0), w0 + w1 + 6.0, h + 4.0);
-    ui.c.fill_rect(r, t.menu_pop);
-    ui.c.stroke_rrect(r.inset(1.0), 0.0, 2.0, t.menu_pop_border);
-    ui.hit(r, Action::Swallow, "");
-    let body = r.inset(2.0);
-    let font = Font::new(14);
-    let head = |ui: &mut Ui, x: f32, w: f32, text: &str| {
-        ui.c.fill_rect(Rect::new(x, body.y, w, HEAD), t.menu_pop_head);
-        ui.c.text(Font::new(12), x + 4.0, body.y + 1.0, t.menu_pop_head_text, text);
-    };
-    head(ui, body.x, w0, "Note properties");
-    head(ui, body.x + w0 + 2.0, w1, "Channel controls");
-    ui.c.fill_rect(Rect::new(body.x + w0, body.y, 2.0, body.h), t.menu_pop_border);
-    for (i, lane) in Lane::ALL.iter().enumerate() {
-        // Note properties fill the left column, channel controls the right one.
-        let rr = if i < Lane::NOTE_LANES {
-            Rect::new(body.x, body.y + HEAD + i as f32 * ROW, w0, ROW)
-        } else {
-            Rect::new(body.x + w0 + 2.0, body.y + HEAD + (i - Lane::NOTE_LANES) as f32 * ROW, w1, ROW)
+    let key = crate::motion::key(("lane_menu", r.x.to_bits(), r.y.to_bits()));
+    crate::views::animated_menu(ui, s, key, r, (r.x, r.y), k, |ui| {
+        ui.c.fill_rect(r, t.menu_pop);
+        ui.c.stroke_rrect(r.inset(1.0), 0.0, 2.0, t.menu_pop_border);
+        ui.hit(r, Action::Swallow, "");
+        let body = r.inset(2.0);
+        let font = Font::new(14);
+        let head = |ui: &mut Ui, x: f32, w: f32, text: &str| {
+            ui.c.fill_rect(Rect::new(x, body.y, w, HEAD), t.menu_pop_head);
+            ui.c.text(Font::new(12), x + 4.0, body.y + 1.0, t.menu_pop_head_text, text);
         };
-        if ui.hit(rr, Action::PianoLanePick(i), lane.menu_name()) || *lane == s.piano.lane {
-            ui.c.fill_rect(rr, t.menu_pop_hi);
+        head(ui, body.x, w0, "Note properties");
+        head(ui, body.x + w0 + 2.0, w1, "Channel controls");
+        ui.c.fill_rect(Rect::new(body.x + w0, body.y, 2.0, body.h), t.menu_pop_border);
+        for (i, lane) in Lane::ALL.iter().enumerate() {
+            // Note properties fill the left column, channel controls the right one.
+            let rr = if i < Lane::NOTE_LANES {
+                Rect::new(body.x, body.y + HEAD + i as f32 * ROW, w0, ROW)
+            } else {
+                Rect::new(body.x + w0 + 2.0, body.y + HEAD + (i - Lane::NOTE_LANES) as f32 * ROW, w1, ROW)
+            };
+            if ui.hit(rr, Action::PianoLanePick(i), lane.menu_name()) || *lane == s.piano.lane {
+                ui.c.fill_rect(rr, t.menu_pop_hi);
+            }
+            ui.c.text(font, rr.x + 20.0, rr.y + 2.0, t.menu_pop_text, lane.menu_name());
         }
-        ui.c.text(font, rr.x + 20.0, rr.y + 2.0, t.menu_pop_text, lane.menu_name());
-    }
+    });
 }

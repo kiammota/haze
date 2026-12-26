@@ -106,21 +106,25 @@ pub fn load() -> Level {
     if cfg!(test) {
         return Level::Playful;
     }
-    paths::user_file("animations.txt")
+    if let Some(level) = crate::settings_file::get("animations").and_then(|t| Level::from_name(&t)) {
+        return level;
+    }
+    if let Some(level) = paths::user_file("animations.txt")
         .and_then(|f| std::fs::read_to_string(f).ok())
         .and_then(|t| Level::from_name(&t))
-        .unwrap_or(Level::Playful)
+    {
+        crate::settings_file::write("animations", level.name());
+        return level;
+    }
+    Level::Playful
 }
 
-/// Keeps the level for the next start.
+/// Keeps the level for the next start (`settings.toml`).
 pub fn save(l: Level) {
     if cfg!(test) {
         return;
     }
-    if let Some(dir) = paths::user_dir() {
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("animations.txt"), l.name());
-    }
+    crate::settings_file::write("animations", l.name());
 }
 
 /// Whether the mixer's cables swing at `l` (decoration, like the drag tag: from Polished up). Below, they hang still in
