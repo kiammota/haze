@@ -3725,7 +3725,8 @@ fn apply_with_colors(project: &Project, file: &mut FlpFile, exact_colors: bool) 
         let last = t > 0 && t + 1 == n;
         // A plugin kept in its slot gets its CPU switches in its window record (212, flp/events/plugins.md §3).
         for (k, &at) in recs.iter().enumerate().filter(|_| !rewritten) {
-            if let Some(i) = at.filter(|_| m.slot_cpu(k) != old.slot_cpu(k) && m.slots.get(k).is_some_and(Option::is_some))
+            if let Some(i) =
+                at.filter(|_| m.slot_cpu(k) != old.slot_cpu(k) && m.slots.get(k).is_some_and(Option::is_some))
             {
                 patch_cpu(&mut events[i], m.slot_cpu(k));
             }
@@ -4098,15 +4099,13 @@ fn restructure(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError
                 });
                 region.extend(b);
             }
-            None => {
-                region.extend(channel_block_events(
-                    ch,
-                    project.automation(ch.index),
-                    project.unsorted_group(),
-                    enc,
-                    false,
-                )?)
-            }
+            None => region.extend(channel_block_events(
+                ch,
+                project.automation(ch.index),
+                project.unsorted_group(),
+                enc,
+                false,
+            )?),
         }
         if let Some(g) = gaps.get(i) {
             region.extend(g.iter().cloned());
@@ -4335,9 +4334,9 @@ fn channel_block_events(
     if plugin.is_some() {
         b.push(Event::new(id::PLUGIN_ICON, Value::U32(0)));
     }
-    let color = ch.color.map_or(CHANNEL_COLOR_DEFAULT, |c| {
-        bgr_from_rgb(if exact_colors { c } else { clamp_channel_color(c) }, 0)
-    });
+    let color = ch
+        .color
+        .map_or(CHANNEL_COLOR_DEFAULT, |c| bgr_from_rgb(if exact_colors { c } else { clamp_channel_color(c) }, 0));
     b.push(Event::new(id::COLOR, Value::U32(color)));
     b.push(Event::new(id::CH_COLOR_FLAG, Value::U8(u8::from(ch.color.is_some()))));
     if let Some(st) = ch.plugin_state.as_ref().filter(|_| plugin.is_some()) {
