@@ -135,7 +135,9 @@ impl App {
     }
 
     pub(crate) fn set_pointer_focus(&mut self, target: PointerFocus) {
-        let text = active_text_focus(self);
+        // The value box shares storage with playlist text edits, but captures
+        // input until accepted or cancelled regardless of the pointer position.
+        let text = if crate::typein_ui::is_open(&self.state) { None } else { active_text_focus(self) };
         let belongs = match text {
             Some(TextFocus::BrowserSearch) => target == PointerFocus::Window(Win::Browser),
             Some(

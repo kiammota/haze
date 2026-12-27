@@ -481,6 +481,9 @@ mod tests {
     #[test]
     fn a_box_keeps_the_keyboard() {
         let mut app = app();
+        let mut canvas = ui::Canvas::new(1920, 1080, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        app.mouse_move(5.0, 5.0);
         if !app.typing_on() {
             app.toggle_typing();
         }
