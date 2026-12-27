@@ -960,14 +960,15 @@ mod tests {
         let mut later = PGeom::new(&app.state, g);
         later.scroll_y = target as f32;
         assert_ne!(later.track_at(at), t, "the ease is half way");
-        let hit = app.top_hit(head.x + 6.0, at).map(|h| h.action.clone());
+        let header_x = head.x + 40.0;
+        let hit = app.top_hit(header_x, at).map(|h| h.action.clone());
         assert_eq!(hit, Some(Action::PlHeader(t)), "the header drawn at {at}");
         let r = app.hits.iter().find(|h| h.action == Action::PlHeader(t + 1)).expect("the next header").rect;
         assert_eq!(r.y, drawn.y_of(t + 1), "where it is drawn");
 
         // A press (on that header): the view stays where it is drawn.
         let y = app.state.playlist_scroll.1;
-        app.mouse_move(head.x + 6.0, at);
+        app.mouse_move(header_x, at);
         app.mouse_down();
         app.mouse_up();
         assert!(!app.smooth.running());

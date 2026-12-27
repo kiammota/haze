@@ -388,7 +388,7 @@ mod tests {
             (11.0, 10.0, 9.0, 10.0),
             "on: thin"
         );
-        assert_eq!((piano.2 > 0, playlist.2), (true, 0), "arrow buttons: the piano roll's");
+        assert_eq!((piano.2, playlist.2), (4, 4), "both editors have four arrow buttons");
         assert_eq!((piano_small.2, playlist_small.2), (0, 0), "on: no arrow buttons");
         // The rulers end where they did and start higher; the grids keep their top and widen.
         for ((r0, g0), (r1, g1), freed_h, freed_w) in [
