@@ -47,6 +47,9 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
     }
     // Audio clip handles: fades, fade tensions, gain (§9a).
     if let (Some(ci), false) = (hit, right)
+        && !(s.playlist.sel.len() >= 2
+            && s.playlist.sel.contains(&ci)
+            && g.clip_rect(&clips(&s.session)[ci]).w < 32.0)
         && let Some(h) = handle_at(s, &g, ci, x, y)
     {
         arr_begin(s, ARRANGER_EDIT);
@@ -290,6 +293,41 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 let t = snap_round(s, &g, tick, alt);
                 s.playlist.overlay = Some(Overlay::Slice { tick: t, t0: track, t1: track });
             }
+            // Clicking anywhere inside a multi-clip selection's bounding box (including gaps between
+            // zoomed-out clips) grabs and moves/duplicates the whole selection instead of requiring a
+            // pixel-perfect hit on an individual clip.
+            None if !app.ctrl && selection_bounds(s, &g).is_some_and(|b| b.contains(x, y)) => {
+                arr_begin(s, ARRANGER_EDIT);
+                let mut group = with_groups(&s.session, s.playlist.sel.clone());
+                if let Some(&anchor) = group.iter().min_by(|&&a, &&b| {
+                    let list = clips(&s.session);
+                    let ka = list.get(a).map_or((f64::MAX, u16::MAX), |c| (c.precise_range().0, c.track));
+                    let kb = list.get(b).map_or((f64::MAX, u16::MAX), |c| (c.precise_range().0, c.track));
+                    ka.0.total_cmp(&kb.0).then_with(|| ka.1.cmp(&kb.1))
+                }) {
+                    group.retain(|&j| j != anchor);
+                    group.insert(0, anchor);
+                }
+                if app.shift {
+                    let arr = arr_mut(&mut s.session);
+                    let first = arr.clips.len();
+                    let copies: Vec<Clip> = group.iter().filter_map(|&j| arr.clips.get(j).copied()).collect();
+                    for mut cp in copies {
+                        cp.set_id(0);
+                        arr.clips.push(cp);
+                    }
+                    group = (first..arr.clips.len()).collect();
+                    regroup_copies(&mut s.session, first);
+                    s.playlist.sel = group.clone();
+                    s.session.dirty = true;
+                }
+                let orig: Vec<(usize, Clip)> =
+                    group.iter().filter_map(|&j| clips(&s.session).get(j).map(|c| (j, *c))).collect();
+                app.drag = Some(Drag::Pl(PlDrag::Move { x0: x, y0: y, orig, fresh: app.shift }));
+                if !app.shift {
+                    app.hold_start(crate::hold::Kind::Clips);
+                }
+            }
             // An instrument track takes no audio clips (§6c).
             None if !crate::track_links::fits(&s.session, source_for(s, track), track) => {
                 s.message = Some(crate::track_links::NOT_FOR_AUDIO.into());
@@ -335,7 +373,13 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 group.retain(|&j| j != i);
                 group.insert(0, i);
                 let r = g.clip_rect(&c);
-                let e = edge(r, x);
+                // When zoomed out on a multi-clip selection of narrow clips, prefer moving the selection
+                // over accidentally hitting a 2px resize edge.
+                let e = if s.playlist.sel.len() >= 2 && s.playlist.sel.contains(&i) && r.w < 32.0 {
+                    0
+                } else {
+                    edge(r, x)
+                };
                 if app.shift && e == 0 {
                     // Shift+drag copies: the copies move, the originals stay.
                     let arr = arr_mut(&mut s.session);

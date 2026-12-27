@@ -62,7 +62,7 @@ pub use self::clips::{icons};
 mod geometry;
 pub use self::geometry::{Rows, PGeom};
 mod selection;
-pub use self::selection::clips_in_selection;
+pub use self::selection::{clips_in_selection, selection_bounds};
 mod transfer;
 pub(crate) use self::transfer::{PlaylistDrop, PlaylistSpot, audio_spot, commit_transfer, commit_transfer_many, parameter_drop_len};
 

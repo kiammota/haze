@@ -1642,6 +1642,14 @@ impl HostPlugin for IsolatedPlugin {
             .map(|(_, value)| *value)
     }
 
+    fn param_values(&self, ids: &[u32]) -> Vec<Option<f64>> {
+        let Ok(remote) = self.process.state.remote.lock() else {
+            return vec![None; ids.len()];
+        };
+        let map: HashMap<u32, f64> = remote.values.iter().copied().collect();
+        ids.iter().map(|id| map.get(id).copied()).collect()
+    }
+
     fn param_text(&self, id: u32, value: f64) -> Option<String> {
         if !value.is_finite() {
             return None;
@@ -2966,7 +2974,8 @@ fn handle_command(
             let mut input = payload;
             let id = take_u32(&mut input)?;
             let value = take_f64(&mut input)?;
-            let text = plugin.lock().map_err(|_| "plugin is busy")?.param_text(id, value);
+            // Never block the worker's real-time audio thread just to format a UI hint string.
+            let text = plugin.try_lock().ok().and_then(|p| p.param_text(id, value));
             write_frame(ipc_out, MSG_PARAM_TEXT, text.as_deref().unwrap_or("").as_bytes())?;
         }
         CMD_SYSEX => {

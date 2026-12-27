@@ -37,3 +37,25 @@ pub fn clips_in_selection(s: &State, selection: TimelineSelection) -> Vec<usize>
         .map(|(index, _)| index)
         .collect()
 }
+
+/// Screen-space bounding box of a multi-clip selection (`sel.len() >= 2`), using live drag previews
+/// when moving. Returns `None` when fewer than two valid clips are selected.
+pub fn selection_bounds(s: &State, g: &PGeom) -> Option<Rect> {
+    if s.playlist.sel.len() < 2 {
+        return None;
+    }
+    let list = clips(&s.session);
+    let mut bounds: Option<Rect> = None;
+    let mut count = 0usize;
+    for &i in &s.playlist.sel {
+        let Some(raw) = list.get(i) else { continue };
+        let c = super::display_clip(s, i, raw);
+        let r = g.clip_rect(c);
+        bounds = Some(match bounds {
+            Some(acc) => acc.union(&r),
+            None => r,
+        });
+        count += 1;
+    }
+    (count >= 2).then_some(bounds).flatten()
+}

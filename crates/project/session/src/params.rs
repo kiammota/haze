@@ -365,15 +365,26 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
                 (l.read_at, l.reread) = (std::time::Instant::now(), false);
             }
         }
-        let sampler = key < crate::plugins::FX_KEY && p.desc().name == crate::plugins::LEMON_SAMPLER;
+        let sampler = key < crate::plugins::FX_KEY && h.name == crate::plugins::LEMON_SAMPLER;
         let reverse_id = sampler
             .then(|| {
-                (0..count)
-                    .filter_map(|i| p.param_info(i))
-                    .find(|i| i.name == lemon_sampler::params::FX_REVERSE)
+                ui.lists
+                    .get(&key)
+                    .and_then(|l| l.params.iter().find(|i| i.name == lemon_sampler::params::FX_REVERSE))
                     .map(|i| i.id)
             })
             .flatten();
+        let auto_requests = p.take_automation_requests();
+        let fallback_reverse = (host_reread && !host_values.keys().any(|(k, _)| *k == key))
+            .then(|| reverse_id.and_then(|id| p.param_value(id)).map(|v| v > 0.5))
+            .flatten();
+        // Release the plugin audio mutex before scanning parameter lists and events.
+        drop(p);
+        if let Some(m) = &h.meter {
+            m.note_hold(t0.elapsed());
+        }
+        #[cfg(target_os = "linux")]
+        crate::dropout_log::held(&h.name, "reading its parameters", t0);
         let mut reverse_value = None;
         for e in events {
             if let (true, host::ParamEvent::Value(id, v)) = (sampler, &e) {
@@ -388,30 +399,26 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
             edited.push(key);
             if let Some(index) = ui.lists.get(&key).and_then(|l| l.params.iter().position(|x| x.id == id)) {
                 moved = Some((key, index));
-                // What automation recording takes: the value with the parameter's stated range.
-                if let (host::ParamEvent::Value(_, v), Some(info)) = (e, p.param_info(index)) {
-                    recorded.push((key, index, (info.min, info.max), v));
+                // What automation recording takes: the value with the parameter's stated range (from cache).
+                if let (host::ParamEvent::Value(_, v), Some(range)) =
+                    (e, ui.lists.get(&key).and_then(|l| l.params.get(index)).map(|entry| entry.range))
+                {
+                    recorded.push((key, index, range, v));
                 }
             }
         }
-        if reverse_value.is_none() && host_reread && !host_values.keys().any(|(k, _)| *k == key) {
-            reverse_value = reverse_id.and_then(|id| p.param_value(id)).map(|v| v > 0.5);
+        if reverse_value.is_none() {
+            reverse_value = fallback_reverse;
         }
         if let Some(on) = reverse_value {
             reverse.push((key, on));
         }
         // "Create automation clip" picked in the plugin's own menu (CLAP context menu).
-        for id in p.take_automation_requests() {
+        for id in auto_requests {
             if let Some(index) = ui.lists.get(&key).and_then(|l| l.params.iter().position(|x| x.id == id)) {
                 automate.push((key, index));
             }
         }
-        drop(p);
-        if let Some(m) = &h.meter {
-            m.note_hold(t0.elapsed());
-        }
-        #[cfg(target_os = "linux")]
-        crate::dropout_log::held(&h.name, "reading its parameters", t0);
     }
     // An edit in a plugin's window is an undo step (by the owner's id, so it follows moves): a gesture's from its
     // begin to its end, values sent without one joined while they come in a row.

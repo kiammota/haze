@@ -23,20 +23,35 @@ pub fn clip_name(s: &State, key: usize, index: usize) -> String {
     format!("{} - {param}", owner_name(&s.session, key))
 }
 
+/// Whether the audio thread is actively rendering `key` (during playback or live input/tail).
+/// Locking the plugin mutex or issuing synchronous worker IPC from the UI thread while audio is
+/// active causes buffer underruns/crackles.
+fn audio_active(s: &State, key: usize) -> bool {
+    s.session.transport.playing()
+        || s.session
+            .plugins
+            .hosted
+            .get(&key)
+            .and_then(|h| h.meter.as_deref())
+            .and_then(|m| m.since_processed())
+            .is_some_and(|d| d < std::time::Duration::from_millis(200))
+}
+
 /// Current normalized value of parameter `index` of instance `key`.
 fn value_of(s: &State, key: usize, index: usize) -> Option<f64> {
     let list = s.session.params.lists.get(&key)?;
     let id = list.params.get(index)?.id;
-    if s.session.transport.playing() && s.session.plugins.hosted.get(&key).is_some_and(|h| h.mailbox.is_some()) {
+    if audio_active(s, key) {
         return list.values.get(&id).copied();
     }
     let p = s.session.params.plugin(key)?;
     p.lock().ok()?.param_value(id)
 }
 
-/// Formatting a linked plugin through its processor would compete with playback.
+/// Formatting a plugin parameter through its processor mutex (or synchronous worker IPC) while
+/// audio is active competes with real-time rendering and causes audio crackles.
 fn text_for(s: &State, key: usize, id: u32, v: f64) -> Option<String> {
-    if s.session.transport.playing() && s.session.plugins.hosted.get(&key).is_some_and(|h| h.mailbox.is_some()) {
+    if audio_active(s, key) {
         return Some(format!("{:.1}%", v * 100.0));
     }
     s.session.params.plugin(key)?.lock().ok()?.param_text(id, v)
@@ -56,7 +71,7 @@ pub fn set_param_value(s: &mut State, key: usize, index: usize, v: f64) -> bool 
     let Some(id) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else {
         return false;
     };
-    if s.session.transport.playing()
+    if audio_active(s, key)
         && let Some(mailbox) = s.session.plugins.hosted.get(&key).and_then(|h| h.mailbox.as_ref())
     {
         let before = s.session.params.lists[&key].values.get(&id).copied();
@@ -149,13 +164,12 @@ pub fn row_hint(s: &State, key: usize, index: usize) -> String {
 /// 25 %, 50 %, 75 % and maximum with the plugin's text after them. The current value has the radio mark.
 fn set_items(s: &State, key: usize, index: usize) -> Vec<PItem> {
     let Some(e) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)) else { return Vec::new() };
-    let linked_live =
-        s.session.transport.playing() && s.session.plugins.hosted.get(&key).is_some_and(|h| h.mailbox.is_some());
-    let plugin = (!linked_live).then(|| s.session.params.plugin(key)).flatten();
+    let live = audio_active(s, key);
+    let plugin = (!live).then(|| s.session.params.plugin(key)).flatten();
     let p = plugin.as_ref().and_then(|p| p.lock().ok());
-    let now = if linked_live { value_of(s, key, index) } else { p.as_ref().and_then(|p| p.param_value(e.id)) };
+    let now = if live { value_of(s, key, index) } else { p.as_ref().and_then(|p| p.param_value(e.id)) };
     let text = |v: f64| {
-        if linked_live { Some(format!("{:.1}%", v * 100.0)) } else { p.as_ref().and_then(|p| p.param_text(e.id, v)) }
+        if live { Some(format!("{:.1}%", v * 100.0)) } else { p.as_ref().and_then(|p| p.param_text(e.id, v)) }
             .filter(|t| !t.trim().is_empty())
     };
     let item = |label: String, v: f64| {

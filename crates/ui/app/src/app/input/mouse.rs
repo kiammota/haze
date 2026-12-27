@@ -688,8 +688,15 @@ impl App {
                     matches!(c.source, model::ClipSource::Channel(ch) if s.session.project.automation(ch).is_some())
                         || crate::playlist::is_audio_clip(&s.session, &pg, c)
                 });
-                let handle = hit.and_then(|i| crate::playlist::handle_at(s, &pg, i, x, y));
-                self.state.playlist.cursor_clip = hit;
+                let in_sel_box =
+                    !self.ctrl && crate::playlist::selection_bounds(s, &pg).is_some_and(|b| b.contains(x, y));
+                let narrow_selected = hit.is_some_and(|i| {
+                    s.playlist.sel.len() >= 2
+                        && s.playlist.sel.contains(&i)
+                        && pg.clip_rect(&crate::edit::playlist::clips(&s.session)[i]).w < 32.0
+                });
+                let handle = hit.filter(|_| !narrow_selected).and_then(|i| crate::playlist::handle_at(s, &pg, i, x, y));
+                self.state.playlist.cursor_clip = hit.or_else(|| in_sel_box.then(|| s.playlist.sel[0]));
                 if auto != self.state.playlist.hover_clip || handle != self.state.playlist.hover_handle {
                     // Repaint only the clips that lost and gained them (or whose lit handle changed).
                     for i in [self.state.playlist.hover_clip, auto].into_iter().flatten() {
@@ -713,7 +720,7 @@ impl App {
                         self.state.playlist.tool,
                         crate::playlist::PlTool::Draw | crate::playlist::PlTool::Paint
                     );
-                    resize |= tool_resizes && (x <= r.x + z || x >= r.right() - z);
+                    resize |= tool_resizes && !narrow_selected && (x <= r.x + z || x >= r.right() - z);
                     if hint.is_empty() || hint == "Arranger" {
                         hint = Cow::Owned(crate::edit::playlist::source_name(
                             &self.state.session,
