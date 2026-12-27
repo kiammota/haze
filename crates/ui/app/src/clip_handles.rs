@@ -320,11 +320,15 @@ mod tests {
         let mut app = app();
         let entry = |app: &App| {
             crate::views::settings::page(crate::views::settings::SESSION, &app.state)
-                .into_iter().flat_map(|g| g.rows)
+                .into_iter()
+                .flat_map(|g| g.rows)
                 .find_map(|r| match r {
-                    crate::views::settings::Row::Check(k, on) if k == crate::views::settings::CROSSFADES_CHECK => Some(on),
+                    crate::views::settings::Row::Check(k, on) if k == crate::views::settings::CROSSFADES_CHECK => {
+                        Some(on)
+                    }
                     _ => None,
-                }).expect("crossfades setting")
+                })
+                .expect("crossfades setting")
         };
         let was = app.state.session.project.auto_crossfades.unwrap_or(false);
         assert_eq!(entry(&app), was);

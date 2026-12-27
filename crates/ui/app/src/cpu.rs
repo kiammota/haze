@@ -116,8 +116,10 @@ impl Cpu {
             let mut raw = String::new();
             for key in ["refresh", "view", "misc"] {
                 if let Some(v) = crate::settings_file::get(&format!("cpu.{key}")) {
-                    raw.push_str(&format!("{key}={v}
-"));
+                    raw.push_str(&format!(
+                        "{key}={v}
+"
+                    ));
                 }
             }
             if !raw.is_empty() {

@@ -282,7 +282,8 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
 
     // 3. Installed instruments & effects (favorites receive slight boost).
     for g in &s.plugdb.lists.gens {
-        let sub = format!("Add instrument to Channel Rack • {} • {}", crate::plugin_db::format_label(g.format), g.vendor);
+        let sub =
+            format!("Add instrument to Channel Rack • {} • {}", crate::plugin_db::format_label(g.format), g.vendor);
         push_catalog_item(
             &mut out,
             format!("inst:{}", g.name),
@@ -351,11 +352,8 @@ pub fn collect_entries(s: &crate::app::State, query: &str) -> Vec<PaletteEntry> 
             m
         };
         let hist_boost = s.cmd_palette.history.boost(&item.id);
-        let score = if pq.is_empty() {
-            item.base_bonus / 2 + hist_boost
-        } else {
-            m.score + item.base_bonus + hist_boost
-        };
+        let score =
+            if pq.is_empty() { item.base_bonus / 2 + hist_boost } else { m.score + item.base_bonus + hist_boost };
         entries.push(PaletteEntry {
             id: item.id.clone(),
             kind: item.kind,
@@ -541,15 +539,7 @@ impl App {
             _ => {}
         }
 
-        let outcome = crate::line_edit::handle_key(
-            &mut p.query,
-            &mut p.cursor,
-            &mut p.anchor,
-            key,
-            ctrl,
-            alt,
-            shift,
-        );
+        let outcome = crate::line_edit::handle_key(&mut p.query, &mut p.cursor, &mut p.anchor, key, ctrl, alt, shift);
         if outcome == crate::line_edit::KeyOutcome::Changed {
             p.selected = 0;
             p.top = 0;

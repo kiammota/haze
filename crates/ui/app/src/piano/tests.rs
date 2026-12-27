@@ -596,7 +596,8 @@ fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
     let bar2_x = g.x_of(384.0).floor();
     let beat2_x = g.x_of(96.0).floor();
     let step1_x = g.x_of(24.0).floor();
-    let (p_bar, p_beat, p_step) = (px_at(&canvas, bar2_x, y_nat), px_at(&canvas, beat2_x, y_nat), px_at(&canvas, step1_x, y_nat));
+    let (p_bar, p_beat, p_step) =
+        (px_at(&canvas, bar2_x, y_nat), px_at(&canvas, beat2_x, y_nat), px_at(&canvas, step1_x, y_nat));
     assert!(lum(p_bar) < lum(p_beat), "bar {p_bar:?} < beat {p_beat:?}");
     assert!(lum(p_beat) < lum(p_step), "beat {p_beat:?} < step {p_step:?}");
     assert!(lum(p_step) < lum(nat_even), "step {p_step:?} (at x={step1_x}) < cell {nat_even:?}");

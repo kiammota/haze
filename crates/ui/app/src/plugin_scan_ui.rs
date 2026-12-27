@@ -118,11 +118,8 @@ impl App {
         db.cache = cache;
         db.progress = None;
         db.rebuild(&self.state.session.plugins);
-        self.state.message = Some(if cancelled {
-            "Plugin scan cancelled (partial results kept)".into()
-        } else {
-            report.message()
-        });
+        self.state.message =
+            Some(if cancelled { "Plugin scan cancelled (partial results kept)".into() } else { report.message() });
         self.invalidate();
     }
 

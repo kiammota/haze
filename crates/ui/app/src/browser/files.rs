@@ -60,10 +60,12 @@ impl App {
             Some((rect, status))
         };
         let mixer_slot = || -> Option<(Rect, DropStatus)> {
-            let n_slots = crate::edit::mixer::track(&s.session, s.selected_mixer).map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len());
+            let n_slots = crate::edit::mixer::track(&s.session, s.selected_mixer)
+                .map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len());
             let k = match hit.action {
                 Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k)) => k,
-                _ => (0..n_slots as u8).find(|&k| crate::edit::mixer::slot_name(&s.session, s.selected_mixer, k).is_none())?,
+                _ => (0..n_slots as u8)
+                    .find(|&k| crate::edit::mixer::slot_name(&s.session, s.selected_mixer, k).is_none())?,
             };
             let part = |a: Action| self.hits.iter().rev().find(|h| h.action == a).map(|h| h.rect);
             let name = part(Action::Mix(crate::mixer::MHit::SlotName(k)))?;
@@ -101,7 +103,11 @@ impl App {
                     return (Some((win, s.win_rect(win))), DropStatus::Valid, None);
                 }
                 if win == Win::ChannelRack {
-                    return (Some((win, crate::views::rack::panel(crate::views::rack::rect(s)))), DropStatus::Valid, None);
+                    return (
+                        Some((win, crate::views::rack::panel(crate::views::rack::rect(s)))),
+                        DropStatus::Valid,
+                        None,
+                    );
                 }
                 (None, DropStatus::Invalid, None)
             }
@@ -172,7 +178,11 @@ impl App {
                     return (None, status, track);
                 }
                 if win == Win::ChannelRack {
-                    return (Some((win, crate::views::rack::panel(crate::views::rack::rect(s)))), DropStatus::Valid, None);
+                    return (
+                        Some((win, crate::views::rack::panel(crate::views::rack::rect(s)))),
+                        DropStatus::Valid,
+                        None,
+                    );
                 }
                 (None, DropStatus::Invalid, None)
             }
@@ -202,11 +212,8 @@ impl App {
             Item::Container => match win {
                 Win::Mixer => {
                     if let Some((r, status)) = mixer_slot() {
-                        let status = if self.shift && status == DropStatus::Replace {
-                            DropStatus::Replace
-                        } else {
-                            status
-                        };
+                        let status =
+                            if self.shift && status == DropStatus::Replace { DropStatus::Replace } else { status };
                         return (Some((win, r)), status, None);
                     }
                     (None, DropStatus::Invalid, None)
@@ -279,11 +286,8 @@ impl App {
             if self.state.playlist.pick_sel.len() > 1 && self.state.playlist.pick_sel.contains(&target.source) {
                 let items = crate::views::playlist::pick_items(&self.state);
                 let sources = self.state.playlist.pick_selected_ordered(&items, target.source);
-                let spot = pl::PlaylistSpot {
-                    track: target.track,
-                    tick: target.tick,
-                    precise_tick: target.precise_tick,
-                };
+                let spot =
+                    pl::PlaylistSpot { track: target.track, tick: target.tick, precise_tick: target.precise_tick };
                 pl::commit_transfer_many(&mut self.state, &sources, spot);
             } else {
                 pl::commit_transfer(&mut self.state, target);

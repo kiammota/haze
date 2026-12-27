@@ -101,12 +101,18 @@ mod tests {
     fn view(a: &App) -> Vec<(String, Mark)> {
         use crate::views::settings::{self, Row};
         let group = settings::page(settings::APPEARANCE, &a.state)
-            .into_iter().find(|g| g.title == crate::editor_settings::MIXER).unwrap();
-        group.rows.iter().filter_map(|row| match row {
-            Row::Check(label, on) => Some((label.to_string(), Mark::Check(*on))),
-            Row::Combo(_, _, label) => Some((label.to_string(), Mark::None)),
-            _ => None,
-        }).collect()
+            .into_iter()
+            .find(|g| g.title == crate::editor_settings::MIXER)
+            .unwrap();
+        group
+            .rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Check(label, on) => Some((label.to_string(), Mark::Check(*on))),
+                Row::Combo(_, _, label) => Some((label.to_string(), Mark::None)),
+                _ => None,
+            })
+            .collect()
     }
 
     /// spec: ui/mixer.md §6.2.1: the entries in the manual's order, with their defaults (names at the bottom, cables
@@ -172,8 +178,8 @@ mod tests {
         use crate::mixer::MHit;
         let mut a = app();
         let selected = a.state.selected_mixer;
-        let track = a.state.session.project.project_mut_for_test().mixer.iter_mut()
-            .find(|m| m.index == selected).unwrap();
+        let track =
+            a.state.session.project.project_mut_for_test().mixer.iter_mut().find(|m| m.index == selected).unwrap();
         track.slots[2] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Test effect".into(), state: vec![] });
         let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let has_slot = |a: &App, slot| a.hits.iter().any(|h| h.action == Action::Mix(MHit::SlotName(slot)));

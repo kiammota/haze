@@ -188,8 +188,10 @@ pub fn load() -> Saved {
         let mut raw = String::new();
         for key in ["global", "last", "piano", "playlist"] {
             if let Some(v) = crate::settings_file::get(&format!("snap.{key}")) {
-                raw.push_str(&format!("{key}={v}
-"));
+                raw.push_str(&format!(
+                    "{key}={v}
+"
+                ));
             }
         }
         if !raw.is_empty() {

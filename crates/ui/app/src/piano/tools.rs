@@ -356,9 +356,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Named(NamedKey::PageUp) if !ctrl && !alt => return zoom_key(app, 1.0),
         Key::Named(NamedKey::PageDown) if !ctrl && !alt => return zoom_key(app, -1.0),
         // While Typing Keyboard to Piano is on, allow Alt+tool-letter for non-colliding tools (same pattern as Playlist).
-        Key::Character(c)
-            if alt && !ctrl && !shift && app.typing_on() && piano::Tool::from_letter(c).is_some() =>
-        {
+        Key::Character(c) if alt && !ctrl && !shift && app.typing_on() && piano::Tool::from_letter(c).is_some() => {
             if let Some(t) = piano::Tool::from_letter(c) {
                 app.act(crate::app::Action::PianoTool(t));
             }

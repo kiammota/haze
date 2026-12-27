@@ -249,8 +249,10 @@ fn load() -> Settings {
     let mut raw = String::new();
     for key in ["apply", "sync", "mute"] {
         if let Some(v) = crate::settings_file::get(&format!("tapper.{key}")) {
-            raw.push_str(&format!("{key}={v}
-"));
+            raw.push_str(&format!(
+                "{key}={v}
+"
+            ));
         }
     }
     if !raw.is_empty() {

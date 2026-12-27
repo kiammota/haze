@@ -310,10 +310,12 @@ impl App {
             }
         }
         let mut wave_channels = reverse_channels;
-        for row in self.state.session.samples.sync_sampler_waveforms(
-            &self.state.session.plugins,
-            &self.state.session.project.channels,
-        ) {
+        for row in self
+            .state
+            .session
+            .samples
+            .sync_sampler_waveforms(&self.state.session.plugins, &self.state.session.project.channels)
+        {
             if !wave_channels.contains(&row) {
                 wave_channels.push(row);
             }
@@ -339,10 +341,11 @@ impl App {
     /// Polls hosted Haze Samplers on every UI tick so background precompute completions immediately
     /// repaint affected Playlist clips and the Audio Clip Picker even when the mouse is idle.
     pub(crate) fn sync_sampler_waveforms_tick(&mut self) {
-        let changed = self.state.session.samples.sync_sampler_waveforms(
-            &self.state.session.plugins,
-            &self.state.session.project.channels,
-        );
+        let changed = self
+            .state
+            .session
+            .samples
+            .sync_sampler_waveforms(&self.state.session.plugins, &self.state.session.project.channels);
         if !changed.is_empty() {
             Self::damage_reversed_sample_waveforms(self, &changed);
             if self.state.shown(crate::app::Win::Playlist) {

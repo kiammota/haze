@@ -179,9 +179,7 @@ impl App {
             self.state.message = Some("Built-in Haze plugins do not require rescanning".into());
             return;
         }
-        let cache_idx = row.cache_idx.or_else(|| {
-            self.state.plugdb.cache.files.iter().position(|f| f.path == row.path)
-        });
+        let cache_idx = row.cache_idx.or_else(|| self.state.plugdb.cache.files.iter().position(|f| f.path == row.path));
         if let Some(idx) = cache_idx {
             self.state.message = Some(format!("Rescanning {}...", row.name));
             self.start_scan(Mode::One(idx));
@@ -234,10 +232,9 @@ impl App {
                     RemoveOutcome::DeletedManaged => {
                         format!("Uninstalled Haze-managed plugin '{}' ({})", row.name, row.path)
                     }
-                    RemoveOutcome::UnlistedExternal => format!(
-                        "Removed '{}' from Haze's index (external file preserved at {})",
-                        row.name, row.path
-                    ),
+                    RemoveOutcome::UnlistedExternal => {
+                        format!("Removed '{}' from Haze's index (external file preserved at {})", row.name, row.path)
+                    }
                 };
                 self.state.message = Some(msg.clone());
                 if self.state.settings.open {

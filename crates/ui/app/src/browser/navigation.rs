@@ -54,8 +54,10 @@ pub fn load_opts() -> std::collections::HashSet<&'static str> {
         return parse_opts("");
     }
     if let Some(v) = crate::settings_file::get("browser.options") {
-        return parse_opts(&format!("options={v}
-"));
+        return parse_opts(&format!(
+            "options={v}
+"
+        ));
     }
     let legacy = width_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     if let Some(v) = value(&legacy, "options") {
@@ -94,8 +96,10 @@ pub fn load_width() -> f32 {
         return crate::views::BROWSER_W;
     }
     if let Some(v) = crate::settings_file::get("browser.width") {
-        return parse_width(&format!("width={v}
-"));
+        return parse_width(&format!(
+            "width={v}
+"
+        ));
     }
     let legacy = width_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     if let Some(v) = value(&legacy, "width") {

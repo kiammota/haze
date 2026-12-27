@@ -58,24 +58,186 @@ pub struct TuningParam {
 }
 
 pub const TUNING_PARAMS: [TuningParam; 18] = [
-    TuningParam { key: "motion.menu_open_ms", label: "Menu open", unit: "ms", min: 20.0, max: 500.0, step: 10.0, default: 120.0, decimals: 0 },
-    TuningParam { key: "motion.sub_open_ms", label: "Submenu open", unit: "ms", min: 20.0, max: 500.0, step: 10.0, default: 100.0, decimals: 0 },
-    TuningParam { key: "motion.menu_close_ms", label: "Menu close fade", unit: "ms", min: 10.0, max: 400.0, step: 10.0, default: 70.0, decimals: 0 },
-    TuningParam { key: "motion.menu_slide_px", label: "Menu slide", unit: "px", min: 0.0, max: 32.0, step: 1.0, default: 6.0, decimals: 1 },
-    TuningParam { key: "motion.sub_slide_px", label: "Submenu slide", unit: "px", min: 0.0, max: 32.0, step: 1.0, default: 8.0, decimals: 1 },
-    TuningParam { key: "motion.menu_zoom", label: "Menu start scale", unit: "x", min: 0.80, max: 1.00, step: 0.005, default: 0.97, decimals: 3 },
-    TuningParam { key: "motion.palette_open_ms", label: "Palette open", unit: "ms", min: 30.0, max: 600.0, step: 10.0, default: 180.0, decimals: 0 },
-    TuningParam { key: "motion.cmd_palette_open_ms", label: "Cmd palette open", unit: "ms", min: 30.0, max: 600.0, step: 10.0, default: 150.0, decimals: 0 },
-    TuningParam { key: "motion.settings_open_ms", label: "Settings open", unit: "ms", min: 30.0, max: 600.0, step: 10.0, default: 160.0, decimals: 0 },
-    TuningParam { key: "motion.overlay_slide_px", label: "Overlay slide", unit: "px", min: 0.0, max: 40.0, step: 1.0, default: 12.0, decimals: 1 },
-    TuningParam { key: "motion.hover_in_ms", label: "Hover fade in", unit: "ms", min: 10.0, max: 500.0, step: 10.0, default: 120.0, decimals: 0 },
-    TuningParam { key: "motion.hover_out_ms", label: "Hover fade out", unit: "ms", min: 10.0, max: 600.0, step: 10.0, default: 200.0, decimals: 0 },
-    TuningParam { key: "motion.btn_hover_in_ms", label: "Button hover in", unit: "ms", min: 10.0, max: 500.0, step: 10.0, default: 145.0, decimals: 0 },
-    TuningParam { key: "motion.btn_hover_out_ms", label: "Button hover out", unit: "ms", min: 10.0, max: 800.0, step: 15.0, default: 340.0, decimals: 0 },
-    TuningParam { key: "motion.glide_hz", label: "Highlight spring", unit: "Hz", min: 4.0, max: 40.0, step: 0.5, default: 15.5, decimals: 1 },
-    TuningParam { key: "motion.snap_tau_ms", label: "Clip snap glide", unit: "ms", min: 2.0, max: 120.0, step: 2.0, default: 24.0, decimals: 0 },
-    TuningParam { key: "motion.drag_tau_ms", label: "Drag follow tau", unit: "ms", min: 1.0, max: 80.0, step: 1.0, default: 15.0, decimals: 0 },
-    TuningParam { key: "motion.smooth_ms_unit", label: "Smooth ms/unit", unit: "ms", min: 0.05, max: 1.50, step: 0.05, default: 0.25, decimals: 2 },
+    TuningParam {
+        key: "motion.menu_open_ms",
+        label: "Menu open",
+        unit: "ms",
+        min: 20.0,
+        max: 500.0,
+        step: 10.0,
+        default: 120.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.sub_open_ms",
+        label: "Submenu open",
+        unit: "ms",
+        min: 20.0,
+        max: 500.0,
+        step: 10.0,
+        default: 100.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.menu_close_ms",
+        label: "Menu close fade",
+        unit: "ms",
+        min: 10.0,
+        max: 400.0,
+        step: 10.0,
+        default: 70.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.menu_slide_px",
+        label: "Menu slide",
+        unit: "px",
+        min: 0.0,
+        max: 32.0,
+        step: 1.0,
+        default: 6.0,
+        decimals: 1,
+    },
+    TuningParam {
+        key: "motion.sub_slide_px",
+        label: "Submenu slide",
+        unit: "px",
+        min: 0.0,
+        max: 32.0,
+        step: 1.0,
+        default: 8.0,
+        decimals: 1,
+    },
+    TuningParam {
+        key: "motion.menu_zoom",
+        label: "Menu start scale",
+        unit: "x",
+        min: 0.80,
+        max: 1.00,
+        step: 0.005,
+        default: 0.97,
+        decimals: 3,
+    },
+    TuningParam {
+        key: "motion.palette_open_ms",
+        label: "Palette open",
+        unit: "ms",
+        min: 30.0,
+        max: 600.0,
+        step: 10.0,
+        default: 180.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.cmd_palette_open_ms",
+        label: "Cmd palette open",
+        unit: "ms",
+        min: 30.0,
+        max: 600.0,
+        step: 10.0,
+        default: 150.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.settings_open_ms",
+        label: "Settings open",
+        unit: "ms",
+        min: 30.0,
+        max: 600.0,
+        step: 10.0,
+        default: 160.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.overlay_slide_px",
+        label: "Overlay slide",
+        unit: "px",
+        min: 0.0,
+        max: 40.0,
+        step: 1.0,
+        default: 12.0,
+        decimals: 1,
+    },
+    TuningParam {
+        key: "motion.hover_in_ms",
+        label: "Hover fade in",
+        unit: "ms",
+        min: 10.0,
+        max: 500.0,
+        step: 10.0,
+        default: 120.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.hover_out_ms",
+        label: "Hover fade out",
+        unit: "ms",
+        min: 10.0,
+        max: 600.0,
+        step: 10.0,
+        default: 200.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.btn_hover_in_ms",
+        label: "Button hover in",
+        unit: "ms",
+        min: 10.0,
+        max: 500.0,
+        step: 10.0,
+        default: 145.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.btn_hover_out_ms",
+        label: "Button hover out",
+        unit: "ms",
+        min: 10.0,
+        max: 800.0,
+        step: 15.0,
+        default: 340.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.glide_hz",
+        label: "Highlight spring",
+        unit: "Hz",
+        min: 4.0,
+        max: 40.0,
+        step: 0.5,
+        default: 15.5,
+        decimals: 1,
+    },
+    TuningParam {
+        key: "motion.snap_tau_ms",
+        label: "Clip snap glide",
+        unit: "ms",
+        min: 2.0,
+        max: 120.0,
+        step: 2.0,
+        default: 24.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.drag_tau_ms",
+        label: "Drag follow tau",
+        unit: "ms",
+        min: 1.0,
+        max: 80.0,
+        step: 1.0,
+        default: 15.0,
+        decimals: 0,
+    },
+    TuningParam {
+        key: "motion.smooth_ms_unit",
+        label: "Smooth ms/unit",
+        unit: "ms",
+        min: 0.05,
+        max: 1.50,
+        step: 0.05,
+        default: 0.25,
+        decimals: 2,
+    },
 ];
 
 const TP_MENU_OPEN: usize = 0;
@@ -125,9 +287,7 @@ pub fn parse_tuning_input(raw: &str) -> Option<f32> {
     if trimmed.is_empty() {
         return None;
     }
-    let stripped = trimmed
-        .trim_end_matches(|c: char| c.is_ascii_alphabetic() || c.is_ascii_whitespace())
-        .trim();
+    let stripped = trimmed.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c.is_ascii_whitespace()).trim();
     if stripped.is_empty() {
         return None;
     }
@@ -220,7 +380,6 @@ pub fn button_hover() -> (f64, f64) {
 pub fn smooth_ms_per_unit() -> f64 {
     f64::from(tuning_get(TP_SMOOTH_MS_UNIT))
 }
-
 
 /// A popup menu opens in 120 ms, a submenu in 100 ms (spec: ui/animations.md §4.2).
 #[allow(dead_code)]
@@ -874,7 +1033,8 @@ impl Motion {
             let Some(o) = self.menus[i].take() else { continue };
             if !quiet {
                 let shrink = if anim::level() >= Level::Polished { PALETTE_CLOSE_ZOOM } else { 1.0 };
-                let fade = if matches!(i, x if x == Slot::Palette as usize || x == Slot::CommandPalette as usize || x == Slot::Settings as usize) {
+                let fade = if matches!(i, x if x == Slot::Palette as usize || x == Slot::CommandPalette as usize || x == Slot::Settings as usize)
+                {
                     Fade::Close(PALETTE_CLOSE, shrink)
                 } else {
                     Fade::Close(Duration::from_secs_f32(tuning_get(TP_MENU_CLOSE) * 0.001), 1.0)
@@ -1195,7 +1355,10 @@ impl Motion {
         }
         let reach = r.outset(pad);
         self.live(Rect::new(reach.x * k, reach.y * k, reach.w * k, reach.h * k));
-        d.layer = Some(c.begin_layer(r.outset(if matches!(slot, Slot::CommandPalette | Slot::Settings) { 8.0 } else { 1.0 }), true));
+        d.layer = Some(c.begin_layer(
+            r.outset(if matches!(slot, Slot::CommandPalette | Slot::Settings) { 8.0 } else { 1.0 }),
+            true,
+        ));
         d
     }
 
@@ -1427,13 +1590,7 @@ impl Motion {
 
     /// Starts a natural settle-and-fade release after dropping onto a target (`cancel = false`) or cancelling
     /// (`cancel = true`). Smoothly relaxes any remaining tilt back toward 0 rad.
-    pub fn begin_drag_release(
-        &mut self,
-        ghost: DragGhost,
-        target: Option<(f32, f32)>,
-        win: Option<Win>,
-        cancel: bool,
-    ) {
+    pub fn begin_drag_release(&mut self, ghost: DragGhost, target: Option<(f32, f32)>, win: Option<Win>, cancel: bool) {
         let now = anim::now();
         let level = anim::level();
         let prev = self.drag.take();
@@ -1476,14 +1633,8 @@ impl Motion {
         if dt > 0.0 {
             rel.angle.step(dt, DRAG_TILT_HZ, 1.0, 0.0005);
         }
-        let base_area = drag_preview::pose_bounds(
-            rel.vis.0,
-            rel.vis.1,
-            rel.ghost.has_waveform,
-            rel.angle.x as f32,
-            1.0,
-            screen,
-        );
+        let base_area =
+            drag_preview::pose_bounds(rel.vis.0, rel.vis.1, rel.ghost.has_waveform, rel.angle.x as f32, 1.0, screen);
         if dur <= 0.0 || anim::instant() {
             self.drag_release = None;
             self.live(base_area);
@@ -1502,7 +1653,8 @@ impl Motion {
             zoom: 1.0 + (rel.zoom_end - 1.0) * e,
             alpha: 1.0 - e,
         };
-        let curr_area = drag_preview::pose_bounds(pose.x, pose.y, rel.ghost.has_waveform, pose.angle, pose.zoom, screen);
+        let curr_area =
+            drag_preview::pose_bounds(pose.x, pose.y, rel.ghost.has_waveform, pose.angle, pose.zoom, screen);
         let ghost = rel.ghost.clone();
         self.live(base_area.union(&curr_area));
         Some((ghost, pose))

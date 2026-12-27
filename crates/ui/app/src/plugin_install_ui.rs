@@ -133,11 +133,7 @@ impl App {
             return;
         }
 
-        let source_name = src
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("plugin")
-            .to_string();
+        let source_name = src.file_name().and_then(|n| n.to_str()).unwrap_or("plugin").to_string();
 
         // Fast fail on manufacturer installers with a clear notification + message.
         if let db::InstallClassification::Installer { ext, reason } = db::classify_install_source(src) {
@@ -145,9 +141,7 @@ impl App {
             if self.state.settings.open {
                 self.state.settings.feedback = Some(reason.clone());
             }
-            self.state
-                .notifications
-                .warning(format!("External .{ext} installer"), reason);
+            self.state.notifications.warning(format!("External .{ext} installer"), reason);
             self.invalidate();
             return;
         }
@@ -167,9 +161,7 @@ impl App {
         };
         st.push_log(LogLevel::Info, format!("Starting inspection for {}", src.display()));
         self.state.plugin_install = Some(st);
-        self.state
-            .notifications
-            .info("Plugin Installer", format!("Inspecting {source_name}..."));
+        self.state.notifications.info("Plugin Installer", format!("Inspecting {source_name}..."));
 
         let (tx, rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -178,23 +170,21 @@ impl App {
         let prefs = self.state.plugdb.prefs.clone();
         let managed = dest_root.or_else(db::managed_plugins_dir);
 
-        let spawned = std::thread::Builder::new()
-            .name("haze-plugin-inspect".into())
-            .spawn(move || {
-                let res = db::inspect_install_source(
-                    &src_owned,
-                    managed.as_deref(),
-                    &prefs,
-                    Some(&worker_cancel),
-                    &mut |level, text, progress| {
-                        let status = Some(text.clone());
-                        let _ = tx.send(InstallWorkerMsg::Log { level, text, progress, status });
-                        emit_async_wake();
-                    },
-                );
-                let _ = tx.send(InstallWorkerMsg::Inspected(res));
-                emit_async_wake();
-            });
+        let spawned = std::thread::Builder::new().name("haze-plugin-inspect".into()).spawn(move || {
+            let res = db::inspect_install_source(
+                &src_owned,
+                managed.as_deref(),
+                &prefs,
+                Some(&worker_cancel),
+                &mut |level, text, progress| {
+                    let status = Some(text.clone());
+                    let _ = tx.send(InstallWorkerMsg::Log { level, text, progress, status });
+                    emit_async_wake();
+                },
+            );
+            let _ = tx.send(InstallWorkerMsg::Inspected(res));
+            emit_async_wake();
+        });
 
         if let Err(e) = spawned {
             let err = format!("Could not start background inspector: {e}");
@@ -233,9 +223,7 @@ impl App {
             .unwrap_or_default();
 
         if selected.is_empty() {
-            self.state
-                .notifications
-                .warning("Nothing selected", "Select at least one valid plugin to install.");
+            self.state.notifications.warning("Nothing selected", "Select at least one valid plugin to install.");
             return;
         }
 
@@ -272,131 +260,128 @@ impl App {
         let worker_cancel = cancel.clone();
         let mut prefs_clone = self.state.plugdb.prefs.clone();
 
-        let spawned = std::thread::Builder::new()
-            .name("haze-plugin-install".into())
-            .spawn(move || {
-                let total = selected.len();
-                let mut installed_list = Vec::new();
-                let mut extra_folders: Vec<PathBuf> = Vec::new();
-                let mut verified_count = 0usize;
-                let mut failed_count = 0usize;
-                let mut cancelled = false;
+        let spawned = std::thread::Builder::new().name("haze-plugin-install".into()).spawn(move || {
+            let total = selected.len();
+            let mut installed_list = Vec::new();
+            let mut extra_folders: Vec<PathBuf> = Vec::new();
+            let mut verified_count = 0usize;
+            let mut failed_count = 0usize;
+            let mut cancelled = false;
 
-                for (idx, (name, src_path, format, arch, bridge_via_wine)) in selected.into_iter().enumerate() {
-                    if worker_cancel.load(Ordering::Relaxed) {
-                        cancelled = true;
-                        break;
-                    }
-                    let base_frac = idx as f32 / total.max(1) as f32;
-                    let step_msg = if bridge_via_wine {
-                        format!(
-                            "Bridging Windows plugin {name} ({}) via Wine/yabridge [{}/{}]...",
-                            format.as_str().to_uppercase(),
-                            idx + 1,
-                            total
-                        )
-                    } else {
-                        format!("Copying {name} ({}) [{}/{}]...", format.as_str().to_uppercase(), idx + 1, total)
-                    };
-                    let _ = tx.send(InstallWorkerMsg::Log {
-                        level: LogLevel::Info,
-                        text: step_msg,
-                        progress: (base_frac + 0.25 / total as f32).clamp(0.05, 0.98),
-                        status: Some(format!("Installing {name} ({}/{total})...", idx + 1)),
-                    });
-                    emit_async_wake();
-
-                    let install_res = if bridge_via_wine {
-                        match db::wine_bridge::detect() {
-                            Some(env) => {
-                                let mut on_bridge_log = |level: LogLevel, text: String| {
-                                    let _ = tx.send(InstallWorkerMsg::Log {
-                                        level,
-                                        text,
-                                        progress: (base_frac + 0.45 / total as f32).clamp(0.05, 0.98),
-                                        status: Some(format!("Bridging {name} via yabridge ({}/{total})...", idx + 1)),
-                                    });
-                                    emit_async_wake();
-                                };
-                                db::wine_bridge::install_and_sync(
-                                    &src_path,
-                                    format,
-                                    &env,
-                                    &mut prefs_clone,
-                                    &mut on_bridge_log,
-                                )
-                            }
-                            None => Err(format!(
-                                "Wine/yabridge bridge unavailable: {}",
-                                db::wine_bridge::missing_tools_hint()
-                            )),
-                        }
-                    } else {
-                        db::install_plugin_to(&src_path, &managed_root, &mut prefs_clone)
-                    };
-
-                    match install_res {
-                        Ok(inst) => {
-                            if bridge_via_wine {
-                                if let Some(out_dir) = db::wine_bridge::yabridge_output_dir(inst.format) {
-                                    extra_folders.push(out_dir);
-                                } else if let Some(parent) = inst.path.parent() {
-                                    extra_folders.push(parent.to_path_buf());
-                                }
-                            }
-                            let _ = tx.send(InstallWorkerMsg::Log {
-                                level: LogLevel::Info,
-                                text: format!(
-                                    "{} {} -> {}; verifying in isolated scanner...",
-                                    if bridge_via_wine { "Bridged" } else { "Copied" },
-                                    name,
-                                    inst.path.display()
-                                ),
-                                progress: (base_frac + 0.65 / total as f32).clamp(0.05, 0.98),
-                                status: Some(format!("Verifying {name} ({}/{total})...", idx + 1)),
-                            });
-                            emit_async_wake();
-
-                            let scan = if cfg!(any(test, feature = "test-util")) {
-                                Some(crate::plugin_scan::scan_here(&inst.path, inst.format))
-                            } else {
-                                Some(crate::plugin_scan::scan_in_child_cancellable(
-                                    &inst.path,
-                                    inst.format,
-                                    Some(&worker_cancel),
-                                ))
-                            };
-
-                            if scan.as_ref().is_some_and(|s| s.status == db::Status::Ok) {
-                                verified_count += 1;
-                            }
-                            installed_list.push((inst.path.clone(), inst.format, scan.clone()));
-                            let _ = tx.send(InstallWorkerMsg::InstalledOne {
-                                name,
-                                format: inst.format,
-                                dest: inst.path,
-                                arch,
-                                overwritten: inst.overwritten,
-                                scan,
-                            });
-                        }
-                        Err(error) => {
-                            failed_count += 1;
-                            let _ = tx.send(InstallWorkerMsg::InstallError { name, error });
-                        }
-                    }
-                    emit_async_wake();
+            for (idx, (name, src_path, format, arch, bridge_via_wine)) in selected.into_iter().enumerate() {
+                if worker_cancel.load(Ordering::Relaxed) {
+                    cancelled = true;
+                    break;
                 }
-
-                let _ = tx.send(InstallWorkerMsg::Done {
-                    installed: installed_list,
-                    extra_folders,
-                    verified_count,
-                    failed_count,
-                    cancelled,
+                let base_frac = idx as f32 / total.max(1) as f32;
+                let step_msg = if bridge_via_wine {
+                    format!(
+                        "Bridging Windows plugin {name} ({}) via Wine/yabridge [{}/{}]...",
+                        format.as_str().to_uppercase(),
+                        idx + 1,
+                        total
+                    )
+                } else {
+                    format!("Copying {name} ({}) [{}/{}]...", format.as_str().to_uppercase(), idx + 1, total)
+                };
+                let _ = tx.send(InstallWorkerMsg::Log {
+                    level: LogLevel::Info,
+                    text: step_msg,
+                    progress: (base_frac + 0.25 / total as f32).clamp(0.05, 0.98),
+                    status: Some(format!("Installing {name} ({}/{total})...", idx + 1)),
                 });
                 emit_async_wake();
+
+                let install_res = if bridge_via_wine {
+                    match db::wine_bridge::detect() {
+                        Some(env) => {
+                            let mut on_bridge_log = |level: LogLevel, text: String| {
+                                let _ = tx.send(InstallWorkerMsg::Log {
+                                    level,
+                                    text,
+                                    progress: (base_frac + 0.45 / total as f32).clamp(0.05, 0.98),
+                                    status: Some(format!("Bridging {name} via yabridge ({}/{total})...", idx + 1)),
+                                });
+                                emit_async_wake();
+                            };
+                            db::wine_bridge::install_and_sync(
+                                &src_path,
+                                format,
+                                &env,
+                                &mut prefs_clone,
+                                &mut on_bridge_log,
+                            )
+                        }
+                        None => {
+                            Err(format!("Wine/yabridge bridge unavailable: {}", db::wine_bridge::missing_tools_hint()))
+                        }
+                    }
+                } else {
+                    db::install_plugin_to(&src_path, &managed_root, &mut prefs_clone)
+                };
+
+                match install_res {
+                    Ok(inst) => {
+                        if bridge_via_wine {
+                            if let Some(out_dir) = db::wine_bridge::yabridge_output_dir(inst.format) {
+                                extra_folders.push(out_dir);
+                            } else if let Some(parent) = inst.path.parent() {
+                                extra_folders.push(parent.to_path_buf());
+                            }
+                        }
+                        let _ = tx.send(InstallWorkerMsg::Log {
+                            level: LogLevel::Info,
+                            text: format!(
+                                "{} {} -> {}; verifying in isolated scanner...",
+                                if bridge_via_wine { "Bridged" } else { "Copied" },
+                                name,
+                                inst.path.display()
+                            ),
+                            progress: (base_frac + 0.65 / total as f32).clamp(0.05, 0.98),
+                            status: Some(format!("Verifying {name} ({}/{total})...", idx + 1)),
+                        });
+                        emit_async_wake();
+
+                        let scan = if cfg!(any(test, feature = "test-util")) {
+                            Some(crate::plugin_scan::scan_here(&inst.path, inst.format))
+                        } else {
+                            Some(crate::plugin_scan::scan_in_child_cancellable(
+                                &inst.path,
+                                inst.format,
+                                Some(&worker_cancel),
+                            ))
+                        };
+
+                        if scan.as_ref().is_some_and(|s| s.status == db::Status::Ok) {
+                            verified_count += 1;
+                        }
+                        installed_list.push((inst.path.clone(), inst.format, scan.clone()));
+                        let _ = tx.send(InstallWorkerMsg::InstalledOne {
+                            name,
+                            format: inst.format,
+                            dest: inst.path,
+                            arch,
+                            overwritten: inst.overwritten,
+                            scan,
+                        });
+                    }
+                    Err(error) => {
+                        failed_count += 1;
+                        let _ = tx.send(InstallWorkerMsg::InstallError { name, error });
+                    }
+                }
+                emit_async_wake();
+            }
+
+            let _ = tx.send(InstallWorkerMsg::Done {
+                installed: installed_list,
+                extra_folders,
+                verified_count,
+                failed_count,
+                cancelled,
             });
+            emit_async_wake();
+        });
 
         if let Err(e) = spawned {
             let err = format!("Could not start install worker: {e}");
@@ -529,7 +514,8 @@ impl App {
                                 .filter(|c| matches!(c.status, db::ValidationStatus::RuntimeFailed { .. }))
                                 .count();
                             if runtime_failed > 0 {
-                                details_lines.push(format!("{runtime_failed} candidate(s) failed isolated runtime validation."));
+                                details_lines
+                                    .push(format!("{runtime_failed} candidate(s) failed isolated runtime validation."));
                             }
                             let details = (!details_lines.is_empty()).then(|| details_lines.join("\n"));
 
@@ -540,7 +526,9 @@ impl App {
                                 .count();
                             if valid > 0 {
                                 let ready_msg = if bridged > 0 {
-                                    format!("{valid} plugin(s) ready ({bridged} via Wine/yabridge) of {total} candidate(s)")
+                                    format!(
+                                        "{valid} plugin(s) ready ({bridged} via Wine/yabridge) of {total} candidate(s)"
+                                    )
                                 } else {
                                     format!("{valid} verified plugin(s) of {total} candidate(s)")
                                 };
@@ -687,13 +675,9 @@ impl App {
                     let summary = if cancelled {
                         format!("Installation cancelled ({installed_count} installed before cancel)")
                     } else if failed_count == 0 {
-                        format!(
-                            "Installed {installed_count} plugin(s) ({verified_count} verified in isolated scanner)"
-                        )
+                        format!("Installed {installed_count} plugin(s) ({verified_count} verified in isolated scanner)")
                     } else {
-                        format!(
-                            "Installed {installed_count} plugin(s), {failed_count} failed"
-                        )
+                        format!("Installed {installed_count} plugin(s), {failed_count} failed")
                     };
 
                     self.state.message = Some(summary.clone());

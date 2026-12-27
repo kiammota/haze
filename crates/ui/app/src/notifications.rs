@@ -56,11 +56,7 @@ pub struct Notification {
 
 impl Notification {
     pub fn card_height(&self) -> f32 {
-        if self.details_expanded && self.details.is_some() {
-            CARD_H + DETAILS_H
-        } else {
-            CARD_H
-        }
+        if self.details_expanded && self.details.is_some() { CARD_H + DETAILS_H } else { CARD_H }
     }
 
     pub fn auto_dismiss_at(&self) -> Option<Instant> {
@@ -227,7 +223,9 @@ impl NotificationQueue {
         let now = Instant::now();
         let ttl = default_ttl(kind);
         let details = details.filter(|d| !d.trim().is_empty());
-        if let Some(existing) = self.entries.iter_mut().find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str())) {
+        if let Some(existing) =
+            self.entries.iter_mut().find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str()))
+        {
             existing.kind = kind;
             existing.title = title.into();
             existing.message = message.into();
@@ -278,7 +276,9 @@ impl NotificationQueue {
         let now = Instant::now();
         let progress = progress.map(|p| p.clamp(0.0, 1.0));
         let details = details.filter(|d| !d.trim().is_empty());
-        if let Some(existing) = self.entries.iter_mut().find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str())) {
+        if let Some(existing) =
+            self.entries.iter_mut().find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str()))
+        {
             existing.kind = NotificationKind::Progress;
             existing.title = title.into();
             existing.message = message.into();
@@ -329,7 +329,9 @@ impl NotificationQueue {
         let now = Instant::now();
         let ttl = default_ttl(kind);
         let details = details.filter(|d| !d.trim().is_empty());
-        if let Some(existing) = self.entries.iter_mut().find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str())) {
+        if let Some(existing) =
+            self.entries.iter_mut().find(|n| !n.exiting && n.group_key.as_deref() == Some(key.as_str()))
+        {
             existing.kind = kind;
             existing.title = title.into();
             existing.message = message.into();

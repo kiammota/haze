@@ -3,9 +3,10 @@ use super::*;
 impl App {
     /// Whether the mouse is over the docked browser.
     pub fn over_browser(&self) -> bool {
-        if self.pointer_keyboard_target().is_some_and(|target| {
-            target != crate::focus::PointerFocus::Window(crate::app::Win::Browser)
-        }) {
+        if self
+            .pointer_keyboard_target()
+            .is_some_and(|target| target != crate::focus::PointerFocus::Window(crate::app::Win::Browser))
+        {
             return false;
         }
         self.browser_at(self.mouse.0, self.mouse.1)
@@ -334,13 +335,7 @@ impl App {
 
         let wave_path = match &item {
             Item::Sample(path) => Some(path.clone()),
-            Item::Channel(row) => self
-                .state
-                .session
-                .project
-                .channels
-                .get(*row)
-                .and_then(|c| c.sample_path.clone()),
+            Item::Channel(row) => self.state.session.project.channels.get(*row).and_then(|c| c.sample_path.clone()),
             _ => None,
         };
         let mut ghost = if let Some(mut existing) = self.state.browser_drag.take() {

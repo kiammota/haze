@@ -149,9 +149,7 @@ pub fn combo_menu(app: &mut App, label: &str, x: f32, y: f32) {
     let items = match label {
         METERS => [("Peak meter", ActivityMode::PeakMeter), ("Activity light", ActivityMode::ActivityLight)]
             .into_iter()
-            .map(|(name, mode)| {
-                PItem::new(name, Cmd::ActivityMode(mode)).mark(Mark::Radio(s.activity_mode == mode))
-            })
+            .map(|(name, mode)| PItem::new(name, Cmd::ActivityMode(mode)).mark(Mark::Radio(s.activity_mode == mode)))
             .collect(),
         JUMPS => crate::playlist::jump_items(s),
         _ if label == view_opts::COLORFUL.label => view_opts::COLORFUL
@@ -193,12 +191,7 @@ mod tests {
     fn menu_links_open_and_expand_the_requested_group() {
         let mut app = App::new(None);
         let cases = [
-            (
-                crate::playlist::options_menu(&app.state, 0.0, 0.0),
-                "Activity indicators…",
-                settings::APPEARANCE,
-                METERS,
-            ),
+            (crate::playlist::options_menu(&app.state, 0.0, 0.0), "Activity indicators…", settings::APPEARANCE, METERS),
             (crate::rack::options_menu(&app.state, 0.0, 0.0), "Activity indicators…", settings::APPEARANCE, METERS),
             (crate::playlist::options_menu(&app.state, 0.0, 0.0), "Sample appearance…", settings::APPEARANCE, SAMPLES),
             (

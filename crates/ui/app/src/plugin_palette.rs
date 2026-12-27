@@ -167,8 +167,7 @@ fn shown_kinds(p: &PaletteUi) -> (bool, bool) {
 
 /// The title (§6.1): reflects Replace mode when replacing an existing plugin.
 pub fn title(p: &PaletteUi) -> &'static str {
-    let replace = p.replacing
-        || matches!(p.target, Target::Replace(_) | Target::Member(..) | Target::MemberInst(..));
+    let replace = p.replacing || matches!(p.target, Target::Replace(_) | Target::Member(..) | Target::MemberInst(..));
     match (kinds_of(p.target), replace) {
         ((true, true), _) => "Add plugin",
         ((true, false), true) => "Replace instrument",
@@ -399,7 +398,9 @@ pub fn grid_layout(rows: &[Row], area_w: f32) -> (Vec<ui::Rect>, f32) {
 pub fn rect(s: &State) -> ui::Rect {
     let work = s.work_rect();
     if s.palette.expanded {
-        let pad = 16.0_f32.min((work.w - W).max(0.0) * 0.5).min((work.h - crate::views::plugin_palette::MIN_H).max(0.0) * 0.5);
+        let pad = 16.0_f32
+            .min((work.w - W).max(0.0) * 0.5)
+            .min((work.h - crate::views::plugin_palette::MIN_H).max(0.0) * 0.5);
         return ui::Rect::new(
             (work.x + pad).round(),
             (work.y + pad).round(),
@@ -767,18 +768,11 @@ impl App {
                 return true;
             }
             Key::Named(NamedKey::ArrowDown) => {
-                p.sel = if p.expanded {
-                    step_grid_vertical(&rows, grid_w, p.sel, true)
-                } else {
-                    step(&rows, p.sel, 1)
-                };
+                p.sel = if p.expanded { step_grid_vertical(&rows, grid_w, p.sel, true) } else { step(&rows, p.sel, 1) };
             }
             Key::Named(NamedKey::ArrowUp) => {
-                p.sel = if p.expanded {
-                    step_grid_vertical(&rows, grid_w, p.sel, false)
-                } else {
-                    step(&rows, p.sel, -1)
-                };
+                p.sel =
+                    if p.expanded { step_grid_vertical(&rows, grid_w, p.sel, false) } else { step(&rows, p.sel, -1) };
             }
             Key::Named(NamedKey::ArrowRight) if p.expanded && p.query.is_empty() => p.sel = step(&rows, p.sel, 1),
             Key::Named(NamedKey::ArrowLeft) if p.expanded && p.query.is_empty() => p.sel = step(&rows, p.sel, -1),

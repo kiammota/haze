@@ -362,13 +362,7 @@ pub fn sync_focus_midi_guard(app: &mut App) {
 /// Clears inline search/text focus boxes except the widget clicked by `action`, keeping single focus ownership.
 pub fn blur_inline_text_inputs_except(app: &mut App, action: Option<&Action>) {
     use crate::views::settings::{Plug, SAct};
-    if app
-        .state
-        .settings
-        .info_edit
-        .as_ref()
-        .is_some_and(|e| action != Some(&Action::Settings(SAct::Info(e.field))))
-    {
+    if app.state.settings.info_edit.as_ref().is_some_and(|e| action != Some(&Action::Settings(SAct::Info(e.field)))) {
         crate::project_info_ui::accept_info(&mut app.state);
     }
     if app

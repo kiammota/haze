@@ -597,11 +597,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     );
     let (hx, hy) = p(TOUCH.0, TOUCH.1);
     let st = state_of(ui, v, Hit::Touch);
-    let hand = if st.disabled {
-        t.text_faint
-    } else {
-        t.tx(0xd2d8dc)
-    };
+    let hand = if st.disabled { t.text_faint } else { t.tx(0xd2d8dc) };
     c.icon(&tb::HAND_FINGER, Rect::new(hx - 9.0, hy - 9.0, 18.0, 18.0), hand);
     keyboard(c, t, root as u8, ui);
     veil_off(c, t, v);

@@ -388,8 +388,7 @@ pub fn delete_track(s: &mut State, n: u16) -> Option<String> {
     if tracks.is_empty() {
         return None;
     }
-    apply(s, "Delete mixer track", vec![Command::RemoveTracks { tracks }])
-        .or_else(|| Some(format!("Deleted {label}")))
+    apply(s, "Delete mixer track", vec![Command::RemoveTracks { tracks }]).or_else(|| Some(format!("Deleted {label}")))
 }
 
 // ---------------------------------------------------------------------------------------------------------

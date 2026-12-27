@@ -64,7 +64,14 @@ fn app_ui_play_in_vs_start_export_init_controls_parity_diag() {
         id: Id(10),
         number: 1,
         length: Some(u32::from(ppq) * 4),
-        notes: vec![Note { position: 0, length: u32::from(ppq) * 4, channel: 0, key: 60, velocity: 110, ..Note::step(0, 0) }],
+        notes: vec![Note {
+            position: 0,
+            length: u32::from(ppq) * 4,
+            channel: 0,
+            key: 60,
+            velocity: 110,
+            ..Note::step(0, 0)
+        }],
         ..Pattern::default()
     };
     let proj = Project {
@@ -159,7 +166,10 @@ fn app_ui_play_in_vs_start_export_init_controls_parity_diag() {
     let ep = &exp_snap.stages.master_post_gain;
     let (dp, dr, _) = lp.delta_db(ep);
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(dp.abs() < 0.25 && dr.abs() < 0.25, "App UI start_export diverged from start_playback! dPeak={dp:+.2} dB dRMS={dr:+.2} dB\n{report}");
+    assert!(
+        dp.abs() < 0.25 && dr.abs() < 0.25,
+        "App UI start_export diverged from start_playback! dPeak={dp:+.2} dB dRMS={dr:+.2} dB\n{report}"
+    );
 }
 
 #[test]
@@ -209,7 +219,14 @@ fn app_ui_pattern_mode_and_mixer_clip_meters_parity_diag() {
         id: Id(10),
         number: 1,
         length: Some(u32::from(ppq) * 4),
-        notes: vec![Note { position: 0, length: u32::from(ppq) * 4, channel: 0, key: 60, velocity: 127, ..Note::step(0, 0) }],
+        notes: vec![Note {
+            position: 0,
+            length: u32::from(ppq) * 4,
+            channel: 0,
+            key: 60,
+            velocity: 127,
+            ..Note::step(0, 0)
+        }],
         ..Pattern::default()
     };
     let proj = Project {
@@ -300,12 +317,17 @@ fn app_ui_pattern_mode_and_mixer_clip_meters_parity_diag() {
 
     let report = format_comparison_report("App UI Pattern + Clip Meter Parity", &live_snap, &exp_snap);
     println!("\n{report}");
-    println!("Observed UI meters: max_master_peak={max_master_peak:.4}, max_true_peak={max_true_peak:.4}, clip_triggered={clip_triggered}");
+    println!(
+        "Observed UI meters: max_master_peak={max_master_peak:.4}, max_true_peak={max_true_peak:.4}, clip_triggered={clip_triggered}"
+    );
     let lp = &live_snap.stages.engine_delivered;
     let ep = &exp_snap.stages.master_post_gain;
     let (dp, dr, _) = lp.delta_db(ep);
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(dp.abs() < 0.25 && dr.abs() < 0.25, "Pattern export diverged from playback! dPeak={dp:+.2} dRMS={dr:+.2}\n{report}");
+    assert!(
+        dp.abs() < 0.25 && dr.abs() < 0.25,
+        "Pattern export diverged from playback! dPeak={dp:+.2} dRMS={dr:+.2}\n{report}"
+    );
     assert!(max_master_peak > 1.0, "Master peak meter must report > 0 dBFS: {max_master_peak}");
     assert!(clip_triggered, "Monitor clip indicator must latch when Master > 0 dBFS");
 }

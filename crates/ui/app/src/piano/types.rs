@@ -47,11 +47,7 @@ pub enum Overlay {
     /// Zoom tool: the box to zoom to.
     ZoomBox(Rect),
     /// Slice tool: the cut time (ticks) and swept key range (`k0..=k1`).
-    Slice {
-        tick: u32,
-        k0: i32,
-        k1: i32,
-    },
+    Slice { tick: u32, k0: i32, k1: i32 },
     /// Playback tool: the scrub line (ticks).
     Scrub(f32),
 }

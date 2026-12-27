@@ -14,10 +14,9 @@ impl App {
         let cur = pl::source(&self.state);
         if self.shift {
             let anchor = self.state.playlist.pick_anchor.unwrap_or(cur);
-            if let (Some(a), Some(b)) = (
-                items.iter().position(|&x| x == anchor),
-                items.iter().position(|&x| x == source),
-            ) {
+            if let (Some(a), Some(b)) =
+                (items.iter().position(|&x| x == anchor), items.iter().position(|&x| x == source))
+            {
                 self.state.playlist.pick_sel = items[a.min(b)..=a.max(b)].to_vec();
             } else {
                 self.state.playlist.pick_sel = vec![source];
@@ -61,11 +60,7 @@ impl App {
         };
         let selected = self.state.playlist.pick_selected_ordered(&items, source);
         let base_name = pl::source_name(&self.state.session, source);
-        let label = if selected.len() > 1 {
-            format!("{base_name} (+{} more)", selected.len() - 1)
-        } else {
-            base_name
-        };
+        let label = if selected.len() > 1 { format!("{base_name} (+{} more)", selected.len() - 1) } else { base_name };
         self.drag = Some(Drag::Transfer { item, label, m0: self.mouse, started: false });
     }
 

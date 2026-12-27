@@ -23,7 +23,10 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Detached", Cmd::Detach(crate::app::Win::Mixer, !s.is_detached(crate::app::Win::Mixer)))
             .mark(Mark::Check(s.is_detached(crate::app::Win::Mixer))),
         PItem::sep(),
-        PItem::new("Mixer appearance & settings…", Cmd::SettingsGroup(crate::views::settings::APPEARANCE, crate::editor_settings::MIXER)),
+        PItem::new(
+            "Mixer appearance & settings…",
+            Cmd::SettingsGroup(crate::views::settings::APPEARANCE, crate::editor_settings::MIXER),
+        ),
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
