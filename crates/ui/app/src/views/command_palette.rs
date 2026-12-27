@@ -34,7 +34,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let t = ui.t;
     let (sw, sh) = ui.c.size();
     let entries = collect_entries(s, &p.query);
-    let shown_rows = entries.len().min(VISIBLE_ROWS).max(1);
+    let shown_rows = entries.len().clamp(1, VISIBLE_ROWS);
     let card = card_rect(s, shown_rows);
 
     let open_u = s.motion.borrow().open_progress(crate::motion::Slot::CommandPalette);

@@ -94,6 +94,8 @@ pub(super) fn paint_header_strip(ui: &mut Ui, s: &State, strip: Rect) {
     }
 }
 
+// Track header rendering needs the geometry and current level data.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn header(
     ui: &mut Ui,
     s: &State,

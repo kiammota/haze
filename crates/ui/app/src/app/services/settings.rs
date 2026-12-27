@@ -876,7 +876,7 @@ impl App {
 
     /// Applies an inline shortcut pick with automatic same-group duplicate swapping.
     pub fn shortcut_pick(&mut self, row: usize, val: usize) -> Option<String> {
-        let Some(combo) = crate::shortcuts::ROWS.get(row) else { return None };
+        let combo = crate::shortcuts::ROWS.get(row)?;
         let mut form = crate::shortcuts::Form::applied();
         form.pick(row, val);
         form.apply();

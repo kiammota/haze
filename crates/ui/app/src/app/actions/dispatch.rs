@@ -237,7 +237,6 @@ impl App {
             Action::CmdPalette(p) => {
                 self.command_palette_act(p);
                 crate::focus::sync_focus_midi_guard(self);
-                return;
             }
             // Show a hidden window, bring a covered one to the front, hide one already in front
             // (spec: ui/channel-rack.md §5).

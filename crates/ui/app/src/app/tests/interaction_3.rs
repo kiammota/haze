@@ -15,69 +15,65 @@ fn unsaved_changes_are_asked_in_the_window() {
     let dir = std::env::temp_dir().join(format!("os_dialog_unsaved_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    for design in ["citrus"] {
-        let mut app = App::new(None);
-        app.state.set_tempo(99.0);
-        assert!(app.unsaved());
-        app.menu_item(0, FILE_NEW);
-        let (title, text) = app.top_message().expect("asked");
-        assert_eq!(title, "Confirm");
-        assert_eq!(text, "Save the changes to the new project before starting a new project?");
-        assert!(!app.typing_key(KeyCode::KeyQ, true, false, false), "the typing keyboard waits");
-        frame(&mut app, &mut c, None);
-        // Cancel (a click) stays.
-        let r = hit_rect(&app, &Action::Dlg(DHit::Button(2)));
-        click(&mut app, &mut c, r);
-        assert!(!app.modal_open() && app.unsaved() && app.state.tempo() == 99.0, "Cancel keeps the project");
-        // Clicks behind a dialog do nothing.
-        app.menu_item(0, FILE_NEW);
-        frame(&mut app, &mut c, None);
-        app.mouse_move(5.0, 5.0);
-        app.mouse_down();
-        app.mouse_up();
-        assert!(app.modal_open());
-        // N (the accelerator) = No: the new project replaces the changes.
-        typed(&mut app, "n");
-        assert!(!app.modal_open() && !app.unsaved() && app.state.tempo() == 130.0, "No goes on");
-        // Yes on a project without a file: the save dialog, then the window may close.
-        app.state.set_tempo(98.0);
-        app.ask_discard("closing", Next::Close);
-        frame(&mut app, &mut c, None);
-        named(&mut app, NamedKey::Tab);
-        named(&mut app, NamedKey::Tab);
-        named(&mut app, NamedKey::Tab);
-        named(&mut app, NamedKey::Enter);
-        assert_eq!(app.state.dialogs.len(), 1, "Tab went round to Yes");
-        let f = top_file(&app);
-        assert_eq!((f.mode, f.name.text.as_str(), f.name.all), (crate::filedlg::Mode::Save, "Untitled.hz", true));
-        frame(&mut app, &mut c, None);
-        let target = dir.join(format!("Tune {design:?}"));
-        typed(&mut app, &target.display().to_string());
-        assert!(!app.want_exit);
-        named(&mut app, NamedKey::Enter);
-        let saved = dir.join(format!("Tune {design:?}.hz"));
-        assert!(saved.exists() && !app.unsaved(), "saved with the type's extension: {:?}", app.state.message);
-        assert!(app.want_exit && !app.modal_open(), "then the window closes");
-        // Save as onto that file: the replace question starts on No; Yes replaces.
-        app.want_exit = false;
-        app.state.set_tempo(97.0);
-        app.save(true);
-        frame(&mut app, &mut c, None);
-        assert_eq!(top_file(&app).dir, dir, "the dialog starts in the project's folder");
-        named(&mut app, NamedKey::Enter);
-        assert_eq!(app.state.dialogs.len(), 2);
-        assert_eq!(
-            app.top_message().unwrap().1,
-            format!("Tune {design:?}.hz already exists.\nDo you want to replace it?")
-        );
-        frame(&mut app, &mut c, None);
-        named(&mut app, NamedKey::Enter);
-        assert_eq!(app.state.dialogs.len(), 1, "No goes back to the dialog");
-        assert!(app.unsaved());
-        named(&mut app, NamedKey::Enter);
-        typed(&mut app, "y");
-        assert!(!app.modal_open() && !app.unsaved(), "replaced");
-    }
+    let design = "citrus";
+    let mut app = App::new(None);
+    app.state.set_tempo(99.0);
+    assert!(app.unsaved());
+    app.menu_item(0, FILE_NEW);
+    let (title, text) = app.top_message().expect("asked");
+    assert_eq!(title, "Confirm");
+    assert_eq!(text, "Save the changes to the new project before starting a new project?");
+    assert!(!app.typing_key(KeyCode::KeyQ, true, false, false), "the typing keyboard waits");
+    frame(&mut app, &mut c, None);
+    // Cancel (a click) stays.
+    let r = hit_rect(&app, &Action::Dlg(DHit::Button(2)));
+    click(&mut app, &mut c, r);
+    assert!(!app.modal_open() && app.unsaved() && app.state.tempo() == 99.0, "Cancel keeps the project");
+    // Clicks behind a dialog do nothing.
+    app.menu_item(0, FILE_NEW);
+    frame(&mut app, &mut c, None);
+    app.mouse_move(5.0, 5.0);
+    app.mouse_down();
+    app.mouse_up();
+    assert!(app.modal_open());
+    // N (the accelerator) = No: the new project replaces the changes.
+    typed(&mut app, "n");
+    assert!(!app.modal_open() && !app.unsaved() && app.state.tempo() == 130.0, "No goes on");
+    // Yes on a project without a file: the save dialog, then the window may close.
+    app.state.set_tempo(98.0);
+    app.ask_discard("closing", Next::Close);
+    frame(&mut app, &mut c, None);
+    named(&mut app, NamedKey::Tab);
+    named(&mut app, NamedKey::Tab);
+    named(&mut app, NamedKey::Tab);
+    named(&mut app, NamedKey::Enter);
+    assert_eq!(app.state.dialogs.len(), 1, "Tab went round to Yes");
+    let f = top_file(&app);
+    assert_eq!((f.mode, f.name.text.as_str(), f.name.all), (crate::filedlg::Mode::Save, "Untitled.hz", true));
+    frame(&mut app, &mut c, None);
+    let target = dir.join(format!("Tune {design:?}"));
+    typed(&mut app, &target.display().to_string());
+    assert!(!app.want_exit);
+    named(&mut app, NamedKey::Enter);
+    let saved = dir.join(format!("Tune {design:?}.hz"));
+    assert!(saved.exists() && !app.unsaved(), "saved with the type's extension: {:?}", app.state.message);
+    assert!(app.want_exit && !app.modal_open(), "then the window closes");
+    // Save as onto that file: the replace question starts on No; Yes replaces.
+    app.want_exit = false;
+    app.state.set_tempo(97.0);
+    app.save(true);
+    frame(&mut app, &mut c, None);
+    assert_eq!(top_file(&app).dir, dir, "the dialog starts in the project's folder");
+    named(&mut app, NamedKey::Enter);
+    assert_eq!(app.state.dialogs.len(), 2);
+    assert_eq!(app.top_message().unwrap().1, format!("Tune {design:?}.hz already exists.\nDo you want to replace it?"));
+    frame(&mut app, &mut c, None);
+    named(&mut app, NamedKey::Enter);
+    assert_eq!(app.state.dialogs.len(), 1, "No goes back to the dialog");
+    assert!(app.unsaved());
+    named(&mut app, NamedKey::Enter);
+    typed(&mut app, "y");
+    assert!(!app.modal_open() && !app.unsaved(), "replaced");
     fake::live(false);
     let _ = std::fs::remove_dir_all(&dir);
 }

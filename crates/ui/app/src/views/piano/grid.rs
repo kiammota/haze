@@ -213,6 +213,8 @@ fn division_shade(g: &Geom, tick: u32) -> u8 {
 }
 
 /// Vertical step / beat / bar lines over `area`, in `line(fill)` colors per horizontal band.
+// Grid rendering needs the geometry, bands, and colors together.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn columns(
     ui: &mut Ui,
     s: &State,

@@ -162,6 +162,7 @@ impl App {
             project_save_status_until: None,
             project_save_next: None,
             restart_requested: false,
+            #[cfg(all(target_os = "linux", not(any(test, feature = "test-util"))))]
             pending_native_dialog: None,
             hits: Vec::new(),
             keep: Keep::default(),

@@ -136,6 +136,8 @@ fn row_searchable_labels(row: &settings::Row, out: &mut Vec<String>) {
     }
 }
 
+// The catalog entry fields are provided explicitly at each call site.
+#[allow(clippy::too_many_arguments)]
 fn push_catalog_item(
     out: &mut Vec<CatalogEntry>,
     id: String,

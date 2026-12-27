@@ -146,6 +146,7 @@ impl Cpu {
         }
     }
 
+    #[cfg(test)]
     fn text(&self) -> String {
         format!(
             "refresh={}\nview={}\nmisc={}\n",

@@ -192,13 +192,13 @@ impl App {
             return;
         }
         if self.state.plugin_install.as_ref().is_some_and(|st| st.open) && !self.modal_open() {
-            if let Some(a) = action {
-                if matches!(a, Action::PluginInstall(_) | Action::Scrollbar(Scroll::PluginInstallLogs)) {
-                    if self.acts_on_release(&a) {
-                        self.armed = Some(a);
-                    } else {
-                        self.act(a);
-                    }
+            if let Some(a) = action
+                && matches!(a, Action::PluginInstall(_) | Action::Scrollbar(Scroll::PluginInstallLogs))
+            {
+                if self.acts_on_release(&a) {
+                    self.armed = Some(a);
+                } else {
+                    self.act(a);
                 }
             }
             return;

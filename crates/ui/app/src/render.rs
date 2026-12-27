@@ -132,11 +132,13 @@ pub fn diagnose_parity_cli(args: &[String]) -> i32 {
         eprintln!("haze --diagnose-parity: --rate {rate}: outside 8000..384000");
         return 2;
     }
-    let mut opts = session::export::Options::default();
-    opts.hq = hq;
-    opts.formats = [true, false, false, false];
-    opts.wav_depth = 2;
-    opts.tail = session::export::Tail::Cut;
+    let opts = session::export::Options {
+        hq,
+        formats: [true, false, false, false],
+        wav_depth: 2,
+        tail: session::export::Tail::Cut,
+        ..Default::default()
+    };
     let span = bars.map(|b| (0, b.max(1) * 96 * 4));
     match session::parity_diag::diagnose_project_file_in_mode(&path, rate, span, opts, hosted_scan, song) {
         Ok(report) => {

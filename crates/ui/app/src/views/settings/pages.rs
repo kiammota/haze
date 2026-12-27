@@ -609,9 +609,9 @@ pub fn matching_groups(s: &State) -> Vec<(usize, Group)> {
         return page(s.settings.tab, s).into_iter().map(|gr| (s.settings.tab, gr)).collect();
     }
     let mut ranked: Vec<(i32, usize, usize, (usize, Group))> = Vec::new();
-    for tab in 0..TABS.len() {
-        let cat_ctx = format!("{} {}", TABS[tab].0, TABS[tab].1);
-        let cat_score = crate::fuzzy::match_query(&pq, TABS[tab].0, TABS[tab].1).map(|m| m.score);
+    for (tab, &(title, description, _)) in TABS.iter().enumerate() {
+        let cat_ctx = format!("{title} {description}");
+        let cat_score = crate::fuzzy::match_query(&pq, title, description).map(|m| m.score);
         for (gi, mut gr) in page(tab, s).into_iter().enumerate() {
             let group_ctx = format!("{cat_ctx} {}", gr.title);
             let title_score = if gr.title.is_empty() {
@@ -622,7 +622,7 @@ pub fn matching_groups(s: &State) -> Vec<(usize, Group)> {
             let group_match_score = [cat_score, title_score].into_iter().flatten().max();
             if let Some(gs) = group_match_score {
                 if !gr.title.is_empty() && gr.note.is_empty() {
-                    gr.note = TABS[tab].0;
+                    gr.note = title;
                 }
                 let best_row = gr.rows.iter().filter_map(|r| row_fuzzy_score(r, &pq, &group_ctx)).max().unwrap_or(0);
                 ranked.push((gs.max(best_row), tab, gi, (tab, gr)));
@@ -640,7 +640,7 @@ pub fn matching_groups(s: &State) -> Vec<(usize, Group)> {
                     && !gr.rows.is_empty()
                 {
                     if !gr.title.is_empty() && gr.note.is_empty() {
-                        gr.note = TABS[tab].0;
+                        gr.note = title;
                     }
                     ranked.push((best, tab, gi, (tab, gr)));
                 }

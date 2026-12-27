@@ -111,11 +111,8 @@ fn app_ui_play_in_vs_start_export_init_controls_parity_diag() {
     app.state.session.transport.set_export_probe(Some(export_probe.clone()));
 
     // First export via REAL App::start_export BEFORE ever pressing Play (exact workflow when opening a project and exporting!):
-    let mut opts = Options::default();
-    opts.hq = true;
-    opts.formats = [true, false, false, false];
-    opts.wav_depth = 2;
-    opts.tail = Tail::Cut;
+    let opts =
+        Options { hq: true, formats: [true, false, false, false], wav_depth: 2, tail: Tail::Cut, ..Default::default() };
     let job = session::export::Job {
         options: opts,
         folder: dir.clone(),
@@ -257,11 +254,8 @@ fn app_ui_pattern_mode_and_mixer_clip_meters_parity_diag() {
     app.state.session.transport.set_live_probe(Some(live_probe.clone()));
     app.state.session.transport.set_export_probe(Some(export_probe.clone()));
 
-    let mut opts = Options::default();
-    opts.hq = true;
-    opts.formats = [true, false, false, false];
-    opts.wav_depth = 2;
-    opts.tail = Tail::Cut;
+    let opts =
+        Options { hq: true, formats: [true, false, false, false], wav_depth: 2, tail: Tail::Cut, ..Default::default() };
     let job = session::export::Job {
         options: opts,
         folder: dir.clone(),

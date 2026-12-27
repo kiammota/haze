@@ -722,7 +722,7 @@ impl App {
             self.invalidate();
             return;
         };
-        let adopted = crate::data_folder_ui::adopt(&mut self.state, &path);
+        let adopted = crate::data_folder_ui::adopt(&self.state, &path);
         let stored = session::haze_kits::reference(&adopted);
         if let Some(wave) = wave {
             self.state.session.samples.install_wave(&[&path, &adopted, &stored], std::rc::Rc::new(wave));

@@ -8,6 +8,8 @@
 
 use super::*;
 
+// Note rendering needs the current frame, geometry, and selection.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn draw_notes(
     ui: &mut Ui,
     s: &State,

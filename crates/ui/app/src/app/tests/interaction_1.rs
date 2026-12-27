@@ -349,7 +349,7 @@ fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
         let y_lo = (card_y - 60.0).max(0.0) as usize;
         let y_hi = (card_y + 100.0).min(size.1 as f32) as usize;
         let (mut sum_x, mut count) = (0.0f64, 0usize);
-        for (idx, (a, b)) in px.chunks_exact(4).zip(base_px.chunks_exact(4)).enumerate() {
+        for (idx, (a, b)) in px.as_chunks::<4>().0.iter().zip(base_px.as_chunks::<4>().0.iter()).enumerate() {
             let py = idx / w;
             let px_x = idx % w;
             if py >= y_lo && py <= y_hi && px_x >= 220 && a != b {
@@ -391,10 +391,11 @@ fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
             assert!(lag >= -0.05, "{level:?} critically damped follow must not overshoot cursor: {lag}");
             max_tilt = max_tilt.max(tilt);
             max_lag = max_lag.max(lag);
-            if level == crate::anim::Level::Playful && f == 7 {
-                if let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR") {
-                    let _ = c.pixmap.save_png(format!("{dir}/drag_sweep_peak.png"));
-                }
+            if level == crate::anim::Level::Playful
+                && f == 7
+                && let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR")
+            {
+                let _ = c.pixmap.save_png(format!("{dir}/drag_sweep_peak.png"));
             }
         }
         assert!(
@@ -426,10 +427,11 @@ fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
                 assert!(cx >= prev_cx - 0.5, "{level:?} rendered card centroid moves toward cursor: {prev_cx} -> {cx}");
                 prev_cx = cx;
             }
-            if level == crate::anim::Level::Playful && frames == 1 {
-                if let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR") {
-                    let _ = c.pixmap.save_png(format!("{dir}/drag_decel_mid.png"));
-                }
+            if level == crate::anim::Level::Playful
+                && frames == 1
+                && let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR")
+            {
+                let _ = c.pixmap.save_png(format!("{dir}/drag_decel_mid.png"));
             }
             prev_px = c.pixmap.data().to_vec();
             prev_x = curr_x;
@@ -441,10 +443,10 @@ fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
             "{level:?} deceleration changed rendered pixels across multiple frames ({pixel_frames_changed})"
         );
         assert!(app.state.motion.borrow().drag_angle().abs() < 0.002);
-        if level == crate::anim::Level::Playful {
-            if let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR") {
-                let _ = c.pixmap.save_png(format!("{dir}/drag_settled_neutral.png"));
-            }
+        if level == crate::anim::Level::Playful
+            && let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR")
+        {
+            let _ = c.pixmap.save_png(format!("{dir}/drag_settled_neutral.png"));
         }
         app.mouse_up();
         assert!(app.state.browser_drag.is_none());

@@ -67,6 +67,7 @@ pub fn load_opts() -> std::collections::HashSet<&'static str> {
 }
 
 /// `browser.txt` with `key=` set to `v`, its other lines kept.
+#[cfg(test)]
 pub(super) fn with_value(text: &str, key: &str, v: &str) -> String {
     let mut out: String = text
         .lines()

@@ -1624,7 +1624,7 @@ impl Motion {
 
     /// Active release/cancel settle frame for window `win`, requesting partial damage until complete.
     pub fn drag_release_frame(&mut self, win: Option<Win>, screen: (f32, f32)) -> Option<(DragGhost, DragPose)> {
-        let Some(rel) = self.drag_release.as_mut().filter(|r| r.win == win) else { return None };
+        let rel = self.drag_release.as_mut().filter(|r| r.win == win)?;
         let now = anim::now();
         let level = anim::level();
         let dur = level.dur(rel.dur).as_secs_f64();

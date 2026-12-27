@@ -66,7 +66,7 @@ fn unified_settings_search_reset_and_shortcuts() {
     app.key(&Key::Character("f".into()), true, false);
     assert!(app.state.settings.finding);
     for ch in "latency".chars() {
-        app.key(&Key::Character(ch.to_string().into()), false, false);
+        app.key(&Key::Character(ch.to_string()), false, false);
     }
     let groups = crate::views::settings::matching_groups(&app.state);
     assert!(!groups.is_empty(), "cross-category search should match Audio/Plugins settings");
@@ -111,7 +111,7 @@ fn command_palette_search_nav_and_real_plugin_instantiation() {
 
     // Search Settings: Audio and open via Enter.
     for ch in "settings audio".chars() {
-        app.key(&Key::Character(ch.to_string().into()), false, false);
+        app.key(&Key::Character(ch.to_string()), false, false);
     }
     app.key(&Key::Named(NamedKey::Enter), false, false);
     assert!(!app.state.cmd_palette.open);
@@ -124,7 +124,7 @@ fn command_palette_search_nav_and_real_plugin_instantiation() {
     app.key(&Key::Character("P".into()), true, false);
     app.shift = false;
     for ch in "Lemon Trio".chars() {
-        app.key(&Key::Character(ch.to_string().into()), false, false);
+        app.key(&Key::Character(ch.to_string()), false, false);
     }
     app.key(&Key::Named(NamedKey::Enter), false, false);
     assert_eq!(
@@ -141,7 +141,7 @@ fn command_palette_search_nav_and_real_plugin_instantiation() {
     app.key(&Key::Character("P".into()), true, false);
     app.shift = false;
     for ch in "Haze EQ".chars() {
-        app.key(&Key::Character(ch.to_string().into()), false, false);
+        app.key(&Key::Character(ch.to_string()), false, false);
     }
     app.key(&Key::Named(NamedKey::Enter), false, false);
     let slot_after = app
@@ -430,7 +430,7 @@ fn render_modern_ux_visual_audit() {
     app.state.settings.open = false;
     app.open_command_palette();
     for ch in "lemon".chars() {
-        app.key(&Key::Character(ch.to_string().into()), false, false);
+        app.key(&Key::Character(ch.to_string()), false, false);
     }
     frame(&mut app, &mut c, None);
     c.pixmap.save_png(out.join("04_command_palette.png")).unwrap();
