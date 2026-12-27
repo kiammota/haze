@@ -45,8 +45,7 @@ pub(crate) struct RuntimeConfig {
 
 impl RuntimeConfig {
     pub(crate) fn from_env() -> Self {
-        let diagnostics_stderr = std::env::var_os(ENV_DIAGNOSTICS)
-            .is_some_and(|v| !v.is_empty() && v != "0");
+        let diagnostics_stderr = std::env::var_os(ENV_DIAGNOSTICS).is_some_and(|v| !v.is_empty() && v != "0");
         Self { diagnostics_stderr }
     }
 }

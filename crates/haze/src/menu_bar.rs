@@ -146,10 +146,7 @@ fn app_menu(mtm: MainThreadMarker, target: &Target) -> Retained<NSMenu> {
     );
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     let settings = menus::FILE_SETTINGS;
-    own(
-        add(ns_string!("Settings…"), Some(sel!(pick:)), ns_string!(","), cmd),
-        Some((menus::FILE_MENU, settings)),
-    );
+    own(add(ns_string!("Settings…"), Some(sel!(pick:)), ns_string!(","), cmd), Some((menus::FILE_MENU, settings)));
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     let services = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("Services"));
     let item = add(ns_string!("Services"), None, ns_string!(""), cmd);

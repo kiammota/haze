@@ -387,11 +387,7 @@ impl FrameWindow {
     /// Whether the window is logically detached (stays floating above Haze's windows rather than participating
     /// in `State::z`). Under Wayland (`owner == 0`), non-detached plugins auto-stow when another Haze window is raised.
     pub fn detached(&self) -> bool {
-        if self.f.conn.owner.get() == 0 {
-            self.f.user_detached.get()
-        } else {
-            self.f.state.borrow().detached
-        }
+        if self.f.conn.owner.get() == 0 { self.f.user_detached.get() } else { self.f.state.borrow().detached }
     }
 
     /// Docks the window into `owner` (a child, same place on screen) or detaches it (a top-level window transient for
@@ -1466,9 +1462,7 @@ fn keep_above(conn: &Conn) {
             super::hyprland::plain();
         }
     }
-    let want = conn.owner.get() == 0
-        && !modal_open
-        && (MAIN_FOCUSED.with(Cell::get) || conn.frame_active.get());
+    let want = conn.owner.get() == 0 && !modal_open && (MAIN_FOCUSED.with(Cell::get) || conn.frame_active.get());
     if conn.above.replace(want) == want {
         return;
     }
@@ -1577,11 +1571,7 @@ pub fn focus_main() {
 }
 
 /// Installs or removes the synchronous passive click-to-raise grab on a docked frame's editor area.
-fn set_area_grab(
-    c: &RustConnection,
-    area: xproto::Window,
-    grab: bool,
-) -> Result<(), x11rb::errors::ConnectionError> {
+fn set_area_grab(c: &RustConnection, area: xproto::Window, grab: bool) -> Result<(), x11rb::errors::ConnectionError> {
     for b in [xproto::ButtonIndex::M1, xproto::ButtonIndex::M2, xproto::ButtonIndex::M3] {
         if grab {
             c.grab_button(

@@ -180,10 +180,9 @@ impl Runtime {
     pub(crate) fn process_file_transfer(&mut self) -> bool {
         use shell::file_transfer::FileTransferEvent as E;
         let mut any_activity = false;
-        if let (Some(events), Some(window)) = (
-            self.file_transfer.as_mut().map(|transfer| transfer.poll()),
-            self.window.clone(),
-        ) && !events.is_empty()
+        if let (Some(events), Some(window)) =
+            (self.file_transfer.as_mut().map(|transfer| transfer.poll()), self.window.clone())
+            && !events.is_empty()
         {
             any_activity = true;
             let mut changed = false;

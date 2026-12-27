@@ -51,8 +51,7 @@ impl Keyboard {
             self.release_held();
             return;
         }
-        let periodic = has_frames
-            && self.last_probe.get().is_none_or(|t| t.elapsed() >= Duration::from_millis(60));
+        let periodic = has_frames && self.last_probe.get().is_none_or(|t| t.elapsed() >= Duration::from_millis(60));
         if !self.dirty.replace(false) && !periodic {
             return;
         }
@@ -104,7 +103,9 @@ impl Keyboard {
                 continue;
             }
             if pressed {
-                if held.insert(detail) && let Some(key) = key_message(event, true) {
+                if held.insert(detail)
+                    && let Some(key) = key_message(event, true)
+                {
                     fresh_presses.push(detail);
                     events.push(key);
                 }
@@ -185,13 +186,7 @@ pub(super) fn collect(conn: &Conn, event: &Event, keys: &mut Vec<(KeyPressEvent,
 
 fn release_msg(detail: u8) -> Option<KeyMsg> {
     let scancode = u32::from(detail).checked_sub(8)?;
-    Some(KeyMsg {
-        code: crate::winit_keys::scancode(scancode),
-        pressed: false,
-        ctrl: false,
-        alt: false,
-        shift: false,
-    })
+    Some(KeyMsg { code: crate::winit_keys::scancode(scancode), pressed: false, ctrl: false, alt: false, shift: false })
 }
 
 fn key_message(event: KeyPressEvent, pressed: bool) -> Option<KeyMsg> {

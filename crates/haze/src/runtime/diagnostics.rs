@@ -231,14 +231,8 @@ impl FrameLog {
         self.counters.steps += 1;
         let elapsed = now.saturating_duration_since(self.last_report);
         if elapsed >= Duration::from_secs(1) {
-            let (
-                transport_playing,
-                master_signal,
-                meter_or_monitor,
-                loading,
-                external_pending,
-                ui_pending_or_damage,
-            ) = idle_diag;
+            let (transport_playing, master_signal, meter_or_monitor, loading, external_pending, ui_pending_or_damage) =
+                idle_diag;
             let d = self.counters.delta(&self.last_counters);
             let associated = d.window_events.saturating_add(d.device_events).saturating_add(d.user_events);
             let unattributed = d.steps.saturating_sub(associated);

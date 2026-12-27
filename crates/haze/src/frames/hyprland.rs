@@ -306,10 +306,7 @@ impl Drag {
         let num = |v: &serde_json::Value, i: usize| v[i].as_f64().unwrap_or(0.0);
         let (c, at, win_size) = clients
             .iter()
-            .filter(|c| {
-                c["xwayland"].as_bool() == Some(true)
-                    && c["pid"].as_u64() == Some(pid)
-            })
+            .filter(|c| c["xwayland"].as_bool() == Some(true) && c["pid"].as_u64() == Some(pid))
             .map(|c| (c, (num(&c["at"], 0), num(&c["at"], 1)), (num(&c["size"], 0), num(&c["size"], 1))))
             .filter(|(_, at, size)| cx >= at.0 && cy >= at.1 && cx < at.0 + size.0 && cy < at.1 + size.1)
             .min_by_key(|(c, ..)| c["focusHistoryID"].as_i64().unwrap_or(i64::MAX))?;
@@ -382,9 +379,7 @@ fn workspace_spec(ws: &serde_json::Value) -> Option<(i64, String)> {
 }
 
 fn find_main_window(clients: &[serde_json::Value], pid: u64) -> Option<MainWindow> {
-    let main = clients
-        .iter()
-        .find(|c| c["pid"].as_u64() == Some(pid) && c["xwayland"].as_bool() == Some(false))?;
+    let main = clients.iter().find(|c| c["pid"].as_u64() == Some(pid) && c["xwayland"].as_bool() == Some(false))?;
     let (ws_id, ws_spec) = workspace_spec(&main["workspace"])?;
     let at = (main["at"][0].as_f64().unwrap_or(0.0), main["at"][1].as_f64().unwrap_or(0.0));
     let size = (main["size"][0].as_f64().unwrap_or(0.0), main["size"][1].as_f64().unwrap_or(0.0));
@@ -424,8 +419,7 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>, Vec<String>)> {
         .iter()
         .filter(|c| {
             // Only manage Haze's own XWayland frame windows; never hijack worker-owned popup menus or dialogs.
-            c["xwayland"].as_bool() == Some(true)
-                && c["pid"].as_u64() == Some(pid)
+            c["xwayland"].as_bool() == Some(true) && c["pid"].as_u64() == Some(pid)
         })
         .filter_map(|c| {
             let addr = c["address"].as_str()?;
@@ -457,10 +451,7 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>, Vec<String>)> {
         .collect();
     let worker_addrs: Vec<String> = clients
         .iter()
-        .filter(|c| {
-            c["xwayland"].as_bool() == Some(true)
-                && c["pid"].as_u64().is_some_and(|p| is_worker_pid(p, pid))
-        })
+        .filter(|c| c["xwayland"].as_bool() == Some(true) && c["pid"].as_u64().is_some_and(|p| is_worker_pid(p, pid)))
         .filter_map(|c| c["address"].as_str().map(str::to_owned))
         .collect();
     Some((targets, main, worker_addrs))
@@ -503,10 +494,8 @@ fn move_window(address: &str, x: i64, y: i64) {
         _ => {
             if ask(&format!("dispatch movewindowpixel exact {x} {y},address:{address}")).as_deref() == Some("ok") {
                 IPC_DIALECT.store(1, Ordering::Relaxed);
-            } else if ask(&format!(
-                "dispatch hl.dsp.window.move({{ x = {x}, y = {y}, window = 'address:{address}' }})"
-            ))
-            .as_deref()
+            } else if ask(&format!("dispatch hl.dsp.window.move({{ x = {x}, y = {y}, window = 'address:{address}' }})"))
+                .as_deref()
                 == Some("ok")
             {
                 IPC_DIALECT.store(2, Ordering::Relaxed);

@@ -460,15 +460,7 @@ impl Runtime {
 
         if let Some(log) = &mut self.frames {
             let snap = self.gfx.snapshot();
-            log.record_frame(
-                snap,
-                cw,
-                ch,
-                damage.is_none(),
-                matches!(damage, Some(None)),
-                moved.len(),
-                painted,
-            );
+            log.record_frame(snap, cw, ch, damage.is_none(), matches!(damage, Some(None)), moved.len(), painted);
         }
 
         if self.app.want_minimize {

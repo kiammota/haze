@@ -279,14 +279,7 @@ fn osc3_window_redraws() {
             String::new()
         }
     }
-    let hits = lemon_3x_osc::view::paint(
-        &mut c,
-        &theme::design::palette(None),
-        &Mid,
-        &Default::default(),
-        "",
-        true,
-    );
+    let hits = lemon_3x_osc::view::paint(&mut c, &theme::design::palette(None), &Mid, &Default::default(), "", true);
     let t = lemon_3x_osc::view::Target::Knob("o2_coarse".into());
     let r = hits.iter().rev().find(|h| h.t == t).expect("coarse knob").r;
     let (cx, cy) = (
