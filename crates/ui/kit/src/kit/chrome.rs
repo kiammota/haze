@@ -73,7 +73,7 @@ pub fn tooltip(c: &mut Canvas, t: &Palette, at: (f32, f32), name: &str, caption:
 }
 
 /// Unified hover / pressed highlight for title-bar and chrome buttons (minimize, maximize, close,
-/// preset arrows, menu arrow, gear), matching `plus_button`'s crisp accent fill + 1 px rim.
+/// preset arrows, menu arrow, gear). Pressed buttons have a brighter rim than hovered buttons.
 pub fn title_button_back(c: &mut Canvas, t: &Palette, b: Rect, close: bool, hover: bool, down: bool) {
     if !hover && !down {
         return;

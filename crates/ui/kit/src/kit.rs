@@ -82,7 +82,7 @@ mod tests {
     }
 
     /// Every title bar button shows the mouse over it and a press on it (feedback 2026-10-17: the Settings window's
-    /// close button did not change on hover): nothing at rest, a fill on hover, a darker one held down.
+    /// close button did not change on hover): nothing at rest, a fill on hover, a brighter rim held down.
     /// Painted over an opaque title bar, as in a window (the blends assume an opaque canvas).
     #[test]
     fn title_buttons_show_hover_and_press() {
@@ -92,15 +92,19 @@ mod tests {
             let mut c = Canvas::new(20, 20, 1.0).unwrap();
             c.clear(bar);
             title_button_back(&mut c, &t, Rect::new(0.0, 0.0, 20.0, 20.0), close, hover, down);
-            let p = c.pixmap.pixel(10, 10).unwrap();
-            [p.red(), p.green(), p.blue()]
+            let pixel = |x, y| {
+                let p = c.pixmap.pixel(x, y).unwrap();
+                [p.red(), p.green(), p.blue()]
+            };
+            (pixel(10, 10), pixel(10, 1))
         };
         let sum = |p: [u8; 3]| p.iter().map(|&v| i32::from(v)).sum::<i32>();
         for close in [false, true] {
             let (rest, hover, down) = (paint(close, false, false), paint(close, true, false), paint(close, true, true));
-            assert_eq!(rest, [0x20; 3], "nothing at rest");
-            assert_ne!(hover, rest, "a fill on hover (close {close})");
-            assert!(sum(down) < sum(hover), "darker held down (close {close}): {down:?} vs {hover:?}");
+            assert_eq!(rest.0, [0x20; 3], "nothing at rest");
+            assert_ne!(hover.0, rest.0, "a fill on hover (close {close})");
+            assert_ne!(down.0, hover.0, "a distinct pressed fill (close {close})");
+            assert!(sum(down.1) > sum(hover.1), "brighter pressed rim (close {close}): {down:?} vs {hover:?}");
         }
     }
 
