@@ -64,10 +64,7 @@ fn keyboard_colors_are_theme_independent_at_multiple_dpi_scales() {
                     let theme = theme::FlTheme::parse(text);
                     let palette = theme::design::palette(Some(&theme));
                     let image = render(&palette, scale, hand, active);
-                    assert_eq!(
-                        image.pixels, baseline.pixels,
-                        "{name}, {scale}, hand={hand}, active={active}"
-                    );
+                    assert_eq!(image.pixels, baseline.pixels, "{name}, {scale}, hand={hand}, active={active}");
                     assert_eq!(
                         image.rectangles, baseline.rectangles,
                         "GPU primitives: {name}, {scale}, hand={hand}, active={active}"
