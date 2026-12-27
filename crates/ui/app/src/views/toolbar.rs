@@ -265,9 +265,7 @@ mod tests {
         Rect::new(r.x * 2.0, r.y * 2.0, r.w * 2.0, r.h * 2.0)
     }
 
-    /// Toolbars scaling (spec: ui/ui-scaling.md §1), chosen on the settings page: at 200 % on a 100 % window the top band
-    /// is twice as tall at once and its controls twice as big; the browser, the workspace and the windows in it keep
-    /// their places below the band.
+    /// Scaled controls wrap onto additional rows, and the workspace follows the band.
     #[test]
     fn toolbars_scaling_scales_the_top_band() {
         let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -298,21 +296,22 @@ mod tests {
         app.state.settings.open = false;
         app.paint(&mut c, None);
 
-        // The band: 166 px instead of 83, its controls doubled; the rest keeps its place under it.
-        assert_eq!((crate::views::band_h(&app.state), app.state.work_rect().y), (166.0, 166.0));
-        assert_eq!(hit(&app, &Action::Clock), twice(clock));
+        let band = crate::views::band_h(&app.state);
+        assert_eq!((crate::views::band_rows(&app.state), band, app.state.work_rect().y), (4, 330.0, 330.0));
+        let scaled_clock = hit(&app, &Action::Clock);
+        assert_eq!((scaled_clock.w, scaled_clock.h), (twice(clock).w, twice(clock).h));
         let drag = app.hits.iter().find(|h| h.action == Action::DragWindow).map(|h| h.rect);
-        assert_eq!(drag, Some(Rect::new(0.0, 0.0, 1920.0, 162.0)));
-        assert_eq!(hit(&app, &Action::BrowserTab(1)), Rect { y: tab.y + 83.0, ..tab });
-        assert_eq!(app.state.win_rect(Win::Playlist).y, 166.0, "docked under the band");
+        assert_eq!(drag, Some(Rect::new(0.0, 0.0, 1920.0, band - 4.0)));
+        assert_eq!(hit(&app, &Action::BrowserTab(1)), Rect { y: tab.y + band - 83.0, ..tab });
+        assert_eq!(app.state.win_rect(Win::Playlist).y, band, "docked under the band");
         // A floating window keeps its distance to the band when the band shrinks back.
         app.state.wins[0].maxed = false;
-        app.state.wins[0].rect = Rect::new(400.0, 300.0, 900.0, 500.0);
+        app.state.wins[0].rect = Rect::new(400.0, band + 200.0, 900.0, 500.0);
         app.state.raise(Win::Playlist);
         app.paint(&mut c, None);
         assert_eq!(app.pref_choose(&TOOLBARS_SCALING, 0).as_deref(), Some("Toolbars scaling: Main"));
         app.paint(&mut c, None);
-        assert_eq!((crate::views::band_h(&app.state), app.state.win_rect(Win::Playlist).y), (83.0, 217.0));
+        assert_eq!((crate::views::band_h(&app.state), app.state.win_rect(Win::Playlist).y), (83.0, 283.0));
         assert_eq!(hit(&app, &Action::Clock), clock);
     }
 
@@ -342,18 +341,14 @@ mod tests {
         assert_eq!(app.state.menu_open, Some(0));
         let save = hit(&app, &crate::views::menus::pick(0, crate::views::menus::FILE_SAVE));
         app.state.menu_open = None;
-        // Under its title, which moved: at Main the same menu opens 78 px higher (the bottom row ends at 78, not 156)
-        // and 4 px further left (its left edge, 4 px, doubled); same rows, same width.
+        // The menu follows its title when the toolbar wraps, while its own scale stays unchanged.
         set_choice(&TOOLBARS_SCALING, 0);
         app.paint(&mut c, None);
         let main = hit(&app, &Action::Menu(0));
         click(&mut app, &mut c, main.cx(), main.cy());
         let save0 = hit(&app, &crate::views::menus::pick(0, crate::views::menus::FILE_SAVE));
-        assert_eq!(
-            (save.h, save0.h, save.w, save.x - save0.x, save.y - save0.y),
-            (19.0, 19.0, save0.w, 4.0, 78.0),
-            "{save:?} {save0:?}"
-        );
+        assert_eq!((save.h, save0.h, save.w), (19.0, 19.0, save0.w));
+        assert!(save.y >= file.bottom() && save0.y >= main.bottom() && save.y > save0.y);
         app.state.menu_open = None;
         set_choice(&TOOLBARS_SCALING, 5);
         app.paint(&mut c, None);
@@ -380,8 +375,7 @@ mod tests {
         set_choice(&TOOLBARS_SCALING, 0);
     }
 
-    /// Panels that don't fit are left out from the right; the ▶ arrow at the band's right end says why when hovered and
-    /// does nothing when clicked (spec: ui/ui-scaling.md §1). Everything fits at Main on 1920 px.
+    /// Panels wrap on narrow bands. The overflow indicator appears when a panel itself cannot fit.
     #[test]
     fn panels_that_do_not_fit_leave_an_arrow() {
         assert_eq!((room(FULL_W, FULL_W), room(FULL_W - 1.0, FULL_W)), (f32::INFINITY, FULL_W - 1.0 - MORE_W));
@@ -400,7 +394,7 @@ mod tests {
                     (app.state.screen.0 / k - caption_w - MORE_W).max(0.0),
                     0.0,
                     MORE_W,
-                    app.state.bar.layout.height(),
+                    crate::toolbar::responsive_height(crate::views::band_rows(&app.state)),
                 ),
                 k,
             )
@@ -414,15 +408,23 @@ mod tests {
         // No news panel: Haze has no online service.
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("News")));
 
-        // 200 %: 960 band px. Row 1 ends after the time display, row 2 after the snap combo.
+        // At 200 %, panels wrap and remain accessible.
         set_choice(&TOOLBARS_SCALING, 5);
         app.invalidate();
         app.paint(&mut c, None);
+        assert_eq!(more(&app), None);
+        assert!(has(&app, &Action::Clock) && has(&app, &Action::GlobalSnap));
+        assert!(has(&app, &Action::Monitor) && has(&app, &Action::CpuPanel) && has(&app, &Action::PatternPrev));
+        assert!(app.hits.iter().any(|h| h.hint == "Project info (F11)"));
+
+        // Editing retains the original panel positions, so a narrow band can overflow.
+        app.state.bar.editing = true;
+        app.state.toolbar.hidden = false;
+        let mut narrow = Canvas::new(1002, 800, 1.0).expect("create test canvas");
+        app.invalidate();
+        app.paint(&mut narrow, None);
         let (r, action) = more(&app).expect("the arrow");
         assert_eq!((r, action), (expected_more(&app), Action::Swallow));
-        assert!(has(&app, &Action::Clock) && has(&app, &Action::GlobalSnap));
-        assert!(!has(&app, &Action::Monitor) && !has(&app, &Action::CpuPanel) && !has(&app, &Action::PatternPrev));
-        assert!(!app.hits.iter().any(|h| h.hint == "Project info (F11)"));
         app.mouse_move(r.cx(), r.cy());
         assert_eq!(app.hint, MORE_HINT);
         let before = (app.state.message.clone(), app.state.menu_open, app.state.settings.open);
@@ -434,14 +436,13 @@ mod tests {
             "a click does nothing"
         );
 
-        // Main on a narrower window: the same rule (the CPU panel fits, the last buttons don't).
+        // Main on a narrower window wraps the panels as well.
+        app.state.bar.editing = false;
         set_choice(&TOOLBARS_SCALING, 0);
-        let mut narrow = Canvas::new(1002, 800, 1.0).expect("create test canvas");
         app.invalidate();
         app.paint(&mut narrow, None);
-        let (r, _) = more(&app).expect("the arrow");
-        assert_eq!(r, expected_more(&app));
+        assert_eq!(more(&app), None);
         assert!(has(&app, &Action::CpuPanel) && has(&app, &Action::PatternPrev));
-        assert!(!app.hits.iter().any(|h| h.hint == "Project info (F11)"));
+        assert!(app.hits.iter().any(|h| h.hint == "Project info (F11)"));
     }
 }
