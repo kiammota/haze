@@ -9,6 +9,7 @@
 // `locked::Locked::get_mut` or `write_if` here fails to build. Tests set their projects up directly.
 #![cfg_attr(not(test), deny(deprecated))]
 
+pub mod activity;
 pub mod anim;
 pub mod editor_settings;
 pub mod app;

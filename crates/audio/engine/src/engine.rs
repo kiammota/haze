@@ -105,6 +105,8 @@ pub struct Engine {
     instrument_playlist_tracks: Vec<Option<u16>>,
     wave_frame: Option<u64>,
     playlist_peaks: Vec<f32>,
+    /// Per-channel output peaks for the current render tick, before mixer effects.
+    channel_peaks: Vec<f32>,
     rate: u32,
     /// Maximum tick size at the project's lowest possible playback tempo, including half speed and nudge.
     max_frames: usize,
@@ -1173,6 +1175,7 @@ impl Engine {
     /// renders its channel (`instrument_job`) and, with `voices`, the sampler voices render into their tracks' inputs,
     /// on the pool while the generator switch is on. What the instruments put out waits for `instruments_out`.
     fn render_generators(&mut self, n: usize, song: &TransportInfo, voices: bool) {
+        self.channel_peaks.fill(0.0);
         let (tick, live, offs) = (self.tick, &mut self.inst_live, &mut self.inst_offs);
         self.inst_later.retain(|&(from, ch, key, vel, end)| {
             let due = from <= tick;
@@ -1300,6 +1303,7 @@ impl Engine {
             until: &mut self.busy_until,
             voices: voices.then_some((&mut self.voices, self.sinc_w)),
             bus: &mut self.bus,
+            channel_peaks: &mut self.channel_peaks,
         };
         self.multicore.generators(&cx, parts);
         if voices {
@@ -1315,6 +1319,11 @@ impl Engine {
     /// Peaks of rendered Playlist audio-clip voices, before mixer effects, for the last tick.
     pub fn playlist_peaks(&self) -> &[f32] {
         &self.playlist_peaks
+    }
+
+    /// Peaks before mixer effects, indexed by channel position. Sample channels report the largest voice peak.
+    pub fn channel_peaks(&self) -> &[f32] {
+        &self.channel_peaks
     }
 
     /// The instruments' outputs of the tick join their channels' inserts, in channel order; an instrument that missed
@@ -1340,6 +1349,10 @@ impl Engine {
             }
             // A sample that is still playing must not be cut off by the idle tail.
             active |= o.active;
+            let output_peak = o.buf.iter().fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+            if let Some(peak) = self.channel_peaks.get_mut(c) {
+                *peak = peak.max(output_peak);
+            }
             if let Some(peak) = self
                 .instrument_playlist_tracks
                 .get(c)
@@ -1347,9 +1360,7 @@ impl Engine {
                 .flatten()
                 .and_then(|track| self.playlist_peaks.get_mut(usize::from(track)))
             {
-                for &sample in &o.buf {
-                    *peak = peak.max(sample.abs());
-                }
+                *peak = peak.max(output_peak);
             }
             for (x, s) in self.bus[self.channels[c].insert].iter_mut().zip(&o.buf) {
                 *x += *s;

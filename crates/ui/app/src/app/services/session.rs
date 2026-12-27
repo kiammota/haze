@@ -39,6 +39,7 @@ impl App {
         s.events_back = None;
         s.piano.reset();
         s.playlist.reset();
+        s.rack_activity = Default::default();
     }
 
     /// Another project replaces this one (New, a MIDI file opened as a project; opening goes through

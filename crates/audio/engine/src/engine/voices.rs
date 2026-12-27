@@ -278,7 +278,7 @@ pub(super) fn render_voice_into(
             v.pos = pos;
             v.gain = (gl, gr);
             // Keep the final non-silent tick available to the Playlist meter.
-            return v.activity_peak > 0.0;
+            return v.playlist_track.is_some() && v.activity_peak > 0.0;
         }
         let t_s = v.age as f64 * ch.frame_s;
         if v.release.is_none()
@@ -296,7 +296,7 @@ pub(super) fn render_voice_into(
                     v.pos = pos;
                     v.gain = (gl, gr);
                     v.ramp_left = left;
-                    return v.activity_peak > 0.0;
+                    return v.playlist_track.is_some() && v.activity_peak > 0.0;
                 }
             },
         };
@@ -350,15 +350,13 @@ pub(super) fn render_voice_into(
         }
         let (l, r) = (l * gl * fade * env_gain * shape, r * gr * fade * env_gain * shape);
         output.add(f, l, r);
-        if v.playlist_track.is_some() {
-            v.activity_peak = v.activity_peak.max(l.abs()).max(r.abs());
-        }
+        v.activity_peak = v.activity_peak.max(l.abs()).max(r.abs());
         pos += step;
     }
     v.pos = pos;
     v.gain = (gl, gr);
     v.ramp_left = left;
-    !cut_here && (pos < n as f64 || v.activity_peak > 0.0)
+    !cut_here && (pos < n as f64 || (v.playlist_track.is_some() && v.activity_peak > 0.0))
 }
 
 fn sinc(x: f64) -> f64 {

@@ -130,6 +130,8 @@ pub struct Shared {
     wave_bins: Mutex<WaveQueue>,
     /// Audio-clip peaks accumulated by the playback feeder for Playlist indicators.
     playlist_peaks: Mutex<Vec<f32>>,
+    /// Channel output peaks queued on the device clock for the Channel Rack.
+    channel_peaks: Mutex<ChannelPeaks>,
     /// Peak delivered by the preview stream since the browser last read it (f32 bits).
     preview_peak: AtomicU32,
     state: AtomicU8,
@@ -442,6 +444,44 @@ struct TrackPeaks {
 
 /// Ticks of peaks `TrackPeaks` keeps waiting (some seconds of the fastest ticks); older ones are read at once.
 const PEAK_TICKS: usize = 4096;
+
+/// Per-channel peaks, released as the device reaches each rendered tick.
+#[derive(Default)]
+struct ChannelPeaks {
+    now: Vec<f32>,
+    ticks: std::collections::VecDeque<(u64, Vec<f32>)>,
+    spare: Vec<Vec<f32>>,
+}
+
+impl ChannelPeaks {
+    fn tick(&mut self, frame: u64, peaks: &[f32]) {
+        let mut values = self.spare.pop().unwrap_or_default();
+        values.clear();
+        values.extend_from_slice(peaks);
+        self.ticks.push_back((frame, values));
+        while self.ticks.len() > PEAK_TICKS {
+            self.release();
+        }
+    }
+
+    fn release(&mut self) {
+        let Some((_, values)) = self.ticks.pop_front() else { return };
+        self.now.resize(self.now.len().max(values.len()), 0.0);
+        for (peak, value) in self.now.iter_mut().zip(&values) {
+            *peak = peak.max(*value);
+        }
+        self.spare.push(values);
+    }
+
+    fn take(&mut self, heard: Option<u64>) -> Vec<f32> {
+        while self.ticks.front().is_some_and(|(frame, _)| heard.is_none_or(|h| *frame <= h)) {
+            self.release();
+        }
+        let values = self.now.clone();
+        self.now.fill(0.0);
+        values
+    }
+}
 
 impl TrackPeaks {
     /// The peaks the playback's tick at output frame `frame` left in `e`.
@@ -845,6 +885,11 @@ impl Transport {
         let out = peaks.clone();
         peaks.fill(0.0);
         out
+    }
+    /// Read and clear the Channel Rack's peaks without blocking the audio feeder.
+    pub fn take_channel_peaks(&self) -> Vec<f32> {
+        let heard = self.paced().map(|p| p.played(Instant::now()));
+        self.shared.channel_peaks.try_lock().map(|mut peaks| peaks.take(heard)).unwrap_or_default()
     }
     /// Peak actually sent by the preview stream since the previous read.
     pub fn take_preview_peak(&self) -> f32 {

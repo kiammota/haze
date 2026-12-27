@@ -724,12 +724,12 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             s.playlist.jump_quantize = q;
             None
         }
-        Cmd::TrackMeterMode(mode) => {
-            s.playlist.meter_mode = mode;
+        Cmd::ActivityMode(mode) => {
+            s.activity_mode = mode;
             crate::editor_settings::remember_meter(mode);
             Some(match mode {
-                TrackMeterMode::PeakMeter => "Track meter: Peak meter".to_string(),
-                TrackMeterMode::ActivityLight => "Track meter: Activity light".to_string(),
+                crate::activity::ActivityMode::PeakMeter => "Activity indicators: Peak meter".to_string(),
+                crate::activity::ActivityMode::ActivityLight => "Activity indicators: Activity light".to_string(),
             })
         }
         Cmd::PerfClipProgress | Cmd::PerfTrackProgress | Cmd::PerfPlusScene | Cmd::PerfVelocitySubclips => {

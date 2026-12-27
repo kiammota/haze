@@ -1831,10 +1831,12 @@ fn playlist_pattern_activity_follows_its_track() {
     assert!(e.playlist_peaks()[2] > 0.0, "{:?}", e.playlist_peaks());
     assert_eq!(e.playlist_peaks()[0], 0.0);
     assert_eq!(e.playlist_peaks()[1], 0.0);
+    assert!(e.channel_peaks()[0] > 0.0, "sample channel: {:?}", e.channel_peaks());
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     e.set_instrument(0, Arc::new(Mutex::new(Probe { log: Vec::new(), held: Vec::new(), at: 0 })));
     e.render_ticks(15, &mut Vec::new());
     assert!(e.playlist_peaks()[2] > 0.0, "hosted instrument: {:?}", e.playlist_peaks());
+    assert!(e.channel_peaks()[0] > 0.0, "hosted channel: {:?}", e.channel_peaks());
     let _ = std::fs::remove_file(wav);
 }
 
@@ -1879,11 +1881,13 @@ fn playlist_activity_measures_rendered_clip_gain() {
     let mut out = Vec::new();
     e.render_ticks(30, &mut out);
     assert!((e.playlist_peaks()[0] - 0.5).abs() < 1e-4, "{:?}", e.playlist_peaks());
+    assert!((e.channel_peaks()[0] - 0.5).abs() < 1e-4, "{:?}", e.channel_peaks());
     assert!((out.iter().copied().map(f32::abs).fold(0.0, f32::max) - 0.5).abs() < 1e-4);
     p.arrangements[0].clips[0].set_gain(0.25);
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     e.render_ticks(30, &mut Vec::new());
     assert!((e.playlist_peaks()[0] - 0.125).abs() < 1e-4, "{:?}", e.playlist_peaks());
+    assert!((e.channel_peaks()[0] - 0.125).abs() < 1e-4, "{:?}", e.channel_peaks());
     let _ = std::fs::remove_file(&wav);
 }
 

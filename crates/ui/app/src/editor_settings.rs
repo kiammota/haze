@@ -7,13 +7,13 @@
 use crate::app::{App, State};
 use crate::mixer::{MCmd, view_opts};
 use crate::piano::tools::NCmd;
-use crate::playlist::{Cmd, Mark, PItem, Popup, TrackMeterMode};
+use crate::activity::ActivityMode;
+use crate::playlist::{Cmd, Mark, PItem, Popup};
 
-pub const PLAYLIST: &str = "Arranger / Playlist";
 pub const PIANO: &str = "Piano Roll";
 pub const MIXER: &str = "Mixer";
 pub const SAMPLES: &str = "Sample appearance";
-pub const METERS: &str = "Track meters";
+pub const METERS: &str = "Activity indicators";
 pub const JUMPS: &str = "Quantize song jumps";
 pub const GHOSTS: &str = "Ghost channels";
 pub const HIGHLIGHTS: &str = "Note grid highlights";
@@ -41,7 +41,7 @@ fn piano_pref(label: &str) -> Option<(&'static str, bool)> {
 }
 
 /// Restore application-wide editor preferences when the application starts.
-pub fn restore(piano: &mut crate::piano::PianoState, playlist: &mut crate::playlist::PlaylistState) {
+pub fn restore(piano: &mut crate::piano::PianoState) {
     let read = |label| {
         let (key, default) = piano_pref(label).expect("piano preference");
         crate::settings_file::flag(key, default)
@@ -51,11 +51,6 @@ pub fn restore(piano: &mut crate::piano::PianoState, playlist: &mut crate::playl
     piano.chord_name = read(CHORD);
     piano.all_key_labels = read(LABELS);
     piano.allow_left_resize = read(RESIZE);
-    playlist.meter_mode = if crate::settings_file::flag("playlist_activity_light", false) {
-        TrackMeterMode::ActivityLight
-    } else {
-        TrackMeterMode::PeakMeter
-    };
 }
 
 pub fn remember_piano(label: &str, on: bool) {
@@ -64,8 +59,17 @@ pub fn remember_piano(label: &str, on: bool) {
     }
 }
 
-pub fn remember_meter(mode: TrackMeterMode) {
-    crate::settings_file::set_flag("playlist_activity_light", mode == TrackMeterMode::ActivityLight);
+/// The shared display style, retaining the existing Playlist preference.
+pub fn activity_mode() -> ActivityMode {
+    if crate::settings_file::flag("playlist_activity_light", false) {
+        ActivityMode::ActivityLight
+    } else {
+        ActivityMode::PeakMeter
+    }
+}
+
+pub fn remember_meter(mode: ActivityMode) {
+    crate::settings_file::set_flag("playlist_activity_light", mode == ActivityMode::ActivityLight);
 }
 
 pub fn is_check(label: &str) -> bool {
@@ -143,10 +147,10 @@ pub fn is_combo(label: &str) -> bool {
 pub fn combo_menu(app: &mut App, label: &str, x: f32, y: f32) {
     let s = &app.state;
     let items = match label {
-        METERS => [("Peak meter", TrackMeterMode::PeakMeter), ("Activity light", TrackMeterMode::ActivityLight)]
+        METERS => [("Peak meter", ActivityMode::PeakMeter), ("Activity light", ActivityMode::ActivityLight)]
             .into_iter()
             .map(|(name, mode)| {
-                PItem::new(name, Cmd::TrackMeterMode(mode)).mark(Mark::Radio(s.playlist.meter_mode == mode))
+                PItem::new(name, Cmd::ActivityMode(mode)).mark(Mark::Radio(s.activity_mode == mode))
             })
             .collect(),
         JUMPS => crate::playlist::jump_items(s),
@@ -173,7 +177,7 @@ pub fn reset_global_appearance(app: &mut App) {
             toggle(app, label);
         }
     }
-    crate::playlist::run(app, Cmd::TrackMeterMode(TrackMeterMode::PeakMeter));
+    crate::playlist::run(app, Cmd::ActivityMode(ActivityMode::PeakMeter));
     for pref in [view_opts::NAMES_TOP, view_opts::CABLES, view_opts::COMPACT, view_opts::LINES] {
         crate::prefs::set_check(&pref, pref.default);
     }
@@ -191,10 +195,11 @@ mod tests {
         let cases = [
             (
                 crate::playlist::options_menu(&app.state, 0.0, 0.0),
-                "Playlist appearance…",
+                "Activity indicators…",
                 settings::APPEARANCE,
-                PLAYLIST,
+                METERS,
             ),
+            (crate::rack::options_menu(&app.state, 0.0, 0.0), "Activity indicators…", settings::APPEARANCE, METERS),
             (crate::playlist::options_menu(&app.state, 0.0, 0.0), "Sample appearance…", settings::APPEARANCE, SAMPLES),
             (
                 crate::playlist::options_menu(&app.state, 0.0, 0.0),
@@ -284,11 +289,11 @@ mod tests {
         let popup = app.state.playlist.popup.take().unwrap();
         let light = popup.items.iter().find(|item| item.label == "Activity light").unwrap();
         crate::playlist::run(&mut app, light.cmd.clone());
-        assert_eq!(app.state.playlist.meter_mode, TrackMeterMode::ActivityLight);
+        assert_eq!(app.state.activity_mode, ActivityMode::ActivityLight);
         assert!(crate::settings_file::flag("playlist_activity_light", false));
         app.settings_act(SAct::Check(GHOSTS));
         let reopened = App::new(None);
-        assert_eq!(reopened.state.playlist.meter_mode, TrackMeterMode::ActivityLight);
+        assert_eq!(reopened.state.activity_mode, ActivityMode::ActivityLight);
         assert_eq!(reopened.state.piano.ghosts, app.state.piano.ghosts);
 
         app.settings_act(SAct::Combo(crate::prefs::COLORFUL_WAVEFORMS.label, 0.0, 0.0));

@@ -1423,6 +1423,17 @@ fn track_peaks_wait_to_be_heard() {
     assert_eq!(t.spare.len(), 3, "their vectors are used again");
 }
 
+#[test]
+fn channel_peaks_wait_for_the_device_and_keep_each_channel_separate() {
+    let mut peaks = ChannelPeaks::default();
+    peaks.tick(0, &[0.25, 0.0]);
+    peaks.tick(1000, &[0.1, 0.75]);
+    assert_eq!(peaks.take(Some(500)), vec![0.25, 0.0]);
+    assert_eq!(peaks.take(Some(900)), vec![0.0, 0.0]);
+    assert_eq!(peaks.take(Some(1000)), vec![0.1, 0.75]);
+    assert_eq!(peaks.spare.len(), 2);
+}
+
 /// Linux shared mode on a sound server that takes long blocks (a tenth of a second and more at a 4096-frame
 /// buffer): the position and the meter move every UI frame, not once a block (issue #160). Needs a sound server.
 #[cfg(target_os = "linux")]

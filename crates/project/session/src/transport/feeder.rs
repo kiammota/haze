@@ -182,6 +182,9 @@ impl Feeder {
                     }
                     // The playback's meters wait for the device to play this tick.
                     if self.meters && self.ctl.report.load(Ordering::Relaxed) {
+                        if let Ok(mut peaks) = self.shared.channel_peaks.try_lock() {
+                            peaks.tick(at, e.channel_peaks());
+                        }
                         if let Ok(mut peaks) = self.shared.playlist_peaks.try_lock() {
                             let current = e.playlist_peaks();
                             if peaks.len() != current.len() {

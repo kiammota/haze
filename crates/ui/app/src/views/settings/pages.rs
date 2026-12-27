@@ -363,11 +363,12 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     Ppi,
                 ]),
                 gf(crate::editor_settings::SAMPLES, false, sample_appearance_rows()),
-                gf(crate::editor_settings::PLAYLIST, false, vec![
-                    combo(match s.playlist.meter_mode {
-                        crate::playlist::TrackMeterMode::PeakMeter => "Peak meter",
-                        crate::playlist::TrackMeterMode::ActivityLight => "Activity light",
+                gf(crate::editor_settings::METERS, false, vec![
+                    combo(match s.activity_mode {
+                        crate::activity::ActivityMode::PeakMeter => "Peak meter",
+                        crate::activity::ActivityMode::ActivityLight => "Activity light",
                     }, 150.0, crate::editor_settings::METERS),
+                    txt("Controls the activity display in both the Channel Rack and Playlist."),
                 ]),
                 gf(crate::editor_settings::PIANO, false, vec![
                     Check(crate::editor_settings::GHOSTS, s.piano.ghosts),

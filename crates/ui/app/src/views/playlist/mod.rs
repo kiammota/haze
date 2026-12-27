@@ -375,8 +375,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     ui.part(Seg::PlHeaders, heads, |ui| {
         ui.c.push_clip(heads);
         for &row in &visible {
-            let level = s.playlist.lights.get(usize::from(row)).copied().unwrap_or(0.0);
-            let peak = s.playlist.light_peaks.get(usize::from(row)).copied().unwrap_or(0.0);
+            let (level, peak) = s.playlist.activity.get(usize::from(row));
             header(ui, s, &g, row, heads, audio_tracks.contains(&row), level, peak);
         }
         // Performance track progress (spec: ui/performance-mode.md §3): a bar along the bottom of a launched track's header.
@@ -413,5 +412,7 @@ pub use self::picker::{active_picker_sources, pick_items};
 use self::ruler::*;
 pub use self::ruler::marker_label;
 use self::clips::*;
+#[cfg(test)]
+use crate::views::activity_meter::paint_activity;
 use self::headers::*;
 pub use self::overlays::{paint_overlays, MenuFx, menu_panel, menu_highlight};

@@ -26,6 +26,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     width.push(PItem::sep());
     width.push(it("Size to fit", RCmd::SizeToFit));
     let items = vec![
+        PItem::new("Activity indicators…", Cmd::SettingsGroup(crate::views::settings::APPEARANCE, crate::editor_settings::METERS)),
         PItem::sub("Add one", add_one_items(s)),
         PItem::not_yet("Loop starter").mark(Mark::Check(false)),
         it("Remove unused audio clips", RCmd::Purge),

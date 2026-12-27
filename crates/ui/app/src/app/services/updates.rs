@@ -4,13 +4,18 @@ impl App {
     /// `playback_damage` for a given state (tests and the paint benchmark play without a device).
     pub fn show_playback(&mut self, now: Shown) {
         let old = std::mem::replace(&mut self.shown, now.clone());
-        if (now.playing && !now.paused && now.song) || self.state.playlist.lights_fading() {
+        let channel_peaks = self.state.session.transport.take_channel_peaks();
+        let channel_peaks = if now.playing && !now.paused { &channel_peaks[..] } else { &[] };
+        if self.state.rack_activity.update(channel_peaks, crate::anim::now()) {
+            self.damage_live(Live::ChannelMeter);
+        }
+        if (now.playing && !now.paused && now.song) || self.state.playlist.activity.fading() {
             let peaks = if now.playing && !now.paused && now.song {
                 self.state.session.transport.take_playlist_peaks()
             } else {
                 Vec::new()
             };
-            if self.state.playlist.update_lights(&peaks, crate::anim::now())
+            if self.state.playlist.activity.update(&peaks, crate::anim::now())
                 && let Some(grid) = self.pl_grid
             {
                 self.damage_rect(views::playlist::scroll_parts(&self.state, grid).heads);

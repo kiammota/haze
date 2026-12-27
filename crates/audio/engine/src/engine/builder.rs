@@ -532,6 +532,7 @@ impl Engine {
             instrument_playlist_tracks: vec![None; project.channels.len()],
             wave_frame: None,
             playlist_peaks: vec![0.0; project.arrangement().map_or(0, |a| a.tracks.len())],
+            channel_peaks: vec![0.0; project.channels.len()],
             main_gain,
             main_glide: dsp::glide::Glide::new(main_gain),
             exporting: false,

@@ -55,12 +55,12 @@ pub fn track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         PItem::sub("Transparency", transparency),
         PItem::sub("Track mode", crate::track_links_ui::mode_items(s, t, |m| Cmd::TrackMode(t, m))),
         PItem::sub(
-            "Track meter",
+            "Activity indicators (global)",
             vec![
-                PItem::new("Peak meter", Cmd::TrackMeterMode(TrackMeterMode::PeakMeter))
-                    .mark(Mark::Radio(s.playlist.meter_mode == TrackMeterMode::PeakMeter)),
-                PItem::new("Activity light", Cmd::TrackMeterMode(TrackMeterMode::ActivityLight))
-                    .mark(Mark::Radio(s.playlist.meter_mode == TrackMeterMode::ActivityLight)),
+                PItem::new("Peak meter", Cmd::ActivityMode(crate::activity::ActivityMode::PeakMeter))
+                    .mark(Mark::Radio(s.activity_mode == crate::activity::ActivityMode::PeakMeter)),
+                PItem::new("Activity light", Cmd::ActivityMode(crate::activity::ActivityMode::ActivityLight))
+                    .mark(Mark::Radio(s.activity_mode == crate::activity::ActivityMode::ActivityLight)),
             ],
         ),
         PItem::sep(),

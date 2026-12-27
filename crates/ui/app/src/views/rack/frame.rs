@@ -175,11 +175,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         let slot = Rect::span(x + c.slot_x, x + c.slot_x + 6.0, ry + 2.0, ry + 24.0);
         let sel_hit = Rect::span(x + c.slot_x - 4.0, x + c.slot_x + 10.0, ry, ry + 26.0);
         ui.hit(sel_hit, Action::RackSelect(i), "Select (Up/Down)");
-        ui.live(Live::Sounding, slot);
-        let sounding = f.playing && !f.paused && f.sounding.iter().any(|&(n, _)| n == ch.index) && ch.enabled;
-        ui.c.fill_rect(slot, ui.t.s(0x1f2224));
-        let slot_fill = if sounding { ui.t.tx(0xd8dcde) } else { ui.t.s(0x2b2d2f) };
-        ui.c.fill_rect(slot.inset(1.0), slot_fill);
+        ui.live(Live::ChannelMeter, slot);
+        let (level, peak) = s.rack_activity.get(i);
+        crate::views::activity_meter::paint(ui.c, t, slot, s.activity_mode, level, peak, t.rack_inset);
         if selected {
             let fr = Rect::span(x + c.slot_x - 1.0, x + c.slot_x + 7.0, ry, ry + 26.0);
             ui.c.fill_rect(Rect::new(fr.x, fr.y, fr.w, 2.0), t.accent);

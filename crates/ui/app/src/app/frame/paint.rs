@@ -212,8 +212,10 @@ impl App {
 pub enum Live {
     /// The song position display.
     Clock,
-    /// Lights for the notes sounding now (rack select slots, piano-roll keys).
+    /// Piano-roll keys for the notes sounding now.
     Sounding,
+    /// Channel Rack activity indicators.
+    ChannelMeter,
     /// Mixer peak meters.
     Meter,
 }

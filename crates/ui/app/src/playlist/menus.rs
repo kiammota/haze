@@ -87,7 +87,7 @@ pub fn value_text(s: &State, ch: u16, v: f64) -> String {
 /// The Playlist options menu contains actions for the current selection and tracks.
 pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     use crate::views::settings::{APPEARANCE, SESSION};
-    use crate::editor_settings::{PLAYLIST, SAMPLES};
+    use crate::editor_settings::{METERS, SAMPLES};
     let items = vec![
         PItem::head("Clips & Selection"),
         PItem::new("Consolidate selection", Cmd::Consolidate).key("Ctrl+Alt+C"),
@@ -113,7 +113,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::sub("Time markers", time_marker_items(s)),
         PItem::sep(),
         PItem::new("Sample appearance…", Cmd::SettingsGroup(APPEARANCE, SAMPLES)),
-        PItem::new("Playlist appearance…", Cmd::SettingsGroup(APPEARANCE, PLAYLIST)),
+        PItem::new("Activity indicators…", Cmd::SettingsGroup(APPEARANCE, METERS)),
         PItem::new("Session settings…", Cmd::SettingsGroup(SESSION, "Arranger / Playlist (Session)")),
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
