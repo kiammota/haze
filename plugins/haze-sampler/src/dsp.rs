@@ -1308,7 +1308,8 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
     let (ls, le) = voice_lp(v, cx);
     let n = resample::half_width(ratio) as f64;
     let first = if v.looped { ls } else { 0.0 };
-    let end = le.unwrap_or_else(|| v.end.unwrap_or(src.frames() as f64));
+    let sample_end = src.frames() as f64;
+    let end = le.unwrap_or_else(|| v.end.unwrap_or(sample_end).min(sample_end));
     let near = v.pos.round_ties_even() < first + n + 2.0 || v.pos + ratio * f64::from(len) >= end - n - 3.0;
     // The fades are worked on from the tick at whose end the position is at or past the end frame (spec:
     // audio/declick.md "When the opening applies").
@@ -1346,7 +1347,8 @@ fn render_voice(
     // A trimmed audio clip ends at its end frame. Without bleeding the frames past it read the last kept frame, as at
     // the end of the sample; with it the voice plays on into the sample under the closing (spec: audio/audio-clips.md
     // "What a clip plays", audio/declick.md "When the closing starts").
-    let end = v.end.unwrap_or(n);
+    // A replacement sample may be shorter than the one on which the clip was started.
+    let end = v.end.unwrap_or(n).min(n);
     let kept = if cx.dc.bleed { src.frames() } else { (end as usize).max(1) };
     let (ls, le) = voice_lp(v, cx);
     let stretching = rt.as_ref().is_some_and(|x| x.started);
@@ -1396,7 +1398,7 @@ fn render_voice(
             // A ratio of exactly 1 from a whole position hands the frames on unchanged (spec: audio/sampler.md "The
             // copy").
             (_, Src::Ram(s)) if v.tick.copy => {
-                let i = pos.round_ties_even() as usize;
+                let i = (pos.round_ties_even() as usize).min(kept - 1);
                 (s.left[i], s.right[i])
             }
             (_, Src::Ram(s)) => resample::read(&s.left[..kept], &s.right[..kept], pos, ratio, cx.quality),
@@ -1834,6 +1836,28 @@ mod tests {
         // A clip whose start and end frame coincide plays nothing.
         let (e, l) = clip(&s, 3, 0.25, 0.25, 480);
         assert!(l.iter().all(|v| *v == 0.0) && !e.has_voices());
+    }
+
+    #[test]
+    fn replacing_a_sample_with_a_shorter_one_closes_active_voices_safely() {
+        for (start, mode, cents) in [(0.65, 0, 0.0), (0.65, 0, 17.0), (0.8, 0, 0.0), (0.8, 3, 17.0)] {
+            let mut e = Engine::new(48000.0);
+            e.set_samples(Some(Arc::new(ramp(185697))), None);
+            let before = Block { declick: mode, cents, ..Block::default() };
+            e.note_on_id(60, 100.0 / 128.0, Some(1), &before);
+            e.start_later(1, start, &before);
+            e.end_at(1, 0.9, &before);
+            let (mut l, mut r) = (vec![0.0; 32], vec![0.0; 32]);
+            e.render(&mut l, &mut r, &before);
+
+            // Switching from a precomputed stretch to a realtime mode can shorten the played sample.
+            e.set_samples(Some(Arc::new(ramp(124558))), None);
+            let after = Block { realtime: true, ..before };
+            let (mut l, mut r) = (vec![0.0; 6000], vec![0.0; 6000]);
+            e.render(&mut l, &mut r, &after);
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()));
+            assert!(!e.has_voices(), "the voice closes at the new sample's end");
+        }
     }
 
     // spec: audio/declick.md "Step removal", "When the opening applies": a clip in mode 1 or 2 that ends in its first
