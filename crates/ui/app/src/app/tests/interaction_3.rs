@@ -51,11 +51,11 @@ fn unsaved_changes_are_asked_in_the_window() {
     let f = top_file(&app);
     assert_eq!((f.mode, f.name.text.as_str(), f.name.all), (crate::filedlg::Mode::Save, "Untitled.hz", true));
     frame(&mut app, &mut c, None);
-    let target = dir.join(format!("Tune {design:?}"));
+    let target = dir.join(format!("Tune {design}"));
     typed(&mut app, &target.display().to_string());
     assert!(!app.want_exit);
     named(&mut app, NamedKey::Enter);
-    let saved = dir.join(format!("Tune {design:?}.hz"));
+    let saved = dir.join(format!("Tune {design}.hz"));
     assert!(saved.exists() && !app.unsaved(), "saved with the type's extension: {:?}", app.state.message);
     assert!(app.want_exit && !app.modal_open(), "then the window closes");
     // Save as onto that file: the replace question starts on No; Yes replaces.
@@ -66,7 +66,7 @@ fn unsaved_changes_are_asked_in_the_window() {
     assert_eq!(top_file(&app).dir, dir, "the dialog starts in the project's folder");
     named(&mut app, NamedKey::Enter);
     assert_eq!(app.state.dialogs.len(), 2);
-    assert_eq!(app.top_message().unwrap().1, format!("Tune {design:?}.hz already exists.\nDo you want to replace it?"));
+    assert_eq!(app.top_message().unwrap().1, format!("Tune {design}.hz already exists.\nDo you want to replace it?"));
     frame(&mut app, &mut c, None);
     named(&mut app, NamedKey::Enter);
     assert_eq!(app.state.dialogs.len(), 1, "No goes back to the dialog");
