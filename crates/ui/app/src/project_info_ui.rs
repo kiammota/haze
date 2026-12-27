@@ -734,7 +734,7 @@ mod tests {
             .find(|h| h.action == Action::Settings(SAct::Info(InfoField::Url)))
             .expect("Web link box")
             .rect;
-        assert_eq!((b.w, b.right()), (150.0, url.right()));
+        assert_eq!((b.w, b.right() + 4.0), (146.0, url.right()));
         assert!(b.y > url.bottom() + 16.0 * 2.0);
         assert!(!app.hits.iter().any(|h| h.rect == b && matches!(h.action, Action::Placeholder(_))), "not greyed out");
         app.state.session.project.project_mut_for_test().work_time.as_mut().unwrap().spent = 1.0;

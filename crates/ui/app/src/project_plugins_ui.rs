@@ -197,6 +197,14 @@ mod tests {
     fn hosted_plugins_save_and_reopen() {
         WRAP_BUILTINS.with(|w| w.set(true));
         let path = std::env::temp_dir().join(format!("haze-wrapped-{}.hz", std::process::id()));
+        let samples = ["one", "two"].map(|name| {
+            let wav = std::env::temp_dir().join(format!("haze-wrapped-{}-{name}.wav", std::process::id()));
+            let mut file = std::io::BufWriter::new(std::fs::File::create(&wav).unwrap());
+            engine::wav::write_f32_stereo(&mut file, 44100, &[0.0; 128]).unwrap();
+            drop(file);
+            wav
+        });
+        let sample_paths = samples.each_ref().map(|wav| wav.to_string_lossy().into_owned());
         let mut a = App::new(None);
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.state.session.file = None;
@@ -206,7 +214,7 @@ mod tests {
         let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), HAZE_SAMPLER);
         a.state.session.plugins.create(row, a.state.session.plugins.index_of(HAZE_SAMPLER).unwrap()).unwrap();
         a.state.session.hosted_rows.push(row);
-        assert!(a.state.session.plugins.load_sample(row, "C:/samples/one.wav"));
+        assert!(a.state.session.plugins.load_sample(row, &sample_paths[0]));
         let mut fl = haze_eq::params::default_state();
         haze_eq::params::set_field(&mut fl, 1, -600);
         let eq = haze_eq::params::plugin_state_from_fl(&fl);
@@ -248,16 +256,19 @@ mod tests {
         b.wait_for_project_loading();
         b.sync_wrapped();
         assert!(b.state.session.hosted_rows.contains(&row), "{:?}", b.state.message);
-        assert_eq!(b.state.session.plugins.sampler_path(row).as_deref(), Some("C:/samples/one.wav"));
+        assert_eq!(b.state.session.plugins.sampler_path(row).as_deref(), Some(sample_paths[0].as_str()));
         assert_eq!(b.state.session.plugins.eq_file_state(fx_key(3, 2)), Some(fl));
         assert_eq!(crate::mixer::slot_name(&b.state.session, 3, 2).as_deref(), Some(HAZE_EQ));
 
         // Saved again (onto the opened file): the new state is written into the same wrapper.
-        assert!(b.state.session.plugins.load_sample(row, "C:/samples/two.wav"));
+        assert!(b.state.session.plugins.load_sample(row, &sample_paths[1]));
         b.save_to(path.clone());
         assert!(b.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", b.state.message);
         let again = flp::project::load(&session::project_io::read(&path).unwrap().0).unwrap();
         let _ = std::fs::remove_file(&path);
+        for wav in samples {
+            let _ = std::fs::remove_file(wav);
+        }
         let r2 = wrapped_channel(&again.channels[row]).unwrap();
         assert_eq!(Some(r2.state), b.state.session.plugins.state(row));
         assert_eq!(again.mixer[3].slots[2], saved.mixer[3].slots[2]);
