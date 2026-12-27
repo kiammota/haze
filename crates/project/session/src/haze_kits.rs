@@ -175,9 +175,11 @@ impl Kit {
     }
 
     fn reference(&self, path: &str) -> Option<String> {
-        // Projects can carry a Windows path when opened on another platform.
-        let normalized = path.contains('\\').then(|| path.replace('\\', "/"));
-        let path = Path::new(normalized.as_deref().unwrap_or(path));
+        // Keep native absolute paths intact, including Windows verbatim paths.
+        // Normalize foreign Windows paths when opening a project on another OS.
+        let native = Path::new(path);
+        let normalized = (!native.is_absolute() && path.contains('\\')).then(|| path.replace('\\', "/"));
+        let path = normalized.as_deref().map_or(native, Path::new);
         let canonical = path.canonicalize().ok();
         let relative = if let Some(path) = canonical.as_ref() {
             path.strip_prefix(&self.root).ok()?
