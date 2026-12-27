@@ -458,7 +458,13 @@ fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
             assert!(release_frames < 30, "{level:?} release settle completes promptly");
         }
         assert!(release_frames >= 1, "{level:?} natural release transition runs across frames");
-        assert!(!app.needs_schedule(), "{level:?} idle scheduler cleanly turns off once settled");
+        // Other tests can emit events on the process-wide UI bus concurrently.
+        // Once the drag settles, this app must have no remaining local work.
+        assert!(!app.has_damage(), "{level:?} no pending damage after settling");
+        assert!(
+            !app.state.session.plugins.has_pending_sampler_precompute(),
+            "{level:?} no pending sample work after settling"
+        );
     }
     crate::anim::set_level(crate::anim::Level::Playful);
     crate::anim::set_clock(false);

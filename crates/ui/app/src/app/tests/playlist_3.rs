@@ -234,7 +234,7 @@ fn deleted_clips_fade_away() {
         b.g = pl::PGeom::new(&b.app.state, b.app.pl_grid().expect("playlist grid"));
         let r = b.g.clip_draw_rect(&clip).0;
         let (x, y) = (r.cx(), r.cy());
-        let (bx, by) = (r.cx(), r.y + 0.5);
+        let (bx, by) = (r.cx(), r.cy());
         b.app.mouse_move(x, y);
         frame(&mut b.app, &mut b.gone, None);
         b.set(vec![clip]);
@@ -242,7 +242,7 @@ fn deleted_clips_fade_away() {
         b.app.mouse_up();
         assert!(pl::clips(&b.app.state.session).is_empty(), "{src:?} was removed immediately");
         let seen = b.frames("the deletion fade", |b| b.shows(bx, by));
-        assert!((15..=18).contains(&seen.len()), "a short fade: {seen:?}");
+        assert!((18..=20).contains(&seen.len()), "a short fade: {seen:?}");
         assert!(seen[0] > 0 && seen.last() == Some(&0), "{src:?}: {seen:?}");
         assert!(seen.windows(2).all(|w| w[1] <= w[0] + 2), "{src:?}: {seen:?}");
         b.assert_gone("nothing remains after the fade");
@@ -250,9 +250,9 @@ fn deleted_clips_fade_away() {
     crate::anim::set_clock(false);
 }
 
-/// A deletion flash outline shows at every active animation level (`Subtle`, `Polished`, `Playful`), skipping only `Off`.
+/// A deletion dissolve shows at every active animation level (`Subtle`, `Polished`, `Playful`), skipping only `Off`.
 #[test]
-fn a_ripple_shows_from_polished_up_in_the_clips_look() {
+fn a_deletion_dissolve_shows_at_every_active_animation_level() {
     use crate::anim::{set_level, Level};
     use crate::playlist as pl;
     let Some(mut b) = ClipBench::new() else { return };
@@ -272,8 +272,10 @@ fn a_ripple_shows_from_polished_up_in_the_clips_look() {
         assert!(b.app.animating() && b.shows(bx, by) > 30, "{level:?} ripples");
         let p = b.c.pixmap.pixel(bx as u32, by as u32).expect("in the canvas");
         assert!(p.red() > p.blue() + 50, "the deletion outline is red at {level:?}: {p:?}");
-        // Interior remains unfilled (no solid red fill).
-        assert_eq!(b.shows(r.cx(), r.cy()), 0, "interior of deleted clip has no fill at {level:?}");
+        // The ghost body is translucent while the outline expands.
+        let interior = b.c.pixmap.pixel(r.cx() as u32, r.cy() as u32).expect("in the canvas");
+        assert!(b.shows(r.cx(), r.cy()) > 0, "the ghost body is visible at {level:?}");
+        assert!(interior.red() > interior.blue(), "the ghost body is warm at {level:?}: {interior:?}");
     }
     delete(&mut b, Level::Off, false);
     assert!(!b.app.animating(), "Off has no ripple");
