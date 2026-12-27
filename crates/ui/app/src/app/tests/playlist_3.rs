@@ -634,7 +634,15 @@ fn double_clicked_clips_flash_only_clicked_instance() {
     assert!((25..=29).contains(&seen.len()), "about 420 ms smooth fade: {hdrs:?}");
     let peak = hdrs.iter().position(|&v| v == *hdrs.iter().max().unwrap()).unwrap();
     let lift = hdrs[peak].saturating_sub(clicked0);
-    assert!((40..=160).contains(&lift) && (2..=5).contains(&peak), "discreet header highlight: lift={lift} {hdrs:?}");
+    // The tint blends toward white, so its absolute lift depends on the
+    // underlying colour. Allow for frame sampling and 8-bit rounding.
+    let contrast_to_white = 3 * 255 - clicked0;
+    let min_lift = (contrast_to_white * 18 / 100).max(1);
+    let max_lift = contrast_to_white * 25 / 100;
+    assert!(
+        (min_lift..=max_lift).contains(&lift) && (2..=5).contains(&peak),
+        "discreet header highlight: lift={lift} {hdrs:?}"
+    );
     assert!(
         hdrs[peak..].windows(2).all(|w| w[1] <= w[0]) && *hdrs.last().unwrap() == clicked0,
         "fades smoothly back to original color: {hdrs:?}"
@@ -646,7 +654,10 @@ fn double_clicked_clips_flash_only_clicked_instance() {
     crate::anim::set_level(crate::anim::Level::Off);
     let seen = flash(&mut app, &mut c);
     let hdrs: Vec<u32> = seen.iter().map(|s| s.0).collect();
-    assert!((25..=29).contains(&seen.len()) && hdrs[0] > clicked0 + 40, "{hdrs:?}");
+    assert!(
+        (25..=29).contains(&seen.len()) && (min_lift..=max_lift).contains(&hdrs[0].saturating_sub(clicked0)),
+        "{hdrs:?}"
+    );
     assert!(hdrs[..hdrs.len() - 1].iter().all(|&v| v == hdrs[0]) && *hdrs.last().unwrap() == clicked0, "{hdrs:?}");
     assert!(seen.iter().all(|s| s.2 == twin0), "twin instance stays untouched at Off too");
     crate::anim::set_level(crate::anim::Level::Playful);
