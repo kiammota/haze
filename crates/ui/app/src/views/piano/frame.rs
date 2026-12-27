@@ -161,13 +161,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     lit.extend(f.sounding.iter().filter(|&&(c, _)| Some(c) == ch).map(|&(_, k)| i32::from(k)));
     ui.live(Live::Sounding, l.keys);
     keyboard(ui, s, &l, &g, &lit, piano::label_root(s));
-    grid(
-        ui,
-        s,
-        &l,
-        &g,
-        GridPaint { range, spans: &piano::highlight_spans(s), highlights: s.piano.highlights },
-    );
+    grid(ui, s, &l, &g, GridPaint { range, spans: &piano::highlight_spans(s), highlights: s.piano.highlights });
 
     // Notes: ghosts of the other channels first (when shown, Alt+V), then this channel's (§5).
     ui.hit(
@@ -207,15 +201,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Canonical playhead: identical asset across playlist, piano roll, and previews.
     if let Some(tick) = active_head {
         let x = g.x_of(tick as f32);
-        ui::kit::playhead::draw_line(
-            ui.c,
-            t,
-            x,
-            l.grid.y,
-            l.grid.bottom(),
-            true,
-            ui::kit::playhead::phase(tick),
-        );
+        ui::kit::playhead::draw_line(ui.c, t, x, l.grid.y, l.grid.bottom(), true, ui::kit::playhead::phase(tick));
         if !active.is_empty() {
             let hits: Vec<(f32, f32)> = active
                 .iter()

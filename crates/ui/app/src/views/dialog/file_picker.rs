@@ -109,11 +109,7 @@ fn row_bg(ui: &mut Ui, row: Rect, sel: bool, hov: bool) {
 /// Row text colour.
 fn row_ink(ui: &Ui, sel: bool, hov: bool) -> Color {
     let t = ui.t;
-    if sel || hov {
-        t.glyph
-    } else {
-        t.text
-    }
+    if sel || hov { t.glyph } else { t.text }
 }
 
 fn places(ui: &mut Ui, f: &FileDlg, r: Rect) {
@@ -147,11 +143,7 @@ fn places(ui: &mut Ui, f: &FileDlg, r: Rect) {
             PlaceKind::Drive => &tabler::BOX,
         };
         let ink = row_ink(ui, sel, hov);
-        let ic = if sel || hov {
-            t.glyph
-        } else {
-            t.text_dim
-        };
+        let ic = if sel || hov { t.glyph } else { t.text_dim };
         ui.c.icon(shape, Rect::new(row.x + 8.0, row.y + 3.0, 16.0, 16.0), ic);
         ui.c.text_clip(font, row.x + 30.0, (row.cy() - lh / 2.0).round(), row.w - 36.0, ink, &p.label);
         y += 22.0;
@@ -205,14 +197,7 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
         ui.c.text(font, tx, ty, col, label);
         if f.sort == by {
             let cx = if right { tx - 8.0 } else { tx + tw + 8.0 };
-            kit::chevron(
-                ui.c,
-                cx,
-                hr.cy(),
-                3.0,
-                if f.reversed { kit::Dir::Up } else { kit::Dir::Down },
-                t.text_dim,
-            );
+            kit::chevron(ui.c, cx, hr.cy(), 3.0, if f.reversed { kit::Dir::Up } else { kit::Dir::Down }, t.text_dim);
         }
         if by != SortBy::Name {
             ui.c.fill_rect(Rect::new(x0, hr.y + 4.0, 1.0, hr.h - 8.0), t.s(WELL_LINE));

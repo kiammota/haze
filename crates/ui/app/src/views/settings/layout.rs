@@ -31,7 +31,13 @@ pub(super) fn button_rows(bs: &[(&'static str, f32)], gw: f32) -> usize {
 pub(super) fn row_h(r: &Row, gw: f32) -> f32 {
     match r {
         Row::Check(..) | Row::Off(..) => 21.0,
-        Row::Check2(..) => if gw < STACK_THRESHOLD { 42.0 } else { 21.0 },
+        Row::Check2(..) => {
+            if gw < STACK_THRESHOLD {
+                42.0
+            } else {
+                21.0
+            }
+        }
         Row::Combo(..) | Row::Value(..) | Row::ValueR(..) => 27.0,
         Row::Buttons(bs) => button_rows(bs, gw) as f32 * 34.0 + 2.0,
         Row::Slider(..) | Row::Ppi => 28.0,
@@ -129,10 +135,8 @@ pub(super) fn group_open(st: &SettingsUi, gr: &Group) -> bool {
 /// Total content height of the current page or filtered search results (for scrolling).
 pub fn content_h(s: &State) -> f32 {
     let (_, gw) = card_geom(rect(s));
-    let mut sum: f32 = matching_groups(s)
-        .iter()
-        .map(|(_, gr)| group_h(gr, group_open(&s.settings, gr), gw) + 8.0)
-        .sum();
+    let mut sum: f32 =
+        matching_groups(s).iter().map(|(_, gr)| group_h(gr, group_open(&s.settings, gr), gw) + 8.0).sum();
     if s.settings.feedback.is_some() {
         sum += 32.0;
     }

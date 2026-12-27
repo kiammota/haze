@@ -52,11 +52,8 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let reset_label = if r.w >= 620.0 { "Reset defaults" } else { "Reset" };
         let reset_h = 28.0;
         let reset = Rect::new(close.x - reset_w - 10.0, (hdr_cy - reset_h * 0.5).round(), reset_w, reset_h);
-        let rhov = ui.hit(
-            reset,
-            Action::Settings(SAct::ResetCategory),
-            "Restore default global settings for this category",
-        );
+        let rhov =
+            ui.hit(reset, Action::Settings(SAct::ResetCategory), "Restore default global settings for this category");
         ui.c.fill_rrect(reset, 4.0, if rhov { t.button_hi } else { t.button });
         ui.c.stroke_rrect(reset, 4.0, 1.0, divider);
         ui.c.text_center(Font::new(12), reset, if rhov { t.glyph } else { t.text }, reset_label);
@@ -80,7 +77,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
         divider
     };
     ui.c.stroke_rrect(search, 4.0, 1.0, search_edge);
-    crate::icons::draw(ui.c, crate::icons::Icon::Search, Rect::new(search.x + 8.0, search.y + 7.0, 14.0, 14.0), t.text_dim);
+    crate::icons::draw(
+        ui.c,
+        crate::icons::Icon::Search,
+        Rect::new(search.x + 8.0, search.y + 7.0, 14.0, 14.0),
+        t.text_dim,
+    );
     let sf = Font::new(13);
     let slh = ui.c.line_height(sf);
     let sy = (search.cy() - slh / 2.0).round();
@@ -192,12 +194,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
     // Main content pane with smooth category / search transitions.
     let feedback_h = if st.feedback.is_some() { 28.0 } else { 0.0 };
-    let area = Rect::new(
-        r.x + sw + 1.0,
-        r.y + HEADER_H + 1.0,
-        r.w - sw - 2.0,
-        r.h - HEADER_H - 2.0 - feedback_h,
-    );
+    let area = Rect::new(r.x + sw + 1.0, r.y + HEADER_H + 1.0, r.w - sw - 2.0, r.h - HEADER_H - 2.0 - feedback_h);
     let groups = matching_groups(s);
     let total = content_h(s);
     let scroll = st.scroll.min((total - area.h).max(0.0)).max(0.0);
@@ -375,58 +372,65 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     let bounds = rr.panel.outset(3.0);
     let key = crate::motion::key(("theme_picker", p.swatch, rr.panel.x.to_bits(), rr.panel.y.to_bits()));
     crate::views::animated_menu(ui, s, key, bounds, (rr.panel.cx(), rr.panel.y), 1.0, |ui| {
-    ui.hit(rr.panel, Action::Settings(SAct::PickBody), "");
-    ui.c.fill_rrect(rr.panel.outset(3.0), 6.0, t.window_border.with_alpha(75));
-    ui.c.fill_rrect(rr.panel, 4.0, t.window_border);
-    ui.c.fill_rrect(rr.panel.inset(1.0), 3.0, t.window_body);
-    let wave_position = (p.swatch == adj::WAVES)
-        .then(|| adj::wave_stops(&text).get(p.part).map(|stop| stop.1))
-        .flatten();
-    let title = match (wave_position, parts.get(p.part)) {
-        (Some(pos), _) => format!("Wave colour at {}", adj::wave_frequency_label(pos)),
-        (_, Some(part)) if parts.len() > 1 => format!("{} colour {}", SWATCHES[p.swatch], part.label.to_lowercase()),
-        _ => format!("{} colour", SWATCHES[p.swatch]),
-    };
-    ui.c.text(Font::new(13).bold(), rr.panel.x + 10.0, rr.panel.y + 9.0, t.text, &title);
-    let hov = crate::views::close_button(ui, rr.close, rr.close, Action::Settings(SAct::PickClose), "Close (Esc)");
-    ui.c.icon(&ui::tabler::X, rr.close.inset(3.0), if hov { t.glyph } else { t.text });
-    for (k, (b, part)) in rr.chips.iter().zip(&parts).enumerate() {
-        let hint = if p.swatch == adj::WAVES {
-            adj::wave_stops(&text).get(k).map_or_else(|| "Pick this colour".into(), |stop| {
-                format!("Pick the colour at {}", adj::wave_frequency_label(stop.1))
-            })
-        } else {
-            "Pick this colour".into()
+        ui.hit(rr.panel, Action::Settings(SAct::PickBody), "");
+        ui.c.fill_rrect(rr.panel.outset(3.0), 6.0, t.window_border.with_alpha(75));
+        ui.c.fill_rrect(rr.panel, 4.0, t.window_border);
+        ui.c.fill_rrect(rr.panel.inset(1.0), 3.0, t.window_body);
+        let wave_position =
+            (p.swatch == adj::WAVES).then(|| adj::wave_stops(&text).get(p.part).map(|stop| stop.1)).flatten();
+        let title = match (wave_position, parts.get(p.part)) {
+            (Some(pos), _) => format!("Wave colour at {}", adj::wave_frequency_label(pos)),
+            (_, Some(part)) if parts.len() > 1 => {
+                format!("{} colour {}", SWATCHES[p.swatch], part.label.to_lowercase())
+            }
+            _ => format!("{} colour", SWATCHES[p.swatch]),
         };
-        let hov = ui.hit(*b, Action::Settings(SAct::PickPart(k as u8)), hint);
-        let frame = if k == p.part {
-            t.accent
-        } else if hov {
-            t.text_dim
-        } else {
-            t.window_border
-        };
-        ui.c.fill_rrect(*b, 4.0, frame);
-        ui.c.fill_rrect(b.inset(2.0), 3.0, part.colour);
-        let ink = if part.colour.hsl().2 > 0.55 { Color::rgb(0x111111) } else { Color::rgb(0xf2f2f2) };
-        ui.c.text_center(Font::new(12), *b, ink, &part.label);
-    }
-    ui.hit(rr.sv, Action::Settings(SAct::PickSv), "Saturation (left to right) and brightness (bottom to top)");
-    ui.hit(rr.hue, Action::Settings(SAct::PickHue), "Hue");
-    crate::views::color_picker::paint(ui, rr.sv, rr.hue, p.hsv);
-    let new = from_hsv(p.hsv);
-    let before = p.before.clone().unwrap_or_else(theme::design::default_text);
-    let old = adj::parts(&before, p.swatch).get(p.part).map_or(new, |q| q.colour);
-    ui.c.fill_rect(rr.new, new);
-    ui.hit(rr.old, Action::Settings(SAct::PickRevert), "The colour before: click to go back to it");
-    ui.c.fill_rect(rr.old, old);
-    ui.c.stroke_rrect(Rect::new(rr.new.x, rr.new.y, rr.new.w, rr.old.bottom() - rr.new.y), 0.0, 1.0, t.window_border);
-    let hex = format!("#{:02x}{:02x}{:02x}", new.r, new.g, new.b);
-    ui.c.text_center(Font::new(13), Rect::new(rr.new.x, rr.old.bottom() + 4.0, rr.new.w, 20.0), t.text, &hex);
-    let b = rr.revert;
-    let hov = ui.hit(b, Action::Settings(SAct::PickRevert), "Back to the colours from before the picker opened");
-    kit::bordered(ui.c, b, 3.0, t.window_border, kit::face(t.button, kit::State::hover(hov)));
-    ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, "Revert");
+        ui.c.text(Font::new(13).bold(), rr.panel.x + 10.0, rr.panel.y + 9.0, t.text, &title);
+        let hov = crate::views::close_button(ui, rr.close, rr.close, Action::Settings(SAct::PickClose), "Close (Esc)");
+        ui.c.icon(&ui::tabler::X, rr.close.inset(3.0), if hov { t.glyph } else { t.text });
+        for (k, (b, part)) in rr.chips.iter().zip(&parts).enumerate() {
+            let hint = if p.swatch == adj::WAVES {
+                adj::wave_stops(&text).get(k).map_or_else(
+                    || "Pick this colour".into(),
+                    |stop| format!("Pick the colour at {}", adj::wave_frequency_label(stop.1)),
+                )
+            } else {
+                "Pick this colour".into()
+            };
+            let hov = ui.hit(*b, Action::Settings(SAct::PickPart(k as u8)), hint);
+            let frame = if k == p.part {
+                t.accent
+            } else if hov {
+                t.text_dim
+            } else {
+                t.window_border
+            };
+            ui.c.fill_rrect(*b, 4.0, frame);
+            ui.c.fill_rrect(b.inset(2.0), 3.0, part.colour);
+            let ink = if part.colour.hsl().2 > 0.55 { Color::rgb(0x111111) } else { Color::rgb(0xf2f2f2) };
+            ui.c.text_center(Font::new(12), *b, ink, &part.label);
+        }
+        ui.hit(rr.sv, Action::Settings(SAct::PickSv), "Saturation (left to right) and brightness (bottom to top)");
+        ui.hit(rr.hue, Action::Settings(SAct::PickHue), "Hue");
+        crate::views::color_picker::paint(ui, rr.sv, rr.hue, p.hsv);
+        let new = from_hsv(p.hsv);
+        let before = p.before.clone().unwrap_or_else(theme::design::default_text);
+        let old = adj::parts(&before, p.swatch).get(p.part).map_or(new, |q| q.colour);
+        ui.c.fill_rect(rr.new, new);
+        ui.hit(rr.old, Action::Settings(SAct::PickRevert), "The colour before: click to go back to it");
+        ui.c.fill_rect(rr.old, old);
+        ui.c.stroke_rrect(
+            Rect::new(rr.new.x, rr.new.y, rr.new.w, rr.old.bottom() - rr.new.y),
+            0.0,
+            1.0,
+            t.window_border,
+        );
+        let hex = format!("#{:02x}{:02x}{:02x}", new.r, new.g, new.b);
+        ui.c.text_center(Font::new(13), Rect::new(rr.new.x, rr.old.bottom() + 4.0, rr.new.w, 20.0), t.text, &hex);
+        let b = rr.revert;
+        let hov = ui.hit(b, Action::Settings(SAct::PickRevert), "Back to the colours from before the picker opened");
+        kit::bordered(ui.c, b, 3.0, t.window_border, kit::face(t.button, kit::State::hover(hov)));
+        ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, "Revert");
     });
 }
 

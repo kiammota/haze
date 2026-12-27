@@ -143,12 +143,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     for r in 0..rows {
         let (top, bottom) = crate::toolbar::responsive_row_span(r, rows);
         let (a, b) = if r == 0 { (0.025, -0.015) } else { (0.02, -0.02) };
-        ui.c.fill_rect_gradient(
-            Rect::new(0.0, top, width, bottom - top),
-            t.toolbar.shade(a),
-            t.toolbar.shade(b),
-            0.0,
-        );
+        ui.c.fill_rect_gradient(Rect::new(0.0, top, width, bottom - top), t.toolbar.shade(a), t.toolbar.shade(b), 0.0);
         if r > 0 {
             let line = if seps { t.toolbar_line } else { t.toolbar.shade(-0.015) };
             ui.c.fill_rect(Rect::new(0.0, ROW_H * r as f32, width, 1.0), line);

@@ -66,16 +66,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
         // The colour tab: patterns and channels (spec: ui/channel-rack.md §13).
         let tabbed =
             named || matches!(b.target, BoxTarget::Rack(crate::rack::RBox::Channel(_) | crate::rack::RBox::ColorSel));
-        let field = Rect::new(
-            r.x + 4.0,
-            r.y + 4.0,
-            r.w - if !tabbed {
-                8.0
-            } else {
-                30.0
-            },
-            22.0,
-        );
+        let field = Rect::new(r.x + 4.0, r.y + 4.0, r.w - if !tabbed { 8.0 } else { 30.0 }, 22.0);
         ui.c.fill_rect(field, t.tempo_box);
         let len = crate::line_edit::char_len(&b.text);
         let (cursor, anchor) = if b.fresh { (len, (len > 0).then_some(0)) } else { (b.cursor, b.anchor) };

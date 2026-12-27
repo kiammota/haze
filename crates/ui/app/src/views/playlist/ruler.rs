@@ -240,7 +240,8 @@ pub(super) fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb:
                 let hi = ((f64::from(g.scroll_x + grid.w) + edge) / ppt - f64::from(at)).min(f64::from(len));
                 // Sub-beat / step subdivisions appear only at closer zoom levels and must divide the beat evenly.
                 if beat_px >= 32.0 {
-                    let unit = if sn == pl::Snap::None { f64::from(beat) } else { pl::grid_interval(sn, beat, len, ppt) };
+                    let unit =
+                        if sn == pl::Snap::None { f64::from(beat) } else { pl::grid_interval(sn, beat, len, ppt) };
                     let beat_f = f64::from(beat);
                     let mut inc = unit;
                     while inc * ppt < 12.0 && inc < beat_f {

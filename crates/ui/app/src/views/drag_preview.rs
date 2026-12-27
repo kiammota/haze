@@ -154,11 +154,8 @@ fn card_rect(x: f32, y: f32, w: f32, h: f32, screen: (f32, f32)) -> Rect {
 
 /// Conservative dirty rectangle covering the drag card and its shadow for partial damage tracking.
 pub fn damage_bounds(x: f32, y: f32, has_waveform: bool, screen: (f32, f32)) -> Rect {
-    let (min_w, max_w) = if has_waveform {
-        (CARD_SAMPLE_MIN_W, CARD_SAMPLE_MAX_W)
-    } else {
-        (CARD_GENERIC_MIN_W, CARD_GENERIC_MAX_W)
-    };
+    let (min_w, max_w) =
+        if has_waveform { (CARD_SAMPLE_MIN_W, CARD_SAMPLE_MAX_W) } else { (CARD_GENERIC_MIN_W, CARD_GENERIC_MAX_W) };
     let h = card_height(has_waveform);
     let raw_x = (x + CARD_PIN.0).round();
     let raw_y = (y + CARD_PIN.1).round();
@@ -168,7 +165,12 @@ pub fn damage_bounds(x: f32, y: f32, has_waveform: bool, screen: (f32, f32)) -> 
     let left = raw_x.min(min_clamped_x) - SHADOW_PAD_X;
     let top = raw_y.min(max_clamped_y);
     let right = (raw_x + max_w).max(max_clamped_right).min(screen.0) + SHADOW_PAD_X;
-    Rect::new(left.max(0.0), top.max(0.0), (right - left.max(0.0)).max(max_w + 2.0 * SHADOW_PAD_X), h + SHADOW_PAD_BOTTOM)
+    Rect::new(
+        left.max(0.0),
+        top.max(0.0),
+        (right - left.max(0.0)).max(max_w + 2.0 * SHADOW_PAD_X),
+        h + SHADOW_PAD_BOTTOM,
+    )
 }
 
 pub fn ghost_bounds(ghost: &DragGhost, screen: (f32, f32)) -> Rect {
@@ -257,10 +259,7 @@ fn paint_card_at(ui: &mut crate::app::Ui, ghost: &DragGhost, at_x: f32, at_y: f3
     let card = card_rect(at_x, at_y, w, h, ui.c.size());
 
     // Subtle multi-tier depth shadow below the card (strictly >= card.y so nothing bleeds above the card).
-    for (dx, dy, grow_w, grow_h, a) in [
-        (-2.0, 2.0, 4.0, 3.0, 26.0),
-        (-1.0, 1.0, 2.0, 1.5, 44.0),
-    ] {
+    for (dx, dy, grow_w, grow_h, a) in [(-2.0, 2.0, 4.0, 3.0, 26.0), (-1.0, 1.0, 2.0, 1.5, 44.0)] {
         let sh = Rect::new(card.x + dx, card.y + dy, card.w + grow_w, card.h + grow_h);
         ui.c.fill_rrect(sh, 5.0, Color::rgb(0).with_alpha((a * opacity).round() as u8));
     }
@@ -375,13 +374,23 @@ pub fn paint_playlist_clip_cue(ui: &mut crate::app::Ui, r: Rect, alpha: f32, lab
     ui.c.fill_rrect(r, 2.0, fill.with_alpha((44.0 * a).round() as u8));
     if r.h >= 22.0 {
         let header_h = 13.0f32.min(r.h * 0.45);
-        ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, (r.w - 2.0).max(0.0), header_h), fill.with_alpha((32.0 * a).round() as u8));
+        ui.c.fill_rect(
+            Rect::new(r.x + 1.0, r.y + 1.0, (r.w - 2.0).max(0.0), header_h),
+            fill.with_alpha((32.0 * a).round() as u8),
+        );
         if let Some(name) = label
             && r.w >= 32.0
         {
             let font = Font::new(11);
             let ty = r.y + 1.0 + ((header_h - ui.c.line_height(font)) * 0.5).round();
-            ui.c.text_clip(font, r.x + 5.0, ty, (r.w - 8.0).max(0.0), t.glyph.with_alpha((220.0 * a).round() as u8), name);
+            ui.c.text_clip(
+                font,
+                r.x + 5.0,
+                ty,
+                (r.w - 8.0).max(0.0),
+                t.glyph.with_alpha((220.0 * a).round() as u8),
+                name,
+            );
         }
     }
     ui.c.stroke_rrect(r, 2.0, 1.0, edge.with_alpha((195.0 * a).round() as u8));
@@ -412,7 +421,14 @@ pub(crate) fn paint_playlist_sample_preview(
                     ui.c.fill_rrect(pill, 2.0, t.sunken_dark.with_alpha(215));
                     let f = Font::new(11);
                     let ty = pill.y + ((pill.h - ui.c.line_height(f)) * 0.5).round();
-                    ui.c.text_clip(f, pill.x + 4.0, ty, (pill.w - 8.0).max(0.0), c.mix(t.glyph, 0.3), &format!("Replace: {}", preview.name));
+                    ui.c.text_clip(
+                        f,
+                        pill.x + 4.0,
+                        ty,
+                        (pill.w - 8.0).max(0.0),
+                        c.mix(t.glyph, 0.3),
+                        &format!("Replace: {}", preview.name),
+                    );
                 }
                 ui.c.pop_clip();
             }
@@ -420,7 +436,9 @@ pub(crate) fn paint_playlist_sample_preview(
         return;
     }
 
-    if let Some(r) = crate::browser::playlist_drop_rect_precise(g, grid, preview.track, preview.precise_tick, preview.len_ticks) {
+    if let Some(r) =
+        crate::browser::playlist_drop_rect_precise(g, grid, preview.track, preview.precise_tick, preview.len_ticks)
+    {
         ui.c.push_clip(grid);
         paint_playlist_clip_cue(ui, r, 1.0, Some(&preview.name));
         if let Some(wave) = &preview.wave

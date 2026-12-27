@@ -121,7 +121,12 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect, f: &FrameInfo) {
         } else {
             row.inset(3.0)
         };
-        let hov = ui.hit_in(list, row, Action::PlPick(src), "Click: select  -  Ctrl+click: toggle  -  Shift+click: range  -  Drag to Playlist");
+        let hov = ui.hit_in(
+            list,
+            row,
+            Action::PlPick(src),
+            "Click: select  -  Ctrl+click: toggle  -  Shift+click: range  -  Drag to Playlist",
+        );
         let filled = pick_used(s, src);
         let k = if hov { 0.05 } else { 0.0 };
         // The source's colour, as its clips' titles take it (§2): an audio or automation clip's channel colour, a
@@ -175,10 +180,7 @@ pub(super) fn picker(ui: &mut Ui, s: &State, p: Rect, f: &FrameInfo) {
                 // Soft inner glow + crisp FL Studio-style luminous right-edge activity strip.
                 ui.c.fill_rect(Rect::new(bar.x - 2.0, bar.y, 2.0, bar.h), led.with_alpha(72));
                 ui.c.fill_rect(bar, led);
-                ui.c.fill_rect(
-                    Rect::new(bar.x + 1.0, bar.y, 1.5, bar.h),
-                    led.mix(Color::rgb(0xffffff), 0.55),
-                );
+                ui.c.fill_rect(Rect::new(bar.x + 1.0, bar.y, 1.5, bar.h), led.mix(Color::rgb(0xffffff), 0.55));
             }
         }
         if src == cur {

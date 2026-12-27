@@ -72,12 +72,7 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
             ui.c.fill_rrect(capsule.inset(1.0), 14.0, t.pill);
             ui.c.pop_clip();
         }
-        ui.c.text_center(
-            Font::condensed(10, 5),
-            r,
-            if active { t.pill_text } else { t.glyph_dim },
-            label,
-        );
+        ui.c.text_center(Font::condensed(10, 5), r, if active { t.pill_text } else { t.glyph_dim }, label);
     }
     // Lit while playing, with a pause glyph (Play pauses); unlit with the play glyph when paused.
     let play_on = f.playing && !f.paused;
@@ -271,13 +266,7 @@ pub(super) fn time(ui: &mut Ui, c: &Ctx) {
     }
     ui.c.pop_clip();
     let label = s.clock.label();
-    ui.c.text_right(
-        Font::condensed(7, 3).bold(),
-        a.x(871.0),
-        a.y(5.0),
-        t.glyph.shade(-0.1),
-        label,
-    );
+    ui.c.text_right(Font::condensed(7, 3).bold(), a.x(871.0), a.y(5.0), t.glyph.shade(-0.1), label);
 }
 
 /// The output monitor (spec ui/monitor.md): a scope / analyzer panel at x 882..968 and two peak bars at x 970..1047.
@@ -500,12 +489,7 @@ pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
         let hfade = if c.preview {
             0.0
         } else {
-            s.motion.borrow_mut().hover_timed(
-                crate::motion::key(("menubar_hov", i)),
-                hov && !open,
-                dmg,
-                (0.075, 0.145),
-            )
+            s.motion.borrow_mut().hover_timed(crate::motion::key(("menubar_hov", i)), hov && !open, dmg, (0.075, 0.145))
         };
         if !open && hfade > 0.01 && glide_target.is_some_and(|g| g.1) {
             ui.c.fill_rrect(r, 3.0, t.menu_drop_hi.with_alpha((125.0 * hfade).round() as u8));

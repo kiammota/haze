@@ -24,11 +24,7 @@ pub fn bottom_bar_rect(screen: (f32, f32)) -> Rect {
 
 pub fn bottom_bar_damage(s: &State) -> Option<Rect> {
     let st = s.plugin_install.as_ref()?;
-    if st.stage.is_busy() || st.bar_until.is_some() {
-        Some(bottom_bar_rect(s.screen).outset(4.0))
-    } else {
-        None
-    }
+    if st.stage.is_busy() || st.bar_until.is_some() { Some(bottom_bar_rect(s.screen).outset(4.0)) } else { None }
 }
 
 /// Paints the bottom system-install loading bar while inspecting, installing, or shortly after finishing.
@@ -56,7 +52,12 @@ pub fn paint_bottom_bar(ui: &mut Ui, s: &State) {
     let cancel_w = if st.stage.is_busy() { 58.0 } else { 22.0 };
     let cancel_r = Rect::new(bar.right() - cancel_w - 4.0, bar.y + 4.0, cancel_w, bar.h - 8.0);
     let details_w = if !st.open { 58.0 } else { 0.0 };
-    let details_r = Rect::new(cancel_r.x - details_w - if details_w > 0.0 { 4.0 } else { 0.0 }, bar.y + 4.0, details_w, bar.h - 8.0);
+    let details_r = Rect::new(
+        cancel_r.x - details_w - if details_w > 0.0 { 4.0 } else { 0.0 },
+        bar.y + 4.0,
+        details_w,
+        bar.h - 8.0,
+    );
 
     let bar_hov = ui.hit(bar, Action::PluginInstall(PluginInstallAct::ReopenModal), "Open plugin installer details");
     if details_w > 0.0 {
@@ -81,11 +82,7 @@ pub fn paint_bottom_bar(ui: &mut Ui, s: &State) {
     let text_x = bar.x + 10.0;
     let text_w = (right_limit - text_x).max(40.0);
     let pct = (st.progress.clamp(0.0, 1.0) * 100.0).round() as u32;
-    let label = if st.stage.is_busy() {
-        format!("{} ({pct}%)", st.status_text)
-    } else {
-        st.status_text.clone()
-    };
+    let label = if st.stage.is_busy() { format!("{} ({pct}%)", st.status_text) } else { st.status_text.clone() };
     ui.c.text_clip(font, text_x, bar.y + 5.0, text_w, t.text, &label);
 
     // Loading progress track along bottom of the bar.
@@ -212,11 +209,7 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
             let rr = Rect::new(cbox.x + 4.0, ry, cbox.w - 8.0, CAND_ROW_H - 4.0);
             let can_toggle = st.stage == PluginInstallStage::Review && c.status.is_installable();
             let hov = can_toggle
-                && ui.hit(
-                    rr,
-                    Action::PluginInstall(PluginInstallAct::ToggleCandidate(idx)),
-                    "Toggle plugin selection",
-                );
+                && ui.hit(rr, Action::PluginInstall(PluginInstallAct::ToggleCandidate(idx)), "Toggle plugin selection");
             let row_bg = if c.selected {
                 t.accent.with_alpha(30)
             } else if hov {
@@ -306,19 +299,11 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
                 ValidationStatus::Verified => {
                     let hash = if c.sha256.len() >= 10 { &c.sha256[..10] } else { "-" };
                     let vendor = if c.vendor.is_empty() { "Third-party" } else { c.vendor.as_str() };
-                    format!(
-                        "{vendor} • {} • {} • Runtime OK • Integrity OK • sha256:{hash}",
-                        c.arch,
-                        c.target_os
-                    )
+                    format!("{vendor} • {} • {} • Runtime OK • Integrity OK • sha256:{hash}", c.arch, c.target_os)
                 }
                 ValidationStatus::ValidHeader => {
                     let hash = if c.sha256.len() >= 10 { &c.sha256[..10] } else { "-" };
-                    format!(
-                        "{} • {} • Integrity OK • Runtime not verified • sha256:{hash}",
-                        c.arch,
-                        c.target_os
-                    )
+                    format!("{} • {} • Integrity OK • Runtime not verified • sha256:{hash}", c.arch, c.target_os)
                 }
             };
             let dcol = match &c.status {
@@ -360,7 +345,14 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
             LogLevel::Error => ("[ERR]", Color::rgb(0xe8502a)),
         };
         ui.c.text(log_font, log_box.x + 8.0, ly, col, tag);
-        ui.c.text_clip(log_font, log_box.x + 56.0, ly, log_box.w - 74.0, if entry.level == LogLevel::Info { t.text } else { col }, &entry.message);
+        ui.c.text_clip(
+            log_font,
+            log_box.x + 56.0,
+            ly,
+            log_box.w - 74.0,
+            if entry.level == LogLevel::Info { t.text } else { col },
+            &entry.message,
+        );
     }
     ui.c.pop_clip();
 
@@ -411,7 +403,8 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
         let inst_lbl = format!("Install ({sel})");
         let inst_r = Rect::new(cancel_r.x - 120.0 - 8.0, btn_y, 120.0, 26.0);
         if sel > 0 {
-            let ihov = ui.hit(inst_r, Action::PluginInstall(PluginInstallAct::ConfirmInstall), "Install selected plugins");
+            let ihov =
+                ui.hit(inst_r, Action::PluginInstall(PluginInstallAct::ConfirmInstall), "Install selected plugins");
             ui.c.fill_rrect(inst_r, 4.0, if ihov { t.accent.mix(Color::rgb(0xffffff), 0.14) } else { t.accent });
             ui.c.text_center(Font::new(13).bold(), inst_r, Color::rgb(0x141618), &inst_lbl);
         } else {

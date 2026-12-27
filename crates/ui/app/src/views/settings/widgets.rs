@@ -359,11 +359,7 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         }
         let pr = Rect::new(px, area.y + 1.0, pw, 22.0);
         let active = d.filter == flt;
-        let hov = ui.hit(
-            pr,
-            Action::Settings(SAct::Plug(Plug::Filter(flt))),
-            format!("Filter: {}", flt.label()),
-        );
+        let hov = ui.hit(pr, Action::Settings(SAct::Plug(Plug::Filter(flt))), format!("Filter: {}", flt.label()));
         let pill_fade = s.motion.borrow_mut().hover_timed(
             crate::motion::key(("plug_flt", flt as usize)),
             hov || active,
@@ -418,11 +414,7 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
     let scroll = n > TABLE_ROWS;
     let rw = b.w - 4.0 - if scroll { 10.0 } else { 0.0 };
     if n == 0 {
-        let msg = if d.find.is_empty() && d.filter == db::Filter::All {
-            "(no plugins)"
-        } else {
-            "(no plugin matches)"
-        };
+        let msg = if d.find.is_empty() && d.filter == db::Filter::All { "(no plugins)" } else { "(no plugin matches)" };
         ui.c.text(f, x0 + 8.0, ry0 + 1.0, t.text_dim, msg);
     }
     let pq = (!d.find.trim().is_empty()).then(|| crate::fuzzy::PreparedQuery::new(&d.find));
@@ -494,7 +486,10 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
             t.text
         };
         let failed = row.quarantined
-            || (!row.toggles && !row.status.is_empty() && row.status != "ok" && row.status != db::Status::Unsupported.text());
+            || (!row.toggles
+                && !row.status.is_empty()
+                && row.status != "ok"
+                && row.status != db::Status::Unsupported.text());
         let warn = row.missing || (row.duplicate && !row.dim);
         let status_col = if failed {
             t.h(0xe8502a)
@@ -503,9 +498,8 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         } else {
             col
         };
-        let (name_hi, vendor_hi) = pq
-            .as_ref()
-            .map_or_else(|| (Vec::new(), Vec::new()), |q| db::match_row_indices(q, row));
+        let (name_hi, vendor_hi) =
+            pq.as_ref().map_or_else(|| (Vec::new(), Vec::new()), |q| db::match_row_indices(q, row));
         let cells: [(&str, Color, &[usize]); 6] = [
             (&row.name, col, &name_hi),
             (row.format, col, &[]),
@@ -618,11 +612,8 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
     ui.c.text_clip(Font::new(12), ix, y, iw, t.text_dim, &meta);
 
     y += 17.0;
-    let path_line = if row.path.is_empty() {
-        "Path: Built-in Haze module".to_string()
-    } else {
-        format!("Path: {}", row.path)
-    };
+    let path_line =
+        if row.path.is_empty() { "Path: Built-in Haze module".to_string() } else { format!("Path: {}", row.path) };
     ui.c.text_clip(Font::new(12), ix, y, iw, t.text_dim, &path_line);
 
     y += 17.0;
@@ -632,14 +623,7 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
         format!("Status: {} — {}", row.status, row.note)
     };
     let bad = row.quarantined || row.missing || row.incompatible || (!row.toggles && row.status != "ok");
-    ui.c.text_clip(
-        Font::new(12),
-        ix,
-        y,
-        iw,
-        if bad { t.h(0xf0b240) } else { t.text_dim },
-        &diag,
-    );
+    ui.c.text_clip(Font::new(12), ix, y, iw, if bad { t.h(0xf0b240) } else { t.text_dim }, &diag);
 
     let by = card.bottom() - 28.0;
     if row.path.is_empty() {

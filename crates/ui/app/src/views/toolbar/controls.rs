@@ -61,14 +61,14 @@ pub(super) fn song_pos(ui: &mut Ui, c: &Ctx) {
     match hx {
         Some(hx) => {
             let green = ui.t.a(0xa8e44a);
-                ui.c.fill_rect(Rect::new(x0, y(60.0), hx - x0, 4.0), green);
-                ui.c.fill_circle(hx + 0.5, y(62.0), 6.5, ui.t.s(0x1c1f21));
-                ui.c.fill_circle(hx + 0.5, y(62.0), 5.5, ui.t.s(0x26292b));
-                ui.c.fill_rect(Rect::new(hx, y(56.0), 1.0, 2.0), ui.t.s(0x9a9d9f));
-                ui.c.fill_rect(Rect::new(hx, y(58.0), 1.0, 7.0), green);
-                ui.c.fill_rect(Rect::new(hx, y(65.0), 1.0, 3.0), ui.t.s(0x686b6d));
-            }
-            None => ui.c.fill_rect(a.r(Rect::new(395.0, 56.0, 1.0, 12.0)), ui.t.s(0x282b2d)),
+            ui.c.fill_rect(Rect::new(x0, y(60.0), hx - x0, 4.0), green);
+            ui.c.fill_circle(hx + 0.5, y(62.0), 6.5, ui.t.s(0x1c1f21));
+            ui.c.fill_circle(hx + 0.5, y(62.0), 5.5, ui.t.s(0x26292b));
+            ui.c.fill_rect(Rect::new(hx, y(56.0), 1.0, 2.0), ui.t.s(0x9a9d9f));
+            ui.c.fill_rect(Rect::new(hx, y(58.0), 1.0, 7.0), green);
+            ui.c.fill_rect(Rect::new(hx, y(65.0), 1.0, 3.0), ui.t.s(0x686b6d));
+        }
+        None => ui.c.fill_rect(a.r(Rect::new(395.0, 56.0, 1.0, 12.0)), ui.t.s(0x282b2d)),
     }
 }
 

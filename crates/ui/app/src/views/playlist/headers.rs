@@ -149,7 +149,12 @@ pub(super) fn header(
     let led_y = (hr.y + (bh - 14.0).max(0.0) * 0.5).min(hr.bottom() - 14.0).max(hr.y);
     let led = Rect::new(hr.right() - 32.0, led_y, 14.0, 14.0);
     let led_hit = led.outset(4.0).intersect(&hr);
-    ui.hit_in(heads, led_hit, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
+    ui.hit_in(
+        heads,
+        led_hit,
+        Action::PlLed(row),
+        "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)",
+    );
     // An audio or instrument track (§6c): a light disc with "A" / "I" before its name, which is drawn bright.
     let link = crate::track_links::link(&s.session, row);
     let badge = match link.kind {
@@ -189,12 +194,8 @@ pub(super) fn header(
     let grip_h = if short { 11.0 } else { 17.0 };
     let grip = Rect::new(hr.x + 2.0, (hr.bottom() - grip_h).max(hr.y), 32.0, grip_h).intersect(&hr);
     let grip_act = Action::PlTrackResize(row);
-    let grip_hov = ui.hit_in(
-        heads,
-        grip,
-        grip_act.clone(),
-        "Click: expand/reset track height  -  drag vertically: resize track",
-    );
+    let grip_hov =
+        ui.hit_in(heads, grip, grip_act.clone(), "Click: expand/reset track height  -  drag vertically: resize track");
     let grip_down = ui.down(grip, &grip_act);
     let dot_col = if grip_down {
         t.h(0xffcf70)

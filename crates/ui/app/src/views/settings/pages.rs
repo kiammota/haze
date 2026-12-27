@@ -564,9 +564,9 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
         Row::Text(t, _) | Row::Big(t) => score(t),
         Row::Pair(a, b) => [row_fuzzy_score(a, pq, ctx), row_fuzzy_score(b, pq, ctx)].into_iter().flatten().max(),
         Row::Dim(name, r) => [score(name), row_fuzzy_score(r, pq, ctx)].into_iter().flatten().max(),
-        Row::ShortcutItem(i) => crate::shortcuts::ROWS
-            .get(*i)
-            .and_then(|c| score(&format!("{} {}", c.label, crate::prefs::choice(c)))),
+        Row::ShortcutItem(i) => {
+            crate::shortcuts::ROWS.get(*i).and_then(|c| score(&format!("{} {}", c.label, crate::prefs::choice(c))))
+        }
         Row::ShortcutRef(act, key) => score(&format!("{act} {key}")),
         Row::Edit(f, _) => score(f.hint()),
         Row::Folders(..) => score("Plugin search folders VST2 VST3 CLAP"),
@@ -581,10 +581,9 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
         Row::WaveGradient => score("Sample appearance color map waveform gradient colors frequency"),
         Row::WaveBands => score("Sample appearance multiband waveform bass mid treble frequency"),
         Row::ThemeWarn => score("Theme readability contrast text"),
-        Row::Tiles(_, names, _) => [score("Themes preset"), names.iter().filter_map(|n| score(n)).max()]
-            .into_iter()
-            .flatten()
-            .max(),
+        Row::Tiles(_, names, _) => {
+            [score("Themes preset"), names.iter().filter_map(|n| score(n)).max()].into_iter().flatten().max()
+        }
         Row::Midi(_) => score("MIDI input output port controller sync"),
         Row::AsioLogo => score("ASIO Steinberg"),
         Row::InfoFooter(_) => score("Working time created"),

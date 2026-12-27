@@ -89,16 +89,13 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     let visible = |i: &usize| !compact || occupied(*i) || Some(*i) == first_empty;
     let visible_count = (0..n_slots).filter(visible).count();
     let can_add = n_slots < model::MAX_MIXER_SLOTS && (!compact || first_empty.is_none());
-    let content_h = if can_add { pitch * visible_count as f32 + row_h + 4.0 * kp } else { pitch * visible_count as f32 };
+    let content_h =
+        if can_add { pitch * visible_count as f32 + row_h + 4.0 * kp } else { pitch * visible_count as f32 };
     let max_scroll = (content_h - slots_rect.h).max(0.0);
     let scroll = s.mixer.slot_scroll(n).clamp(0.0, max_scroll);
     let hit_clip = |ui: &mut Ui, rect: Rect, act: Action, hint: String| -> bool {
         let vis = rect.intersect(&slots_rect);
-        if vis.w > 0.0 && vis.h > 0.0 {
-            ui.hit(vis, act, hint)
-        } else {
-            false
-        }
+        if vis.w > 0.0 && vis.h > 0.0 { ui.hit(vis, act, hint) } else { false }
     };
 
     ui.hit(slots_rect, Action::Mix(MHit::SlotsArea), "");
@@ -113,7 +110,8 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         let fs = (18.0 * kp.max(0.62)).round() as u16;
         let hint = format!("FX slot {} options", i + 1);
         let ha = hit_clip(ui, Rect::new(row.x, row.y, 19.0, row.h), Action::Mix(MHit::SlotArrow(k)), hint.clone());
-        let hn = hit_clip(ui, Rect::new(row.x + 19.0, row.y, row.w - 64.0, row.h), Action::Mix(MHit::SlotName(k)), hint);
+        let hn =
+            hit_clip(ui, Rect::new(row.x + 19.0, row.y, row.w - 64.0, row.h), Action::Mix(MHit::SlotName(k)), hint);
         let grabbed = s.mixer.wheel_grab.is_some_and(|(gt, g, _)| gt == n && g == k);
         let hov = ha || hn || grabbed;
         // The row lights by fading and its arrow brightens; an empty slot's arrow turns to point down, a filled slot's

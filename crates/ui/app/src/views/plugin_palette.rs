@@ -98,7 +98,13 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         paint_footer(ui, s, win, &rows, true);
     } else {
         paint_header(ui, s, win);
-        paint_search(ui, s, Rect::new(win.x + PAD, win.y + SEARCH_Y, win.w - 2.0 * PAD, SEARCH_H), keys, "Search plugins");
+        paint_search(
+            ui,
+            s,
+            Rect::new(win.x + PAD, win.y + SEARCH_Y, win.w - 2.0 * PAD, SEARCH_H),
+            keys,
+            "Search plugins",
+        );
         paint_pills(ui, s, win.x + PAD, win.right() - PAD, win.y + PILLS_Y);
         paint_list(ui, s, win, &rows);
         paint_footer(ui, s, win, &rows, false);
@@ -161,13 +167,7 @@ fn paint_expanded_toolbar(ui: &mut Ui, s: &State, win: Rect, keys: bool) {
     let pills_x = paint_pills_right(ui, s, right, y + (SEARCH_H - PILL_H) / 2.0);
     let search_x = win.x + EXP_PAD;
     let search_w = (pills_x - search_x - 14.0).clamp(180.0, 420.0);
-    paint_search(
-        ui,
-        s,
-        Rect::new(search_x, y, search_w, SEARCH_H),
-        keys,
-        "Type to jump or search plugins...",
-    );
+    paint_search(ui, s, Rect::new(search_x, y, search_w, SEARCH_H), keys, "Type to jump or search plugins...");
 }
 
 /// Shared search field (§6.2): magnifier, query text or placeholder, caret while focused, clear button.
@@ -369,7 +369,12 @@ fn paint_grid(ui: &mut Ui, s: &State, win: Rect, rows: &[Row]) {
 
                 // Top row: kind icon, highlighted plugin name, and clickable favorite star.
                 let kind_icon = if effect { Icon::Plug } else { Icon::PianoRoll };
-                icons::draw(ui.c, kind_icon, Rect::new(r.x + 12.0, r.y + 12.0, 14.0, 14.0), if sel || hov { t.glyph } else { t.text_dim });
+                icons::draw(
+                    ui.c,
+                    kind_icon,
+                    Rect::new(r.x + 12.0, r.y + 12.0, 14.0, 14.0),
+                    if sel || hov { t.glyph } else { t.text_dim },
+                );
 
                 let star_r = Rect::new(r.right() - 24.0, r.y + 8.0, 18.0, 18.0);
                 let star_hov = ui.hit(
@@ -602,11 +607,8 @@ fn paint_footer(ui: &mut Ui, s: &State, win: Rect, rows: &[Row], expanded: bool)
     x = lib.x - 4.0;
 
     let view_label = if expanded { "Compact" } else { "View All" };
-    let view_hint = if expanded {
-        "Return to compact plugin palette"
-    } else {
-        "Open full-screen Plugin Picker (all plugins)"
-    };
+    let view_hint =
+        if expanded { "Return to compact plugin palette" } else { "Open full-screen Plugin Picker (all plugins)" };
     for (act, label, hint, off) in [
         (PalAct::ViewAll, view_label, view_hint, false),
         (PalAct::Manage, "Manage", "Manage plugins & scan folders (Settings > Plugins)", false),

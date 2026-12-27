@@ -202,7 +202,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             // end (Haze's design: a speaker, struck through while the channel is muted).
             if s.rack.opts.contains(rk::PREVIEW_MUTE) {
                 let mb = Rect::new(block.x + 4.0, block.cy() - 7.0, 14.0, 14.0);
-                let hov = ui.hit(mb.outset(3.0).intersect(&rows_clip), Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
+                let hov = ui.hit(
+                    mb.outset(3.0).intersect(&rows_clip),
+                    Action::ChannelEnable(i),
+                    "Mute / solo  (shift/ctrl+)0..9",
+                );
                 let col = if hov {
                     ui.t.tx(0xffffff)
                 } else if ch.enabled {

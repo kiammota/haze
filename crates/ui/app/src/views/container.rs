@@ -131,7 +131,8 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     super::button_face(ui, add, if hov { Look::Hover } else { Look::Off });
     let st = ui::kit::State::new(hov, pressed, full);
     let badge = Rect::new(add.x + 3.0, add.cy() - 8.0, 16.0, 16.0);
-    let hover_t = ui.hover_fade(crate::motion::key(("plus_container", channel)), hov && !full, badge, crate::motion::SLOT_HOVER);
+    let hover_t =
+        ui.hover_fade(crate::motion::key(("plus_container", channel)), hov && !full, badge, crate::motion::SLOT_HOVER);
     ui::kit::plus_button(ui.c, t, badge, st, hover_t);
     let ink = if full {
         t.text_faint

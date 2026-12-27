@@ -80,14 +80,7 @@ pub(super) fn frame(ui: &mut Ui, r: Rect, title: &str) {
     ui.c.fill_rect(r.inset(1.0), t.s(FRAME));
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
-    ui.c.text_clip(
-        f,
-        r.x + 7.0,
-        (r.y + 1.0 + (CAP_H - lh) / 2.0).round(),
-        r.w - 40.0,
-        t.text,
-        title,
-    );
+    ui.c.text_clip(f, r.x + 7.0, (r.y + 1.0 + (CAP_H - lh) / 2.0).round(), r.w - 40.0, t.text, title);
     hit(ui, Rect::new(r.x, r.y, r.w - 30.0, CAP_H), DHit::Caption, "Drag to move");
     let x = Rect::new(r.right() - 26.0, r.y + 3.0, 21.0, 21.0);
     let hov = super::close_button(ui, x, x, Action::Dlg(DHit::Close), "Close (Esc)");

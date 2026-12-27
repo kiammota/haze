@@ -31,10 +31,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
     let tint = track.and_then(|m| m.color).map(crate::views::rgb);
     let body = tint.map_or(body, |c| body.mix(c, mx::view_opts::body_tint()));
     ui.c.fill_rect(Rect::new(left, ly.y(HEAD_Y1) + 1.0, w, bottom - ly.y(HEAD_Y1) - 1.0), body);
-    ui.c.fill_rect(
-        Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0),
-        ui.t.s(0x1c1f21),
-    );
+    ui.c.fill_rect(Rect::new(left + w - 1.0, ly.y(HEAD_Y1) + 1.0, 1.0, bottom - ly.y(HEAD_Y1) - 1.0), ui.t.s(0x1c1f21));
     // View ▸ Lines between tracks: a light dividing line.
     if mx::view_opts::lines() {
         ui.c.fill_rect(
@@ -129,12 +126,7 @@ pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, w: f32, bottom: f
         }
     }
     if selected {
-        ui.c.stroke_rrect(
-            Rect::new(meter.x - 1.0, meter.y - 2.0, meter.w + 2.0, meter.h + 4.0),
-            1.0,
-            2.0,
-            t.accent,
-        );
+        ui.c.stroke_rrect(Rect::new(meter.x - 1.0, meter.y - 2.0, meter.w + 2.0, meter.h + 4.0), 1.0, 2.0, t.accent);
     } else if also {
         // The other selected strips (Ctrl+click, Shift+click, Select ▸ ...) get a thinner, dimmer frame, so every
         // strip a command will act on shows, not only the current one (issue #490).

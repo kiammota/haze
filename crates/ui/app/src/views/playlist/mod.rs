@@ -340,15 +340,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let playing_song = f.playing && f.song;
     let tick = if playing_song { f.tick } else { f64::from(s.session.song_pos) };
     let x = g.x_of(tick as f32);
-    ui::kit::playhead::draw_line(
-        ui.c,
-        t,
-        x,
-        grid.y,
-        grid.bottom(),
-        playing_song,
-        ui::kit::playhead::phase(tick),
-    );
+    ui::kit::playhead::draw_line(ui.c, t, x, grid.y, grid.bottom(), playing_song, ui::kit::playhead::phase(tick));
     if let Some(clip) = f.clip_gain_drag
         && let Some(c) = pl::clips(&s.session).get(clip)
     {

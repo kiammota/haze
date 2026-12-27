@@ -555,8 +555,15 @@ pub fn scroll_arrow_button(ui: &mut Ui, b: Rect, dir: u8, target: Scroll) {
             ui.c.stroke_rrect(pill.inset(0.5), rad, 1.0, t.s(0x4b5259));
         }
     }
-    let col = kit::scroll_arrow(t, st, kit::high_visibility())
-        .unwrap_or_else(|| if st.pressed { t.h(0xffd27a) } else if st.hover { t.tx(0xffffff) } else { t.glyph.with_alpha(145) });
+    let col = kit::scroll_arrow(t, st, kit::high_visibility()).unwrap_or_else(|| {
+        if st.pressed {
+            t.h(0xffd27a)
+        } else if st.hover {
+            t.tx(0xffffff)
+        } else {
+            t.glyph.with_alpha(145)
+        }
+    });
     kit::chevron(ui.c, b.cx().round(), b.cy().round(), 4.2, d, col);
 }
 
@@ -589,8 +596,15 @@ pub fn vzoom_corner_button(ui: &mut Ui, b: Rect, act: Action, hint: &'static str
         }
     }
     let (cx, cy) = (b.cx().round(), b.cy().round());
-    let col = kit::scroll_arrow(t, st, kit::high_visibility())
-        .unwrap_or_else(|| if st.pressed { t.h(0xffd27a) } else if st.hover { t.tx(0xffffff) } else { t.glyph.with_alpha(155) });
+    let col = kit::scroll_arrow(t, st, kit::high_visibility()).unwrap_or_else(|| {
+        if st.pressed {
+            t.h(0xffd27a)
+        } else if st.hover {
+            t.tx(0xffffff)
+        } else {
+            t.glyph.with_alpha(155)
+        }
+    });
     let min_h = 2.0_f32;
     let max_h = (b.h - 6.0).max(min_h);
     let bar_h = (min_h + (max_h - min_h) * zoom_frac.clamp(0.0, 1.0)).round();

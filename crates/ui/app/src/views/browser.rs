@@ -277,7 +277,10 @@ const SEARCH_ROW: f32 = 27.0;
 
 /// Largest useful scroll offset.
 pub fn max_scroll(s: &State) -> f32 {
-    { let r = rows_cached(s); (r.len() as f32 * ROW_H - (s.screen.1 - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0)).max(0.0) }
+    {
+        let r = rows_cached(s);
+        (r.len() as f32 * ROW_H - (s.screen.1 - list_top(s) - FOOTER_H - info_h(&r, s)).max(0.0)).max(0.0)
+    }
 }
 
 /// The scroll's pause at either end (s) and speed (px/s).
@@ -393,8 +396,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let scroll = s.browser_scroll.min((rows.len() as f32 * ROW_H - list.h).max(0.0)).max(0.0);
     let sel = s.browser_sel.as_deref();
     let mut marquee = None;
-    let search_pq = (!s.browser_search.trim().is_empty())
-        .then(|| crate::fuzzy::PreparedQuery::new(&s.browser_search));
+    let search_pq = (!s.browser_search.trim().is_empty()).then(|| crate::fuzzy::PreparedQuery::new(&s.browser_search));
     let start = ((scroll / ROW_H).floor().max(0.0) as usize).min(rows.len());
     let end = (((scroll + list.h) / ROW_H).ceil().max(0.0) as usize + 1).min(rows.len());
     for (i, row) in rows[start..end].iter().enumerate().map(|(k, r)| (start + k, r)) {

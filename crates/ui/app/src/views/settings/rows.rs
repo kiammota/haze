@@ -73,11 +73,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 None => v,
             };
             let avail = (g.right() - 12.0 - x0).max(80.0);
-            let bw = if *label == SET_AS {
-                w.min(avail)
-            } else {
-                w.min((avail - 72.0).max(avail * 0.62)).max(70.0)
-            };
+            let bw = if *label == SET_AS { w.min(avail) } else { w.min((avail - 72.0).max(avail * 0.62)).max(70.0) };
             let b = Rect::new(x0, y + 3.0, bw, 21.0);
             let hov = ui.hit(b, Action::Settings(SAct::Combo(label, b.x, b.bottom())), "");
             kit::combo(ui.c, t, b, v, f, kit::State::hover(hov));
@@ -473,14 +469,25 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                     ui.c.fill_rrect(Rect::new(track.x + 1.0, track.y + 1.0, fill_w, track.h - 2.0), 2.0, t.accent);
                 } else {
                     let fill_w = (track.w * 0.25).max(12.0);
-                    ui.c.fill_rrect(Rect::new(track.x + 1.0, track.y + 1.0, fill_w, track.h - 2.0), 2.0, t.accent.with_alpha(160));
+                    ui.c.fill_rrect(
+                        Rect::new(track.x + 1.0, track.y + 1.0, fill_w, track.h - 2.0),
+                        2.0,
+                        t.accent.with_alpha(160),
+                    );
                 }
                 s.plugdb.status_line()
             } else {
                 String::new()
             };
             let lh12 = ui.c.line_height(Font::new(12));
-            ui.c.text_clip(Font::new(12), track.x + 6.0, (track.cy() - lh12 / 2.0).round(), track.w - 12.0, t.text, &label);
+            ui.c.text_clip(
+                Font::new(12),
+                track.x + 6.0,
+                (track.cy() - lh12 / 2.0).round(),
+                track.w - 12.0,
+                t.text,
+                &label,
+            );
         }
         Row::Table => table(ui, s, Rect::new(x0 - 4.0, y + 2.0, g.w - 16.0, h - 4.0)),
         Row::Dim(name, r) => {
@@ -532,7 +539,14 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 let val = crate::prefs::choice(combo);
                 let hov = ui.hit(b, Action::Settings(SAct::ShortcutCombo(*idx, b.x, b.bottom())), combo.label);
                 kit::combo(ui.c, t, b, val, f, kit::State::hover(hov));
-                ui.c.text_clip(f, b.right() + 10.0, ty, g.right() - 12.0 - (b.right() + 10.0), if hov { t.glyph } else { t.text }, combo.label);
+                ui.c.text_clip(
+                    f,
+                    b.right() + 10.0,
+                    ty,
+                    g.right() - 12.0 - (b.right() + 10.0),
+                    if hov { t.glyph } else { t.text },
+                    combo.label,
+                );
             }
         }
         Row::ShortcutRef(action, chord) => {
@@ -561,11 +575,8 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let hf = Font::new(11);
             let hty = (hdr.cy() - ui.c.line_height(hf) / 2.0).round();
             let ctrl_w = 128.0_f32.min(table_w * 0.48);
-            let label_w = if compact {
-                (table_w - ctrl_w - 20.0).max(70.0)
-            } else {
-                (table_w * 0.30).clamp(108.0, 156.0)
-            };
+            let label_w =
+                if compact { (table_w - ctrl_w - 20.0).max(70.0) } else { (table_w * 0.30).clamp(108.0, 156.0) };
             ui.c.text(hf, box_r.x + 8.0, hty, t.text_dim, "Parameter");
             if !compact {
                 ui.c.text(hf, box_r.x + 10.0 + label_w, hty, t.text_dim, "Live response");
@@ -596,7 +607,8 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
 
                 // Parameter label
                 let l_y = (ry + 13.0 - ui.c.line_height(f) / 2.0).round();
-                let l_max = (if compact { minus_r.x - 6.0 } else { box_r.x + 8.0 + label_w } - (box_r.x + 8.0)).max(24.0);
+                let l_max =
+                    (if compact { minus_r.x - 6.0 } else { box_r.x + 8.0 + label_w } - (box_r.x + 8.0)).max(24.0);
                 let l_col = if modified { t.accent } else { t.text };
                 ui.c.text_clip(f, box_r.x + 8.0, l_y, l_max, l_col, p.label);
 

@@ -57,16 +57,8 @@ pub fn stack_bounds(s: &State) -> Option<Rect> {
     let pad = slide_px(level) + 8.0;
     let top_y = super::work_y(s) + MARGIN_TOP;
     let base_x = (s.screen.0 - CARD_W - MARGIN_RIGHT).max(12.0);
-    let max_bottom = items
-        .iter()
-        .map(|n| top_y + n.y_pos + n.card_height())
-        .fold(top_y, f32::max);
-    Some(Rect::new(
-        (base_x - 6.0).max(0.0),
-        (top_y - 6.0).max(0.0),
-        CARD_W + pad + 12.0,
-        (max_bottom - top_y) + 14.0,
-    ))
+    let max_bottom = items.iter().map(|n| top_y + n.y_pos + n.card_height()).fold(top_y, f32::max);
+    Some(Rect::new((base_x - 6.0).max(0.0), (top_y - 6.0).max(0.0), CARD_W + pad + 12.0, (max_bottom - top_y) + 14.0))
 }
 
 fn scale_alpha(c: Color, alpha: f32) -> Color {
@@ -126,11 +118,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let text_x = card.x + 12.0;
         let right_reserved = if details_r.is_some() { 76.0 } else { 30.0 };
         let title_w = (card.w - 14.0 - right_reserved).max(40.0);
-        let title_text = if n.count > 1 {
-            format!("{}  (×{})", n.title, n.count)
-        } else {
-            n.title.clone()
-        };
+        let title_text = if n.count > 1 { format!("{}  (×{})", n.title, n.count) } else { n.title.clone() };
         ui.c.text_clip(Font::new(11).bold(), text_x, card.y + 7.0, title_w, scale_alpha(t.text, alpha), &title_text);
         ui.c.text_clip(
             Font::new(10),
@@ -143,11 +131,8 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
         // On-demand technical details pill.
         if let Some(dr) = details_r {
-            let pill_bg = if details_hov || n.details_expanded {
-                accent.with_alpha(46)
-            } else {
-                t.window_border.with_alpha(64)
-            };
+            let pill_bg =
+                if details_hov || n.details_expanded { accent.with_alpha(46) } else { t.window_border.with_alpha(64) };
             ui.c.fill_rrect(dr, 3.0, scale_alpha(pill_bg, alpha));
             ui.c.text_center(
                 Font::new(9),

@@ -356,7 +356,9 @@ pub const DEFAULT_TEMPLATE: &str = "Default template";
 
 /// Whether the combo labelled `label` works (opens a menu of choices).
 fn live_combo(label: &str) -> bool {
-    LIVE_COMBOS.contains(&label) || PROJECT_COMBOS.contains(&label) || label == DEFAULT_TEMPLATE
+    LIVE_COMBOS.contains(&label)
+        || PROJECT_COMBOS.contains(&label)
+        || label == DEFAULT_TEMPLATE
         || crate::editor_settings::is_combo(label)
 }
 
@@ -395,11 +397,7 @@ const TABS_B: f32 = HEADER_H;
 
 /// Responsive sidebar width for a Settings window `win_w` px wide.
 pub(super) fn sidebar_w(win_w: f32) -> f32 {
-    if win_w >= 680.0 {
-        SIDEBAR_W
-    } else {
-        (win_w * 0.24).clamp(124.0, SIDEBAR_W).round()
-    }
+    if win_w >= 680.0 { SIDEBAR_W } else { (win_w * 0.24).clamp(124.0, SIDEBAR_W).round() }
 }
 
 /// Content card `(x, width)` inside a Settings window `r`, leaving symmetric padding and scrollbar clearance.

@@ -117,8 +117,6 @@ pub(super) fn ruler(
     ui.c.pop_clip();
 }
 
-
-
 /// The key labels use the same pitch names and row height as the note grid.
 fn key_label(ui: &mut Ui, r: Rect, cy: f32, font: Font, color: Color, name: &str) {
     let w = ui.c.text_width(font, name);

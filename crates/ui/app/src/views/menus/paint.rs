@@ -46,7 +46,8 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
         let mut need = *w;
         for it in items.iter().filter(|it| matches!(it.kind, Kind::Item) && in_menu(s, menu, it)) {
             let key = if it.shortcut.is_empty() { 0.0 } else { ui.c.text_width(f.italic(), shortcut_now(it)) + 18.0 };
-            need = need.max(22.0 + ui.c.text_width(f, &label_now(s, menu, it)) + key + if it.sub { 20.0 } else { 10.0 });
+            need =
+                need.max(22.0 + ui.c.text_width(f, &label_now(s, menu, it)) + key + if it.sub { 20.0 } else { 10.0 });
         }
         if has_recent(items) {
             for r in recent.iter().filter(|r| **r != Recent::Head) {
@@ -539,7 +540,11 @@ mod tests {
             "Smooth (tail continues)",
             "Crossfade (tail continues)",
         ];
-        assert_eq!(labels(PROJECT_MENU, DECLICK_LABEL), modes, "the six declick modes in order (spec: audio/declick.md)");
+        assert_eq!(
+            labels(PROJECT_MENU, DECLICK_LABEL),
+            modes,
+            "the six declick modes in order (spec: audio/declick.md)"
+        );
         assert_eq!(labels(PLUGINS_MENU, EDITORS_LABEL), ["Attached", "Detached"]);
         let fx = submenu(PLUGINS_MENU, "Effect").unwrap()(&app.state);
         assert_eq!(fx, crate::plugin_menu::items(&app.state, crate::plugin_menu::Target::Fx(None), true));

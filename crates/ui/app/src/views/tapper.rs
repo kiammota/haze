@@ -77,18 +77,18 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let k = tap.flash.clamp(0.0, 1.0);
     let (lit, ink) = (t.s(0xbdbdbd), t.s(0xbdbdbd).shade(-0.35));
     // Octagon in a 1 px border, its fill shading from #232627 at the edge to #2c2f30 in the middle: a radial fill,
-        // the border, then the corners cut (a 1 px diagonal of border over the window's background).
-        let inner = pad.inset(1.0);
-        ui.c.fill_radial(inner, t.s(0x2c2f30), t.s(0x232627));
-        if k > 0.0 {
-            ui.c.fill_rect(inner, lit.with_alpha((k * 255.0).round() as u8));
-        }
-        ui.c.stroke_rrect(pad, 0.0, 1.0, line);
-        let (l, tp, r, b) = (pad.x, pad.y, pad.right(), pad.bottom());
-        for (cx, cy, sx, sy) in [(l, tp, 1.0, 1.0), (r, tp, -1.0, 1.0), (l, b, 1.0, -1.0), (r, b, -1.0, -1.0)] {
-            let tri = |n: f32| [(cx, cy), (cx + sx * n, cy), (cx, cy + sy * n)];
-            ui.c.fill_polygon(&tri(CUT), line);
-            ui.c.fill_polygon(&tri(CUT - std::f32::consts::SQRT_2), bg);
+    // the border, then the corners cut (a 1 px diagonal of border over the window's background).
+    let inner = pad.inset(1.0);
+    ui.c.fill_radial(inner, t.s(0x2c2f30), t.s(0x232627));
+    if k > 0.0 {
+        ui.c.fill_rect(inner, lit.with_alpha((k * 255.0).round() as u8));
+    }
+    ui.c.stroke_rrect(pad, 0.0, 1.0, line);
+    let (l, tp, r, b) = (pad.x, pad.y, pad.right(), pad.bottom());
+    for (cx, cy, sx, sy) in [(l, tp, 1.0, 1.0), (r, tp, -1.0, 1.0), (l, b, 1.0, -1.0), (r, b, -1.0, -1.0)] {
+        let tri = |n: f32| [(cx, cy), (cx + sx * n, cy), (cx, cy + sy * n)];
+        ui.c.fill_polygon(&tri(CUT), line);
+        ui.c.fill_polygon(&tri(CUT - std::f32::consts::SQRT_2), bg);
     }
     let cx = pad.cx();
     match tap.count.tempo() {
@@ -122,10 +122,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     };
     let (top, bot) = (left.y, left.bottom());
     let face = |on: bool| if on { t.s(0x2a2e30) } else { t.s(0x1e2122) };
-    ui.c.fill_polygon(
-        &[(left.x, top), (left.right(), top), (left.right(), bot), (left.x + 7.0, bot)],
-        face(held < 0),
-    );
+    ui.c.fill_polygon(&[(left.x, top), (left.right(), top), (left.right(), bot), (left.x + 7.0, bot)], face(held < 0));
     ui.c.fill_polygon(
         &[(right.x, top), (right.right(), top), (right.right() - 7.0, bot), (right.x, bot)],
         face(held > 0),
