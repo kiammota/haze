@@ -57,14 +57,7 @@ impl Dispatch<WlRegistry, ()> for WarpState {
 }
 
 impl Dispatch<WlSeat, ()> for WarpState {
-    fn event(
-        state: &mut Self,
-        seat: &WlSeat,
-        event: wl_seat::Event,
-        _: &(),
-        _: &Connection,
-        qh: &QueueHandle<Self>,
-    ) {
+    fn event(state: &mut Self, seat: &WlSeat, event: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
         if let wl_seat::Event::Capabilities { capabilities: WEnum::Value(caps) } = event
             && caps.contains(wl_seat::Capability::Pointer)
             && state.pointer.is_none()
@@ -75,14 +68,7 @@ impl Dispatch<WlSeat, ()> for WarpState {
 }
 
 impl Dispatch<WlPointer, ()> for WarpState {
-    fn event(
-        state: &mut Self,
-        _: &WlPointer,
-        event: wl_pointer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
+    fn event(state: &mut Self, _: &WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match event {
             wl_pointer::Event::Enter { serial, .. } | wl_pointer::Event::Button { serial, .. } => {
                 state.enter_serial = Some(serial);
@@ -162,8 +148,7 @@ pub fn warp_pointer(window: &Window, x_logical: f64, y_logical: f64) -> bool {
             return false;
         };
         let _ = warp.queue.dispatch_pending(&mut warp.state);
-        let (Some(mgr), Some(pointer), Some(serial)) =
-            (&warp.state.warp, &warp.state.pointer, warp.state.enter_serial)
+        let (Some(mgr), Some(pointer), Some(serial)) = (&warp.state.warp, &warp.state.pointer, warp.state.enter_serial)
         else {
             return false;
         };

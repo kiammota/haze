@@ -133,9 +133,7 @@ pub fn hyprland_move_cursor_by(dx: f64, dy: f64) -> bool {
     let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").filter(|s| !s.is_empty()) else {
         return false;
     };
-    let mut sock = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    let mut sock = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
     sock.push("hypr");
     sock.push(&sig);
     sock.push(".socket.sock");
