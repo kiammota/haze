@@ -90,8 +90,8 @@ impl App {
             return true;
         }
         let cmd = match key {
-            Key::Named(NamedKey::F2) if !self.state.browser_search.is_empty() => Some(BCmd::Find(-1)),
-            Key::Named(NamedKey::F3) if !self.state.browser_search.is_empty() => Some(BCmd::Find(1)),
+            Key::Named(NamedKey::F2) if over && !self.state.browser_search.is_empty() => Some(BCmd::Find(-1)),
+            Key::Named(NamedKey::F3) if over && !self.state.browser_search.is_empty() => Some(BCmd::Find(1)),
             Key::Named(NamedKey::ArrowUp) if over && ctrl => Some(BCmd::Collapse),
             Key::Named(NamedKey::ArrowUp) if over && shift => Some(BCmd::Send(-1)),
             Key::Named(NamedKey::ArrowDown) if over && shift => Some(BCmd::Send(1)),
