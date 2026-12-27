@@ -619,14 +619,14 @@ fn show_asio_panel_works_while_a_driver_is_open() {
 /// (the ASIO SDK's usage guidelines); the other builds have no ASIO and show neither.
 #[test]
 fn the_asio_logo_goes_where_asio_is_named() {
-    use crate::views::settings::{page, Row, AUDIO, TABS};
+    use crate::views::settings::{page, Row, ABOUT, AUDIO};
     let app = App::new(None);
     let logo = |r: &Row| matches!(r, Row::AsioLogo);
     let shows = |tab| {
         page(tab, &app.state).iter().flat_map(|g| &g.rows).any(|r| logo(r) || matches!(r, Row::Pair(_, b) if logo(b)))
     };
     assert_eq!(shows(AUDIO), cfg!(windows), "Audio");
-    assert_eq!(shows(TABS.len() - 1), cfg!(windows), "About");
+    assert_eq!(shows(ABOUT), cfg!(windows), "About");
     assert_eq!(
         crate::views::settings::asio_logo().map(|l| (l.0, l.1)),
         cfg!(windows).then_some((474, 443)),
