@@ -474,6 +474,8 @@ pub enum Row {
     ThemeKnobs,
     /// Editable sample colour map.
     WaveGradient,
+    /// The fixed bass, mid and treble colours used by Multiband.
+    WaveBands,
     /// Theme: the applied theme's text is hard to read; a Fix text button (`crate::theme_library`).
     ThemeWarn,
     Gap(f32),

@@ -689,6 +689,7 @@ fn theme_adjustments_edit_the_applied_theme() {
 #[test]
 fn sample_colour_map_controls_edit_and_store_the_gradient() {
     use crate::views::settings::{self, SAct};
+    crate::prefs::set_choice(&crate::prefs::COLORFUL_WAVEFORMS, 1);
     let dir = std::env::temp_dir().join(format!("haze-sample-colour-map-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
@@ -719,4 +720,34 @@ fn sample_colour_map_controls_edit_and_store_the_gradient() {
     assert_eq!(std::fs::read_to_string(dir.join("current.flstheme")).unwrap(), app.theme_text());
     THEME_DIR.with(|d| *d.borrow_mut() = None);
     let _ = std::fs::remove_dir_all(dir);
+    crate::prefs::set_choice(&crate::prefs::COLORFUL_WAVEFORMS, 0);
+}
+
+#[test]
+fn sample_appearance_shows_only_controls_for_the_selected_mode() {
+    use crate::prefs::COLORFUL_WAVEFORMS;
+    use crate::views::settings::{self, SAct};
+    crate::prefs::set_choice(&COLORFUL_WAVEFORMS, 0);
+    let mut app = App::new(None);
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    app.open_settings_group(settings::APPEARANCE, crate::editor_settings::SAMPLES);
+    let has_swatches = |app: &App| {
+        app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Swatch(i, _)) if usize::from(i) == crate::theme_adjust::WAVES))
+    };
+    frame(&mut app, &mut canvas, None);
+    assert!(!has_swatches(&app));
+    for mode in [1, 2, 0] {
+        let combo = app.hits.iter().find_map(|h| match h.action {
+            Action::Settings(SAct::Combo(label, ..)) if label == COLORFUL_WAVEFORMS.label => Some(h.rect),
+            _ => None,
+        }).expect("waveform mode remains available");
+        click(&mut app, &mut canvas, combo);
+        let option = hit_rect(&app, &Action::PlPopup(mode));
+        click(&mut app, &mut canvas, option);
+        frame(&mut app, &mut canvas, None);
+        assert_eq!(crate::prefs::index(&COLORFUL_WAVEFORMS), mode);
+        assert_eq!(has_swatches(&app), mode == 1);
+    }
+    assert_eq!(crate::theme_adjust::wave_frequency_label(0.0), "50 Hz");
+    assert_eq!(crate::theme_adjust::wave_frequency_label(1.0), "10 kHz");
 }

@@ -165,6 +165,17 @@ pub fn wave_stops(text: &str) -> Vec<(usize, f32, Color)> {
         .collect()
 }
 
+/// Human-readable frequency on the colour-map scale.
+pub fn wave_frequency_label(position: f32) -> String {
+    let hz = theme::waves::frequency_at(position);
+    if hz >= 1000.0 {
+        let khz = (hz / 100.0).round() / 10.0;
+        if khz.fract() == 0.0 { format!("{khz:.0} kHz") } else { format!("{khz:.1} kHz") }
+    } else {
+        format!("{hz:.0} Hz")
+    }
+}
+
 /// Move a colour stop, materializing the stock gradient when the theme has none.
 pub fn set_wave_position(text: &str, part: usize, position: f32) -> String {
     let stops = wave_stops(text);

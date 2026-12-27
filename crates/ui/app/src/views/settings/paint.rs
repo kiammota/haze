@@ -376,15 +376,26 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     ui.c.fill_rrect(rr.panel.outset(3.0), 6.0, t.window_border.with_alpha(75));
     ui.c.fill_rrect(rr.panel, 4.0, t.window_border);
     ui.c.fill_rrect(rr.panel.inset(1.0), 3.0, t.window_body);
-    let title = match parts.get(p.part) {
-        Some(part) if parts.len() > 1 => format!("{} colour {}", SWATCHES[p.swatch], part.label.to_lowercase()),
+    let wave_position = (p.swatch == adj::WAVES)
+        .then(|| adj::wave_stops(&text).get(p.part).map(|stop| stop.1))
+        .flatten();
+    let title = match (wave_position, parts.get(p.part)) {
+        (Some(pos), _) => format!("Wave colour at {}", adj::wave_frequency_label(pos)),
+        (_, Some(part)) if parts.len() > 1 => format!("{} colour {}", SWATCHES[p.swatch], part.label.to_lowercase()),
         _ => format!("{} colour", SWATCHES[p.swatch]),
     };
     ui.c.text(Font::new(13).bold(), rr.panel.x + 10.0, rr.panel.y + 9.0, t.text, &title);
     let hov = crate::views::close_button(ui, rr.close, rr.close, Action::Settings(SAct::PickClose), "Close (Esc)");
     ui.c.icon(&ui::tabler::X, rr.close.inset(3.0), if hov { t.glyph } else { t.text });
     for (k, (b, part)) in rr.chips.iter().zip(&parts).enumerate() {
-        let hov = ui.hit(*b, Action::Settings(SAct::PickPart(k as u8)), "Pick this colour");
+        let hint = if p.swatch == adj::WAVES {
+            adj::wave_stops(&text).get(k).map_or_else(|| "Pick this colour".into(), |stop| {
+                format!("Pick the colour at {}", adj::wave_frequency_label(stop.1))
+            })
+        } else {
+            "Pick this colour".into()
+        };
+        let hov = ui.hit(*b, Action::Settings(SAct::PickPart(k as u8)), hint);
         let frame = if k == p.part {
             t.accent
         } else if hov {

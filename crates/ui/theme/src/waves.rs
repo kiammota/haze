@@ -67,6 +67,12 @@ pub fn position(hz: f32) -> f32 {
     ((hz.max(1e-3) / lo).ln() / (hi / lo).ln()).clamp(0.0, 1.0)
 }
 
+/// Frequency in Hz at a position on the logarithmic colour-map scale.
+pub fn frequency_at(position: f32) -> f32 {
+    let (lo, hi) = SCALE_HZ;
+    lo * (hi / lo).powf(position.clamp(0.0, 1.0))
+}
+
 /// The colour at position `t` of a gradient (stops sorted by position): linear between the stops around it, the end
 /// stops' colours beyond them. An empty gradient is the stock one.
 pub fn gradient_at(stops: &[(f32, Color)], t: f32) -> Color {
@@ -184,6 +190,9 @@ mod tests {
         assert!((position(10_000.0) - 1.0).abs() < 1e-6);
         assert!((position(1000.0) - (20f32).ln() / (200f32).ln()).abs() < 1e-6);
         assert_eq!((position(10.0), position(20_000.0)), (0.0, 1.0));
+        for hz in [50.0, 100.0, 250.0, 1000.0, 4000.0, 10_000.0] {
+            assert!((frequency_at(position(hz)) - hz).abs() < hz * 1e-5);
+        }
         assert_eq!(multiband([1.0, 0.0, 0.0]), Some(LOW));
         assert_eq!(multiband([0.0, 0.0, 2.0]), Some(HIGH));
         assert_eq!(multiband([1.0, 1.0, 0.0]), Some(Color::rgb(0x885408)));

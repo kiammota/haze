@@ -323,7 +323,12 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         Row::WaveGradient => {
             use crate::theme_adjust as adj;
             let stops = adj::wave_stops(&adj::applied_text(s));
-            let track = Rect::new(x0 + 6.0, y + 5.0, (g.right() - 18.0 - x0 - 6.0).max(12.0), 16.0);
+            let label_font = Font::new(12);
+            let track = Rect::new(x0 + 6.0, y + 23.0, (g.right() - 18.0 - x0 - 6.0).max(12.0), 16.0);
+            ui.c.text(label_font, track.x, y + 2.0, t.text_dim, "Bass  50 Hz");
+            let high = "Treble  10 kHz";
+            let high_x = track.right() - ui.c.text_width(label_font, high);
+            ui.c.text(label_font, high_x, y + 2.0, t.text_dim, high);
             let mut gradient: Vec<_> = stops.iter().map(|&(_, pos, color)| (pos, color)).collect();
             gradient.sort_by(|a, b| a.0.total_cmp(&b.0));
             let columns = track.w.ceil() as usize;
@@ -339,23 +344,48 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 let hov = ui.hit(
                     handle,
                     Action::Settings(SAct::WaveStop(i as u8, track.x, track.w)),
-                    "Drag to move this colour along the frequency scale",
+                    format!("{} - drag to change frequency", adj::wave_frequency_label(pos)),
                 );
                 ui.c.fill_rect(handle, if hov { t.accent } else { color });
                 ui.c.stroke_rrect(handle, 0.0, 1.0, t.window_border);
                 ui.c.fill_rect(Rect::new(x - 1.0, track.y, 2.0, track.h + 4.0), t.window_border);
             }
-            let width = ((track.w / stops.len().max(1) as f32) - 4.0).clamp(20.0, 54.0);
-            for (i, &(_, _, color)) in stops.iter().enumerate() {
-                let b = Rect::new(x0 + i as f32 * (width + 4.0), y + 38.0, width, 22.0);
+            let columns = layout::wave_columns(g.w);
+            let width = (g.right() - 12.0 - x0 - 6.0 * (columns - 1) as f32) / columns as f32;
+            let mut ordered: Vec<_> = stops.iter().enumerate().collect();
+            ordered.sort_by(|a, b| a.1.1.total_cmp(&b.1.1));
+            for (cell, (i, &(_, pos, color))) in ordered.into_iter().enumerate() {
+                let b = Rect::new(
+                    x0 + (cell % columns) as f32 * (width + 6.0),
+                    y + 57.0 + (cell / columns) as f32 * 28.0,
+                    width,
+                    24.0,
+                );
+                let label = adj::wave_frequency_label(pos);
                 let hov = ui.hit(
                     b,
                     Action::Settings(SAct::Swatch(adj::WAVES as u8, i as u8)),
-                    "Click to edit this waveform colour",
+                    format!("Edit the colour at {label}"),
                 );
                 let selected = s.settings.picker.as_ref().is_some_and(|p| p.swatch == adj::WAVES && p.part == i);
-                ui.c.fill_rrect(b, 3.0, if selected || hov { t.accent } else { t.window_border });
-                ui.c.fill_rrect(b.inset(2.0), 2.0, color);
+                ui.c.fill_rrect(b, 3.0, if selected || hov { t.button_hi } else { t.button });
+                ui.c.stroke_rrect(b, 3.0, 1.0, if selected || hov { t.accent } else { t.window_border });
+                ui.c.fill_rrect(Rect::new(b.x + 4.0, b.y + 4.0, 18.0, 16.0), 2.0, color);
+                ui.c.text_clip(label_font, b.x + 26.0, b.y + 4.0, (b.w - 28.0).max(0.0), t.text, &label);
+            }
+        }
+        Row::WaveBands => {
+            for (i, (color, label)) in [
+                (theme::waves::LOW, "Bass  below 250 Hz"),
+                (theme::waves::MID, "Mids  250 Hz to 4 kHz"),
+                (theme::waves::HIGH, "Treble  above 4 kHz"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let top = y + 3.0 + i as f32 * 24.0;
+                ui.c.fill_rrect(Rect::new(x0, top + 2.0, 22.0, 16.0), 2.0, color);
+                ui.c.text(Font::new(12), x0 + 30.0, top + 1.0, t.text, label);
             }
         }
         // The applied theme's values and colours, edited live (spec: ui/theme-presets.md §C, `crate::theme_adjust`).

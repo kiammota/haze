@@ -8,6 +8,11 @@ use super::*;
 /// Width threshold below which two-column rows (`Check2`, `Pair`) stack vertically instead of crowding.
 pub(super) const STACK_THRESHOLD: f32 = 430.0;
 
+/// Keep the colour and its frequency together on narrower settings cards.
+pub(super) fn wave_columns(gw: f32) -> usize {
+    if gw >= 360.0 { 3 } else { 2 }
+}
+
 pub(super) fn button_rows(bs: &[(&'static str, f32)], gw: f32) -> usize {
     let avail = (gw - 24.0).max(120.0);
     let mut rows = 1usize;
@@ -39,7 +44,8 @@ pub(super) fn row_h(r: &Row, gw: f32) -> f32 {
         Row::Big(_) => 28.0,
         Row::Tiles(_, t, _) => t.len().div_ceil(tiles_per_row(gw)) as f32 * TILE_PITCH_Y + 4.0,
         Row::ThemeKnobs => 140.0,
-        Row::WaveGradient => 66.0,
+        Row::WaveGradient => 58.0 + 28.0 * 6usize.div_ceil(wave_columns(gw)) as f32,
+        Row::WaveBands => 76.0,
         Row::ThemeWarn => 36.0,
         Row::Gap(h) => *h,
         Row::Pair(a, b) => {

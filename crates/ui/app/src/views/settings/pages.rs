@@ -362,11 +362,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     Text(crate::ppi::label(crate::ppi::ppi(s.display_scale), s.display_scale), true),
                     Ppi,
                 ]),
-                gf(crate::editor_settings::SAMPLES, false, vec![
-                    combo(crate::prefs::choice(&crate::prefs::COLORFUL_WAVEFORMS), 136.0, crate::prefs::COLORFUL_WAVEFORMS.label),
-                    txt("Color map uses these colours. Drag the markers to position them and click a swatch to edit."),
-                    WaveGradient,
-                ]),
+                gf(crate::editor_settings::SAMPLES, false, sample_appearance_rows()),
                 gf(crate::editor_settings::PLAYLIST, false, vec![
                     combo(match s.playlist.meter_mode {
                         crate::playlist::TrackMeterMode::PeakMeter => "Peak meter",
@@ -534,6 +530,29 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
     }
 }
 
+/// Only show the controls used by the selected waveform colour mode.
+fn sample_appearance_rows() -> Vec<Row> {
+    let mode = theme::waves::Mode::from_index(crate::prefs::index(&crate::prefs::COLORFUL_WAVEFORMS));
+    let mut rows = vec![combo(
+        crate::prefs::choice(&crate::prefs::COLORFUL_WAVEFORMS),
+        136.0,
+        crate::prefs::COLORFUL_WAVEFORMS.label,
+    )];
+    match mode {
+        theme::waves::Mode::Off => {}
+        theme::waves::Mode::ColorMap => {
+            rows.push(txt("Each part uses its average frequency to pick a colour. Bass sounds low, treble sounds high. Hz measures frequency."));
+            rows.push(txt("Drag a marker to change its frequency. Click a colour below to edit it."));
+            rows.push(Row::WaveGradient);
+        }
+        theme::waves::Mode::Multiband => {
+            rows.push(txt("Colours blend according to the energy in the bass, mid and treble frequency bands."));
+            rows.push(Row::WaveBands);
+        }
+    }
+    rows
+}
+
 fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Option<i32> {
     let score = |text: &str| crate::fuzzy::match_query(pq, text, ctx).map(|m| m.score);
     match row {
@@ -559,6 +578,7 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
         Row::Ppi => score("PPI display scale inches pixels"),
         Row::ThemeKnobs => score("Theme hue saturation brightness contrast accent highlight"),
         Row::WaveGradient => score("Sample appearance color map waveform gradient colors frequency"),
+        Row::WaveBands => score("Sample appearance multiband waveform bass mid treble frequency"),
         Row::ThemeWarn => score("Theme readability contrast text"),
         Row::Tiles(_, names, _) => [score("Themes preset"), names.iter().filter_map(|n| score(n)).max()]
             .into_iter()
