@@ -88,7 +88,10 @@ fn unified_settings_search_reset_and_shortcuts() {
     app.shortcut_pick(0, 1);
     app.reset_shortcuts();
     assert!(app.state.message.as_deref().is_some_and(|m| m.contains("Shortcuts")));
-    let _ = menus::MENUS.iter().flat_map(|m| m.cols.iter()).any(|(_, items)| items.iter().any(|it| it.cmd == MenuCmd::CommandPalette));
+    let _ = menus::MENUS
+        .iter()
+        .flat_map(|m| m.cols.iter())
+        .any(|(_, items)| items.iter().any(|it| it.cmd == MenuCmd::CommandPalette));
 }
 
 #[test]
@@ -124,7 +127,11 @@ fn command_palette_search_nav_and_real_plugin_instantiation() {
         app.key(&Key::Character(ch.to_string().into()), false, false);
     }
     app.key(&Key::Named(NamedKey::Enter), false, false);
-    assert_eq!(app.state.session.project.channels.len(), before_channels + 1, "Instrument should be added to Channel Rack");
+    assert_eq!(
+        app.state.session.project.channels.len(),
+        before_channels + 1,
+        "Instrument should be added to Channel Rack"
+    );
 
     // Open Command Palette again, search for built-in effect "Haze EQ", and add to Mixer slot 0.
     app.state.selected_mixer = 1;
@@ -197,7 +204,8 @@ fn plugin_manager_filters_inspector_quarantine_install_cancel_and_safe_removal()
 
     // 2. Test cooperative scan cancellation.
     app.sweep = Some(crate::plugin_scan::Sweep::idle());
-    app.state.plugdb.progress = Some(crate::plugin_db::Progress { done: 1, total: 5, file: "Slow.vst3".into(), first: false });
+    app.state.plugdb.progress =
+        Some(crate::plugin_db::Progress { done: 1, total: 5, file: "Slow.vst3".into(), first: false });
     app.open_settings(crate::views::settings::PLUGINS);
     frame(&mut app, &mut c, None);
     let cancel_btn = hit_rect(&app, &Action::Settings(SAct::Button("Cancel scan")));
@@ -376,7 +384,8 @@ fn plugin_scan_does_not_disrupt_audio_playback() {
     app.start_scan(crate::plugin_db::Mode::All);
 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while (app.state.session.transport.seconds() <= 0.08 || app.sweep.is_some()) && std::time::Instant::now() < deadline {
+    while (app.state.session.transport.seconds() <= 0.08 || app.sweep.is_some()) && std::time::Instant::now() < deadline
+    {
         app.scan_tick();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
@@ -490,7 +499,9 @@ fn interactive_archive_plugin_install_modal_bottom_bar_and_cascade_notifications
         let rep = st.report.as_ref().expect("inspection report");
         assert_eq!(rep.candidates.len(), 2);
         // Trojan script was blocked; WaveCraft ELF was selected (on Linux x86_64) or marked incompatible on other archs.
-        assert!(rep.candidates.iter().any(|cand| cand.name == "Trojan" && !cand.selected && !cand.status.is_installable()));
+        assert!(
+            rep.candidates.iter().any(|cand| cand.name == "Trojan" && !cand.selected && !cand.status.is_installable())
+        );
     }
     frame(&mut app, &mut c, None);
 

@@ -322,12 +322,8 @@ impl App {
         };
         let x = crate::playlist::PGeom::new(&self.state, grid).x_of(tick as f32);
         let top = grid.y - 22.0 - crate::playlist::MARKER_H;
-        let beam = Rect::new(
-            x - ui::kit::playhead::DAMAGE_LEFT,
-            top,
-            ui::kit::playhead::DAMAGE_WIDTH,
-            grid.bottom() - top,
-        );
+        let beam =
+            Rect::new(x - ui::kit::playhead::DAMAGE_LEFT, top, ui::kit::playhead::DAMAGE_WIDTH, grid.bottom() - top);
         let viewport = Rect::new(grid.x, top, grid.w, grid.bottom() - top);
         self.damage_rect(beam.intersect(&viewport));
         let parts = views::playlist::scroll_parts(&self.state, grid);
@@ -538,8 +534,7 @@ mod tests {
             app.state.playlist_scroll = ((before.0 + delta.0).max(0.0), (before.1 + delta.1).max(0.0));
             app.playlist_scrolled(before);
             let Some(Some(rects)) = app.take_damage() else { panic!("expected partial scroll damage") };
-            let painted_inside: f32 =
-                rects.iter().map(|r| r.intersect(&sampler_inside)).map(|r| r.w * r.h).sum();
+            let painted_inside: f32 = rects.iter().map(|r| r.intersect(&sampler_inside)).map(|r| r.w * r.h).sum();
             assert!(
                 painted_inside < sampler_inside.w * sampler_inside.h / 10.0,
                 "kept sampler interior should not be repainted on scroll: {painted_inside} px^2"

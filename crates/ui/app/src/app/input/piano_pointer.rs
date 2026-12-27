@@ -77,7 +77,9 @@ impl App {
             let s = &mut self.state;
             let original = s.piano.selection(s.pattern(), Some(ch));
             let mut base = if self.shift { original.clone() } else { Vec::new() };
-            if let Action::PianoNote(i) = *a && !base.contains(&i) {
+            if let Action::PianoNote(i) = *a
+                && !base.contains(&i)
+            {
                 base.push(i);
             }
             s.piano.select(s.pattern(), ch, base.clone());

@@ -284,9 +284,7 @@ impl App {
         if self.state.rack.fill.is_some() && !matches!(action, Some(Action::RackFill(_))) {
             return;
         }
-        if self.state.playlist.edit.is_some()
-            && !matches!(action, Some(Action::TypeIn(_)))
-        {
+        if self.state.playlist.edit.is_some() && !matches!(action, Some(Action::TypeIn(_))) {
             crate::playlist::commit_edit(&mut self.state);
         }
         // Blur inline search/edit boxes unless that exact control was clicked.

@@ -65,14 +65,7 @@ impl App {
 
     pub fn idle_wake_diagnostics(&self) -> (bool, bool, bool, bool, bool, bool) {
         let w = self.wake_reasons();
-        (
-            w.playing,
-            w.master_signal,
-            w.meters_active,
-            w.loading,
-            w.pending_external_io,
-            w.pending_ui_events_or_damage,
-        )
+        (w.playing, w.master_signal, w.meters_active, w.loading, w.pending_external_io, w.pending_ui_events_or_damage)
     }
 
     /// The monitor is moving (a signal or a decay), or the tapper's pad fading, or the CPU panel counting frames (View

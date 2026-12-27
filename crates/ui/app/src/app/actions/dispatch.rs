@@ -448,21 +448,15 @@ impl App {
             }
             Action::PianoZoomFit => {
                 let now = crate::anim::now();
-                let double = self
-                    .state
-                    .piano
-                    .zoom_click
-                    .is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
+                let double =
+                    self.state.piano.zoom_click.is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
                 if double {
                     self.state.piano.zoom_click = None;
                     self.drag = None;
                     self.state.message = Some(piano::menus::zoom_fit(self));
                 } else {
                     self.state.piano.zoom_click = Some(now);
-                    let anchor_y = self
-                        .piano_grid
-                        .unwrap_or_else(|| views::piano::grid_rect(&self.state))
-                        .cy();
+                    let anchor_y = self.piano_grid.unwrap_or_else(|| views::piano::grid_rect(&self.state)).cy();
                     let row0 = self.row_zoom_target(crate::smooth::TimeZoom::Piano);
                     self.drag = Some(Drag::PianoRowZoom { y0: self.mouse.1, row0, anchor_y });
                 }
@@ -473,11 +467,8 @@ impl App {
             }
             Action::PlaylistZoomFit => {
                 let now = crate::anim::now();
-                let double = self
-                    .state
-                    .playlist
-                    .zoom_click
-                    .is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
+                let double =
+                    self.state.playlist.zoom_click.is_some_and(|t| now.saturating_duration_since(t).as_millis() < 400);
                 let grid = self.pl_grid.or_else(|| views::playlist::grid_of(&self.state));
                 let anchor_y = grid.map_or(self.mouse.1, |g| g.cy());
                 if double {

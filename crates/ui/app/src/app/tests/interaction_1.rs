@@ -397,7 +397,10 @@ fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
                 }
             }
         }
-        assert!(max_tilt > prev_max_tilt, "{level:?} tilt ({max_tilt}) scales cleanly above previous ({prev_max_tilt})");
+        assert!(
+            max_tilt > prev_max_tilt,
+            "{level:?} tilt ({max_tilt}) scales cleanly above previous ({prev_max_tilt})"
+        );
         assert!(max_lag > prev_max_lag && max_lag > 2.0, "{level:?} visible inertia ({max_lag} px)");
         prev_max_tilt = max_tilt;
         prev_max_lag = max_lag;
@@ -433,7 +436,10 @@ fn the_drag_card_follows_cursor_directly_without_swing_or_lag() {
             frames += 1;
             assert!(frames < 60, "{level:?} critically damped settle ends promptly ({frames})");
         }
-        assert!(pixel_frames_changed >= 2, "{level:?} deceleration changed rendered pixels across multiple frames ({pixel_frames_changed})");
+        assert!(
+            pixel_frames_changed >= 2,
+            "{level:?} deceleration changed rendered pixels across multiple frames ({pixel_frames_changed})"
+        );
         assert!(app.state.motion.borrow().drag_angle().abs() < 0.002);
         if level == crate::anim::Level::Playful {
             if let Ok(dir) = std::env::var("HAZE_DRAG_SEQ_DIR") {

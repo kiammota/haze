@@ -113,12 +113,11 @@ impl App {
                     let dy = y - y0;
                     let moved = moved || dy.abs() >= 3.0;
                     if moved {
-                        let base = self.state.playlist.row_h.clamp(crate::playlist::TRACK_MIN_H, crate::playlist::ROW_MAX);
+                        let base =
+                            self.state.playlist.row_h.clamp(crate::playlist::TRACK_MIN_H, crate::playlist::ROW_MAX);
                         let target = (h0 + dy).clamp(crate::playlist::TRACK_MIN_H, crate::playlist::ROW_MAX);
-                        let scale = (target / base).clamp(
-                            crate::playlist::TRACK_MIN_H / base,
-                            crate::playlist::ROW_MAX / base,
-                        );
+                        let scale =
+                            (target / base).clamp(crate::playlist::TRACK_MIN_H / base, crate::playlist::ROW_MAX / base);
                         if (scale - 1.0).abs() < 0.02 {
                             self.state.playlist.track_scales.remove(&row);
                         } else {

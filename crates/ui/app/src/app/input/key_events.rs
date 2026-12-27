@@ -180,11 +180,7 @@ impl App {
         }
 
         // Tier 3: Focused hosted plugin editor (Escape returns keyboard focus to workspace).
-        if matches!(key, Key::Named(NamedKey::Escape))
-            && !ctrl
-            && !alt
-            && self.release_hosted_keyboard()
-        {
+        if matches!(key, Key::Named(NamedKey::Escape)) && !ctrl && !alt && self.release_hosted_keyboard() {
             crate::focus::sync_focus_midi_guard(self);
             return;
         }
@@ -297,9 +293,7 @@ impl App {
         if !detached_piano && !settings_focused && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
             return;
         }
-        if !settings_focused
-            && let Some(cmd) = pattern_shortcut(key, ctrl, alt, self.shift)
-        {
+        if !settings_focused && let Some(cmd) = pattern_shortcut(key, ctrl, alt, self.shift) {
             if let Some(m) = self.pattern_cmd(cmd) {
                 self.state.message = Some(m);
             }
@@ -316,10 +310,7 @@ impl App {
             return;
         }
         // Settings modal window blocks background transport/workspace shortcuts other than Escape & F-keys.
-        if settings_focused
-            && matches!(key, Key::Named(NamedKey::Space) | Key::Character(_))
-            && !ctrl
-        {
+        if settings_focused && matches!(key, Key::Named(NamedKey::Space) | Key::Character(_)) && !ctrl {
             return;
         }
         match key {
@@ -417,9 +408,7 @@ impl App {
             // Piano-roll tools and selection editing (spec: ui/piano-roll.md §9). Letters switch tools; with Shift too,
             // which the typing keyboard leaves alone (Shift+C and Shift+D were taken above; spec: ui/piano-keys.md §4
             // rule 16).
-            Key::Character(c)
-                if !ctrl && !alt && self.piano_keys() && Tool::from_letter(c).is_some() =>
-            {
+            Key::Character(c) if !ctrl && !alt && self.piano_keys() && Tool::from_letter(c).is_some() => {
                 if let Some(t) = Tool::from_letter(c) {
                     self.act(Action::PianoTool(t));
                 }

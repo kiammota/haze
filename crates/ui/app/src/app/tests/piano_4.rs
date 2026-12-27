@@ -763,10 +763,8 @@ fn alt_arrow_octave_transposition_selection_bounds_undo_and_conflicts() {
     assert_eq!(keys_of(&app, &[0, 1]), [60, (piano::TOP_KEY - 5) as u16], "intervals preserved at top bound");
     assert_eq!(app.state.session.history.len(), hist_top, "refused move adds no undo step");
 
-    piano::pattern_mut(&mut app.state.session).notes = vec![
-        Note { length: 24, key: 5, ..Note::step(ch, 0) },
-        Note { length: 24, key: 60, ..Note::step(ch, 48) },
-    ];
+    piano::pattern_mut(&mut app.state.session).notes =
+        vec![Note { length: 24, key: 5, ..Note::step(ch, 0) }, Note { length: 24, key: 60, ..Note::step(ch, 48) }];
     app.state.piano.select(app.state.pattern(), ch, vec![0, 1]);
     let hist_bot = app.state.session.history.len();
     app.key(&Key::Named(NamedKey::ArrowDown), false, true);
@@ -776,11 +774,9 @@ fn alt_arrow_octave_transposition_selection_bounds_undo_and_conflicts() {
     // Focus / handler conflict checks: ChannelRack, Mixer, Playlist, and open menus must not transpose PianoRoll.
     piano::pattern_mut(&mut app.state.session).notes = vec![Note { length: 24, key: 60, ..Note::step(ch, 0) }];
     app.state.piano.select(app.state.pattern(), ch, vec![0]);
-    for z in [
-        vec![Win::PianoRoll, Win::ChannelRack],
-        vec![Win::PianoRoll, Win::Mixer],
-        vec![Win::PianoRoll, Win::Playlist],
-    ] {
+    for z in
+        [vec![Win::PianoRoll, Win::ChannelRack], vec![Win::PianoRoll, Win::Mixer], vec![Win::PianoRoll, Win::Playlist]]
+    {
         app.state.z = z.clone();
         app.key(&Key::Named(NamedKey::ArrowUp), false, true);
         assert_eq!(piano::notes(&app.state.session)[0].key, 60, "blocked when {z:?} is in front");

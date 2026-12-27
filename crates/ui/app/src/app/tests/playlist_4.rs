@@ -680,9 +680,7 @@ fn playlist_shots() {
             app.state.playlist.picker = kind;
             app.state.playlist.pick_rows[kind as usize] = 90.0;
             frame(&mut app, &mut c, None);
-            c.pixmap
-                .save_png(dir.join(format!("pl_pick_{list}_{name}.png")))
-                .unwrap();
+            c.pixmap.save_png(dir.join(format!("pl_pick_{list}_{name}.png"))).unwrap();
         }
     }
 }

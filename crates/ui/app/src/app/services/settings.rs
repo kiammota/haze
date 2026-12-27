@@ -89,11 +89,7 @@ impl App {
         let themes: Vec<_> = st.themes.iter().map(|(_, t)| theme::FlTheme::parse(t)).collect();
         let own = st.themes.iter().position(|(name, _)| name == "Citrus").unwrap_or(0);
         st.preset = match (&chosen, &applied) {
-            (None, None)
-                if self.theme.colors == theme::design::palette(Some(&theme::FlTheme::dark())) =>
-            {
-                own
-            }
+            (None, None) if self.theme.colors == theme::design::palette(Some(&theme::FlTheme::dark())) => own,
             (None, None) => usize::MAX,
             (None, Some(_)) => own,
             (Some(th), _) => {
@@ -1208,7 +1204,8 @@ impl App {
         self.state.browser_opts = crate::browser::load_opts();
         crate::mix_threads::apply(&self.state.session.settings);
         self.state.settings.motion_edit = None;
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        let name =
+            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
         let msg = format!("Imported {count} settings from {name} (applied live)");
         self.state.settings.feedback = Some(msg.clone());
         self.state.message = Some(msg);
@@ -1224,7 +1221,10 @@ impl App {
         let content = crate::settings_file::export_toml();
         match std::fs::write(&path, content) {
             Ok(()) => {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
                 let msg = format!("Exported settings to {name}");
                 self.state.settings.feedback = Some(msg.clone());
                 self.state.message = Some(msg);

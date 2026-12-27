@@ -245,8 +245,7 @@ impl App {
         if crate::piano_tools::locate_tick(&mut self.state) {
             self.invalidate();
         }
-        let rack_before =
-            (!self.state.is_detached(Win::ChannelRack)).then(|| crate::views::rack::bounds(&self.state));
+        let rack_before = (!self.state.is_detached(Win::ChannelRack)).then(|| crate::views::rack::bounds(&self.state));
         let rack_focused = crate::rack::focus_tick(&mut self.state, playing);
         let rack_filtered = crate::rack::filter_tick(&mut self.state);
         if rack_filtered {

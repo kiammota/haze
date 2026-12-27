@@ -135,14 +135,7 @@ fn setup_daw_app() -> App {
     app
 }
 
-fn simulate_runtime_press(
-    app: &mut App,
-    code: KeyCode,
-    key: Key,
-    ctrl: bool,
-    alt: bool,
-    repeat: bool,
-) {
+fn simulate_runtime_press(app: &mut App, code: KeyCode, key: Key, ctrl: bool, alt: bool, repeat: bool) {
     app.ctrl = ctrl;
     app.alt = alt;
     app.repeat = repeat;
@@ -334,10 +327,7 @@ fn fuzzy_finder_integration_handles_aliases_highlights_mru_and_keyboard_navigati
         ("hzum", "Hazeum"),
     ] {
         let entries = crate::command_palette::collect_entries(&app.state, query);
-        assert!(
-            !entries.is_empty(),
-            "Command Palette should match `{query}`"
-        );
+        assert!(!entries.is_empty(), "Command Palette should match `{query}`");
         let top_labels: Vec<&str> = entries.iter().take(6).map(|e| e.label.as_str()).collect();
         assert!(
             top_labels.iter().any(|l| l.to_lowercase().contains(&expected_substr.to_lowercase())),

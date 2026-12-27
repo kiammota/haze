@@ -205,12 +205,7 @@ fn professional_sample_drag_shows_waveform_snaps_to_real_duration_and_reports_ta
 
     let item = Item::Sample(path_str.clone());
     let start_pos = (120.0, 220.0);
-    app.drag = Some(Drag::Transfer {
-        item: item.clone(),
-        label: "Bass Loop 04".into(),
-        m0: start_pos,
-        started: true,
-    });
+    app.drag = Some(Drag::Transfer { item: item.clone(), label: "Bass Loop 04".into(), m0: start_pos, started: true });
 
     // 1. Move rapidly inside Browser (Neutral state), verifying 1:1 cursor tracking & cached DragWave reuse.
     app.mouse_move(140.0, 260.0);

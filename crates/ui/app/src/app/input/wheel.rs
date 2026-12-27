@@ -19,9 +19,7 @@ impl App {
             Scroll::PlugTable => s.plugdb.top as f32 * views::settings::TABLE_ROW_H,
             Scroll::Palette => s.palette.scroll,
             Scroll::CommandPalette => s.cmd_palette.top as f32 * views::command_palette::ROW_H,
-            Scroll::PluginInstallLogs => {
-                s.plugin_install.as_ref().map_or(0.0, |st| st.log_top as f32 * 16.0)
-            }
+            Scroll::PluginInstallLogs => s.plugin_install.as_ref().map_or(0.0, |st| st.log_top as f32 * 16.0),
             Scroll::Popup | Scroll::PopupSub => {
                 s.playlist.popup.as_ref().map_or(0.0, |p| p.scroll[usize::from(t == Scroll::PopupSub)] as f32)
             }
@@ -365,8 +363,7 @@ impl App {
             return None;
         }
         if matches!(area, Some(Action::Scrollbar(Scroll::PluginInstallLogs)))
-            || (self.state.plugin_install.as_ref().is_some_and(|st| st.open)
-                && matches!(area, Some(Action::Swallow)))
+            || (self.state.plugin_install.as_ref().is_some_and(|st| st.open) && matches!(area, Some(Action::Swallow)))
         {
             if let Some(st) = &mut self.state.plugin_install {
                 let top = st.log_top as f32 - (dy + dx) * 2.0;
@@ -459,7 +456,9 @@ impl App {
         }
         if matches!(
             area,
-            Some(Action::CmdPalette(crate::command_palette::PalCmd::Row(_)) | Action::Scrollbar(Scroll::CommandPalette))
+            Some(
+                Action::CmdPalette(crate::command_palette::PalCmd::Row(_)) | Action::Scrollbar(Scroll::CommandPalette)
+            )
         ) {
             self.command_palette_wheel(dy + dx);
             return None;
@@ -471,8 +470,7 @@ impl App {
                     crate::plugin_palette::PalAct::List
                         | crate::plugin_palette::PalAct::Row(_)
                         | crate::plugin_palette::PalAct::Star(_),
-                )
-                    | Action::Scrollbar(Scroll::Palette)
+                ) | Action::Scrollbar(Scroll::Palette)
             )
         ) {
             self.palette_wheel(dy + dx);
@@ -526,7 +524,8 @@ impl App {
             if !empty_pick_bar {
                 let step = if t == Scroll::PianoY { self.state.piano.row_h * 3.0 } else { 60.0 };
                 // An editor's bar scrolls at the scrolling speeds (`crate::scroll_speed`); the picker list keeps its step.
-                let (dx, dy) = if shift || t == Scroll::PlPick { (dx, dy) } else { crate::scroll_speed::scaled(dx, dy) };
+                let (dx, dy) =
+                    if shift || t == Scroll::PlPick { (dx, dy) } else { crate::scroll_speed::scaled(dx, dy) };
                 self.scroll_set(t, self.scroll_get(t) - (dy + dx) * step);
                 return scroll_win(t);
             }
@@ -589,7 +588,11 @@ impl App {
                         let sel = self.state.piano.selection(self.state.pattern(), ch);
                         let targets: Vec<usize> = match area {
                             Some(Action::PianoNote(i)) => {
-                                if sel.contains(&i) { sel } else { vec![i] }
+                                if sel.contains(&i) {
+                                    sel
+                                } else {
+                                    vec![i]
+                                }
                             }
                             _ => piano::targets(&self.state),
                         };
@@ -749,7 +752,9 @@ impl App {
         }
         if matches!(
             area,
-            Some(Action::Mix(crate::mixer::MHit::SlotsArea | crate::mixer::MHit::AddSlot | crate::mixer::MHit::SlotLed(_)))
+            Some(Action::Mix(
+                crate::mixer::MHit::SlotsArea | crate::mixer::MHit::AddSlot | crate::mixer::MHit::SlotLed(_)
+            ))
         ) && dy + dx != 0.0
         {
             let (_, sy) = crate::scroll_speed::scaled(dx, dy);

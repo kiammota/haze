@@ -290,9 +290,7 @@ fn switch_audio_clip_channels_stretch_method() {
 fn playlist_quantize_song_jumps() {
     use crate::playlist::Mark;
     let mut app = App::new(None);
-    let items = |app: &App| {
-        crate::playlist::jump_items(&app.state)
-    };
+    let items = |app: &App| crate::playlist::jump_items(&app.state);
     let labels: Vec<String> = items(&app).iter().map(|i| i.label.to_string()).collect();
     assert_eq!(labels, ["Off", "Beats", "Bars", "2 bars", "4 bars", "8 bars"]);
     assert!(items(&app).iter().all(|i| i.enabled));
@@ -662,8 +660,7 @@ fn playlist_global_sample_replacement_preserves_properties_and_undoes() {
 
     // Place primary sample twice (track 0 + track 1) and an unrelated sample sharing mixer track 2.
     let i0 = crate::playlist::add_audio_clip_in(&mut app.state, orig.to_str().unwrap(), 0, 0, Some(2)).unwrap();
-    let other_i =
-        crate::playlist::add_audio_clip_in(&mut app.state, other.to_str().unwrap(), 2, 0, Some(2)).unwrap();
+    let other_i = crate::playlist::add_audio_clip_in(&mut app.state, other.to_str().unwrap(), 2, 0, Some(2)).unwrap();
     let ch_index = match crate::playlist::clips(&app.state.session)[i0].source {
         model::ClipSource::Channel(idx) => idx,
         _ => panic!("expected audio clip source"),

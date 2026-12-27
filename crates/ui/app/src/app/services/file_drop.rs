@@ -34,8 +34,7 @@ impl App {
             }
             (true, true, false)
         };
-        let Some(grid) = self.pl_grid.filter(|grid| allow_outside || grid.contains(self.mouse.0, self.mouse.1))
-        else {
+        let Some(grid) = self.pl_grid.filter(|grid| allow_outside || grid.contains(self.mouse.0, self.mouse.1)) else {
             return (0.0, 0.0);
         };
         let axis_speed = |p: f32, start: f32, end: f32, base_speed: f32, vel: f32| {
@@ -54,16 +53,10 @@ impl App {
             let boost = if vel * dir > 0.0 { vel.abs() * 1.5 * activation } else { 0.0 };
             dir * (base_speed * intensity + boost)
         };
-        let mut dx = if ax_x {
-            axis_speed(self.mouse.0, grid.x, grid.right(), 640.0, self.drag_pointer_vel.0)
-        } else {
-            0.0
-        };
-        let mut dy = if ax_y {
-            axis_speed(self.mouse.1, grid.y, grid.bottom(), 480.0, self.drag_pointer_vel.1)
-        } else {
-            0.0
-        };
+        let mut dx =
+            if ax_x { axis_speed(self.mouse.0, grid.x, grid.right(), 640.0, self.drag_pointer_vel.0) } else { 0.0 };
+        let mut dy =
+            if ax_y { axis_speed(self.mouse.1, grid.y, grid.bottom(), 480.0, self.drag_pointer_vel.1) } else { 0.0 };
         for (v, axis) in [(&mut dx, Scroll::PlaylistX), (&mut dy, Scroll::PlaylistY)] {
             let position = self.scroll_get(axis);
             let max = self.bar(axis).map_or(0.0, |bar| bar.max);
@@ -318,9 +311,8 @@ impl App {
         let preview_wave = details.map(|d| d.wave.clone()).or(cached_wave);
         let hit_win = self.top_hit(self.mouse.0, self.mouse.1).and_then(|hit| hit.win);
         let over_rack = hit_win == Some(Win::ChannelRack);
-        let rack_drop = over_rack
-            .then(|| views::rack::insertion::at(&self.state, self.mouse.0, self.mouse.1, true))
-            .flatten();
+        let rack_drop =
+            over_rack.then(|| views::rack::insertion::at(&self.state, self.mouse.0, self.mouse.1, true)).flatten();
         let rack = rack_drop
             .and_then(|target| views::rack::insertion::indicator(&self.state, target))
             .map(|r| (Win::ChannelRack, r));
@@ -722,13 +714,8 @@ impl App {
         sample: &engine::Sample,
         wave: Option<crate::playlist::Wave>,
     ) {
-        let Some(row) = self
-            .state
-            .session
-            .project
-            .channels
-            .iter()
-            .position(|c| c.id.0 == channel && c.kind.is_sampler())
+        let Some(row) =
+            self.state.session.project.channels.iter().position(|c| c.id.0 == channel && c.kind.is_sampler())
         else {
             self.state.message =
                 Some("The target clip's channel was removed or changed before the audio import finished".into());

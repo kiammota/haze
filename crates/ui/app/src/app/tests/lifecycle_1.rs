@@ -698,10 +698,15 @@ fn sample_colour_map_controls_edit_and_store_the_gradient() {
     app.open_settings_group(settings::APPEARANCE, crate::editor_settings::SAMPLES);
     frame(&mut app, &mut canvas, None);
 
-    let (handle, x, width) = app.hits.iter().rev().find_map(|hit| match hit.action {
-        Action::Settings(SAct::WaveStop(2, x, width)) => Some((hit.rect, x, width)),
-        _ => None,
-    }).expect("sample colour-map handles are visible");
+    let (handle, x, width) = app
+        .hits
+        .iter()
+        .rev()
+        .find_map(|hit| match hit.action {
+            Action::Settings(SAct::WaveStop(2, x, width)) => Some((hit.rect, x, width)),
+            _ => None,
+        })
+        .expect("sample colour-map handles are visible");
     app.mouse_move(handle.cx(), handle.cy());
     app.mouse_down();
     app.mouse_move(x + width * 0.42, handle.cy());
@@ -737,10 +742,14 @@ fn sample_appearance_shows_only_controls_for_the_selected_mode() {
     frame(&mut app, &mut canvas, None);
     assert!(!has_swatches(&app));
     for mode in [1, 2, 0] {
-        let combo = app.hits.iter().find_map(|h| match h.action {
-            Action::Settings(SAct::Combo(label, ..)) if label == COLORFUL_WAVEFORMS.label => Some(h.rect),
-            _ => None,
-        }).expect("waveform mode remains available");
+        let combo = app
+            .hits
+            .iter()
+            .find_map(|h| match h.action {
+                Action::Settings(SAct::Combo(label, ..)) if label == COLORFUL_WAVEFORMS.label => Some(h.rect),
+                _ => None,
+            })
+            .expect("waveform mode remains available");
         click(&mut app, &mut canvas, combo);
         let option = hit_rect(&app, &Action::PlPopup(mode));
         click(&mut app, &mut canvas, option);

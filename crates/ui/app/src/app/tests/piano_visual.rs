@@ -19,12 +19,7 @@ fn piano_keyboard_scales_and_theme_contrast_visual_fixture() {
     // This temporary custom palette exercises the light rendering path without installing a theme.
     palettes.push(("Custom light", &light));
     for (name, text) in palettes {
-        for (scale, row) in [
-            (1.0_f32, 6.0),
-            (1.25, 18.0),
-            (1.5, 30.0),
-            (2.0, 48.0),
-        ] {
+        for (scale, row) in [(1.0_f32, 6.0), (1.25, 18.0), (1.5, 30.0), (2.0, 48.0)] {
             app.theme = crate::app::citrus_theme(name, Some(text));
             assert_ne!(app.theme.colors.key_white, app.theme.colors.key_black, "{name} key contrast");
             let mut canvas = Canvas::new((1280.0 * scale) as u32, (720.0 * scale) as u32, scale).unwrap();
