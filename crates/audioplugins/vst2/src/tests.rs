@@ -465,8 +465,10 @@ fn the_editor_opens_in_its_parent_reports_edits_and_follows_resizes() {
     assert_eq!(p.take_param_events(), [ParamEvent::Begin(0), ParamEvent::Value(0, 0.6f32 as f64), ParamEvent::End(0)]);
     unsafe { mock::ask_size(p.inst.effect, 500, 400) };
     assert_eq!(p.editor_size(), Some((500, 400)));
+    let initial_idles = probe(|p| p.idles);
+    assert_eq!(initial_idles, usize::from(cfg!(target_os = "linux")), "Linux pumps the editor on open");
     p.idle();
-    assert_eq!(probe(|p| p.idles), 1, "the editor gets its idle calls");
+    assert_eq!(probe(|p| p.idles), initial_idles + 1, "the editor gets its idle calls");
     p.close_editor();
     assert_eq!(logged("editor close").len(), 1);
     assert_eq!(p.editor_size(), None);
