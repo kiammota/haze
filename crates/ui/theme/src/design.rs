@@ -44,10 +44,7 @@ pub struct InteractionMetrics {
 }
 
 impl InteractionMetrics {
-    pub const DEFAULT: Self = Self {
-        magnetic_pitch_hold_cents: 30.0,
-        magnetic_pitch_edge_cents: 48.0,
-    };
+    pub const DEFAULT: Self = Self { magnetic_pitch_hold_cents: 30.0, magnetic_pitch_edge_cents: 48.0 };
 }
 
 /// Canonical animation decay and transition timings (in seconds).
@@ -58,9 +55,7 @@ pub struct AnimationTimings {
 }
 
 impl AnimationTimings {
-    pub const DEFAULT: Self = Self {
-        signal_light_tau_secs: 0.06,
-    };
+    pub const DEFAULT: Self = Self { signal_light_tau_secs: 0.06 };
 }
 
 /// Semantic colour stops (raw hex tokens resolved through `Palette::s` / `Palette::h`) for round LED switches.
@@ -188,7 +183,7 @@ mod tests {
         let m = InteractionMetrics::DEFAULT;
         assert!(m.magnetic_pitch_hold_cents > 0.0);
         assert!(m.magnetic_pitch_edge_cents > m.magnetic_pitch_hold_cents);
-        assert!(AnimationTimings::DEFAULT.signal_light_tau_secs > 0.0);
+        const { assert!(AnimationTimings::DEFAULT.signal_light_tau_secs > 0.0) };
         assert_ne!(LedPalette::SWITCH.on_outer, LedPalette::SWITCH.off_outer);
         assert_ne!(LedPalette::SETTINGS.on_outer, LedPalette::SETTINGS.off_outer);
         assert_ne!(PlayheadPalette::DEFAULT.head_top, PlayheadPalette::DEFAULT.rim);

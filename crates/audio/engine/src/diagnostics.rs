@@ -86,8 +86,7 @@ impl AudioDiagnostics {
             self.max_jitter_us.fetch_max(jitter, Ordering::Relaxed);
         }
 
-        if budget_us > 0 {
-            let budget_bp = elapsed_us.saturating_mul(10_000) / budget_us;
+        if let Some(budget_bp) = elapsed_us.saturating_mul(10_000).checked_div(budget_us) {
             self.total_budget_bp.fetch_add(budget_bp, Ordering::Relaxed);
             self.peak_budget_bp.fetch_max(budget_bp, Ordering::Relaxed);
             if elapsed_us > budget_us {
