@@ -307,6 +307,7 @@ fn browser_dropped_folder() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("Kicks")).unwrap();
     std::fs::write(dir.join("Kicks").join("Kick 01.wav"), b"x").unwrap();
+    std::fs::write(dir.join("readme.mid"), b"music").unwrap();
     std::fs::write(dir.join("readme.txt"), b"hello").unwrap();
     std::fs::write(dir.join(".hidden"), b"").unwrap();
     let mut app = App::new(None);
@@ -317,7 +318,7 @@ fn browser_dropped_folder() {
     assert_eq!(r[i].open, Some(true));
     // Folders first, then files; hidden files left out.
     assert_eq!(r[i + 1].label, "Kicks");
-    assert_eq!(r[i + 2].label, "readme.txt");
+    assert_eq!(r[i + 2].label, "readme.mid");
     assert!(matches!(r[i + 2].item, Item::File(_)));
     assert_eq!(r.len(), i + 3, "the dropped folder is the last root");
     // Open the subfolder: the sample shows without extension and drags as a sample.
@@ -351,7 +352,7 @@ fn browser_arrow_keys_walk_the_tree() {
     std::fs::create_dir_all(dir.join("Kicks")).unwrap();
     std::fs::write(dir.join("Kicks").join("Kick 01.wav"), b"x").unwrap();
     std::fs::write(dir.join("Kicks").join("Kick 02.wav"), b"x").unwrap();
-    std::fs::write(dir.join("readme.txt"), b"hello").unwrap();
+    std::fs::write(dir.join("readme.mid"), b"hello").unwrap();
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
     app.drop_file(dir.clone());
@@ -369,7 +370,7 @@ fn browser_arrow_keys_walk_the_tree() {
     // Nothing selected: Up selects the last row.
     app.state.browser_sel = None;
     arrow(&mut app, NamedKey::ArrowUp);
-    assert_eq!(sel(&app), (i + 2, "readme.txt".to_string()));
+    assert_eq!(sel(&app), (i + 2, "readme.mid".to_string()));
     arrow(&mut app, NamedKey::ArrowUp);
     assert_eq!(sel(&app), (i + 1, "Kicks".to_string()));
     // Right opens the closed folder (the selection stays), then steps onto its first row.
@@ -385,7 +386,7 @@ fn browser_arrow_keys_walk_the_tree() {
     app.repeat = true;
     arrow(&mut app, NamedKey::ArrowDown);
     app.repeat = false;
-    assert_eq!(sel(&app), (i + 4, "readme.txt".to_string()));
+    assert_eq!(sel(&app), (i + 4, "readme.mid".to_string()));
     // The last row stays selected.
     arrow(&mut app, NamedKey::ArrowDown);
     assert_eq!(sel(&app).0, i + 4);
@@ -635,8 +636,8 @@ fn browser_selection_shows_left_gutter_arrow_on_single_row() {
     let dir = std::env::temp_dir().join(format!("haze-browser-arrow-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("Alpha.txt"), b"alpha").unwrap();
-    std::fs::write(dir.join("Beta.txt"), b"beta").unwrap();
+    std::fs::write(dir.join("Alpha.mid"), b"alpha").unwrap();
+    std::fs::write(dir.join("Beta.mid"), b"beta").unwrap();
     let mut app = App::new(None);
     app.state.show_browser = true;
     app.state.browser_folders.push(dir.clone());
@@ -651,11 +652,11 @@ fn browser_selection_shows_left_gutter_arrow_on_single_row() {
     let px = |c: &Canvas, x: f32, y: f32| {
         c.pixmap.pixel(x as u32, y as u32).map(|p| u32::from_be_bytes([0, p.red(), p.green(), p.blue()]))
     };
-    let first = index(&app, "Alpha.txt");
+    let first = index(&app, "Alpha.mid");
     app.act(Action::BrowserRow(first));
     frame(&mut app, &mut c, None);
     let first_rect = hit_rect(&app, &Action::BrowserRow(first));
-    let second = index(&app, "Beta.txt");
+    let second = index(&app, "Beta.mid");
     let second_rect = hit_rect(&app, &Action::BrowserRow(second));
     let arrow_col = px(&c, 6.0, first_rect.cy());
     let gutter_bg = px(&c, 6.0, second_rect.cy());
@@ -679,8 +680,8 @@ fn browser_long_labels_scroll_while_hovered() {
     let dir = std::env::temp_dir().join(format!("os_browser_marquee_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("A very long file name that does not fit in the browser.txt"), b"x").unwrap();
-    std::fs::write(dir.join("Short.txt"), b"x").unwrap();
+    std::fs::write(dir.join("A very long file name that does not fit in the browser.mid"), b"x").unwrap();
+    std::fs::write(dir.join("Short.mid"), b"x").unwrap();
     let mut app = App::new(None);
     app.state.browser_folders.push(dir.clone());
     app.state.browser_open.insert(disk_key(&dir));
