@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install Linux packages
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev libx11-dev pkg-config
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.0
