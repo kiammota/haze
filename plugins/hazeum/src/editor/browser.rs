@@ -341,15 +341,17 @@ impl Browser {
         if rect(bounds, 0.265, 0.88, 0.21, 0.075).contains(x, y) && !self.is_importing() {
             return BrowserAction::Save;
         }
-        if rect(bounds, 0.495, 0.88, 0.21, 0.075).contains(x, y) && !self.is_importing() {
-            if let Some(key) = self.focused_key(library) {
-                return BrowserAction::Duplicate(key);
-            }
+        if rect(bounds, 0.495, 0.88, 0.21, 0.075).contains(x, y)
+            && !self.is_importing()
+            && let Some(key) = self.focused_key(library)
+        {
+            return BrowserAction::Duplicate(key);
         }
-        if rect(bounds, 0.725, 0.88, 0.24, 0.075).contains(x, y) && !self.is_importing() {
-            if let Some(key) = self.focused_key(library) {
-                return BrowserAction::Export(key);
-            }
+        if rect(bounds, 0.725, 0.88, 0.24, 0.075).contains(x, y)
+            && !self.is_importing()
+            && let Some(key) = self.focused_key(library)
+        {
+            return BrowserAction::Export(key);
         }
         if rect(bounds, 0.64, 0.88, 0.325, 0.075).contains(x, y) && self.is_importing() && !self.selected.is_empty() {
             return BrowserAction::Import(self.selected.iter().cloned().collect());

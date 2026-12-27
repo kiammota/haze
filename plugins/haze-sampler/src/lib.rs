@@ -1205,8 +1205,8 @@ mod tests {
                     let shared = shared_build(&raw, &source, &key);
                     let built = fx::build(&raw, &source, &key);
                     assert!(Arc::ptr_eq(&shared.sample, &raw));
-                    assert_eq!((*shared.sample).left, built.sample.left);
-                    assert_eq!((*shared.sample).right, built.sample.right);
+                    assert_eq!(shared.sample.left, built.sample.left);
+                    assert_eq!(shared.sample.right, built.sample.right);
                     assert_eq!((shared.looped, shared.per_file_frame), (built.looped, built.per_file_frame));
                 }
             }

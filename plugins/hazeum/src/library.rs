@@ -561,6 +561,7 @@ impl Library {
         tags.into_iter().collect()
     }
 
+    #[expect(clippy::too_many_arguments, reason = "Navigation uses the same individual filters as entries_filtered")]
     pub fn adjacent(
         &self,
         current: Option<&PresetKey>,

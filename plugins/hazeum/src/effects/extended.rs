@@ -13,6 +13,10 @@ use super::Settings;
 pub const EXT_COUNT: usize = 5;
 pub const EXT_ORDER_COUNT: i32 = 120;
 
+// Preserve the existing filter coefficient to keep the sound of saved projects unchanged.
+#[expect(clippy::approx_constant, reason = "The established coefficient is intentionally rounded")]
+const FILTER_DAMPING: f64 = 1.4142;
+
 /// Stable identifiers for the extended effects rack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -208,8 +212,8 @@ impl ExtendedRack {
 
         // Split low end (< 150 Hz) so mono-bass keeps sub frequencies centered.
         let g = (std::f64::consts::PI * 150.0 / f64::from(self.rate)).tan();
-        let (low_l, _, high_l) = self.mono_bass[0].step(f64::from(sig[0]), g, 1.4142);
-        let (low_r, _, high_r) = self.mono_bass[1].step(f64::from(sig[1]), g, 1.4142);
+        let (low_l, _, high_l) = self.mono_bass[0].step(f64::from(sig[0]), g, FILTER_DAMPING);
+        let (low_r, _, high_r) = self.mono_bass[1].step(f64::from(sig[1]), g, FILTER_DAMPING);
 
         let low_mid = 0.5 * (low_l + low_r);
         let low_side = 0.5 * (low_l - low_r) * (1.0 - f64::from(s.stereo_mono_bass));
@@ -232,8 +236,8 @@ impl ExtendedRack {
 
         let mut bands = [[0.0_f32; 2]; 3];
         for ch in 0..2 {
-            let (lo, _, rest) = self.mb_low[ch].step(f64::from(input[ch]), g_lo, 1.4142);
-            let (mid, _, hi) = self.mb_high[ch].step(rest, g_hi, 1.4142);
+            let (lo, _, rest) = self.mb_low[ch].step(f64::from(input[ch]), g_lo, FILTER_DAMPING);
+            let (mid, _, hi) = self.mb_high[ch].step(rest, g_hi, FILTER_DAMPING);
             bands[0][ch] = lo as f32;
             bands[1][ch] = mid as f32;
             bands[2][ch] = hi as f32;
