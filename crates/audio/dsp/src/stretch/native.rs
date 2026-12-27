@@ -234,12 +234,7 @@ pub struct Stream {
 impl Stream {
     /// A stretcher for audio at `rate` Hz.
     pub fn new(rate: u32) -> Stream {
-        Stream {
-            st: Stretch::preset_default(2, rate.max(1)),
-            rate,
-            out: Vec::with_capacity(512),
-            formant: false,
-        }
+        Stream { st: Stretch::preset_default(2, rate.max(1)), rate, out: Vec::with_capacity(512), formant: false }
     }
 
     /// The rate it was made for.
@@ -457,8 +452,8 @@ mod tests {
         for (k, s) in sig[hit_at..hit_at + 960].iter_mut().enumerate() {
             let t = f64::from(k as u32) / f64::from(rate);
             let env = (-f64::from(k as u32) / 240.0).exp();
-            let punch = (std::f64::consts::TAU * 900.0 * t).sin() * 0.55
-                + (std::f64::consts::TAU * 1800.0 * t).sin() * 0.45;
+            let punch =
+                (std::f64::consts::TAU * 900.0 * t).sin() * 0.55 + (std::f64::consts::TAU * 1800.0 * t).sin() * 0.45;
             *s += (0.55 * env * punch) as f32;
         }
         let target_frames = (len as f64 * 1.25) as usize;

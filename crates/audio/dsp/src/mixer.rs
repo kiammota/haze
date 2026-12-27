@@ -325,8 +325,8 @@ pub fn eq_response_db(settings: [[i32; 3]; 3], rate: u32, hz: f64) -> f64 {
 fn svf_design(k: usize, [gain, freq, width]: [f64; 3], rate: u32) -> [f64; 6] {
     let db = gain.clamp(-1800.0, 1800.0) * 0.01;
     let x = (freq.clamp(0.0, 65536.0) / 65536.0) as f32;
-    let hz = (((f64::from(x) * 101f64.ln()).exp() - 1.0) as f32 as f64 * 159.9 + 10.0)
-        .min(f64::from(rate.max(1)) * 0.4999);
+    let hz =
+        (((f64::from(x) * 101f64.ln()).exp() - 1.0) as f32 as f64 * 159.9 + 10.0).min(f64::from(rate.max(1)) * 0.4999);
     let q = (width.clamp(0.0, 65536.0) / 65536.0) as f32;
     let a = 10f64.powf(db / 40.0);
     let g0 = (std::f64::consts::PI * hz / f64::from(rate.max(1))).tan();
