@@ -115,13 +115,7 @@ fn registered(token: Token) -> bool {
 /// Time remaining until the earliest registered timer becomes due, or `None` if no timers exist.
 pub fn next_timer_delay() -> Option<Duration> {
     let now = Instant::now();
-    LOOP.with(|l| {
-        l.borrow()
-            .timers
-            .iter()
-            .map(|t| t.due.saturating_duration_since(now))
-            .min()
-    })
+    LOOP.with(|l| l.borrow().timers.iter().map(|t| t.due.saturating_duration_since(now)).min())
 }
 
 fn dispatch_due_timers() {
@@ -168,11 +162,7 @@ pub fn wait_and_dispatch(wake_fd: Option<i32>, max_wait: Duration) -> bool {
     let watched: Vec<(Token, i32, u32, FdCall)> =
         LOOP.with(|l| l.borrow().fds.iter().map(|f| (f.token, f.fd, f.flags, f.call.clone())).collect());
     let timeout = next_timer_delay().map_or(max_wait, |d| d.min(max_wait));
-    let timeout_ms = if timeout.is_zero() {
-        0
-    } else {
-        timeout.as_millis().clamp(1, i32::MAX as u128) as i32
-    };
+    let timeout_ms = if timeout.is_zero() { 0 } else { timeout.as_millis().clamp(1, i32::MAX as u128) as i32 };
 
     let mut polls: Vec<libc::pollfd> = Vec::with_capacity(watched.len() + usize::from(wake_fd.is_some()));
     if let Some(fd) = wake_fd {

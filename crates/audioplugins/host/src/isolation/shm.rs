@@ -444,11 +444,7 @@ pub fn apply_event(plugin: &mut dyn crate::Plugin, ev: WireEvent) {
         event_kind::VOICE_OFF => plugin.voice_off(offset, key, ev.b),
         event_kind::VOICE_TUNE => plugin.voice_tune(offset, key, ev.values[0] as f32, ev.b),
         event_kind::MIXER_MIDI_FX => {
-            let msg = engine::MixerMidi {
-                offset,
-                port: ev.a as u8,
-                bytes: ev.bytes[..3].try_into().unwrap_or([0; 3]),
-            };
+            let msg = engine::MixerMidi { offset, port: ev.a as u8, bytes: ev.bytes[..3].try_into().unwrap_or([0; 3]) };
             plugin.mixer_midi_fx(&[msg]);
         }
         _ => {}

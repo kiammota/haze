@@ -419,10 +419,9 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// Current health / availability state for UI status display.
     fn health(&self) -> PluginHealth {
         match self.stopped() {
-            Some(code) => PluginHealth::Crashed {
-                code,
-                reason: format!("{} stopped (code {code:#x})", self.desc().name),
-            },
+            Some(code) => {
+                PluginHealth::Crashed { code, reason: format!("{} stopped (code {code:#x})", self.desc().name) }
+            }
             None => PluginHealth::Running,
         }
     }
@@ -435,11 +434,7 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// Recover a crashed or unresponsive instance: respawns its worker, reactivates it, and
     /// restores the last valid state. Protected against infinite restart loops.
     fn recover(&mut self) -> Result<(), String> {
-        if self.restart() {
-            Ok(())
-        } else {
-            Err("Recovery is not supported for this plugin instance".into())
-        }
+        if self.restart() { Ok(()) } else { Err("Recovery is not supported for this plugin instance".into()) }
     }
 
     /// The instance's meter: processing time and voices, readable without locking the instance ([`Guarded`] keeps it).

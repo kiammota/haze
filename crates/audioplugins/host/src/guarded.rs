@@ -456,10 +456,7 @@ impl<P: Plugin> Plugin for Guarded<P> {
             };
         }
         self.look(
-            crate::PluginHealth::Crashed {
-                code: 0,
-                reason: format!("{} stopped", self.inner.desc().name),
-            },
+            crate::PluginHealth::Crashed { code: 0, reason: format!("{} stopped", self.inner.desc().name) },
             |p| p.health(),
         )
     }

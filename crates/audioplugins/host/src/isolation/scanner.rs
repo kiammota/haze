@@ -90,11 +90,7 @@ pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Ve
             drop(guard);
             let _ = reader.join();
             let _ = collect_stderr(stderr_reader);
-            return Err(format!(
-                "{}: plugin scan timed out after {} ms",
-                path.display(),
-                timeout.as_millis()
-            ));
+            return Err(format!("{}: plugin scan timed out after {} ms", path.display(), timeout.as_millis()));
         }
     };
 

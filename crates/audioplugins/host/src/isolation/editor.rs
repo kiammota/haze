@@ -43,9 +43,8 @@ impl GenericWorkerEditor {
             return None;
         }
         let has_editor = plugin.lock().ok().is_some_and(|p| p.has_editor());
-        has_editor.then(|| {
-            Box::new(GenericWorkerEditor { plugin, open: false, last_size: None }) as Box<dyn WorkerEditor>
-        })
+        has_editor
+            .then(|| Box::new(GenericWorkerEditor { plugin, open: false, last_size: None }) as Box<dyn WorkerEditor>)
     }
 }
 

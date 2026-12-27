@@ -458,12 +458,7 @@ fn decode_menu_items(input: &mut &[u8], depth: usize) -> Result<Vec<MenuItem>, S
                 let label = take_string(input)?;
                 let pick = take_u32(input)? as usize;
                 let flags = take_u8(input)?;
-                items.push(MenuItem::Entry {
-                    label,
-                    pick,
-                    enabled: flags & 1 != 0,
-                    checked: flags & 2 != 0,
-                });
+                items.push(MenuItem::Entry { label, pick, enabled: flags & 1 != 0, checked: flags & 2 != 0 });
             }
             1 => items.push(MenuItem::Separator),
             2 => {

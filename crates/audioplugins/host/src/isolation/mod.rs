@@ -64,8 +64,9 @@ pub use supervisor::{set_audio_thread_promoter, IsolationConfig, RestartTracker}
 use param_bridge::{ParamBridge, ParamResult};
 use protocol::*;
 use shm::{
-    apply_event, event_kind, make_event, make_note_event, SharedMemory, WireEvent, WireTransport, DEFAULT_NOMINAL_BLOCK,
-    DONE, EMPTY, MAX_EVENTS, MAX_FRAMES, OUTPUT_CHANNELS, PROCESSING, READY, SLOT_COUNT, WRITING,
+    apply_event, event_kind, make_event, make_note_event, SharedMemory, WireEvent, WireTransport,
+    DEFAULT_NOMINAL_BLOCK, DONE, EMPTY, MAX_EVENTS, MAX_FRAMES, OUTPUT_CHANNELS, PROCESSING, READY, SLOT_COUNT,
+    WRITING,
 };
 use supervisor::{current_rss_kb, monotonic_us, now_ms, promote_audio_thread, ChildGuard, ParentWatch};
 
@@ -446,8 +447,8 @@ impl IsolatedLibrary {
             .cloned()
             .ok_or_else(|| format!("no {} plugin {id}", self.format.as_str()))?;
         let attention = Arc::new(Attention::default());
-        let control = ProcessControl::spawn(self.format, &self.path, &desc, &self.config, attention.clone())
-            .map_err(|error| {
+        let control = ProcessControl::spawn(self.format, &self.path, &desc, &self.config, attention.clone()).map_err(
+            |error| {
                 hazelog::event!(
                     hazelog::Level::Error,
                     "plugin.process",
@@ -458,7 +459,8 @@ impl IsolatedLibrary {
                     desc.uid()
                 );
                 error
-            })?;
+            },
+        )?;
         Ok(IsolatedPlugin::new(self.format, self.path.clone(), desc, control, self.config.clone(), attention))
     }
 }
@@ -669,37 +671,35 @@ impl ProcessControl {
 
         if let Some(stderr) = stderr {
             let stderr_state = state.clone();
-            let _ = std::thread::Builder::new()
-                .name(format!("haze-{}-stderr", format.as_str()))
-                .spawn(move || {
-                    use std::io::BufRead;
-                    const MAX_STDERR_BYTES: usize = 2048;
-                    let reader = std::io::BufReader::new(stderr);
-                    for line in reader.lines().map_while(Result::ok) {
-                        let trimmed = line.trim();
-                        if trimmed.is_empty() {
-                            continue;
+            let _ = std::thread::Builder::new().name(format!("haze-{}-stderr", format.as_str())).spawn(move || {
+                use std::io::BufRead;
+                const MAX_STDERR_BYTES: usize = 2048;
+                let reader = std::io::BufReader::new(stderr);
+                for line in reader.lines().map_while(Result::ok) {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    hazelog::event!(
+                        hazelog::Level::Warn,
+                        "plugin.worker.stderr",
+                        Some(stderr_state.instance_id),
+                        None,
+                        "{trimmed}"
+                    );
+                    if let Ok(mut buf) = stderr_state.stderr_tail.lock() {
+                        if !buf.is_empty() {
+                            buf.push('\n');
                         }
-                        hazelog::event!(
-                            hazelog::Level::Warn,
-                            "plugin.worker.stderr",
-                            Some(stderr_state.instance_id),
-                            None,
-                            "{trimmed}"
-                        );
-                        if let Ok(mut buf) = stderr_state.stderr_tail.lock() {
-                            if !buf.is_empty() {
-                                buf.push('\n');
-                            }
-                            buf.push_str(trimmed);
-                            if buf.len() > MAX_STDERR_BYTES {
-                                let cut = buf.len() - MAX_STDERR_BYTES;
-                                let cut = buf.ceil_char_boundary(cut);
-                                buf.drain(..cut);
-                            }
+                        buf.push_str(trimmed);
+                        if buf.len() > MAX_STDERR_BYTES {
+                            let cut = buf.len() - MAX_STDERR_BYTES;
+                            let cut = buf.ceil_char_boundary(cut);
+                            buf.drain(..cut);
                         }
                     }
-                });
+                }
+            });
         }
 
         hazelog::event!(
@@ -781,13 +781,7 @@ impl ProcessControl {
             return Err(reason);
         }
 
-        Ok(ProcessControl {
-            tx: Some(tx),
-            state,
-            monitor: Some(monitor),
-            writer: Some(writer),
-            reader: Some(reader),
-        })
+        Ok(ProcessControl { tx: Some(tx), state, monitor: Some(monitor), writer: Some(writer), reader: Some(reader) })
     }
 
     fn send(&self, command: ControlCommand) -> bool {
@@ -886,12 +880,8 @@ impl IsolatedPlugin {
         attention: Arc<Attention>,
     ) -> Self {
         let restarts = Mutex::new(RestartTracker::new(config.max_restarts_in_window, config.restart_window));
-        let extra_outputs = process
-            .state
-            .remote
-            .lock()
-            .ok()
-            .map_or(0, |r| r.extra_names.len().min((OUTPUT_CHANNELS / 2) - 1));
+        let extra_outputs =
+            process.state.remote.lock().ok().map_or(0, |r| r.extra_names.len().min((OUTPUT_CHANNELS / 2) - 1));
         Self {
             format,
             library_path,
@@ -934,11 +924,8 @@ impl IsolatedPlugin {
         let processed = header.processed_blocks.load(Ordering::Relaxed);
         let total_us = header.process_time_us_total.load(Ordering::Relaxed);
         let plugin_latency = self.latency();
-        let pipeline = if matches!(self.render_mode, engine::RenderMode::Offline { .. }) {
-            0
-        } else {
-            self.pipeline_delay
-        };
+        let pipeline =
+            if matches!(self.render_mode, engine::RenderMode::Offline { .. }) { 0 } else { self.pipeline_delay };
         let wakeup_total = header.wakeup_us_total.load(Ordering::Relaxed);
         let turnaround_total = header.turnaround_us_total.load(Ordering::Relaxed);
         TelemetrySnapshot {
@@ -1111,8 +1098,8 @@ impl IsolatedPlugin {
                     self.reset_smooth_at = None;
                     self.smoother.arm_transition();
                 }
-                let dry = (!post_reset && effect)
-                    .then_some((&self.dry_scratch_l[..dry_len], &self.dry_scratch_r[..dry_len]));
+                let dry =
+                    (!post_reset && effect).then_some((&self.dry_scratch_l[..dry_len], &self.dry_scratch_r[..dry_len]));
                 self.smoother.apply_wet(&mut left[..frames], &mut right[..frames], dry);
             } else {
                 // Restore clean dry input (or silence) before fallback so a partial read never
@@ -1389,10 +1376,7 @@ impl HostPlugin for IsolatedPlugin {
         }
         match self.process.state.status.load(Ordering::Acquire) {
             STATUS_UNRESPONSIVE => PluginHealth::Unresponsive { reason },
-            _ => PluginHealth::Crashed {
-                code: self.process.state.exit_code.load(Ordering::Acquire),
-                reason,
-            },
+            _ => PluginHealth::Crashed { code: self.process.state.exit_code.load(Ordering::Acquire), reason },
         }
     }
 
@@ -1401,7 +1385,9 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn recover(&mut self) -> Result<(), String> {
-        if let Err(retry_after_secs) = self.restarts.lock().map_err(|_| "restart tracker busy".to_string())?.try_record_restart() {
+        if let Err(retry_after_secs) =
+            self.restarts.lock().map_err(|_| "restart tracker busy".to_string())?.try_record_restart()
+        {
             return Err(format!(
                 "{} restarted too many times; wait {retry_after_secs}s before retrying",
                 self.desc.name
@@ -1409,28 +1395,13 @@ impl HostPlugin for IsolatedPlugin {
         }
 
         // Preserve any cached state before tearing down the old worker.
-        let saved_state = self
-            .last_valid_state
-            .lock()
-            .ok()
-            .and_then(|s| s.clone())
-            .or_else(|| {
-                self.process
-                    .state
-                    .remote
-                    .lock()
-                    .ok()
-                    .and_then(|r| (!r.state.is_empty()).then(|| r.state.clone()))
-            });
+        let saved_state = self.last_valid_state.lock().ok().and_then(|s| s.clone()).or_else(|| {
+            self.process.state.remote.lock().ok().and_then(|r| (!r.state.is_empty()).then(|| r.state.clone()))
+        });
 
         // Spawn a fresh worker process (the old ProcessControl drops and cleans up its child/SHM).
-        let new_control = ProcessControl::spawn(
-            self.format,
-            &self.library_path,
-            &self.desc,
-            &self.config,
-            self.attention.clone(),
-        )?;
+        let new_control =
+            ProcessControl::spawn(self.format, &self.library_path, &self.desc, &self.config, self.attention.clone())?;
         self.process = new_control;
         self.frame_cursor = 0;
         self.sequence = 0;
@@ -1631,15 +1602,7 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn param_value(&self, id: u32) -> Option<f64> {
-        self.process
-            .state
-            .remote
-            .lock()
-            .ok()?
-            .values
-            .iter()
-            .find(|(param, _)| *param == id)
-            .map(|(_, value)| *value)
+        self.process.state.remote.lock().ok()?.values.iter().find(|(param, _)| *param == id).map(|(_, value)| *value)
     }
 
     fn param_values(&self, ids: &[u32]) -> Vec<Option<f64>> {
@@ -1688,11 +1651,7 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn take_automation_requests(&mut self) -> Vec<u32> {
-        self.process
-            .state
-            .remote
-            .lock()
-            .map_or_else(|_| Vec::new(), |mut r| std::mem::take(&mut r.automation_requests))
+        self.process.state.remote.lock().map_or_else(|_| Vec::new(), |mut r| std::mem::take(&mut r.automation_requests))
     }
 
     fn take_menu(&mut self) -> Option<Menu> {
@@ -1717,11 +1676,7 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn stopped(&self) -> Option<u32> {
-        self.process
-            .state
-            .stopped
-            .load(Ordering::Acquire)
-            .then(|| self.process.state.exit_code.load(Ordering::Acquire))
+        self.process.state.stopped.load(Ordering::Acquire).then(|| self.process.state.exit_code.load(Ordering::Acquire))
     }
 
     fn meter(&self) -> Option<Arc<Meter>> {
@@ -2061,27 +2016,25 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
         };
         state.last_response_ms.store(now_ms(), Ordering::Release);
         match kind {
-            MSG_READY => {
-                match decode_metadata(&payload, (OUTPUT_CHANNELS / 2) - 1) {
-                    Ok(meta) => {
-                        state.latency.store(meta.latency, Ordering::Release);
-                        state.tail.store(meta.tail, Ordering::Release);
-                        if let Ok(mut remote) = state.remote.lock() {
-                            remote.params = meta.params;
-                            remote.values = meta.values;
-                            remote.extra_names = meta.extra_names;
-                            remote.help_url = meta.help_url;
-                            remote.puts_out_notes = meta.puts_out_notes;
-                        }
-                        state.status.store(STATUS_RUNNING, Ordering::Release);
-                        state.attention.raise();
+            MSG_READY => match decode_metadata(&payload, (OUTPUT_CHANNELS / 2) - 1) {
+                Ok(meta) => {
+                    state.latency.store(meta.latency, Ordering::Release);
+                    state.tail.store(meta.tail, Ordering::Release);
+                    if let Ok(mut remote) = state.remote.lock() {
+                        remote.params = meta.params;
+                        remote.values = meta.values;
+                        remote.extra_names = meta.extra_names;
+                        remote.help_url = meta.help_url;
+                        remote.puts_out_notes = meta.puts_out_notes;
                     }
-                    Err(error) => {
-                        state.fail(STATUS_CRASHED, STOPPED_CODE, error);
-                        break;
-                    }
+                    state.status.store(STATUS_RUNNING, Ordering::Release);
+                    state.attention.raise();
                 }
-            }
+                Err(error) => {
+                    state.fail(STATUS_CRASHED, STOPPED_CODE, error);
+                    break;
+                }
+            },
             MSG_STATE => {
                 state.pending_since_ms.store(0, Ordering::Release);
                 if let Ok(mut remote) = state.remote.lock() {
@@ -2094,11 +2047,7 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
             }
             MSG_PARAM_TEXT => {
                 state.pending_since_ms.store(0, Ordering::Release);
-                let text = if payload.is_empty() {
-                    None
-                } else {
-                    Some(String::from_utf8_lossy(&payload).into_owned())
-                };
+                let text = if payload.is_empty() { None } else { Some(String::from_utf8_lossy(&payload).into_owned()) };
                 if let Ok(mut reply) = state.reply.lock() {
                     *reply = Some(ControlReply::ParamText(text));
                     state.reply_ready.notify_all();
@@ -2295,7 +2244,8 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
             }
             Ok(None) => {}
         }
-        if state.status.load(Ordering::Acquire) == STATUS_STARTING && state.started.elapsed() > state.config.startup_timeout
+        if state.status.load(Ordering::Acquire) == STATUS_STARTING
+            && state.started.elapsed() > state.config.startup_timeout
         {
             state.fail(
                 STATUS_UNRESPONSIVE,
@@ -2379,16 +2329,12 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
 
 fn run_scan_worker(registry: &WorkerRegistry, ipc_out: &mut WorkerIpcOut) -> Result<(), String> {
     let mut args = std::env::args_os().skip(2);
-    let format_str = args
-        .next()
-        .ok_or("missing plugin format for scan")?
-        .into_string()
-        .map_err(|_| "plugin format is not UTF-8")?;
+    let format_str =
+        args.next().ok_or("missing plugin format for scan")?.into_string().map_err(|_| "plugin format is not UTF-8")?;
     let format = Format::parse(&format_str).ok_or_else(|| format!("unsupported plugin format {format_str}"))?;
     let plugin_path = PathBuf::from(args.next().ok_or("missing plugin path for scan")?);
-    let adapter = registry
-        .get(format)
-        .ok_or_else(|| format!("no worker adapter registered for format {}", format.as_str()))?;
+    let adapter =
+        registry.get(format).ok_or_else(|| format!("no worker adapter registered for format {}", format.as_str()))?;
     let descriptors = adapter.scan(&plugin_path)?;
     let payload = encode_descriptors(&descriptors)?;
     write_frame(ipc_out, MSG_SCAN_RESULT, &payload)
@@ -2399,11 +2345,8 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
     let format = if legacy_clap {
         Format::Clap
     } else {
-        let fmt_str = args
-            .next()
-            .ok_or("missing plugin format")?
-            .into_string()
-            .map_err(|_| "plugin format is not UTF-8")?;
+        let fmt_str =
+            args.next().ok_or("missing plugin format")?.into_string().map_err(|_| "plugin format is not UTF-8")?;
         Format::parse(&fmt_str).ok_or_else(|| format!("unsupported plugin format {fmt_str}"))?
     };
     let map_path = PathBuf::from(args.next().ok_or("missing shared audio mapping")?);
@@ -2427,9 +2370,8 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
     let audio = Arc::new(SharedMemory::open(&map_path)?);
     let _parent_watch = ParentWatch::spawn(parent_id, audio.clone())?;
 
-    let adapter = registry
-        .get(format)
-        .ok_or_else(|| format!("no worker adapter registered for format {}", format.as_str()))?;
+    let adapter =
+        registry.get(format).ok_or_else(|| format!("no worker adapter registered for format {}", format.as_str()))?;
     let WorkerInstance { plugin, mut editor } = adapter.instantiate(&plugin_path, &id)?;
 
     write_frame(ipc_out, MSG_EDITOR_CAPABILITY, &[u8::from(editor.is_some())])?;
@@ -2640,11 +2582,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
             timing_changed = timing != last_timing;
             last_timing = timing;
             if let Some(code) = p.stopped() {
-                loop_result = write_frame(
-                    ipc_out,
-                    MSG_ERROR,
-                    format!("plugin stopped with code {code:#x}").as_bytes(),
-                );
+                loop_result = write_frame(ipc_out, MSG_ERROR, format!("plugin stopped with code {code:#x}").as_bytes());
                 break;
             }
         }
@@ -2736,12 +2674,7 @@ impl CmdWake {
         #[cfg(windows)]
         {
             let h = unsafe {
-                windows_sys::Win32::System::Threading::CreateEventW(
-                    std::ptr::null(),
-                    0,
-                    0,
-                    std::ptr::null(),
-                )
+                windows_sys::Win32::System::Threading::CreateEventW(std::ptr::null(), 0, 0, std::ptr::null())
             };
             Self { handle: (!h.is_null()).then(|| Arc::new(Win32Event(h))) }
         }
@@ -2752,7 +2685,8 @@ impl CmdWake {
             // SAFETY: pipe2 writes two fresh file descriptors into `fds`.
             let pipe = if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } == 0 {
                 // SAFETY: both descriptors are newly created and owned here.
-                let (rx, tx) = unsafe { (std::os::fd::OwnedFd::from_raw_fd(fds[0]), std::os::fd::OwnedFd::from_raw_fd(fds[1])) };
+                let (rx, tx) =
+                    unsafe { (std::os::fd::OwnedFd::from_raw_fd(fds[0]), std::os::fd::OwnedFd::from_raw_fd(fds[1])) };
                 Some(Arc::new(UnixWakePipe { rx, tx }))
             } else {
                 None

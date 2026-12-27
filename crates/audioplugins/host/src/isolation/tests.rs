@@ -163,13 +163,8 @@ fn param_bridge_rejects_stale_replies_and_invalid_values() {
 
 #[test]
 fn stopped_helper_uses_nonblocking_instrument_and_effect_fallbacks() {
-    let mut plugin = test_plugin(ProcessControl {
-        tx: None,
-        state: test_state(true),
-        monitor: None,
-        writer: None,
-        reader: None,
-    });
+    let mut plugin =
+        test_plugin(ProcessControl { tx: None, state: test_state(true), monitor: None, writer: None, reader: None });
     let mut left = [1.0; 128];
     let mut right = [1.0; 128];
     plugin.render(48_000, &mut left, &mut right, &mut [], None, false);
@@ -189,13 +184,8 @@ fn isolated_editor_opens_resizes_and_closes_without_blocking_host() {
     let state = test_state(false);
     state.editor.lock().unwrap().supported = true;
     let (tx, rx) = mpsc::sync_channel(4);
-    let mut plugin = test_plugin(ProcessControl {
-        tx: Some(tx),
-        state: state.clone(),
-        monitor: None,
-        writer: None,
-        reader: None,
-    });
+    let mut plugin =
+        test_plugin(ProcessControl { tx: Some(tx), state: state.clone(), monitor: None, writer: None, reader: None });
     let parent = std::ptr::dangling_mut::<c_void>();
     assert!(plugin.open_editor(parent, 1.0).is_ok());
     assert!(plugin.editor_open());
@@ -253,13 +243,8 @@ fn pipeline_delay_scales_without_fixed_512_floor_and_is_monotonic() {
 
 #[test]
 fn isolated_plugin_tracks_wrapper_levels_for_engine() {
-    let mut plugin = test_plugin(ProcessControl {
-        tx: None,
-        state: test_state(true),
-        monitor: None,
-        writer: None,
-        reader: None,
-    });
+    let mut plugin =
+        test_plugin(ProcessControl { tx: None, state: test_state(true), monitor: None, writer: None, reader: None });
     assert!(!engine::Instrument::wrapper_levels(&plugin));
     assert!(HostPlugin::use_wrapper_levels(&mut plugin));
     assert!(engine::Instrument::wrapper_levels(&plugin));

@@ -31,12 +31,7 @@ impl Default for FallbackSmoother {
 
 impl FallbackSmoother {
     pub fn new(fade_len: u32) -> Self {
-        Self {
-            last_out: [0.0, 0.0],
-            in_fallback: false,
-            fade_pos: fade_len,
-            fade_len: fade_len.max(1),
-        }
+        Self { last_out: [0.0, 0.0], in_fallback: false, fade_pos: fade_len, fade_len: fade_len.max(1) }
     }
 
     /// Reset state (e.g. on activation).
@@ -99,12 +94,7 @@ impl FallbackSmoother {
 
     /// Apply active (wet) audio to `left` / `right`, smoothing any transition out of fallback.
     /// For effects, `dry_l` / `dry_r` carry the dry input buffer for crossfading.
-    pub fn apply_wet(
-        &mut self,
-        left: &mut [f32],
-        right: &mut [f32],
-        dry: Option<(&[f32], &[f32])>,
-    ) {
+    pub fn apply_wet(&mut self, left: &mut [f32], right: &mut [f32], dry: Option<(&[f32], &[f32])>) {
         let frames = left.len().min(right.len());
         if frames == 0 {
             return;
