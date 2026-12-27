@@ -79,7 +79,22 @@ impl App {
             ]
         };
         let work = px(self.state.work_rect());
-        let over: Vec<[i32; 4]> = self.overlays.iter().map(|&r| px(r.outset(2.0))).collect();
+        let over: Vec<[i32; 4]> = if self.state.session.plugins.owner == 0 {
+            // Wayland cannot partially XShape-clip an XWayland plugin window against the main Wayland
+            // surface; auto-stow only for interactive blocking overlays (menus, popups, dialogs), never
+            // for passive overlays such as toast notifications or bottom status bars.
+            let blocking_overlay = self.state.menu_open.is_some()
+                || self.state.playlist.popup.is_some()
+                || self.state.settings.open
+                || self.state.cmd_palette.open
+                || self.state.link_box.is_some()
+                || self.state.bar.editing
+                || !self.state.dialogs.is_empty()
+                || crate::timesig::form_open(&self.state);
+            blocking_overlay.then_some(work).into_iter().collect()
+        } else {
+            self.overlays.iter().map(|&r| px(r.outset(2.0))).collect()
+        };
         let z = self.state.z.clone();
         let stacked: Vec<usize> =
             z.iter().filter_map(|w| if let Win::Hosted(r) = w { Some(*r) } else { None }).collect();

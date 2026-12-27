@@ -99,9 +99,9 @@ pub fn plain() {
             let mut settled_until: Option<Instant> = None;
             while start.elapsed() < Duration::from_millis(1500) {
                 std::thread::sleep(Duration::from_millis(30));
-                let Some((targets, main)) = ours() else { return };
+                let Some((targets, main, worker_addrs)) = ours() else { return };
                 if !targets.is_empty() {
-                    apply_targets(targets, main.as_ref());
+                    apply_targets(targets, main.as_ref(), &worker_addrs);
                     settled_until = Some(Instant::now() + Duration::from_millis(300));
                 } else if settled_until.is_some_and(|until| Instant::now() >= until) {
                     break;
@@ -179,10 +179,10 @@ pub fn sync_workspace() {
         let _guard = Guard;
         loop {
             PLAIN_REARM.store(false, Ordering::Release);
-            if let Some((targets, main)) = ours()
+            if let Some((targets, main, worker_addrs)) = ours()
                 && !targets.is_empty()
             {
-                apply_targets(targets, main.as_ref());
+                apply_targets(targets, main.as_ref(), &worker_addrs);
             }
             if !PLAIN_REARM.load(Ordering::Acquire) {
                 break;
@@ -194,7 +194,7 @@ pub fn sync_workspace() {
     }
 }
 
-fn apply_targets(targets: Vec<TargetFrame>, main: Option<&MainWindow>) {
+fn apply_targets(targets: Vec<TargetFrame>, main: Option<&MainWindow>, worker_addrs: &[String]) {
     let mut newly_plain = Vec::new();
     for item in targets {
         // Float BEFORE moving so a tiled XWayland window never splits Haze's workspace layout.
@@ -224,6 +224,10 @@ fn apply_targets(targets: Vec<TargetFrame>, main: Option<&MainWindow>) {
         }
         ask(&format!("dispatch alterzorder top,address:{}", item.address));
     }
+    // Keep any open plugin-worker XWayland popups (e.g. JUCE/Surge XT menus) above Haze's frames.
+    for addr in worker_addrs {
+        let _ = ask(&format!("dispatch alterzorder top,address:{addr}"));
+    }
     if !newly_plain.is_empty() {
         PLAIN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).extend(newly_plain);
     }
@@ -250,13 +254,24 @@ pub fn set_zorder(top: bool) {
         let Ok(list) = serde_json::from_str::<serde_json::Value>(&raw) else { return };
         let Some(clients) = list.as_array() else { return };
         let dir = if top { "top" } else { "bottom" };
-        // Only adjust Haze's own plugin frame windows — never touch worker-owned popup menus or dialogs.
+        // Adjust Haze's own plugin frame windows, and when raising, keep any open worker-owned
+        // popup menus/dialogs (e.g. JUCE/Surge XT) stacked on top of the plugin frames.
         for c in clients {
             if c["xwayland"].as_bool() == Some(true)
                 && c["pid"].as_u64() == Some(pid)
                 && let Some(addr) = c["address"].as_str()
             {
                 let _ = ask(&format!("dispatch alterzorder {dir},address:{addr}"));
+            }
+        }
+        if top {
+            for c in clients {
+                if c["xwayland"].as_bool() == Some(true)
+                    && c["pid"].as_u64().is_some_and(|p| is_worker_pid(p, pid))
+                    && let Some(addr) = c["address"].as_str()
+                {
+                    let _ = ask(&format!("dispatch alterzorder top,address:{addr}"));
+                }
             }
         }
     });
@@ -396,7 +411,7 @@ pub(super) fn is_worker_pid(client_pid: u64, self_pid: u64) -> bool {
 /// Detached XWayland windows belonging to Haze that need styling, floating, or workspace
 /// correction, together with Haze's main Wayland window geometry/workspace.
 /// Also prunes addresses of closed windows from `PLAIN`.
-fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>)> {
+fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>, Vec<String>)> {
     let list: serde_json::Value = serde_json::from_str(&ask("j/clients")?).ok()?;
     let clients = list.as_array()?;
     let pid = std::process::id() as u64;
@@ -440,7 +455,15 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>)> {
             })
         })
         .collect();
-    Some((targets, main))
+    let worker_addrs: Vec<String> = clients
+        .iter()
+        .filter(|c| {
+            c["xwayland"].as_bool() == Some(true)
+                && c["pid"].as_u64().is_some_and(|p| is_worker_pid(p, pid))
+        })
+        .filter_map(|c| c["address"].as_str().map(str::to_owned))
+        .collect();
+    Some((targets, main, worker_addrs))
 }
 
 /// Sets a window floating (Hyprland Lua dispatch, else classic syntax).

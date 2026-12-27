@@ -331,8 +331,10 @@ impl FrameWindow {
                 &[a._NET_WM_WINDOW_TYPE_DIALOG],
             )?;
             // Opened from the active application: it starts above (taken when the window is mapped). Under X11 the main
-            // window owns it instead (transient for it).
-            if !docked && conn.above.get() {
+            // window owns it instead (transient for it). On Hyprland, z-order is managed explicitly via Hyprland IPC
+            // (`hyprland::plain` / `hyprland::set_zorder`) so `_NET_WM_STATE_ABOVE` never pins Haze's frame above
+            // plugin-owned XWayland popup menus (e.g. JUCE/Surge XT `PopupMenu`).
+            if !docked && conn.above.get() && !super::hyprland::running() {
                 c.change_property32(PropMode::REPLACE, win, a._NET_WM_STATE, AtomEnum::ATOM, &[a._NET_WM_STATE_ABOVE])?;
             }
             // A detached frame tells the window manager where it opens (`centred`).
@@ -463,6 +465,7 @@ impl FrameWindow {
                     let _ = c.flush();
                 } else if !self.f.conn.modal_hidden.get() && !self.f.minimized.get() {
                     let _ = c.map_window(win);
+                    let _ = c.map_window(self.f.area);
                     let _ = c.configure_window(win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
                     let _ = c.flush();
                     if super::hyprland::running() {
@@ -505,6 +508,7 @@ impl FrameWindow {
         self.f.minimized.set(false);
         let (c, a, win) = (&self.f.conn.c, &self.f.conn.atoms, self.f.win);
         let _ = c.map_window(win);
+        let _ = c.map_window(self.f.area);
         let _ = c.configure_window(win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
         if !self.f.state.borrow().detached {
             self.f.dirty.set(true);
@@ -1410,6 +1414,14 @@ fn keep_above(conn: &Conn) {
     if conn.above.replace(want) == want {
         return;
     }
+    if super::hyprland::running() {
+        // On Hyprland, manage z-order exclusively via IPC instead of `_NET_WM_STATE_ABOVE` so
+        // Haze's plugin frames never get pinned above plugin-owned XWayland popup menus.
+        if !modal_open {
+            super::hyprland::set_zorder(want);
+        }
+        return;
+    }
     let a = &conn.atoms;
     // _NET_WM_STATE: 1 = add, 0 = remove; source 1 = an application.
     let data = [u32::from(want), a._NET_WM_STATE_ABOVE, 0, 1, 0];
@@ -1423,9 +1435,6 @@ fn keep_above(conn: &Conn) {
             conn.c.send_event(false, conn.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, m);
     }
     let _ = conn.c.flush();
-    if super::hyprland::running() && !modal_open {
-        super::hyprland::set_zorder(want);
-    }
 }
 
 /// Immediately unmaps and destroys all open X11 plugin frame windows when Haze exits so no
