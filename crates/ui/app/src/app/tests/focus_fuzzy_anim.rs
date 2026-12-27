@@ -160,10 +160,11 @@ fn typing_in_all_search_fields_during_playback_blocks_midi_and_workspace_shortcu
     let mut c = Canvas::new(1280, 760, 1.0).expect("canvas");
     frame(&mut app, &mut c, None);
 
-    // Put Playlist & Piano Roll behind, start playback, verify initial state.
+    // Put Playlist & Piano Roll behind and simulate playback. A real Play can
+    // stop asynchronously when the CI runner has no audio device.
     app.state.raise(Win::PianoRoll);
     app.state.raise(Win::Playlist);
-    app.act(Action::Play);
+    app.state.session.transport.pretend_at(0.0, app.state.song_mode());
     assert!(app.state.session.transport.playing(), "playback started cleanly");
 
     let initial_song_mode = app.state.song_mode();
