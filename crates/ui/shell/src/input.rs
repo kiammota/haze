@@ -30,14 +30,10 @@ pub fn prepare_cursor_reposition(window: &Window) {
 /// Whether `window`'s backend supports programmatic cursor repositioning (Windows, macOS, X11, or Wayland with
 /// `wp_pointer_warp_v1` / Hyprland).
 pub fn can_reposition_cursor(window: &Window) -> bool {
-    if crate::display::PlatformCapabilities::for_window(window).cursor_reposition {
-        return true;
-    }
+    let supported = crate::display::PlatformCapabilities::for_window(window).cursor_reposition;
     #[cfg(target_os = "linux")]
-    if crate::platform::backend(window) == crate::display::Backend::Wayland {
-        return true;
-    }
-    false
+    let supported = supported || crate::platform::backend(window) == crate::display::Backend::Wayland;
+    supported
 }
 
 /// Repositions the cursor within `window` to `position` (physical window coordinates), or moves by `delta`
