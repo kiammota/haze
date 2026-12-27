@@ -742,9 +742,11 @@ fn piano_shortcuts() {
         app.mouse_down_middle();
         app.ctrl = false;
         app.mouse_move(x, y - 60.0);
+        app.ease_to_end();
         assert!(app.state.piano.row_h > views::piano::ROW, "{area:?}: dragging up makes rows taller");
         assert_eq!(app.piano_geom().unwrap().key_at(y), k0, "{area:?}: the key at the press stays");
         app.mouse_move(x, y + 200.0);
+        app.ease_to_end();
         assert_eq!(app.state.piano.row_h, piano::MIN_ROW, "{area:?}: dragging down shrinks to the minimum");
         app.mouse_up();
         frame(&mut app, &mut c, None);

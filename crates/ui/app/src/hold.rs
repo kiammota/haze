@@ -244,6 +244,12 @@ mod tests {
         piano::notes(&app.state.session).to_vec()
     }
 
+    /// Click the body of a note, away from its resize handles.
+    fn note_center(app: &App, note: &Note) -> (f32, f32) {
+        let rect = app.piano_geom().unwrap().note_rect(note).unwrap();
+        (rect.cx(), rect.cy())
+    }
+
     // spec: ui/settings-choices.md "Input: Click-and-hold and both mouse buttons (2026-10-16)"
     /// Held on empty grid with the Draw tool, the new note's type changes every 0.75 s: plain, slide, porta, plain,
     /// slide; the release keeps the type it has (slide, then porta on a second note). Each is one undo step.
@@ -322,6 +328,7 @@ mod tests {
         app.mouse_up();
         let orig = notes(&app)[0];
         app.paint(&mut c, None);
+        let (x, y) = note_center(&app, &orig);
         let unit = crate::piano_snap::unit(&app.state).expect("a snap");
         // Held, with a wobble under the slop: copied at 0.75 s, not before.
         let steps = app.state.session.history.len();
@@ -353,6 +360,8 @@ mod tests {
         // A move after the pick-up: a semitone up and three steps later than the copy's start.
         app.paint(&mut c, None);
         let g = app.piano_geom().unwrap();
+        // The simulated hold elapsed past the double-click interval.
+        crate::note_props::moved(&mut app.state);
         press(&mut app, x, y);
         let now = at(&app, 800);
         app.hold_tick(now);
@@ -379,6 +388,7 @@ mod tests {
         app.mouse_up();
         let a = notes(&app)[0];
         app.paint(&mut c, None);
+        let (x, y) = note_center(&app, &a);
         let g = app.piano_geom().unwrap();
         let unit = crate::piano_snap::unit(&app.state).expect("a snap");
         let step = unit as f32 * g.ppt;
@@ -453,6 +463,7 @@ mod tests {
         press(&mut app, x, y);
         app.mouse_up();
         app.paint(&mut c, None);
+        let (x, y) = note_center(&app, &notes(&app)[0]);
         press(&mut app, x, y);
         let t0 = app.hold.unwrap().at;
         app.mouse_move(x + SLOP + 2.0, y);

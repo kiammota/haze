@@ -80,6 +80,10 @@ fn piano_with_note(velocity: u8) -> (App, Canvas) {
     app.mouse_up();
     piano::pattern_mut(&mut app.state.session).notes[0].velocity = velocity;
     frame(&mut app, &mut c, None);
+    // Subsequent presses must land in the note body, away from resize handles.
+    let note = piano::notes(&app.state.session)[0];
+    let rect = app.piano_geom().unwrap().note_rect(&note).unwrap();
+    app.mouse_move(rect.cx(), rect.cy());
     (app, c)
 }
 
@@ -397,7 +401,7 @@ mod piano_keys {
     /// 3 copies; a held switch acts once; nothing repeats into the channel rack.
     #[test]
     fn held_keys_repeat_the_moving_and_copying_keys() {
-        let Some((mut app, _c)) = setup() else { return };
+        let Some((mut app, mut _c)) = setup() else { return };
         named(&mut app, NamedKey::ArrowUp, SHIFT, 5);
         assert_eq!(spans(&app), moved(0, 5));
         named(&mut app, NamedKey::ArrowRight, SHIFT, 4);
@@ -423,6 +427,9 @@ mod piano_keys {
         assert_eq!(spans(&app), once, "a repeat of Ctrl+L does nothing");
         // The channel rack in front takes the keys: no repeats reach the notes.
         app.state.z = vec![Win::PianoRoll, Win::ChannelRack];
+        frame(&mut app, &mut _c, None);
+        let rack = crate::views::rack::rect(&app.state);
+        app.mouse_move(rack.cx(), rack.cy());
         app.repeat = true;
         app.shift = true;
         app.key(&Key::Named(NamedKey::ArrowUp), false, false);

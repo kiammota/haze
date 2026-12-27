@@ -630,10 +630,10 @@ fn piano_snap() {
     // The grabbed edge lands on the visible grid. A group retains its spacing, and Alt moves freely.
     pick(&mut app, EditorSnap::Main);
     put(&mut app, &[(40, 48, 60)]);
-    drag(&mut app, &mut c, 50.0, 80.0);
+    drag(&mut app, &mut c, 64.0, 94.0);
     assert_eq!(mine(&app), vec![(72, 48, 60)]);
     app.alt = true;
-    drag(&mut app, &mut c, 74.0, 104.0);
+    drag(&mut app, &mut c, 96.0, 126.0);
     app.alt = false;
     assert_eq!(mine(&app), vec![(102, 48, 60)]);
     put(&mut app, &[(40, 48, 60)]);
@@ -648,7 +648,7 @@ fn piano_snap() {
     // Events: the dragged start goes to another note's edge within 5 px.
     pick(&mut app, EditorSnap::Events);
     put(&mut app, &[(40, 48, 60), (240, 72, 64)]);
-    drag(&mut app, &mut c, 50.0, 247.0);
+    drag(&mut app, &mut c, 64.0, 261.0);
     assert!(mine(&app).contains(&(240, 48, 60)), "{:?}", mine(&app));
 
     // Shift+arrows, Discard lengths and Quick chop use the unit; without one a tick, length 0, one-tick pieces.
