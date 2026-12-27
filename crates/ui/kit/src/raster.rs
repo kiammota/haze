@@ -55,7 +55,6 @@ pub(super) fn paint(c: Color) -> Paint<'static> {
     p
 }
 
-
 impl Canvas {
     /// Anti-aliased coverage of `path` at the canvas scale, filled (`stroke` None) or stroked, rasterized by
     /// tiny-skia into a shape-sized buffer and cached by the path, so a repaint of the same shape only blends.
@@ -212,7 +211,12 @@ impl Canvas {
 
     /// Fill (`stroke` None) or stroke `path` with a colour per device-pixel column, `color` called once per column
     /// with the logical x of its centre. The shape's pixels are the ones `fill` / `stroke` draw.
-    pub(super) fn columns(&mut self, path: &tiny_skia::Path, stroke: Option<&Stroke>, color: &mut dyn FnMut(f32) -> Color) {
+    pub(super) fn columns(
+        &mut self,
+        path: &tiny_skia::Path,
+        stroke: Option<&Stroke>,
+        color: &mut dyn FnMut(f32) -> Color,
+    ) {
         let pad = stroke.map_or(1.0, |s| s.width + 1.0);
         if self.outside(path.bounds(), pad) {
             return;
@@ -223,7 +227,6 @@ impl Canvas {
             self.blend_columns(&cov, &cols);
         }
     }
-
 
     /// Direct analytic anti-aliased waveform envelope rasterizer (zero heap allocations, zero path/mask
     /// overhead). Each [`WaveColumn`] covers one device-pixel column `x` with sub-pixel device Y bounds
@@ -498,7 +501,6 @@ impl Canvas {
     pub fn pixel(&mut self, x: f32, y: f32, c: Color) {
         self.fill_rect(Rect::new(x, y, 1.0, 1.0), c);
     }
-
 }
 
 /// Blend `c` (straight alpha) over a row of pixels: `(c * a + d * (255 - a)) / 255` per channel, truncated, alpha

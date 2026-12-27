@@ -83,11 +83,8 @@ pub fn title_button_back(c: &mut Canvas, t: &Palette, b: Rect, close: bool, hove
         return;
     }
     let rad = 3.0_f32.min(box_r.w * 0.3).min(box_r.h * 0.3).max(0.0);
-    let (accent, bright) = if close {
-        (t.record, t.record.mix(t.tx(0xffffff), 0.35))
-    } else {
-        (t.h(0xf5b338), t.h(0xffe69c))
-    };
+    let (accent, bright) =
+        if close { (t.record, t.record.mix(t.tx(0xffffff), 0.35)) } else { (t.h(0xf5b338), t.h(0xffe69c)) };
     if down {
         c.fill_rrect(box_r, rad, accent.with_alpha(if close { 165 } else { 56 }));
         let inner = box_r.inset(1.0);

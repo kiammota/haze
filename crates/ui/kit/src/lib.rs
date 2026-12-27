@@ -476,7 +476,6 @@ impl Canvas {
                 .push_rounded_rect(r, radius, fill, border, 1.0, clip);
         }
     }
-
 }
 
 #[cfg(test)]

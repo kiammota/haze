@@ -9,7 +9,6 @@
 //! mappers `Palette::s/a/h/tx/led`), all sizes from `Metrics`, so a theme or a metric change restyles everything.
 // spec: ui/main-window.md §1 (button faces, LEDs), ui/knobs.md, ui/flstheme.md (roles)
 
-
 pub mod buttons;
 pub mod chrome;
 pub mod controls;
@@ -98,8 +97,7 @@ mod tests {
         };
         let sum = |p: [u8; 3]| p.iter().map(|&v| i32::from(v)).sum::<i32>();
         for close in [false, true] {
-            let (rest, hover, down) =
-                (paint(close, false, false), paint(close, true, false), paint(close, true, true));
+            let (rest, hover, down) = (paint(close, false, false), paint(close, true, false), paint(close, true, true));
             assert_eq!(rest, [0x20; 3], "nothing at rest");
             assert_ne!(hover, rest, "a fill on hover (close {close})");
             assert!(sum(down) < sum(hover), "darker held down (close {close}): {down:?} vs {hover:?}");

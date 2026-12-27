@@ -19,7 +19,6 @@ pub fn signal_light(current: f32, target: f32, dt: f32) -> f32 {
     if target == 0.0 && value < 0.001 { 0.0 } else { value }
 }
 
-
 /// Dropdown combo: dark box, text, right arrow.
 pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
     let m = METRICS;

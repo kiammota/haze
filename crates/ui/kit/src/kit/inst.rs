@@ -195,22 +195,14 @@ pub fn caption(c: &mut Canvas, t: &Palette, cx: f32, y: f32, s: &str, disabled: 
 /// Caption with its own letter spacing (the envelope page's TENSION labels are spread wider).
 pub fn caption_spaced(c: &mut Canvas, t: &Palette, cx: f32, y: f32, s: &str, disabled: bool, track: f32) {
     let w = caption_width(c, s, track);
-    let col = if disabled {
-        t.s(0x606364)
-    } else {
-        t.tx(0xb4bfc7)
-    };
+    let col = if disabled { t.s(0x606364) } else { t.tx(0xb4bfc7) };
     caption_at(c, (cx - w / 2.0).round(), y, col, s, track);
 }
 
 /// Label left-aligned at `x`, vertically centred on `cy`; returns its width.
 pub fn label(c: &mut Canvas, t: &Palette, x: f32, cy: f32, s: &str, disabled: bool) -> f32 {
     let lh = c.line_height(LABEL);
-    let col = if disabled {
-        t.s(0x606364)
-    } else {
-        t.tx(0xd2d8dc)
-    };
+    let col = if disabled { t.s(0x606364) } else { t.tx(0xd2d8dc) };
     c.text(LABEL, x, (cy - lh / 2.0).round(), col, s)
 }
 
@@ -316,20 +308,20 @@ mod tests {
     fn paints() {
         let mut c = Canvas::new(200, 120, 1.0).unwrap();
         let t = Palette::default();
-            for st in [State::NORMAL, State::hover(true), State::NORMAL.with_disabled(true)] {
-                dial(&mut c, &t, 20.0, 20.0, 11.5, 13.5, 0.31, false, t.a(0x47f49a), st);
-                dial(&mut c, &t, 50.0, 20.0, 8.0, 10.0, 0.1, true, t.a(0x47f49a), st);
-                big_dial(&mut c, 100.0, 40.0, 1.0, t.a(0x5ea733), st);
-                radio(&mut c, &t, 150.0, 20.0, true, st);
-                list_box(&mut c, &t, Rect::new(2.0, 60.0, 100.0, 20.0), "Fast LP", st);
-                ab_switch(&mut c, &t, Rect::new(150.0, 40.0, 24.0, 26.0), true, st);
-                hslider(&mut c, &t, 10.0, 110.0, 100.0, 0.5, st);
-                panel(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0));
-                panel_tab(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0), 40.0, "Filter");
-                text_button(&mut c, &t, Rect::new(2.0, 90.0, 40.0, 20.0), "Reset", st);
-                graph_bg(&mut c, Rect::new(60.0, 60.0, 50.0, 30.0));
-                caption(&mut c, &t, 30.0, 40.0, "AMT", st.disabled);
-                label(&mut c, &t, 120.0, 100.0, "Tempo", st.disabled);
+        for st in [State::NORMAL, State::hover(true), State::NORMAL.with_disabled(true)] {
+            dial(&mut c, &t, 20.0, 20.0, 11.5, 13.5, 0.31, false, t.a(0x47f49a), st);
+            dial(&mut c, &t, 50.0, 20.0, 8.0, 10.0, 0.1, true, t.a(0x47f49a), st);
+            big_dial(&mut c, 100.0, 40.0, 1.0, t.a(0x5ea733), st);
+            radio(&mut c, &t, 150.0, 20.0, true, st);
+            list_box(&mut c, &t, Rect::new(2.0, 60.0, 100.0, 20.0), "Fast LP", st);
+            ab_switch(&mut c, &t, Rect::new(150.0, 40.0, 24.0, 26.0), true, st);
+            hslider(&mut c, &t, 10.0, 110.0, 100.0, 0.5, st);
+            panel(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0));
+            panel_tab(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0), 40.0, "Filter");
+            text_button(&mut c, &t, Rect::new(2.0, 90.0, 40.0, 20.0), "Reset", st);
+            graph_bg(&mut c, Rect::new(60.0, 60.0, 50.0, 30.0));
+            caption(&mut c, &t, 30.0, 40.0, "AMT", st.disabled);
+            label(&mut c, &t, 120.0, 100.0, "Tempo", st.disabled);
         }
     }
 
