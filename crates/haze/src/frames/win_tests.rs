@@ -1737,6 +1737,9 @@ fn vst3_plugins_host_like_clap_ones() {
     assert!(pl.set_state(0, &state));
     let (_, inst) = pl.instruments().pop().unwrap();
     let mut i = inst.lock().unwrap();
+    // Isolated instruments buffer live audio for latency compensation. Offline
+    // rendering returns the requested block synchronously.
+    i.set_render_offline(true);
     let (mut l, mut r) = (vec![0.0f32; 512], vec![0.0f32; 512]);
     i.note_on(0, 60, 0.8);
     i.process(48000, &mut l, &mut r);
