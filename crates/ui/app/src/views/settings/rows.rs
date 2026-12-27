@@ -320,6 +320,44 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 "Text is hard to read on some surfaces with these colours.",
             );
         }
+        Row::WaveGradient => {
+            use crate::theme_adjust as adj;
+            let stops = adj::wave_stops(&adj::applied_text(s));
+            let track = Rect::new(x0 + 6.0, y + 5.0, (g.right() - 18.0 - x0 - 6.0).max(12.0), 16.0);
+            let mut gradient: Vec<_> = stops.iter().map(|&(_, pos, color)| (pos, color)).collect();
+            gradient.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let columns = track.w.ceil() as usize;
+            for x in 0..columns {
+                let pos = x as f32 / (columns - 1).max(1) as f32;
+                let color = theme::waves::gradient_at(&gradient, pos);
+                ui.c.fill_rect(Rect::new(track.x + x as f32, track.y, 1.0, track.h), color);
+            }
+            ui.c.stroke_rrect(track, 0.0, 1.0, t.window_border);
+            for (i, &(_, pos, color)) in stops.iter().enumerate() {
+                let x = track.x + pos * track.w;
+                let handle = Rect::new(x - 5.0, track.bottom(), 10.0, 12.0);
+                let hov = ui.hit(
+                    handle,
+                    Action::Settings(SAct::WaveStop(i as u8, track.x, track.w)),
+                    "Drag to move this colour along the frequency scale",
+                );
+                ui.c.fill_rect(handle, if hov { t.accent } else { color });
+                ui.c.stroke_rrect(handle, 0.0, 1.0, t.window_border);
+                ui.c.fill_rect(Rect::new(x - 1.0, track.y, 2.0, track.h + 4.0), t.window_border);
+            }
+            let width = ((track.w / stops.len().max(1) as f32) - 4.0).clamp(20.0, 54.0);
+            for (i, &(_, _, color)) in stops.iter().enumerate() {
+                let b = Rect::new(x0 + i as f32 * (width + 4.0), y + 38.0, width, 22.0);
+                let hov = ui.hit(
+                    b,
+                    Action::Settings(SAct::Swatch(adj::WAVES as u8, i as u8)),
+                    "Click to edit this waveform colour",
+                );
+                let selected = s.settings.picker.as_ref().is_some_and(|p| p.swatch == adj::WAVES && p.part == i);
+                ui.c.fill_rrect(b, 3.0, if selected || hov { t.accent } else { t.window_border });
+                ui.c.fill_rrect(b.inset(2.0), 2.0, color);
+            }
+        }
         // The applied theme's values and colours, edited live (spec: ui/theme-presets.md §C, `crate::theme_adjust`).
         Row::ThemeKnobs => {
             use crate::theme_adjust::{self as adj, KNOBS, SWATCHES};

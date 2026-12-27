@@ -619,6 +619,9 @@ impl App {
                 Drag::ThemeKnob { i, y0, p0 } => self.theme_knob_drag(i, y0, p0, y),
                 Drag::PickSv(r) => self.picker_sv(r, x, y),
                 Drag::PickHue(r) => self.picker_hue(r, y),
+                Drag::WaveStop { i, track } => self.wave_stop_drag(i, track, x),
+                Drag::ColorSv(r) => crate::patterns::drag_color(&mut self.state, r, x, y, false),
+                Drag::ColorHue(r) => crate::patterns::drag_color(&mut self.state, r, x, y, true),
                 Drag::Tempo { y0, t0, step } => {
                     // Rounded to the box's thousandths, so repeated steps don't drift.
                     let t = self.set_tempo(((t0 + f64::from(y0 - y).round() * step) * 1000.0).round() / 1000.0);

@@ -53,8 +53,7 @@ impl Rgb {
         Rgb { r, g, b }
     }
 
-    /// As a channel's colour is kept: no component under 0x14, as FL saves channel colours, so a colour set darker
-    /// shows as it will come back.
+    /// FL's channel colour convention raises each component to at least 0x14.
     pub const fn for_channel(self) -> Rgb {
         const MIN: u8 = 0x14;
         Rgb {

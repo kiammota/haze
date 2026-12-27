@@ -718,17 +718,6 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
         ui.c.fill_rect(Rect::new(area.x, gy, area.w, 1.0), ui.t.s(0x262626));
     }
     ui.c.pop_clip();
-    // The Haze Sampler wordmark, with the product name in the accent color.
-    let (big, small) = (Font::condensed(22, 0).bold(), Font::condensed(10, 0).bold());
-    let wb = lemon::spaced_width(ui.c, big, "SAMPLER", 2.0);
-    let ws = lemon::spaced_width(ui.c, small, "HAZE", 2.5);
-    let lh_b = ui.c.line_height(big);
-    let lh_s = ui.c.line_height(small);
-    let wy = y(328.0) + 15.0;
-    let bx = 547.0 - wb;
-    lemon::spaced(ui.c, big, bx, (wy - lh_b / 2.0).round(), Color::rgb(0xffffff).with_alpha(82), "SAMPLER", 2.0);
-    let sx = bx - 8.0 - ws;
-    lemon::spaced(ui.c, small, sx, (wy - lh_s / 2.0).round() + 1.0, ui.t.accent, "HAZE", 2.5);
     // Overview bar: an outlined strip with arrows at both ends and the visible range as a lighter thumb.
     let ov = overview_track();
     lemon::outlined(ui.c, rr(12.0, 555.0, 437.0, 453.0), 6.0, Color::rgb(0x1a1a1a), Color::rgb(0x232323));
@@ -753,6 +742,7 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
     ui.hit(area, Target::Wave(area));
     let Some(s) = sv.sample else {
         ui.c.fill_rect(Rect::new(area.x + 1.0, area.cy().round(), area.w - 2.0, 1.0), Color::rgb(0x3a3a3a));
+        waveform_wordmark(ui);
         return;
     };
     let n = s.frames;
@@ -852,6 +842,21 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
     ui.c.text(LABEL, 537.0 - zw, (y(426.5) - lh / 2.0).round(), col, &bits);
     ui.c.stroke_rrect(rr(541.0, 551.0, 423.0, 430.0).inset(0.5), 2.0, 1.2, col);
     ui.hit(info, Target::WaveInfo);
+    waveform_wordmark(ui);
+}
+
+/// Draw the wordmark over the waveform so it remains visible with loaded samples.
+fn waveform_wordmark(ui: &mut Ui) {
+    let (big, small) = (Font::condensed(22, 0).bold(), Font::condensed(10, 0).bold());
+    let wb = lemon::spaced_width(ui.c, big, "SAMPLER", 2.0);
+    let ws = lemon::spaced_width(ui.c, small, "HAZE", 2.5);
+    let (lh_b, lh_s) = (ui.c.line_height(big), ui.c.line_height(small));
+    let wy = y(328.0) + 15.0;
+    let bx = 547.0 - wb;
+    let sx = bx - 8.0 - ws;
+    ui.c.fill_rrect(Rect::new(sx - 4.0, wy - 12.0, 555.0 - sx, 24.0), 3.0, Color::rgb(0x101010).with_alpha(175));
+    lemon::spaced(ui.c, big, bx, (wy - lh_b / 2.0).round(), Color::rgb(0xffffff).with_alpha(180), "SAMPLER", 2.0);
+    lemon::spaced(ui.c, small, sx, (wy - lh_s / 2.0).round() + 1.0, ui.t.accent, "HAZE", 2.5);
 }
 
 /// Which side a line draws.

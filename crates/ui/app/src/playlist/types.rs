@@ -311,6 +311,7 @@ pub enum Cmd {
     ClipEditSource(usize),
     ClipSelectSimilar(usize),
     ClipRename(usize),
+    ClipChangeColor(usize),
     ClipRandomColor(usize),
     ClipPreview(usize),
     /// A picker item's menu (§10a) on an audio or automation clip source: the command and the source's channel index.

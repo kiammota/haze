@@ -386,7 +386,12 @@ pub fn execute_save_snapshot_tracked(
         flp::project::create(&project).map_err(|error| error.to_string())?
     };
     save_not_cancelled(&cancelled)?;
-    flp::project::apply(&project, &mut file).map_err(|error| error.to_string())?;
+    if crate::project_files::is_hz(&snapshot.target) {
+        flp::project::apply_native(&project, &mut file)
+    } else {
+        flp::project::apply(&project, &mut file)
+    }
+    .map_err(|error| error.to_string())?;
     save_not_cancelled(&cancelled)?;
     lemon_or_flp(&mut file, &snapshot.target, snapshot.extra).map_err(|error| error.to_string())?;
     let bytes = file.to_bytes().map_err(|error| error.to_string())?;
@@ -552,7 +557,12 @@ pub fn write_in_with_mode(
     }
     let mut committed_identity = None;
     // Added mixer tracks are written before the hidden last track (spec: flp/events/mixer.md "Adding tracks").
-    let result = flp::project::apply(&proj, &mut file)
+    let applied = if crate::project_files::is_hz(target) {
+        flp::project::apply_native(&proj, &mut file)
+    } else {
+        flp::project::apply(&proj, &mut file)
+    };
+    let result = applied
         .map_err(|e| e.to_string())
         .and_then(|()| crate::project_io::lemon_or_flp(&mut file, target, extra))
         .and_then(|()| file.to_bytes().map_err(|e| e.to_string()))

@@ -101,6 +101,7 @@ impl App {
                         | Hit::Cancel
                         | Hit::Suggest(..)
                         | Hit::Swatch(_)
+                        | Hit::CustomColor
                         | Hit::ConfirmOk
                         | Hit::ConfirmCancel
                         | Hit::ConfirmRemember
@@ -268,6 +269,14 @@ impl App {
         {
             if self.state.pat_ui.name_box.is_some() {
                 crate::patterns::accept(&mut self.state);
+            }
+            return;
+        }
+        if let Some(Action::Pat(h @ (crate::patterns::Hit::ColorSv | crate::patterns::Hit::ColorHue))) = action {
+            if let Some(r) = self.top_hit(x, y).map(|hit| hit.rect) {
+                let hue = h == crate::patterns::Hit::ColorHue;
+                crate::patterns::drag_color(&mut self.state, r, x, y, hue);
+                self.drag = Some(if hue { Drag::ColorHue(r) } else { Drag::ColorSv(r) });
             }
             return;
         }
@@ -822,7 +831,9 @@ impl App {
                 }
                 self.damage_win(Win::Playlist);
             }
-            Some(Drag::ThemeKnob { .. } | Drag::PickSv(_) | Drag::PickHue(_)) => self.theme_store(),
+            Some(Drag::ThemeKnob { .. } | Drag::PickSv(_) | Drag::PickHue(_) | Drag::WaveStop { .. }) => {
+                self.theme_store()
+            }
             _ => {}
         }
         if had_overlay {

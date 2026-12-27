@@ -170,6 +170,9 @@ pub enum Command {
         name: Option<String>,
         #[serde(default)]
         color: Option<String>,
+        /// Native colour picker values retain all RGB components. External commands keep the FL channel colour law.
+        #[serde(skip)]
+        exact_color: bool,
         #[serde(default)]
         volume: Option<f64>,
         #[serde(default)]
@@ -1873,6 +1876,7 @@ impl Command {
             channel,
             name: None,
             color: None,
+            exact_color: false,
             volume: None,
             pan: None,
             pitch: None,
@@ -2676,6 +2680,7 @@ impl Command {
                 channel,
                 name,
                 color,
+                exact_color,
                 volume,
                 pan,
                 pitch,
@@ -2712,7 +2717,7 @@ impl Command {
                     ch.name = text(&n);
                 }
                 if let Some(c) = color {
-                    ch.color = c.map(model::Rgb::for_channel);
+                    ch.color = if exact_color { c } else { c.map(model::Rgb::for_channel) };
                     // The colour the file's event holds (what the playlist draws audio clips with) follows.
                     if ch.color.is_some() {
                         ch.rack.stored_color = ch.color;

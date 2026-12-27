@@ -38,6 +38,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         | Drag::SongPos { .. }
         | Drag::Ppi { .. }
         | Drag::PrefSlider { .. }
+        | Drag::WaveStop { .. }
         | Drag::MotionSlider { .. }
         | Drag::RackDots { .. }
         | Drag::Pl(PlDrag::ResizeL { .. } | PlDrag::ResizeR { .. } | PlDrag::Fade { .. } | PlDrag::SongPos) => {
@@ -54,6 +55,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         | Drag::RackLoopLen { .. }
         | Drag::Velocity { .. }
         | Drag::PickHue(_)
+        | Drag::ColorHue(_)
         | Drag::MidiBox { .. }
         | Drag::LinkBox { .. }
         | Drag::PatternBox { .. }
@@ -85,7 +87,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         Drag::Slice { .. } | Drag::Pl(PlDrag::Slice { .. }) => Cursor::Tool(EditCursor::Slice),
         Drag::ZoomBox { .. } | Drag::Pl(PlDrag::ZoomBox { .. }) => Cursor::Tool(EditCursor::Zoom),
         Drag::Scrub { .. } | Drag::Pl(PlDrag::Playback) => Cursor::Tool(EditCursor::Playback),
-        Drag::PickSv(_) | Drag::RackGraph => Cursor::Crosshair,
+        Drag::PickSv(_) | Drag::ColorSv(_) | Drag::RackGraph => Cursor::Crosshair,
         Drag::BrowserSearchSelect { .. } => Cursor::Text,
         _ => return None,
     })

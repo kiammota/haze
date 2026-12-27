@@ -424,8 +424,18 @@ pub fn box_color(s: &mut State, b: RBox, col: Rgb) -> Option<String> {
         }
         _ => return None,
     };
-    let n = rows.len();
-    set_colors(s, &rows, std::iter::repeat_n(Some(col), n))
+    crate::mixer::track_ids(s);
+    let commands = rows
+        .into_iter()
+        .filter_map(|row| {
+            let mut command = set_channel!(s, row, color: color_text(Some(col)).unwrap_or_default())?;
+            if let Command::SetChannel { exact_color, .. } = &mut command {
+                *exact_color = true;
+            }
+            Some(command)
+        })
+        .collect();
+    apply(s, COLOR, commands)
 }
 
 /// Open a rack name box at `at`.

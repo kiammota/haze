@@ -466,13 +466,17 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             }
             None
         }
-        Cmd::ClipRename(i) => {
+        command @ (Cmd::ClipRename(i) | Cmd::ClipChangeColor(i)) => {
+            let change_color = matches!(command, Cmd::ClipChangeColor(_));
             let src = clips(&s.session).get(i).map(|c| c.source);
             let at = grid.zip(clips(&s.session).get(i)).map_or((600.0, 200.0), |(g, c)| {
                 let r = PGeom::new(s, g).clip_rect(c);
                 (r.x, r.y)
             });
             match src {
+                Some(ClipSource::Pattern(n)) if change_color => {
+                    crate::patterns::open_name_box(s, crate::patterns::BoxTarget::Name(n), at);
+                }
                 Some(ClipSource::Pattern(n)) => start_edit(s, EditTarget::PatternName(n), at),
                 // An audio or automation clip is named after its channel: the rack's Rename, color and icon... box
                 // (spec: ui/playlist.md §10a, the picker's clip entries open their channel's menu).
@@ -481,6 +485,9 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
                     None => return Some("Rename: the clip's channel is not in the rack".into()),
                 },
                 None => {}
+            }
+            if change_color && let Some(b) = s.pat_ui.name_box.as_mut() {
+                b.palette = true;
             }
             None
         }

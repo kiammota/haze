@@ -397,30 +397,9 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
         let ink = if part.colour.hsl().2 > 0.55 { Color::rgb(0x111111) } else { Color::rgb(0xf2f2f2) };
         ui.c.text_center(Font::new(12), *b, ink, &part.label);
     }
-    let (w, h) = (48usize, 36usize);
-    let sv: Vec<u32> = (0..h)
-        .flat_map(|y| (0..w).map(move |x| (x, y)))
-        .map(|(x, y)| {
-            let c = from_hsv([p.hsv[0], x as f32 / (w - 1) as f32, 1.0 - y as f32 / (h - 1) as f32]);
-            u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b)
-        })
-        .collect();
     ui.hit(rr.sv, Action::Settings(SAct::PickSv), "Saturation (left to right) and brightness (bottom to top)");
-    ui.c.image(rr.sv, w, h, &sv);
-    let (mx, my) = (rr.sv.x + p.hsv[1] * rr.sv.w, rr.sv.y + (1.0 - p.hsv[2]) * rr.sv.h);
-    ui.c.stroke_circle(mx, my, 5.0, 1.5, Color::rgb(0));
-    ui.c.stroke_circle(mx, my, 4.0, 1.5, Color::rgb(0xffffff));
-    let hue: Vec<u32> = (0..64)
-        .map(|y| {
-            let c = from_hsv([y as f32 / 63.0 * 360.0, 1.0, 1.0]);
-            u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b)
-        })
-        .collect();
     ui.hit(rr.hue, Action::Settings(SAct::PickHue), "Hue");
-    ui.c.image(rr.hue, 1, 64, &hue);
-    let hy = (rr.hue.y + p.hsv[0] / 360.0 * rr.hue.h).round();
-    ui.c.fill_rect(Rect::new(rr.hue.x - 2.0, hy - 2.0, rr.hue.w + 4.0, 4.0), Color::rgb(0));
-    ui.c.fill_rect(Rect::new(rr.hue.x - 1.0, hy - 1.0, rr.hue.w + 2.0, 2.0), Color::rgb(0xffffff));
+    crate::views::color_picker::paint(ui, rr.sv, rr.hue, p.hsv);
     let new = from_hsv(p.hsv);
     let before = p.before.clone().unwrap_or_else(theme::design::default_text);
     let old = adj::parts(&before, p.swatch).get(p.part).map_or(new, |q| q.colour);

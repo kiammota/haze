@@ -633,6 +633,11 @@ impl App {
             SAct::Button(views::settings::FIX_TEXT) => self.theme_fix_text(),
             // Theme â–¸ Adjustments (spec: ui/theme-presets.md Â§C).
             SAct::ThemeKnob(i) => return self.theme_knob_press(usize::from(i)),
+            SAct::WaveStop(i, x, w) => {
+                let track = Rect::new(x, 0.0, w, 1.0);
+                self.wave_stop_press(usize::from(i), track);
+                return;
+            }
             SAct::Swatch(i, part) => {
                 let r = self
                     .hits

@@ -290,7 +290,7 @@ fn preview(ui: &mut Ui, s: &State, src: ClipSource, r: Rect, tall: bool, face: C
             if w.peaks.is_empty() {
                 return;
             }
-            let wave = pl::clip_tint(&s.session, src).map(rgb).map_or(cc(t, WAVE), |c| offset(c, 80));
+            let wave = sample_wave_color(&s.session, src, t);
             let pcm = w.pcm();
             ui::kit::waveform::draw(
                 ui.c,

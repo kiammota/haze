@@ -43,6 +43,8 @@ pub enum SAct {
     /// Colour circle `.0` (`crate::theme_adjust::SWATCHES`), its colour `.1` (Steps: the left half is 0, the right 1):
     /// opens the colour picker under it.
     Swatch(u8, u8),
+    /// A sample colour-map stop and the horizontal scale it moves along.
+    WaveStop(u8, f32, f32),
     /// The colour picker (`crate::theme_adjust::Picker`): its panel (swallows clicks), close button, colour chips,
     /// saturation / brightness square, hue strip, and Revert (also a click on the old colour).
     PickBody,
@@ -470,6 +472,8 @@ pub enum Row {
     Tiles(TileList, Vec<String>, usize),
     /// Theme adjustment knobs and colour circles.
     ThemeKnobs,
+    /// Editable sample colour map.
+    WaveGradient,
     /// Theme: the applied theme's text is hard to read; a Fix text button (`crate::theme_library`).
     ThemeWarn,
     Gap(f32),

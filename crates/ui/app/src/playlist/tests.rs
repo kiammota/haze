@@ -474,6 +474,20 @@ fn renaming_a_channel_clip_renames_its_channel() {
     assert_eq!(source_name(&app.state.session, ClipSource::Channel(ch)), "Vocals");
 }
 
+#[test]
+fn changing_a_sample_clip_colour_opens_the_channel_picker() {
+    let mut app = app();
+    let ch = app.state.session.project.channels[1].index;
+    arr_mut(&mut app.state.session).clips.push(Clip::new(0, 96, 0, ClipSource::Channel(ch)));
+    let i = clips(&app.state.session).len() - 1;
+    let menu = clip_menu(&app.state.session, i, 0.0, 0.0);
+    assert_eq!(entry(&menu, "Change color...").cmd, Cmd::ClipChangeColor(i));
+    assert_eq!(run(&mut app, Cmd::ClipChangeColor(i)), None);
+    let picker = app.state.pat_ui.name_box.as_ref().expect("the channel picker opens");
+    assert_eq!(picker.target, crate::patterns::BoxTarget::Rack(crate::rack::RBox::Channel(1)));
+    assert!(picker.palette);
+}
+
 /// TOOLS ▸ Lock / Unlock all tracks (Haze's design): a track whose clips share one source is locked to it
 /// and Draw places that source there whatever is current; a track of mixed sources stays free; each is one undo
 /// step, and one that changes nothing makes none.

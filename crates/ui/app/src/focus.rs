@@ -389,6 +389,7 @@ pub fn commit_ime_text(app: &mut App, text: &str) -> bool {
                 }
                 crate::line_edit::insert_text(&mut b.text, &mut b.cursor, &mut b.anchor, &clean);
             }
+            crate::patterns::sync_color_edit(s);
         }
         TextFocus::Info | TextFocus::SearchFolderCell | TextFocus::ThemeName | TextFocus::HostedPlugin => {
             for ch in clean.chars() {

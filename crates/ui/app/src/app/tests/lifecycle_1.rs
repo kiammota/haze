@@ -685,3 +685,38 @@ fn theme_adjustments_edit_the_applied_theme() {
     THEME_DIR.with(|d| *d.borrow_mut() = None);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn sample_colour_map_controls_edit_and_store_the_gradient() {
+    use crate::views::settings::{self, SAct};
+    let dir = std::env::temp_dir().join(format!("haze-sample-colour-map-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
+    let mut app = App::new(None);
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    app.open_settings_group(settings::APPEARANCE, crate::editor_settings::SAMPLES);
+    frame(&mut app, &mut canvas, None);
+
+    let (handle, x, width) = app.hits.iter().rev().find_map(|hit| match hit.action {
+        Action::Settings(SAct::WaveStop(2, x, width)) => Some((hit.rect, x, width)),
+        _ => None,
+    }).expect("sample colour-map handles are visible");
+    app.mouse_move(handle.cx(), handle.cy());
+    app.mouse_down();
+    app.mouse_move(x + width * 0.42, handle.cy());
+    app.mouse_up();
+    let stops = crate::theme_adjust::wave_stops(&app.theme_text());
+    assert!((stops[2].1 - 0.42).abs() < 0.001);
+
+    frame(&mut app, &mut canvas, None);
+    let swatch = hit_rect(&app, &Action::Settings(SAct::Swatch(crate::theme_adjust::WAVES as u8, 2)));
+    click(&mut app, &mut canvas, swatch);
+    let square = hit_rect(&app, &Action::Settings(SAct::PickSv));
+    app.mouse_move(square.right() - 0.01, square.y);
+    app.mouse_down();
+    app.mouse_up();
+    assert_ne!(crate::theme_adjust::wave_stops(&app.theme_text())[2].2, stops[2].2);
+    assert_eq!(std::fs::read_to_string(dir.join("current.flstheme")).unwrap(), app.theme_text());
+    THEME_DIR.with(|d| *d.borrow_mut() = None);
+    let _ = std::fs::remove_dir_all(dir);
+}

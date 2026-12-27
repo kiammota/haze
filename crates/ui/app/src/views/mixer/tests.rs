@@ -7,7 +7,7 @@ fn waveform_history_flows_downward() {
     let r = ui::Rect::new(10.0, 20.0, 12.0, 200.0);
     let wave = [[0.1, 0.1], [0.5, 0.25], [1.0, 0.5]].into_iter().collect();
     let ends = [100, 200, 300].into_iter().collect();
-    let pts = super::meter_view::wave_outline(r, &wave, &ends, 300.0, 10000);
+    let pts = super::meter_view::wave_outline(r, &wave, &ends, 300.0, 10000, 1.0);
     assert_eq!(pts[0], (10.0, 20.0));
     assert_eq!(pts[1], (13.0, 21.0));
     assert_eq!(pts[2], (15.4, 22.0));
@@ -35,10 +35,42 @@ fn waveform_filled_outline_visual_review() {
             &ends,
             220.0 * 480.0,
             48000,
+            1.0,
         );
         canvas.fill_polygon(&pts, ui::Color::rgb(0xa0db40));
     }
     canvas.pixmap.save_png(std::path::PathBuf::from(path)).unwrap();
+}
+
+#[test]
+fn waveform_colours_only_the_loud_portions() {
+    use ui::{Canvas, Color, Rect};
+    let mut canvas = Canvas::new(100, 100, 1.0).unwrap();
+    let green = Color::rgb(0x00ff00);
+    let yellow = Color::rgb(0xffff00);
+    let red = Color::rgb(0xff0000);
+    let points =
+        [(0.0, 0.0), (100.0, 0.0), (100.0, 30.0), (55.0, 30.0), (55.0, 90.0), (45.0, 90.0), (45.0, 30.0), (0.0, 30.0)];
+    super::meter_view::paint_wave_zones(
+        &mut canvas,
+        Rect::new(0.0, 0.0, 100.0, 100.0),
+        &points,
+        1.25,
+        0.5,
+        1.0,
+        green,
+        yellow,
+        red,
+    );
+    let pixel = |x, y| canvas.pixmap.pixel(x, y).unwrap();
+    assert_eq!(pixel(5, 10).red(), 255);
+    assert_eq!(pixel(5, 10).green(), 0);
+    assert_eq!(pixel(20, 10).green(), 255);
+    assert_eq!(pixel(20, 10).red(), 255);
+    assert_eq!(pixel(50, 10).red(), 0);
+    assert_eq!(pixel(50, 60).red(), 0);
+    assert_eq!(pixel(50, 60).green(), 255);
+    assert_eq!(pixel(95, 60).alpha(), 0);
 }
 use super::*;
 

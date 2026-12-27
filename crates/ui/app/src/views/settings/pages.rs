@@ -364,6 +364,8 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 ]),
                 gf(crate::editor_settings::SAMPLES, false, vec![
                     combo(crate::prefs::choice(&crate::prefs::COLORFUL_WAVEFORMS), 136.0, crate::prefs::COLORFUL_WAVEFORMS.label),
+                    txt("Color map uses these colours. Drag the markers to position them and click a swatch to edit."),
+                    WaveGradient,
                 ]),
                 gf(crate::editor_settings::PLAYLIST, false, vec![
                     combo(match s.playlist.meter_mode {
@@ -556,6 +558,7 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
         Row::FactoryFolder => score("Factory content folder"),
         Row::Ppi => score("PPI display scale inches pixels"),
         Row::ThemeKnobs => score("Theme hue saturation brightness contrast accent highlight"),
+        Row::WaveGradient => score("Sample appearance color map waveform gradient colors frequency"),
         Row::ThemeWarn => score("Theme readability contrast text"),
         Row::Tiles(_, names, _) => [score("Themes preset"), names.iter().filter_map(|n| score(n)).max()]
             .into_iter()

@@ -14,31 +14,46 @@ fn shade(c: Color, k: f32) -> Color {
     mix(Color::rgb(0), c, k)
 }
 
-/// One meter bar (spec: ui/mixer.md §9, measured from FL): the colour depends on the height, not on the level: green up
-/// to "Yellow from", yellow-orange up to "Red from", red above; each zone is a slight vertical gradient. The outer
-/// columns are darker, the next ones a touch lighter; a 1 px dark cap sits on the top and the peak-hold line is a
-/// 1 px orange line. `ys` maps a level to y; `bottom` is the bar's foot.
-#[allow(clippy::too_many_arguments)]
-/// Recent stereo peaks scroll down from the top. Join their edges into one filled shape.
+/// Recent stereo peaks scroll down from the top.
 pub(super) fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     let Some(w) = s.mixer.waves.get(usize::from(n)) else { return };
     let m = &s.mixer;
-    let points = wave_outline(r, w, &m.wave_ends, m.wave_cursor, m.wave_rate);
+    use meters::k;
+    let yellow = 10.0_f32.powf(m.meter_cfg.v[k::YELLOW_DB] / 20.0);
+    let red = 10.0_f32.powf(m.meter_cfg.v[k::RED_DB].max(m.meter_cfg.v[k::YELLOW_DB]) / 20.0);
+    // Leave room beyond the red threshold so that over-range peaks remain visible.
+    let limit = 1.25 * red.max(1.0);
+    let points = wave_outline(r, w, &m.wave_ends, m.wave_cursor, m.wave_rate, limit);
     if points.len() >= 4 {
-        let start = m.wave_cursor - f64::from(m.wave_rate) * crate::mixer::WAVE_SECONDS;
-        let peak = w
-            .iter()
-            .zip(&m.wave_ends)
-            .filter(|(_, end)| **end as f64 >= start)
-            .fold(0.0f32, |v, (p, _)| v.max(p[0]).max(p[1]));
-        let color = if peak >= 1.0 {
-            ui.t.meter_clip
-        } else if peak >= 0.5 {
-            ui.t.h(0xeec757)
-        } else {
-            ui.t.a(0xa0db40)
-        };
-        ui.c.fill_polygon(&points, color);
+        paint_wave_zones(ui.c, r, &points, limit, yellow, red, ui.t.a(0xa0db40), ui.t.h(0xeec757), ui.t.meter_clip);
+    }
+}
+
+/// Colour only the portions outside each amplitude threshold.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paint_wave_zones(
+    canvas: &mut ui::Canvas,
+    r: Rect,
+    points: &[(f32, f32)],
+    limit: f32,
+    yellow: f32,
+    red: f32,
+    green_color: Color,
+    yellow_color: Color,
+    red_color: Color,
+) {
+    canvas.fill_polygon(points, green_color);
+    for (threshold, color) in [(yellow, yellow_color), (red, red_color)] {
+        let half_width = (threshold / limit).clamp(0.0, 1.0) * r.w * 0.5;
+        let edge = r.w * 0.5 - half_width;
+        if edge <= 0.0 {
+            continue;
+        }
+        for x in [r.x, r.right() - edge] {
+            canvas.push_clip(Rect::new(x, r.y, edge, r.h));
+            canvas.fill_polygon(points, color);
+            canvas.pop_clip();
+        }
     }
 }
 
@@ -50,9 +65,10 @@ pub(super) fn wave_outline(
     ends: &std::collections::VecDeque<u64>,
     cursor: f64,
     rate: u32,
+    limit: f32,
 ) -> Vec<(f32, f32)> {
     let count = r.h.max(0.0).floor() as usize;
-    if count == 0 || r.w <= 0.0 || rate == 0 || wave.is_empty() || wave.len() != ends.len() {
+    if count == 0 || r.w <= 0.0 || rate == 0 || limit <= 0.0 || wave.is_empty() || wave.len() != ends.len() {
         return Vec::new();
     }
     let bin = f64::from((rate / 100).max(1));
@@ -89,7 +105,7 @@ pub(super) fn wave_outline(
         for i in first..last {
             peak = peak.max(amplitude(i));
         }
-        let dx = peak.clamp(0.0, 1.0) * r.w * 0.5;
+        let dx = (peak / limit).clamp(0.0, 1.0) * r.w * 0.5;
         let y = r.y + row as f32;
         left.push((r.cx() - dx, y));
         right.push((r.cx() + dx, y));
@@ -102,6 +118,9 @@ pub(super) fn wave_outline(
     left
 }
 
+/// One meter bar. Colours follow the configured height thresholds, with a gradient in each zone.
+/// `ys` maps a level to y, and `bottom` is the bar's foot.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn meter_bar(
     ui: &mut Ui,
     area: (f32, f32, f32),

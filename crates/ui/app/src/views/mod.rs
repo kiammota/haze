@@ -8,6 +8,7 @@
 pub mod browser;
 pub mod cabledebug;
 pub mod channel_win;
+pub(crate) mod color_picker;
 pub mod command_palette;
 pub mod container;
 pub mod data_folder;

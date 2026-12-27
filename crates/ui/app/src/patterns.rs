@@ -69,6 +69,9 @@ pub enum Hit {
     Suggest(usize, usize),
     Color,
     Swatch(usize), // This code is a part of L e m o n S t u d i o.
+    CustomColor,
+    ColorSv,
+    ColorHue,
     ConfirmOk,
     ConfirmCancel,
     /// The confirmation's Remember my choice check.
@@ -97,9 +100,21 @@ pub struct NameBox {
     pub at: (f32, f32),
     pub suggestions: bool,
     pub palette: bool,
+    /// The name field's previous contents while entering a custom RGB colour.
+    pub color_edit: Option<ColorEdit>,
     /// Opened for a new pattern (find empty, insert one): accepting it makes the pattern the playlist's clip
     /// source, listed in the picker even while empty, so it can be placed at once.
     pub created: bool,
+}
+
+/// The name field is restored after editing a colour. HSV is retained for greys and black.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColorEdit {
+    name: String,
+    cursor: usize,
+    anchor: Option<usize>,
+    fresh: bool,
+    pub hsv: [f32; 3],
 }
 
 #[derive(Debug, Default)]
@@ -171,6 +186,7 @@ pub fn open_name_box(s: &mut State, target: BoxTarget, at: (f32, f32)) {
         at,
         suggestions: false,
         palette: false,
+        color_edit: None,
         created: false,
     });
 }
@@ -384,6 +400,15 @@ fn move_pattern(s: &mut State, cur: u16, to: u16) -> Option<String> {
 /// Accept the name box.
 pub fn accept(s: &mut State) {
     let Some(b) = s.pat_ui.name_box.as_ref() else { return };
+    if b.color_edit.is_some() {
+        let Some(color) = parse_rgb(&b.text) else {
+            s.message = Some("Enter a six-digit RGB colour, such as #42a5f5".into());
+            return;
+        };
+        cancel_color_edit(s);
+        set_rgb(s, color);
+        return;
+    }
     if let BoxTarget::Name(n) | BoxTarget::Transpose(n) = b.target {
         return accept_pattern(s, n);
     }
@@ -474,22 +499,104 @@ pub fn suggest(s: &mut State, col: usize, row: usize) {
     }
 }
 
+/// Parse an RGB colour entered as six hexadecimal digits, with an optional leading #.
+pub fn parse_rgb(text: &str) -> Option<Rgb> {
+    let hex = text.trim().strip_prefix('#').unwrap_or(text.trim());
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(hex, 16).ok()?;
+    Some(Rgb::new((value >> 16) as u8, (value >> 8) as u8, value as u8))
+}
+
+fn cancel_color_edit(s: &mut State) {
+    if let Some(b) = s.pat_ui.name_box.as_mut()
+        && let Some(edit) = b.color_edit.take()
+    {
+        b.text = edit.name;
+        b.cursor = edit.cursor;
+        b.anchor = edit.anchor;
+        b.fresh = edit.fresh;
+    }
+}
+
+fn custom_color(s: &mut State) {
+    let Some(b) = s.pat_ui.name_box.as_ref() else { return };
+    let color = match b.target {
+        BoxTarget::Name(n) => s.session.project.pattern(n).and_then(|p| p.color),
+        BoxTarget::Rack(crate::rack::RBox::Channel(r)) => s.session.project.channels.get(r).and_then(|c| c.color),
+        BoxTarget::Rack(crate::rack::RBox::ColorSel) => {
+            s.rack.sel.first().and_then(|&r| s.session.project.channels.get(r)).and_then(|c| c.color)
+        }
+        _ => None,
+    }
+    .unwrap_or(Rgb::new(128, 128, 128));
+    if let Some(b) = s.pat_ui.name_box.as_mut() {
+        let c = ui::Color::rgb(u32::from(color.r) << 16 | u32::from(color.g) << 8 | u32::from(color.b));
+        b.color_edit = Some(ColorEdit {
+            name: b.text.clone(),
+            cursor: b.cursor,
+            anchor: b.anchor,
+            fresh: b.fresh,
+            hsv: crate::theme_adjust::hsv(c),
+        });
+        b.text = format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b);
+        b.cursor = b.text.len();
+        b.anchor = Some(0);
+        b.fresh = true;
+        b.palette = false;
+    }
+}
+
+/// Synchronize the picker after typing a complete hexadecimal colour.
+pub fn sync_color_edit(s: &mut State) {
+    if let Some(b) = s.pat_ui.name_box.as_mut()
+        && let Some(edit) = b.color_edit.as_mut()
+        && let Some(c) = parse_rgb(&b.text)
+    {
+        edit.hsv =
+            crate::theme_adjust::hsv(ui::Color::rgb(u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b)));
+    }
+}
+
+/// Update the custom colour from a hue strip or saturation/brightness square.
+pub fn drag_color(s: &mut State, r: ui::Rect, x: f32, y: f32, hue: bool) {
+    if let Some(b) = s.pat_ui.name_box.as_mut()
+        && let Some(edit) = b.color_edit.as_mut()
+    {
+        if hue {
+            edit.hsv[0] = ((y - r.y) / r.h).clamp(0.0, 1.0) * 360.0;
+        } else {
+            edit.hsv[1] = ((x - r.x) / r.w).clamp(0.0, 1.0);
+            edit.hsv[2] = (1.0 - (y - r.y) / r.h).clamp(0.0, 1.0);
+        }
+        let c = crate::theme_adjust::from_hsv(edit.hsv);
+        b.text = format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b);
+        b.cursor = b.text.len();
+        b.anchor = None;
+        b.fresh = false;
+    }
+}
+
 pub fn set_color(s: &mut State, i: usize) {
-    let col = SWATCHES.get(i).map(|&c| Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8));
+    if let Some(&c) = SWATCHES.get(i) {
+        let col = Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8);
+        let channel = matches!(s.pat_ui.name_box.as_ref().map(|b| b.target), Some(BoxTarget::Rack(_)));
+        set_rgb(s, if channel { col.for_channel() } else { col });
+    }
+}
+
+fn set_rgb(s: &mut State, col: Rgb) {
     match s.pat_ui.name_box.as_ref().map(|b| b.target) {
         Some(BoxTarget::Name(n)) => {
-            if let Some(col) = col {
-                pattern_ids(s);
-                let cmd = set_pattern(s, n, None, crate::control::command::color_text(Some(col)));
-                if let Some(e) = apply(s, "Pattern color", vec![cmd]) {
-                    s.message = Some(e);
-                }
+            pattern_ids(s);
+            let cmd = set_pattern(s, n, None, crate::control::command::color_text(Some(col)));
+            if let Some(e) = apply(s, "Pattern color", vec![cmd]) {
+                s.message = Some(e);
             }
         }
         Some(BoxTarget::Rack(rb @ (crate::rack::RBox::Channel(_) | crate::rack::RBox::ColorSel))) => {
-            if let Some(col) = col
-                && let Some(e) = crate::rack::box_color(s, rb, col.for_channel())
-            {
+            if let Some(e) = crate::rack::box_color(s, rb, col) {
                 s.message = Some(e);
             }
         }
@@ -504,7 +611,13 @@ pub fn set_color(s: &mut State, i: usize) {
 pub fn hit(s: &mut State, h: Hit) {
     match h {
         Hit::Accept => accept(s),
-        Hit::Cancel => s.pat_ui.name_box = None,
+        Hit::Cancel => {
+            if s.pat_ui.name_box.as_ref().is_some_and(|b| b.color_edit.is_some()) {
+                cancel_color_edit(s);
+            } else {
+                s.pat_ui.name_box = None;
+            }
+        }
         Hit::Suggestions => {
             if let Some(b) = s.pat_ui.name_box.as_mut() {
                 b.suggestions = !b.suggestions;
@@ -519,6 +632,8 @@ pub fn hit(s: &mut State, h: Hit) {
             }
         }
         Hit::Swatch(i) => set_color(s, i),
+        Hit::CustomColor => custom_color(s),
+        Hit::ColorSv | Hit::ColorHue => {}
         Hit::ConfirmOk => delete_current(s),
         Hit::ConfirmCancel => cancel_confirm(s),
         Hit::ConfirmRemember => s.pat_ui.remember = !s.pat_ui.remember,
@@ -544,7 +659,11 @@ pub fn key(s: &mut State, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: 
             return true;
         }
         Key::Named(NamedKey::Escape) => {
-            s.pat_ui.name_box = None;
+            if b.color_edit.is_some() {
+                cancel_color_edit(s);
+            } else {
+                s.pat_ui.name_box = None;
+            }
             return true;
         }
         _ => {}
@@ -558,6 +677,9 @@ pub fn key(s: &mut State, key: &crate::keys::Key, ctrl: bool, alt: bool, shift: 
     if outcome.handled() {
         b.fresh = false;
     }
+    if outcome == crate::line_edit::KeyOutcome::Changed {
+        sync_color_edit(s);
+    }
     true
 }
 
@@ -566,6 +688,56 @@ mod tests {
     use super::*;
     use crate::app::App;
     use model::{Clip, Note};
+
+    #[test]
+    fn custom_colour_edits_a_channel_without_renaming_it() {
+        let mut app = app();
+        let s = &mut app.state;
+        let original = crate::rack::box_text(s, crate::rack::RBox::Channel(0));
+        let original_color = s.session.project.channels[0].color;
+        open_name_box(s, BoxTarget::Rack(crate::rack::RBox::Channel(0)), (0.0, 0.0));
+        hit(s, Hit::CustomColor);
+        assert!(s.pat_ui.name_box.as_ref().unwrap().color_edit.is_some());
+        let b = s.pat_ui.name_box.as_mut().unwrap();
+        b.text = "#1234ab".into();
+        sync_color_edit(s);
+        accept(s);
+        assert_eq!(s.session.project.channels[0].color, Some(Rgb::new(0x12, 0x34, 0xab)));
+        let b = s.pat_ui.name_box.as_ref().unwrap();
+        assert!(b.color_edit.is_none());
+        assert_eq!(b.text, original);
+        crate::history_ui::undo(s).expect("undo the colour change");
+        assert_eq!(s.session.project.channels[0].color, original_color);
+        crate::history_ui::redo(s).expect("redo the colour change");
+        assert_eq!(s.session.project.channels[0].color, Some(Rgb::new(0x12, 0x34, 0xab)));
+
+        let path = std::env::temp_dir().join(format!("haze-exact-channel-color-{}.hz", std::process::id()));
+        app.save_to(path.clone());
+        let mut reopened = App::new(None);
+        reopened.open(path.clone());
+        while reopened.loading() {
+            reopened.tick();
+        }
+        assert_eq!(reopened.state.session.project.channels[0].color, Some(Rgb::new(0x12, 0x34, 0xab)));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn custom_colour_picker_preserves_hue_and_rejects_invalid_hex() {
+        let mut app = app();
+        let s = &mut app.state;
+        open_name_box(s, BoxTarget::Name(1), (0.0, 0.0));
+        hit(s, Hit::CustomColor);
+        let r = ui::Rect::new(0.0, 0.0, 100.0, 100.0);
+        drag_color(s, r, 0.0, 50.0, true);
+        drag_color(s, r, 0.0, 100.0, false);
+        assert_eq!(s.pat_ui.name_box.as_ref().unwrap().color_edit.as_ref().unwrap().hsv[0], 180.0);
+        s.pat_ui.name_box.as_mut().unwrap().text = "#xyz".into();
+        accept(s);
+        assert!(s.pat_ui.name_box.as_ref().unwrap().color_edit.is_some());
+        hit(s, Hit::Cancel);
+        assert_eq!(s.pat_ui.name_box.as_ref().unwrap().text, "Kick");
+    }
 
     fn app() -> App {
         let mut app = App::new(None);

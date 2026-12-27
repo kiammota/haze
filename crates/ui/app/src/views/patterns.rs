@@ -109,10 +109,14 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let hov = ui.hit(no, Action::Pat(Hit::Cancel), "Cancel");
         ui.c.fill_rrect(no, rb, if hov { t.menu_pop_hi } else { t.menu_pop });
         cross(ui, no, t.glyph);
-        let caption = match b.target {
-            BoxTarget::Name(n) => format!("Pattern {n} name"),
-            BoxTarget::Transpose(_) => "Semitones".to_string(),
-            BoxTarget::Rack(rb) => crate::rack::box_caption(s, rb),
+        let caption = if b.color_edit.is_some() {
+            "RGB hex colour".to_string()
+        } else {
+            match b.target {
+                BoxTarget::Name(n) => format!("Pattern {n} name"),
+                BoxTarget::Transpose(_) => "Semitones".to_string(),
+                BoxTarget::Rack(rb) => crate::rack::box_caption(s, rb),
+            }
         };
         ui.c.text_clip(Font::new(12), x + 44.0, row + 2.0, r.right() - x - 74.0, t.glyph_dim, &caption);
         let tab_col = match b.target {
@@ -125,7 +129,10 @@ pub fn paint(ui: &mut Ui, s: &State) {
             }
             _ => None,
         };
-        if let Some(col) = tab_col {
+        if b.color_edit.is_some() {
+            let preview = pt::parse_rgb(&b.text).map_or(Color::rgb(0x444444), rgb);
+            ui.c.fill_rect(Rect::new(r.right() - 22.0, r.y + 4.0, 18.0, r.h - 8.0), preview);
+        } else if let Some(col) = tab_col {
             let col = col.map_or(Color::rgb(0x925755), rgb);
             let hint = if named { "Pattern colour" } else { "Channel colour" };
             colour_tab(ui, r, col, hint);
@@ -156,7 +163,10 @@ pub fn paint(ui: &mut Ui, s: &State) {
             });
         }
         if b.palette {
-            let p = Rect::new(r.right() - SW * 10.0 - 2.0, r.bottom(), SW * 10.0 + 2.0, SW * 2.0 + 2.0);
+            let (w, h) = (SW * 10.0 + 2.0, SW * 2.0 + 26.0);
+            let x = (r.right() - w).clamp(0.0, (s.screen.0 - w).max(0.0));
+            let y = if r.bottom() + h <= s.screen.1 { r.bottom() } else { (r.y - h).max(0.0) };
+            let p = Rect::new(x, y, w, h);
             let key = crate::motion::key(("pat_palette", p.x.to_bits(), p.y.to_bits()));
             crate::views::animated_menu(ui, s, key, p, (p.right(), p.y), 1.0, |ui| {
                 ui.c.fill_rect(p, t.menu_pop);
@@ -169,7 +179,21 @@ pub fn paint(ui: &mut Ui, s: &State) {
                         ui.c.stroke_rrect(sr.inset(1.0), 0.0, 1.0, t.glyph);
                     }
                 }
+                let custom = Rect::new(p.x + 2.0, p.y + SW * 2.0 + 2.0, p.w - 4.0, 22.0);
+                let hov = ui.hit(custom, Action::Pat(Hit::CustomColor), "Enter a specific RGB colour");
+                if hov {
+                    ui.c.fill_rect(custom, t.menu_pop_hi);
+                }
+                ui.c.text_center(Font::new(13), custom, t.menu_pop_text, "Custom color...");
             });
+        }
+        if let Some(edit) = &b.color_edit {
+            let (bounds, sv, hue) = color_edit_rects(r, s.screen);
+            panel(ui, bounds, Color::rgb(BG));
+            ui.hit(bounds, Action::Pat(Hit::Inside), "");
+            ui.hit(sv, Action::Pat(Hit::ColorSv), "Saturation and brightness");
+            ui.hit(hue, Action::Pat(Hit::ColorHue), "Hue");
+            crate::views::color_picker::paint(ui, sv, hue, edit.hsv);
         }
     }
     if s.pat_ui.confirm {
@@ -201,4 +225,14 @@ pub fn paint(ui: &mut Ui, s: &State) {
             ui.c.text(font, br.x + (br.w - lw) / 2.0, br.y + 4.0, t.glyph, label);
         }
     }
+}
+
+fn color_edit_rects(name: Rect, screen: (f32, f32)) -> (Rect, Rect, Rect) {
+    let (w, h) = (224.0, 124.0);
+    let x = name.right().min(screen.0).max(w) - w;
+    let y = if name.bottom() + h <= screen.1 { name.bottom() } else { (name.y - h).max(0.0) };
+    let panel = Rect::new(x, y, w, h);
+    let sv = Rect::new(x + 8.0, y + 8.0, 184.0, 108.0);
+    let hue = Rect::new(x + 200.0, y + 8.0, 16.0, 108.0);
+    (panel, sv, hue)
 }

@@ -24,6 +24,28 @@ pub(super) fn offset(c: Color, d: i16) -> Color {
     Color { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
 }
 
+/// Explicit sample colours are drawn as chosen. Generated pastel colours retain the brighter waveform treatment.
+pub(super) fn sample_wave_color(s: &crate::session::Session, source: ClipSource, t: &theme::Palette) -> Color {
+    if let Some(color) = pl::source_color(s, source) {
+        return rgb(color);
+    }
+    pl::clip_tint(s, source).map(rgb).map_or(cc(t, WAVE), |c| offset(c, 80))
+}
+
+#[cfg(test)]
+mod sample_color_tests {
+    use super::*;
+
+    #[test]
+    fn sample_wave_uses_the_exact_channel_colour() {
+        let mut app = crate::app::App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+        app.state.session.project.project_mut_for_test().channels[0].color = Some(model::Rgb::new(18, 52, 171));
+        let color = sample_wave_color(&app.state.session, ClipSource::Channel(0), &theme::Palette::default());
+        assert_eq!(color, Color::rgb(0x1234ab));
+    }
+}
+
 /// A clip on its way to where the magnet put it: its left edge, right edge and top are `at` px from their places
 /// (spec: ui/animations.md §4.10). Only the drawing moves: the clip is already there.
 pub(super) fn clip_gliding(
@@ -261,8 +283,7 @@ pub(super) fn clip_paint(
         match (kind, c.source) {
             (PickKind::Pattern, ClipSource::Pattern(n)) => pattern_notes(ui, s, g, c, n, body_at, content),
             (PickKind::Audio, ClipSource::Channel(ch)) => {
-                // The channel colour lifted by 80 (§2); without one the measured default.
-                let wave = tint.map_or(cc(t, WAVE), |c| offset(c, 80));
+                let wave = sample_wave_color(&s.session, c.source, t);
                 let col = if c.muted { content } else { dim(wave) };
                 // Colorful waveforms colour a clip that plays; a muted one keeps its grey.
                 let waves = (!c.muted).then(|| crate::waves::current(t));

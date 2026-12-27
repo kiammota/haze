@@ -346,4 +346,12 @@ pub enum Drag {
     /// The colour picker's saturation / brightness square and hue strip (their rects).
     PickSv(Rect),
     PickHue(Rect),
+    /// A colour-map stop dragged along the sample frequency scale.
+    WaveStop {
+        i: usize,
+        track: Rect,
+    },
+    /// The custom channel colour's saturation/brightness or hue control.
+    ColorSv(Rect),
+    ColorHue(Rect),
 }

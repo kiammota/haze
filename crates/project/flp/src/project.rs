@@ -2792,6 +2792,15 @@ fn add_missing_playlist(project: &Project, file: &mut FlpFile) -> Result<(), Pro
 /// removing objects isn't supported yet. A file of an older generation is first converted to the current layout
 /// ([`upgrade`]), which is the layout it is saved in.
 pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> {
+    apply_with_colors(project, file, false)
+}
+
+/// Writes the project into Haze's native container, retaining exact channel RGB values.
+pub fn apply_native(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> {
+    apply_with_colors(project, file, true)
+}
+
+fn apply_with_colors(project: &Project, file: &mut FlpFile, exact_colors: bool) -> Result<(), ProjectError> {
     upgrade(file)?;
     restructure(project, file)?;
     add_missing_playlist(project, file)?;
@@ -3217,7 +3226,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         {
             match ch.color {
                 Some(c) => {
-                    set_int(&mut events[ci], bgr_from_rgb(clamp_channel_color(c), 0));
+                    let color = if exact_colors { c } else { clamp_channel_color(c) };
+                    set_int(&mut events[ci], bgr_from_rgb(color, 0));
                     set_int(&mut events[fi], 1);
                 }
                 None => set_int(&mut events[fi], 0),
@@ -3325,7 +3335,13 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         let at = l.channels.last().map(|c| c.end + 1).ok_or_else(|| ProjectError::Structure("no channels".into()))?;
         let mut block = Vec::new();
         for ch in &project.channels[current.channels.len()..] {
-            block.extend(channel_block_events(ch, project.automation(ch.index), project.unsorted_group(), enc)?);
+            block.extend(channel_block_events(
+                ch,
+                project.automation(ch.index),
+                project.unsorted_group(),
+                enc,
+                exact_colors,
+            )?);
         }
         inserts.extend(block.into_iter().rev().map(|e| (at, e)));
     }
@@ -4083,7 +4099,13 @@ fn restructure(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError
                 region.extend(b);
             }
             None => {
-                region.extend(channel_block_events(ch, project.automation(ch.index), project.unsorted_group(), enc)?)
+                region.extend(channel_block_events(
+                    ch,
+                    project.automation(ch.index),
+                    project.unsorted_group(),
+                    enc,
+                    false,
+                )?)
             }
         }
         if let Some(g) = gaps.get(i) {
@@ -4286,6 +4308,7 @@ fn channel_block_events(
     auto: Option<&Automation>,
     unsorted: u32,
     enc: TextEnc,
+    exact_colors: bool,
 ) -> Result<Vec<Event>, ProjectError> {
     let plugin = (ch.kind == ChannelKind::Plugin).then_some(ch.plugin.as_deref()).flatten().filter(|p| !p.is_empty());
     if matches!(ch.kind, ChannelKind::Other(_)) || (ch.kind == ChannelKind::Plugin && plugin.is_none()) {
@@ -4312,7 +4335,9 @@ fn channel_block_events(
     if plugin.is_some() {
         b.push(Event::new(id::PLUGIN_ICON, Value::U32(0)));
     }
-    let color = ch.color.map_or(CHANNEL_COLOR_DEFAULT, |c| bgr_from_rgb(clamp_channel_color(c), 0));
+    let color = ch.color.map_or(CHANNEL_COLOR_DEFAULT, |c| {
+        bgr_from_rgb(if exact_colors { c } else { clamp_channel_color(c) }, 0)
+    });
     b.push(Event::new(id::COLOR, Value::U32(color)));
     b.push(Event::new(id::CH_COLOR_FLAG, Value::U8(u8::from(ch.color.is_some()))));
     if let Some(st) = ch.plugin_state.as_ref().filter(|_| plugin.is_some()) {
@@ -4450,7 +4475,7 @@ pub fn create(project: &Project) -> Result<FlpFile, ProjectError> {
         ev.extend(c.formula.as_deref().map(|s| Event::new(id::LINK_FORMULA, Value::var(encode_text(s, enc)))));
     }
     for (i, ch) in project.channels.iter().enumerate() {
-        ev.extend(channel_block_events(ch, project.automation(ch.index), project.unsorted_group(), enc)?);
+        ev.extend(channel_block_events(ch, project.automation(ch.index), project.unsorted_group(), enc, false)?);
         if i == 0 {
             for pat in &patterns {
                 if pat.name.is_some()
@@ -4741,6 +4766,25 @@ fn mixer_is_default(mixer: &[MixerTrack]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_projects_keep_exact_channel_colours() {
+        let mut project = new_project();
+        let mut file = create(&project).unwrap();
+        let color = Rgb::new(0x12, 0x34, 0xab);
+        project.channels[0].color = Some(color);
+        project.channels.push(Channel { color: Some(color), ..sampler(2, "New", 1) });
+        apply_native(&project, &mut file).unwrap();
+        let reopened = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
+        assert_eq!(reopened.channels[0].color, Some(color));
+        assert_eq!(reopened.channels[2].color, Some(color));
+
+        let mut fl_file = create(&new_project()).unwrap();
+        apply(&project, &mut fl_file).unwrap();
+        let reopened = load(&fl_file).unwrap();
+        assert_eq!(reopened.channels[0].color, Some(color.for_channel()));
+        assert_eq!(reopened.channels[2].color, Some(color.for_channel()));
+    }
     fn sampler(index: u16, name: &str, track: u16) -> Channel {
         Channel {
             id: model::Id::NONE,

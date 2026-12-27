@@ -149,6 +149,30 @@ pub fn set_part(text: &str, i: usize, key: &str, c: Color) -> String {
     fl::set_key(&out, key, &fl::colour_value(key, c).to_string())
 }
 
+/// The editable wave colours in chip order, with their file keys and gradient positions.
+pub fn wave_stops(text: &str) -> Vec<(usize, f32, Color)> {
+    parts(text, WAVES)
+        .into_iter()
+        .filter_map(|part| {
+            let index: usize = part.key.strip_prefix("WaveClr")?.parse().ok()?;
+            let position = fl::get_key(text, &format!("WaveSpc{index}"))
+                .and_then(|v| v.parse::<f32>().ok())
+                .filter(|v| v.is_finite())
+                .unwrap_or(theme::waves::STOCK[index].0)
+                .clamp(0.0, 1.0);
+            Some((index, position, part.colour))
+        })
+        .collect()
+}
+
+/// Move a colour stop, materializing the stock gradient when the theme has none.
+pub fn set_wave_position(text: &str, part: usize, position: f32) -> String {
+    let stops = wave_stops(text);
+    let Some(&(index, _, color)) = stops.get(part) else { return text.to_string() };
+    let text = set_part(text, WAVES, &format!("WaveClr{index}"), color);
+    fl::set_key(&text, &format!("WaveSpc{index}"), &position.clamp(0.0, 1.0).to_string())
+}
+
 /// HSV (h in degrees, s and v 0..1) from a colour.
 pub fn hsv(c: Color) -> [f32; 3] {
     let (r, g, b) = (f32::from(c.r) / 255.0, f32::from(c.g) / 255.0, f32::from(c.b) / 255.0);
@@ -231,6 +255,18 @@ pub fn picker_rects(p: &Picker, n_parts: usize, win: Rect) -> PickerRects {
 }
 
 impl App {
+    /// Begin dragging a stop in the sample colour map.
+    pub fn wave_stop_press(&mut self, i: usize, track: Rect) {
+        self.theme_mark(crate::theme_library::Step::Other);
+        self.drag = Some(Drag::WaveStop { i, track });
+    }
+
+    /// Move a stop along the colour map's frequency scale.
+    pub fn wave_stop_drag(&mut self, i: usize, track: Rect, x: f32) {
+        let position = ((x - track.x) / track.w.max(1.0)).clamp(0.0, 1.0);
+        self.theme_edit(set_wave_position(&self.theme_text(), i, position));
+    }
+
     /// The applied theme's text (`applied_text`) to edit.
     pub fn theme_text(&self) -> String {
         applied_text(&self.state)
@@ -412,6 +448,21 @@ mod tests {
         }
         assert_eq!(from_hsv([120.0, 1.0, 1.0]), Color::rgb(0x00ff00));
         assert_eq!(from_hsv([360.0, 1.0, 1.0]), Color::rgb(0xff0000));
+    }
+
+    #[test]
+    fn wave_positions_and_colours_survive_theme_round_trip() {
+        let text = fl::DARK_TEXT;
+        let original = wave_stops(text);
+        assert_eq!(original.len(), 6);
+        let text = set_wave_position(text, 2, 0.42);
+        let text = set_part(&text, WAVES, "WaveClr2", Color::rgb(0x123456));
+        let stops = wave_stops(&text);
+        assert_eq!(stops[2], (2, 0.42, Color::rgb(0x123456)));
+        let parsed = FlTheme::parse(&text);
+        assert!(parsed.waves.contains(&(0.42, Color::rgb(0x123456))));
+        assert_eq!(stops[0], original[0]);
+        assert_eq!(stops[5], original[5]);
     }
 
     /// Each circle's colours, from the theme or the stock Dark theme; picking writes the key in its byte order.

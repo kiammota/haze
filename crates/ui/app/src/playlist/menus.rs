@@ -460,6 +460,7 @@ pub fn clip_menu(s: &crate::session::Session, i: usize, x: f32, y: f32) -> Popup
         PItem::new("Muted", Cmd::ClipMute(i)).mark(Mark::Check(c.muted)),
         PItem::sep(),
         PItem::new("Rename...", Cmd::ClipRename(i)),
+        PItem::new("Change color...", Cmd::ClipChangeColor(i)),
         PItem::new("Random color", Cmd::ClipRandomColor(i)),
         PItem::sep(),
     ];
