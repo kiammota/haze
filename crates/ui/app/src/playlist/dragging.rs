@@ -72,7 +72,8 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             let lo = orig.iter().map(|(_, c)| i32::from(c.track)).min().unwrap_or(0);
             let hi = orig.iter().map(|(_, c)| i32::from(c.track)).max().unwrap_or(0);
             let dk = dk.clamp(-lo, i32::from(TRACKS) - 1 - hi);
-            if !alt && (delta.abs() * f64::from(g.ppt) >= 0.5 || dk != 0)
+            if !alt
+                && (delta.abs() * f64::from(g.ppt) >= 0.5 || dk != 0)
                 && let Some(mag_dt) = magnet_move_delta(s, &g, &orig, dk, delta, &skip)
             {
                 dt = mag_dt.max(-min_pos);
@@ -142,9 +143,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             let dy = y - last.1;
             let min_step_px = (f64::from(snap_unit(s, g.bar_w).max(1)) * f64::from(g.ppt)).clamp(4.0, 16.0) as f32;
             let row_step_px = (s.playlist.row_h * 0.5).clamp(4.0, 16.0);
-            let steps = ((dx.abs() / min_step_px).ceil() as usize)
-                .max((dy.abs() / row_step_px).ceil() as usize)
-                .max(1);
+            let steps = ((dx.abs() / min_step_px).ceil() as usize).max((dy.abs() / row_step_px).ceil() as usize).max(1);
             for step in 1..=steps {
                 let frac = step as f32 / steps as f32;
                 paint_at(s, &g, last.0 + dx * frac, last.1 + dy * frac, alt);
@@ -362,7 +361,10 @@ pub fn drag_end(app: &mut App, d: PlDrag, grid: Rect) {
     // A resized, slipped, or handle-edited clip, as it is now, is the brush the next clips of its source copy.
     let edited_clip = match &d {
         PlDrag::ResizeL { orig, .. } | PlDrag::ResizeR { orig, .. } => orig.first().map(|&(i, _)| i),
-        PlDrag::Slip { i, .. } | PlDrag::Fade { clip: i, .. } | PlDrag::FadeTension { clip: i, .. } | PlDrag::Gain { clip: i, .. } => Some(*i),
+        PlDrag::Slip { i, .. }
+        | PlDrag::Fade { clip: i, .. }
+        | PlDrag::FadeTension { clip: i, .. }
+        | PlDrag::Gain { clip: i, .. } => Some(*i),
         _ => None,
     };
     if let Some(&c) = edited_clip.and_then(|i| clips(&s.session).get(i)) {

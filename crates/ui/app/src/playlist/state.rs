@@ -166,8 +166,7 @@ impl PlaylistState {
 
     /// Selected Picker Panel sources in the visual order of `items`, always containing at least `fallback`.
     pub fn pick_selected_ordered(&self, items: &[ClipSource], fallback: ClipSource) -> Vec<ClipSource> {
-        let mut out: Vec<ClipSource> =
-            items.iter().copied().filter(|s| self.pick_sel.contains(s)).collect();
+        let mut out: Vec<ClipSource> = items.iter().copied().filter(|s| self.pick_sel.contains(s)).collect();
         if out.is_empty() {
             out.push(fallback);
         }

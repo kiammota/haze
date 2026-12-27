@@ -140,11 +140,7 @@ pub fn selected_tracks(s: &State) -> Vec<u16> {
 
 /// Whether playlist track `t` is currently selected.
 pub fn is_track_selected(s: &State, t: u16) -> bool {
-    if s.playlist.track_sel.is_empty() {
-        s.playlist.track == t
-    } else {
-        s.playlist.track_sel.contains(&t)
-    }
+    if s.playlist.track_sel.is_empty() { s.playlist.track == t } else { s.playlist.track_sel.contains(&t) }
 }
 
 /// Select a single playlist track `t`, clearing any multi-track selection.
@@ -471,8 +467,7 @@ pub(super) fn magnet_move_delta(
     if all.is_empty() {
         return None;
     }
-    let excluded: Option<std::collections::HashSet<usize>> =
-        (skip.len() >= 16).then(|| skip.iter().copied().collect());
+    let excluded: Option<std::collections::HashSet<usize>> = (skip.len() >= 16).then(|| skip.iter().copied().collect());
     let is_skipped = |j: usize| excluded.as_ref().map_or_else(|| skip.contains(&j), |set| set.contains(&j));
     let pad = (MAGNET_RESIST_PX / ppt).ceil() as u32 + 2;
 

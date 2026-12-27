@@ -47,9 +47,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
     }
     // Audio clip handles: fades, fade tensions, gain (§9a).
     if let (Some(ci), false) = (hit, right)
-        && !(s.playlist.sel.len() >= 2
-            && s.playlist.sel.contains(&ci)
-            && g.clip_rect(&clips(&s.session)[ci]).w < 32.0)
+        && !(s.playlist.sel.len() >= 2 && s.playlist.sel.contains(&ci) && g.clip_rect(&clips(&s.session)[ci]).w < 32.0)
         && let Some(h) = handle_at(s, &g, ci, x, y)
     {
         arr_begin(s, ARRANGER_EDIT);
@@ -375,11 +373,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                 let r = g.clip_rect(&c);
                 // When zoomed out on a multi-clip selection of narrow clips, prefer moving the selection
                 // over accidentally hitting a 2px resize edge.
-                let e = if s.playlist.sel.len() >= 2 && s.playlist.sel.contains(&i) && r.w < 32.0 {
-                    0
-                } else {
-                    edge(r, x)
-                };
+                let e =
+                    if s.playlist.sel.len() >= 2 && s.playlist.sel.contains(&i) && r.w < 32.0 { 0 } else { edge(r, x) };
                 if app.shift && e == 0 {
                     // Shift+drag copies: the copies move, the originals stay.
                     let arr = arr_mut(&mut s.session);

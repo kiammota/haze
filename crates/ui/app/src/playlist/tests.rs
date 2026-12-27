@@ -781,10 +781,7 @@ fn duplicate_multi_bar_selection_and_consecutive_steps() {
     let hat = ClipSource::Channel(ch);
     let mut orig = Vec::new();
     for k in 0..8u32 {
-        let mut c = Clip {
-            window: Some((0.0, 250.0)),
-            ..Clip::new(k * beat, step, (k % 2) as u16, hat)
-        };
+        let mut c = Clip { window: Some((0.0, 250.0)), ..Clip::new(k * beat, step, (k % 2) as u16, hat) };
         c.set_precise_range(f64::from(k * beat), f64::from(k * beat + step));
         orig.push(c);
     }

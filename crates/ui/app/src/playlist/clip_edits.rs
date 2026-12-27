@@ -32,8 +32,10 @@ pub fn delete(s: &mut State, mut idx: Vec<usize>) {
                 }
                 for a in p.automations.iter().filter(|a| a.channel == ch) {
                     for &t in &a.targets {
-                        let still_automated =
-                            p.automations.iter().any(|o| o.channel != ch && o.targets.contains(&t) && has_clip(o.channel));
+                        let still_automated = p
+                            .automations
+                            .iter()
+                            .any(|o| o.channel != ch && o.targets.contains(&t) && has_clip(o.channel));
                         if !still_automated && !out.contains(&t) {
                             out.push(t);
                         }

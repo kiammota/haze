@@ -282,7 +282,6 @@ pub(super) fn pick(app: &mut App, c: PickCmd, ch: u16) -> Option<String> {
     None
 }
 
-
 /// Channel rack rows for the active Picker multi-selection when `src` is part of it, else just `fallback_row`.
 fn selected_pick_rows(s: &State, src: ClipSource, fallback_row: usize) -> Vec<usize> {
     if s.playlist.pick_sel.len() <= 1 || !s.playlist.pick_sel.contains(&src) {

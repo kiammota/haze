@@ -26,8 +26,8 @@ mod arrangements;
 use self::arrangements::*;
 pub(crate) use self::arrangements::{clip_ids};
 pub use self::arrangements::{
-    arr_edit, arr_begin, arr_commit, auto_begin, auto_commit, track_cmd, ROW_H, PICK_ROW, PICK_ROW_MAX, ROW_MIN, TRACK_MIN_H,
-    ROW_MAX, ROW_STEP, TITLE_H, MARKER_H, EDGE, grid_ticks,
+    arr_edit, arr_begin, arr_commit, auto_begin, auto_commit, track_cmd, ROW_H, PICK_ROW, PICK_ROW_MAX, ROW_MIN,
+    TRACK_MIN_H, ROW_MAX, ROW_STEP, TITLE_H, MARKER_H, EDGE, grid_ticks,
 };
 
 mod types;
@@ -47,9 +47,9 @@ use self::clip_edits::*;
 use self::clips::*;
 pub use self::clips::{
     TRACK_ICON_KEY, window_icon, display_clip, STRIP_H, scroll_extent, snap64, snap, source, source_for,
-    selected_tracks, is_track_selected, select_track_only, select_track_range,
-    clip_flash_key, grid_snap, grid_unit, grid_interval, snap_ticks, snap_ticks_at, snap_unit, snap_place,
-    snap_place_precise, snap_delta, place, brush, brush_len, set_brush, pick_source,
+    selected_tracks, is_track_selected, select_track_only, select_track_range, clip_flash_key, grid_snap, grid_unit,
+    grid_interval, snap_ticks, snap_ticks_at, snap_unit, snap_place, snap_place_precise, snap_delta, place, brush,
+    brush_len, set_brush, pick_source,
 };
 pub use self::clip_edits::{
     delete, targets, group_clips, ungroup_clips, zoom_rows, set_row_h, set_pick_row, load_view, saved_view, store_view,
@@ -64,7 +64,9 @@ pub use self::geometry::{Rows, PGeom};
 mod selection;
 pub use self::selection::{clips_in_selection, selection_bounds};
 mod transfer;
-pub(crate) use self::transfer::{PlaylistDrop, PlaylistSpot, audio_spot, commit_transfer, commit_transfer_many, parameter_drop_len};
+pub(crate) use self::transfer::{
+    PlaylistDrop, PlaylistSpot, audio_spot, commit_transfer, commit_transfer_many, parameter_drop_len,
+};
 
 mod automation;
 pub use self::automation::{
