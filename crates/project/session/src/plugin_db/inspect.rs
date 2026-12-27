@@ -763,30 +763,29 @@ fn inspect_candidate(
                 })
                 .unwrap_or_default();
 
-            if os != cur_os {
+            // A binary with a readable export table and no plugin entry point
+            // is a masquerade on every platform, including foreign platforms.
+            if !expected.is_empty() && exports.is_some() && matched.is_empty() {
+                let reason = format!(
+                    "Not a valid {} plugin: missing entry point ({})",
+                    match format {
+                        Format::Vst3 => "VST3",
+                        Format::Clap => "CLAP",
+                        Format::Vst2 => "VST2",
+                        Format::Native => "Native",
+                    },
+                    expected.join(" / ")
+                );
+                (
+                    arch,
+                    os.into(),
+                    Vec::new(),
+                    CompatibilityStatus::Incompatible(reason.clone()),
+                    ValidationStatus::Blocked { reason },
+                )
+            } else if os != cur_os {
                 if cur_os == "linux" && os == "windows" {
-                    if let Some(syms) = &exports
-                        && matched.is_empty()
-                        && !syms.is_empty()
-                    {
-                        let reason = format!(
-                            "Not a valid {} plugin: missing entry point ({})",
-                            match format {
-                                Format::Vst3 => "VST3",
-                                Format::Clap => "CLAP",
-                                Format::Vst2 => "VST2",
-                                Format::Native => "Native",
-                            },
-                            expected.join(" / ")
-                        );
-                        (
-                            arch,
-                            os.into(),
-                            Vec::new(),
-                            CompatibilityStatus::Incompatible(reason.clone()),
-                            ValidationStatus::Blocked { reason },
-                        )
-                    } else if !super::wine_bridge::is_supported_windows_arch(&arch) {
+                    if !super::wine_bridge::is_supported_windows_arch(&arch) {
                         let reason = format!(
                             "Built for windows ({arch}): Wine/yabridge only supports x86_64 and x86 (32-bit) on Linux"
                         );
@@ -848,30 +847,8 @@ fn inspect_candidate(
                     CompatibilityStatus::Incompatible(reason.clone()),
                     ValidationStatus::Incompatible { reason },
                 )
-            } else if let Some(syms) = &exports {
-                if matched.is_empty() && !syms.is_empty() {
-                    let reason = format!(
-                        "Not a valid {} plugin: missing entry point ({})",
-                        match format {
-                            Format::Vst3 => "VST3",
-                            Format::Clap => "CLAP",
-                            Format::Vst2 => "VST2",
-                            Format::Native => "Native",
-                        },
-                        expected.join(" / ")
-                    );
-                    (
-                        arch,
-                        os.into(),
-                        Vec::new(),
-                        CompatibilityStatus::Incompatible(reason.clone()),
-                        ValidationStatus::Blocked { reason },
-                    )
-                } else {
-                    // Static checks alone NEVER grant `Verified`: isolated runtime validation is required.
-                    (arch, os.into(), matched, CompatibilityStatus::Compatible, ValidationStatus::ValidHeader)
-                }
             } else {
+                // Static checks alone NEVER grant `Verified`: isolated runtime validation is required.
                 (arch, os.into(), matched, CompatibilityStatus::Compatible, ValidationStatus::ValidHeader)
             }
         }
@@ -1467,6 +1444,12 @@ mod tests {
         let non_plugin = dir.join("NotAPlugin.clap");
         std::fs::write(&non_plugin, make_elf64_x86_64(3, Some("curl_easy_init"))).unwrap();
         let rep = inspect_install_source(&non_plugin, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap();
+        assert!(matches!(rep.candidates[0].status, ValidationStatus::Blocked { .. }));
+
+        // An empty export table is also evidence that this is not a plugin.
+        let no_exports = dir.join("NoExports.clap");
+        std::fs::write(&no_exports, make_elf64_x86_64(3, Some(""))).unwrap();
+        let rep = inspect_install_source(&no_exports, Some(&managed), &prefs, None, &mut |_, _, _| {}).unwrap();
         assert!(matches!(rep.candidates[0].status, ValidationStatus::Blocked { .. }));
 
         // 6. Project ZIP (with .hz) must NOT classify as plugin package.
