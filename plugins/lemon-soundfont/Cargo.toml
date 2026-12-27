@@ -31,7 +31,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 
 # The open dialog (Windows has its own).
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
-rfd = "0.15"
+rfd = "0.17"
 
 [dev-dependencies]
 tiny-skia = "0.11"

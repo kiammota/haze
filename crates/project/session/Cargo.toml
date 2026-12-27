@@ -119,10 +119,9 @@ cpal = { version = "0.18", optional = true, features = ["pulseaudio", "jack"] }
 # The cards the sound server gave up on while Haze had them through ALSA (`device::sound_server`): the
 # protocol crate cpal's PulseAudio host is built on.
 pulseaudio = { version = "0.3", optional = true }
-# Real-time priority for the audio threads (`rt`): rtkit on the system bus, through the zbus the file dialogs
-# already bring.
+# Real-time priority for the audio threads (`rt`): rtkit on the system bus.
 libc = "0.2"
-zbus = "5"
+zbus = "6.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"

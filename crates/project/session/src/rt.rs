@@ -172,17 +172,20 @@ fn cap_rttime() {
 }
 
 fn rtkit(tid: i32) -> Result<(), String> {
-    let conn = zbus::blocking::Connection::system().map_err(|e| format!("no system bus: {e}"))?;
-    let p = zbus::blocking::Proxy::new(
-        &conn,
-        "org.freedesktop.RealtimeKit1",
-        "/org/freedesktop/RealtimeKit1",
-        "org.freedesktop.RealtimeKit1",
-    )
-    .map_err(|e| e.to_string())?;
-    let max: i32 = p.get_property("MaxRealtimePriority").unwrap_or(PRIORITY);
-    let prio = PRIORITY.min(max).max(1) as u32;
-    p.call::<_, _, ()>("MakeThreadRealtime", &(tid as u64, prio)).map_err(|e| format!("rtkit: {e}"))
+    zbus::block_on(async {
+        let conn = zbus::Connection::system().await.map_err(|e| format!("no system bus: {e}"))?;
+        let p = zbus::Proxy::new(
+            &conn,
+            "org.freedesktop.RealtimeKit1",
+            "/org/freedesktop/RealtimeKit1",
+            "org.freedesktop.RealtimeKit1",
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        let max: i32 = p.get_property("MaxRealtimePriority").await.unwrap_or(PRIORITY);
+        let prio = PRIORITY.min(max).max(1) as u32;
+        p.call::<_, _, ()>("MakeThreadRealtime", &(tid as u64, prio)).await.map_err(|e| format!("rtkit: {e}"))
+    })
 }
 
 /// SIGXCPU: a real-time thread passed the soft cap: every promoted thread back to normal priority, and the soft cap
