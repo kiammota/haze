@@ -2463,8 +2463,13 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
             // On Linux/Unix, park in a single `poll(2)` across the command wake pipe and all
             // plugin-registered X11/GUI FDs + timers (`host::runloop`). Every X11 input event,
             // JUCE MessageManager event, timer, and host IPC command wakes in 0 ms with ~0% idle CPU.
-            crate::runloop::dispatch();
-            let woke = crate::runloop::wait_and_dispatch(cmd_wake.read_fd(), interval);
+            #[cfg(all(unix, not(target_os = "macos")))]
+            let woke = {
+                crate::runloop::dispatch();
+                crate::runloop::wait_and_dispatch(cmd_wake.read_fd(), interval)
+            };
+            #[cfg(not(all(unix, not(target_os = "macos"))))]
+            let woke = false;
             if woke {
                 cmd_wake.drain();
             }
@@ -2716,16 +2721,10 @@ impl CmdWake {
         }
     }
 
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn read_fd(&self) -> Option<i32> {
-        #[cfg(all(unix, not(target_os = "macos")))]
-        {
-            use std::os::fd::AsRawFd;
-            self.pipe.as_ref().map(|p| p.rx.as_raw_fd())
-        }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
-        {
-            None
-        }
+        use std::os::fd::AsRawFd;
+        self.pipe.as_ref().map(|p| p.rx.as_raw_fd())
     }
 
     fn drain(&self) {

@@ -239,6 +239,7 @@ impl SharedMemory {
     pub fn signal_work(&self) {
         let header = self.header();
         header.work_seq.fetch_add(1, Ordering::SeqCst);
+        #[cfg(any(target_os = "linux", windows))]
         if header.worker_waiting.load(Ordering::SeqCst) == 0 {
             return;
         }
@@ -292,7 +293,6 @@ impl SharedMemory {
                 unsafe {
                     windows_sys::Win32::System::Threading::WaitForSingleObject(self.wake_event, timeout_ms);
                 }
-                return;
             }
         }
         #[cfg(not(any(target_os = "linux", windows)))]
