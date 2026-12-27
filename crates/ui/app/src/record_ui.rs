@@ -833,7 +833,11 @@ mod tests {
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_ref()).collect();
         assert_eq!(labels, ["Respect recording filter", "Only when recording"]);
         let ctrl = |app: &mut App, ch: &str| app.key(&Key::Character(String::from(ch)), true, false);
-        // A focused playlist keeps Ctrl+P (Performance mode) and Ctrl+B (duplicate); elsewhere they switch the options.
+        // The playlist under the pointer owns its editing shortcuts.
+        app.state.raise(crate::app::Win::Playlist);
+        app.paint(&mut c, None);
+        let grid = app.pl_grid().expect("playlist grid");
+        app.mouse_move(grid.x + 30.0, grid.y + 30.0);
         assert!(app.pl_focus());
         ctrl(&mut app, "i");
         ctrl(&mut app, "p");
@@ -847,6 +851,9 @@ mod tests {
             (true, false, true)
         );
         app.state.z.retain(|&w| w != crate::app::Win::Playlist && w != crate::app::Win::PianoRoll);
+        app.paint(&mut c, None);
+        app.mouse_move(5.0, 5.0);
+        assert!(!app.pl_focus());
         ctrl(&mut app, "p");
         ctrl(&mut app, "b");
         assert_eq!(
