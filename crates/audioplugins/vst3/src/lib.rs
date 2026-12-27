@@ -1185,7 +1185,8 @@ impl Plugin {
                 }
             }
             let mut pre = ViewRect::default();
-            let has_pre = view.get_size(&mut pre) == kResultOk && (pre.right - pre.left) > 0 && (pre.bottom - pre.top) > 0;
+            let has_pre =
+                view.get_size(&mut pre) == kResultOk && (pre.right - pre.left) > 0 && (pre.bottom - pre.top) > 0;
             if view.attached(parent, PLATFORM_TYPE.as_ptr()) != kResultOk {
                 view.set_frame(std::ptr::null_mut());
                 return Err("the plug-in refused the editor window".into());
