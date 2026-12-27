@@ -619,7 +619,11 @@ impl Default for OscillatorBParams {
                 .with_string_to_value(Arc::new(|s| {
                     s.trim().trim_end_matches('%').trim().parse::<f32>().ok().map(|v| v / 100.0)
                 })),
-            unison: IntParam::new("Unison voices", 1, IntRange::Linear { min: 1, max: crate::synth::MAX_UNISON as i32 }),
+            unison: IntParam::new(
+                "Unison voices",
+                1,
+                IntRange::Linear { min: 1, max: crate::synth::MAX_UNISON as i32 },
+            ),
             detune: FloatParam::new("Unison detune", 12.0, FloatRange::Linear { min: 0.0, max: 100.0 })
                 .with_unit(" ct"),
             spread: fraction("Stereo spread", 0.5),
@@ -851,7 +855,6 @@ impl Default for EffectExtras {
     }
 }
 
-
 #[derive(Params)]
 pub struct ExtendedEffectParams {
     #[id = "ext-order"]
@@ -982,7 +985,11 @@ impl Default for WaveParams {
                     n.is_power_of_two().then_some(n.trailing_zeros() as i32 - 8)
                 })),
             position: fraction("Frame position", 0.0),
-            voices: IntParam::new("Unison voices", 1, IntRange::Linear { min: 1, max: crate::synth::MAX_UNISON as i32 }),
+            voices: IntParam::new(
+                "Unison voices",
+                1,
+                IntRange::Linear { min: 1, max: crate::synth::MAX_UNISON as i32 },
+            ),
             detune: FloatParam::new("Unison detune", 12.0, FloatRange::Linear { min: 0.0, max: 100.0 })
                 .with_unit(" ct"),
             spread: fraction("Stereo spread", 0.5),

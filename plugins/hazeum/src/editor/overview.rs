@@ -321,18 +321,8 @@ impl State {
                 let r = Self::tab(b, i, count);
                 let active = i == selected;
                 c.fill_rrect(r, 4.0, if active { t.accent.with_alpha(44) } else { t.sunken_dark });
-                c.stroke_rrect(
-                    r,
-                    4.0,
-                    1.0,
-                    if active { t.accent.with_alpha(190) } else { t.text.with_alpha(26) },
-                );
-                c.text_center(
-                    Font::new(10).bold(),
-                    r,
-                    if active { t.text } else { t.text_dim },
-                    &(i + 1).to_string(),
-                );
+                c.stroke_rrect(r, 4.0, 1.0, if active { t.accent.with_alpha(190) } else { t.text.with_alpha(26) });
+                c.text_center(Font::new(10).bold(), r, if active { t.text } else { t.text_dim }, &(i + 1).to_string());
             }
         }
         let env_plot = Rect::new(ENV.x + 6.0, 420.0, ENV.w - 12.0, 74.0);
@@ -399,14 +389,7 @@ fn graph_grid(c: &mut Canvas, t: &Palette, b: Rect) {
 }
 
 /// Oscilloscope-style curve with translucent area fill, subtle glow, and crisp trace.
-fn plot_filled_curve(
-    c: &mut Canvas,
-    t: &Palette,
-    r: Rect,
-    steps: usize,
-    baseline: f32,
-    f: impl Fn(f32) -> f32,
-) {
+fn plot_filled_curve(c: &mut Canvas, t: &Palette, r: Rect, steps: usize, baseline: f32, f: impl Fn(f32) -> f32) {
     if r.is_empty() || steps < 2 {
         return;
     }
@@ -459,12 +442,7 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
             match control.kind {
                 ControlKind::Toggle => {
                     c.fill_rrect(r, 4.0, if active { t.accent.with_alpha(30) } else { t.sunken_dark });
-                    c.stroke_rrect(
-                        r,
-                        4.0,
-                        1.0,
-                        if active { t.accent.with_alpha(150) } else { t.text.with_alpha(26) },
-                    );
+                    c.stroke_rrect(r, 4.0, 1.0, if active { t.accent.with_alpha(150) } else { t.text.with_alpha(26) });
                     let led = Rect::new(r.x + 5.0, r.cy() - 3.0, 6.0, 6.0);
                     c.fill_rrect(led, 3.0, if active { t.accent } else { t.text_dim.with_alpha(120) });
                     c.text_center(
@@ -492,15 +470,7 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
                 let cy = r.y + radius + 2.0;
                 c.fill_circle(cx, cy, radius + 2.0, t.sunken_dark);
                 c.stroke_circle(cx, cy, radius + 2.0, 1.0, t.text.with_alpha(28));
-                ui::kit::eq::arc_knob(
-                    c,
-                    cx,
-                    cy,
-                    radius,
-                    vals.norm(control.id),
-                    t.accent,
-                    ui::kit::State::default(),
-                );
+                ui::kit::eq::arc_knob(c, cx, cy, radius, vals.norm(control.id), t.accent, ui::kit::State::default());
                 c.text_center(label, Rect::new(r.x, r.bottom() - 25.0, r.w, 12.0), t.text, control.label);
                 c.text_center(
                     value,
@@ -513,12 +483,7 @@ pub(super) fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls:
                 let button = Rect::new(r.x + 3.0, r.y + 5.0, r.w - 6.0, 23.0);
                 let on = vals.norm(control.id) >= 0.5;
                 c.fill_rrect(button, 4.0, if on { t.accent.with_alpha(38) } else { t.sunken_dark });
-                c.stroke_rrect(
-                    button,
-                    4.0,
-                    1.0,
-                    if on { t.accent.with_alpha(170) } else { t.text.with_alpha(26) },
-                );
+                c.stroke_rrect(button, 4.0, 1.0, if on { t.accent.with_alpha(170) } else { t.text.with_alpha(26) });
                 c.text_center(label, button, if on { t.text } else { t.text_dim }, control.label);
                 c.text_center(
                     value,

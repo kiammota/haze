@@ -194,20 +194,12 @@ impl SampleZone {
                     }
                 }
                 let target = idx as isize + delta;
-                if target >= 0 && (target as usize) < frames {
-                    Some(target as usize)
-                } else {
-                    None
-                }
+                if target >= 0 && (target as usize) < frames { Some(target as usize) } else { None }
             };
             let p1 = self.frame(idx);
             let p2 = self.frame(next_idx);
-            let p0 = step_opt(-1)
-                .map(|i| self.frame(i))
-                .unwrap_or([2.0 * p1[0] - p2[0], 2.0 * p1[1] - p2[1]]);
-            let p3 = step_opt(2)
-                .map(|i| self.frame(i))
-                .unwrap_or([2.0 * p2[0] - p1[0], 2.0 * p2[1] - p1[1]]);
+            let p0 = step_opt(-1).map(|i| self.frame(i)).unwrap_or([2.0 * p1[0] - p2[0], 2.0 * p1[1] - p2[1]]);
+            let p3 = step_opt(2).map(|i| self.frame(i)).unwrap_or([2.0 * p2[0] - p1[0], 2.0 * p2[1] - p1[1]]);
             let t2 = t * t;
             let t3 = t2 * t;
             std::array::from_fn(|ch| {

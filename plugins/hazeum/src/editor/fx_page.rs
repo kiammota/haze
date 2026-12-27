@@ -241,11 +241,8 @@ impl State {
             c.text(text, r.x + 20.0, r.y + 9.0, t.text, ext_name(kind));
         }
         let can_up = if self.slot < effects::COUNT { self.slot > 0 } else { self.slot > effects::COUNT };
-        let can_down = if self.slot < effects::COUNT {
-            self.slot + 1 < effects::COUNT
-        } else {
-            self.slot + 1 < TOTAL_SLOTS
-        };
+        let can_down =
+            if self.slot < effects::COUNT { self.slot + 1 < effects::COUNT } else { self.slot + 1 < TOTAL_SLOTS };
         for (r, label, enabled) in [(Self::up(b), "Move up", can_up), (Self::down(b), "Move down", can_down)] {
             c.fill_rrect(r, 5.0, if enabled { t.window_body } else { t.sunken_dark });
             c.text_center(small, r, if enabled { t.text } else { t.text_dim }, label);

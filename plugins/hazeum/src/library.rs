@@ -517,7 +517,6 @@ impl Library {
         hzum::write_atomic(path, &subset).map_err(|e| format!("{e:?}"))
     }
 
-
     pub fn is_factory(&self, key: &PresetKey) -> bool {
         key.container_id == self.factory.id || crate::presets::is_factory_bank_id(&key.container_id)
     }
@@ -576,9 +575,7 @@ impl Library {
         if list.is_empty() {
             return None;
         }
-        let pos = current
-            .and_then(|key| list.iter().position(|e| e.key() == key))
-            .unwrap_or(0);
+        let pos = current.and_then(|key| list.iter().position(|e| e.key() == key)).unwrap_or(0);
         let next = (pos as isize + delta).rem_euclid(list.len() as isize) as usize;
         Some(list[next].key().clone())
     }
@@ -668,11 +665,8 @@ impl Library {
 
     /// Export an entire bank (factory or user) to a standalone `.hzum` file.
     pub fn export_bank(&self, path: &Path, bank_id: &str) -> Result<(), String> {
-        let bank = if bank_id == self.factory.id {
-            &self.factory
-        } else {
-            self.banks.get(bank_id).ok_or("Bank not found")?
-        };
+        let bank =
+            if bank_id == self.factory.id { &self.factory } else { self.banks.get(bank_id).ok_or("Bank not found")? };
         hzum::write_atomic(path, bank).map_err(|e| format!("{e:?}"))
     }
 

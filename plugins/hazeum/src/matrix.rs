@@ -644,7 +644,16 @@ pub struct SourceFrame {
 
 impl Default for SourceFrame {
     fn default() -> Self {
-        Self { velocity: 0.0, key: 60, wheel: 0.0, aftertouch: 0.0, random: 0.0, envelopes: [0.0; 3], tempo_bpm: 120.0, free_phases: [0.0; 4] }
+        Self {
+            velocity: 0.0,
+            key: 60,
+            wheel: 0.0,
+            aftertouch: 0.0,
+            random: 0.0,
+            envelopes: [0.0; 3],
+            tempo_bpm: 120.0,
+            free_phases: [0.0; 4],
+        }
     }
 }
 
@@ -1066,18 +1075,10 @@ mod tests {
     #[test]
     fn aftertouch_and_random_sources_modulate_targets_cleanly() {
         let mut settings = Settings::default();
-        settings.routes[0] = Route {
-            source: Source::Aftertouch,
-            target: Target::Cutoff,
-            amount: 0.5,
-            polarity: Polarity::Native,
-        };
-        settings.routes[1] = Route {
-            source: Source::Random,
-            target: Target::Pan,
-            amount: 0.4,
-            polarity: Polarity::Native,
-        };
+        settings.routes[0] =
+            Route { source: Source::Aftertouch, target: Target::Cutoff, amount: 0.5, polarity: Polarity::Native };
+        settings.routes[1] =
+            Route { source: Source::Random, target: Target::Pan, amount: 0.4, polarity: Polarity::Native };
         let mut matrix = Matrix::default();
         let frame = SourceFrame { aftertouch: 0.8, random: -0.5, ..SourceFrame::default() };
         let values = settle(&mut matrix, &settings, frame);

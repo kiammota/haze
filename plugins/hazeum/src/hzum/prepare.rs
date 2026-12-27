@@ -161,9 +161,9 @@ fn prepare_inner(
             "Migrate the legacy wavetable section first",
         ));
     }
-    if let Some(name) =
-        preset.sections.keys().find(|name| !matches!(name.as_str(), "wavetables" | "lfo_shapes" | "sample_banks" | "factory_tables" | "factory_acoustic"))
-    {
+    if let Some(name) = preset.sections.keys().find(|name| {
+        !matches!(name.as_str(), "wavetables" | "lfo_shapes" | "sample_banks" | "factory_tables" | "factory_acoustic")
+    }) {
         return Err(ValidationIssue::rejected(
             format!("sections.{name}"),
             "unsupported_section",

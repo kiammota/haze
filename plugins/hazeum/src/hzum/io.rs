@@ -114,7 +114,6 @@ fn write_atomic_impl(path: &Path, container: &super::Container, replace: bool) -
     Ok(())
 }
 
-
 /// Lightweight metadata-only summary of a single preset inside an `.hzum` bank.
 /// Indexed without decoding or materializing wavetable or multisample blobs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -186,13 +185,18 @@ pub fn inspect_bank(bytes: &[u8]) -> Result<BankIndex, ValidationIssue> {
                 _ => "Uncategorized".into(),
             };
             let tags = match m.get("tags") {
-                Some(Value::Array(items)) => items
-                    .iter()
-                    .filter_map(|v| if let Value::String(s) = v { Some(s.clone()) } else { None })
-                    .collect(),
+                Some(Value::Array(items)) => {
+                    items.iter().filter_map(|v| if let Value::String(s) = v { Some(s.clone()) } else { None }).collect()
+                }
                 _ => Vec::new(),
             };
-            presets.push(BankPresetSummary { id: pid.clone(), name: pname.clone(), category, tags, content_hash: hash.clone() });
+            presets.push(BankPresetSummary {
+                id: pid.clone(),
+                name: pname.clone(),
+                category,
+                tags,
+                content_hash: hash.clone(),
+            });
         }
     }
     Ok(BankIndex { id, name, categories, presets })

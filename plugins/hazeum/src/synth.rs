@@ -621,32 +621,28 @@ impl Synth {
             }
             return;
         }
-        let index = self
-            .voices
-            .iter()
-            .position(|v| v.note.is_none())
-            .unwrap_or_else(|| {
-                self.voices
-                    .iter()
-                    .enumerate()
-                    .min_by(|(_, a), (_, b)| {
-                        let a_rel = a.envelopes[0].is_releasing_or_done();
-                        let b_rel = b.envelopes[0].is_releasing_or_done();
-                        // Prefer stealing releasing voices first, then quietest releasing, then oldest.
-                        b_rel
-                            .cmp(&a_rel)
-                            .then_with(|| {
-                                if a_rel {
-                                    a.envelopes[0].level().total_cmp(&b.envelopes[0].level())
-                                } else {
-                                    std::cmp::Ordering::Equal
-                                }
-                            })
-                            .then_with(|| a.serial.cmp(&b.serial))
-                    })
-                    .unwrap()
-                    .0
-            });
+        let index = self.voices.iter().position(|v| v.note.is_none()).unwrap_or_else(|| {
+            self.voices
+                .iter()
+                .enumerate()
+                .min_by(|(_, a), (_, b)| {
+                    let a_rel = a.envelopes[0].is_releasing_or_done();
+                    let b_rel = b.envelopes[0].is_releasing_or_done();
+                    // Prefer stealing releasing voices first, then quietest releasing, then oldest.
+                    b_rel
+                        .cmp(&a_rel)
+                        .then_with(|| {
+                            if a_rel {
+                                a.envelopes[0].level().total_cmp(&b.envelopes[0].level())
+                            } else {
+                                std::cmp::Ordering::Equal
+                            }
+                        })
+                        .then_with(|| a.serial.cmp(&b.serial))
+                })
+                .unwrap()
+                .0
+        });
         if let Some(stolen) = self.voices[index].note {
             ended(stolen);
         }

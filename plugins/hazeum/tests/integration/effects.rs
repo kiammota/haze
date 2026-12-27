@@ -56,10 +56,19 @@ fn each_extended_effect_changes_signal_and_order_is_bijective() {
     let dry = render(Settings::default());
     let cases = [
         (ExtKind::Flanger, Settings { flanger_mix: 0.8, flanger_depth: 0.9, ..Default::default() }),
-        (ExtKind::Bitcrusher, Settings { crusher_mix: 1.0, crusher_bits: 5.0, crusher_downsample: 6.0, ..Default::default() }),
-        (ExtKind::StereoEnhancer, Settings { stereo_mix: 1.0, stereo_width: 1.8, stereo_haas: 0.008, ..Default::default() }),
+        (
+            ExtKind::Bitcrusher,
+            Settings { crusher_mix: 1.0, crusher_bits: 5.0, crusher_downsample: 6.0, ..Default::default() },
+        ),
+        (
+            ExtKind::StereoEnhancer,
+            Settings { stereo_mix: 1.0, stereo_width: 1.8, stereo_haas: 0.008, ..Default::default() },
+        ),
         (ExtKind::MultibandCompressor, Settings { mbcomp_mix: 1.0, mbcomp_amount: 0.85, ..Default::default() }),
-        (ExtKind::FxFilter, Settings { fx_filter_mix: 1.0, fx_filter_mode: 1, fx_filter_cutoff: 380.0, ..Default::default() }),
+        (
+            ExtKind::FxFilter,
+            Settings { fx_filter_mix: 1.0, fx_filter_mode: 1, fx_filter_cutoff: 380.0, ..Default::default() },
+        ),
     ];
     for (kind, settings) in cases {
         let wet = render(settings);

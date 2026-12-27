@@ -97,11 +97,8 @@ fn every_factory_hzum_preset_renders_finite_audible_audio_with_safe_headroom() {
             let ta = prepared.tables.get(&OscillatorSlot::A).unwrap_or(&legacy_table);
             let tb = prepared.tables.get(&OscillatorSlot::B).unwrap_or(&legacy_table);
             let tc = prepared.tables.get(&OscillatorSlot::C).unwrap_or(&legacy_table);
-            let sources = hazeum::sources::SourceSnapshot {
-                banks: prepared.sources.clone(),
-                revisions: [1; 3],
-                hashes: [0; 3],
-            };
+            let sources =
+                hazeum::sources::SourceSnapshot { banks: prepared.sources.clone(), revisions: [1; 3], hashes: [0; 3] };
             let audio = render_with_sources(&settings, [ta, tb, tc], Some(&sources), RATE, Factor::X1, 8192);
             let mut effects = hazeum::effects::Effects::new(RATE, params.effects());
             let audio: Vec<_> = audio.into_iter().map(|frame| effects.process(frame)).collect();

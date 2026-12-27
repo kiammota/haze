@@ -23,13 +23,8 @@ pub enum AcousticInstrument {
 }
 
 impl AcousticInstrument {
-    pub const ALL: &'static [Self] = &[
-        Self::GrandPiano,
-        Self::ElectricPiano,
-        Self::Accordion,
-        Self::TonewheelOrgan,
-        Self::BowedStrings,
-    ];
+    pub const ALL: &'static [Self] =
+        &[Self::GrandPiano, Self::ElectricPiano, Self::Accordion, Self::TonewheelOrgan, Self::BowedStrings];
 
     pub const fn name(self) -> &'static str {
         match self {

@@ -168,7 +168,6 @@ impl TableShape {
         }
     }
 
-
     pub const fn name(self) -> &'static str {
         match self {
             Self::Legacy => "Legacy",

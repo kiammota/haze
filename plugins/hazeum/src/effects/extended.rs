@@ -25,13 +25,8 @@ pub enum ExtKind {
 }
 
 impl ExtKind {
-    pub const ALL: [Self; EXT_COUNT] = [
-        Self::Flanger,
-        Self::Bitcrusher,
-        Self::StereoEnhancer,
-        Self::MultibandCompressor,
-        Self::FxFilter,
-    ];
+    pub const ALL: [Self; EXT_COUNT] =
+        [Self::Flanger, Self::Bitcrusher, Self::StereoEnhancer, Self::MultibandCompressor, Self::FxFilter];
 }
 
 /// Decode a lexicographic permutation rank for the 5 extended effects.
@@ -182,10 +177,7 @@ impl ExtendedRack {
         let d_l = (0.0007 + 0.0055 * s.flanger_depth * lfo_l) * self.rate;
         let d_r = (0.0007 + 0.0055 * s.flanger_depth * lfo_r) * self.rate;
         let wet = [self.flanger.read(0, d_l), self.flanger.read(1, d_r)];
-        let push = [
-            (input[0] + s.flanger_feedback * wet[0]).tanh(),
-            (input[1] + s.flanger_feedback * wet[1]).tanh(),
-        ];
+        let push = [(input[0] + s.flanger_feedback * wet[0]).tanh(), (input[1] + s.flanger_feedback * wet[1]).tanh()];
         self.flanger.push(push);
         self.flanger_fb = wet;
         self.touch(ExtKind::Flanger, input, wet, (self.rate * 0.025).ceil() as usize);

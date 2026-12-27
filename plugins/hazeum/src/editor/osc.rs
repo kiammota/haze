@@ -235,8 +235,12 @@ impl OscUi {
             .into_iter()
             .enumerate()
             .map(|(i, spec)| {
-                let rect =
-                    Rect::new(inner_x + (i % cols) as f32 * w + 2.0, top + (i / cols) as f32 * h + 2.0, w - 4.0, h - 4.0);
+                let rect = Rect::new(
+                    inner_x + (i % cols) as f32 * w + 2.0,
+                    top + (i / cols) as f32 * h + 2.0,
+                    w - 4.0,
+                    h - 4.0,
+                );
                 spec.control(rect)
             })
             .collect()
@@ -257,7 +261,10 @@ impl OscUi {
         }
         let panel = Rect::new(bounds.x, bounds.y + 286.0, bounds.w, bounds.bottom() - (bounds.y + 286.0));
         c.fill_rrect(panel, 2.0, t.sunken_dark.mix(t.window_body, 0.42));
-        c.fill_rect(Rect::new(panel.x + 1.0, panel.y + 1.0, panel.w - 2.0, 24.0), t.sunken_dark.mix(t.window_body, 0.22));
+        c.fill_rect(
+            Rect::new(panel.x + 1.0, panel.y + 1.0, panel.w - 2.0, 24.0),
+            t.sunken_dark.mix(t.window_body, 0.22),
+        );
         c.fill_rect(Rect::new(panel.x + 1.0, panel.y + 1.0, 3.0, 24.0), t.accent);
         c.line(panel.x + 1.0, panel.y + 25.0, panel.right() - 1.0, panel.y + 25.0, 1.0, t.text.with_alpha(26));
         c.stroke_rrect(panel, 2.0, 1.0, t.text.with_alpha(34));

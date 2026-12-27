@@ -55,14 +55,8 @@ impl Warp {
         }
     }
     fn weights(self) -> [f64; 5] {
-        [
-            self == Self::Bend,
-            self == Self::Asymmetric,
-            self == Self::Fold,
-            self == Self::Sync,
-            self == Self::Shape,
-        ]
-        .map(f64::from)
+        [self == Self::Bend, self == Self::Asymmetric, self == Self::Fold, self == Self::Sync, self == Self::Shape]
+            .map(f64::from)
     }
 }
 
@@ -128,7 +122,9 @@ impl Frame {
         let base = if self.warp[3] != 0.0 { (p * sync_ratio).rem_euclid(1.0) } else { p };
         // Cubic waveshaping phase distortion, periodic and zero at cycle boundaries.
         let shape = if self.warp[4] != 0.0 { 0.14 * (3.0 * TAU * p).sin() } else { 0.0 };
-        (base + self.amount * (self.warp[0] * bend + self.warp[1] * 0.9 * asym + self.warp[2] * fold + self.warp[4] * shape))
+        (base
+            + self.amount
+                * (self.warp[0] * bend + self.warp[1] * 0.9 * asym + self.warp[2] * fold + self.warp[4] * shape))
             .rem_euclid(1.0)
     }
 }

@@ -165,10 +165,7 @@ impl Browser {
 
     fn visible<'a>(&'a self, library: &'a Library) -> Vec<&'a LibraryEntry> {
         if self.preview.is_some() {
-            self.all(library)
-                .into_iter()
-                .filter(|e| self.category.as_ref().is_none_or(|c| e.category() == c))
-                .collect()
+            self.all(library).into_iter().filter(|e| self.category.as_ref().is_none_or(|c| e.category() == c)).collect()
         } else {
             library.entries_filtered(
                 self.filter.query(),

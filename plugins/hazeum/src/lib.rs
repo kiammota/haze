@@ -340,9 +340,7 @@ impl Plugin for Hazeum {
                 }
                 NoteEvent::MidiCC { channel, cc: 1, value, .. } => self.synth.wheel(channel, value),
                 NoteEvent::MidiCC { channel, cc: 64, value, .. } => self.synth.sustain(channel, value >= 0.5),
-                NoteEvent::MidiChannelPressure { channel, pressure, .. } => {
-                    self.synth.aftertouch(channel, pressure)
-                }
+                NoteEvent::MidiChannelPressure { channel, pressure, .. } => self.synth.aftertouch(channel, pressure),
                 NoteEvent::PolyPressure { channel, note, pressure, .. } => {
                     self.synth.poly_aftertouch(channel, note, pressure)
                 }

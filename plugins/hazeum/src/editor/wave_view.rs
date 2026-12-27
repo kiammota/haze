@@ -417,7 +417,10 @@ impl WaveView {
         let layout = Layout::new(bounds);
         let scale = self.cache.borrow_mut().scale(table, revision);
         c.fill_rrect(bounds, 2.0, t.sunken_dark);
-        c.fill_rect(Rect::new(bounds.x + 1.0, bounds.y + 1.0, bounds.w - 2.0, 28.0), t.sunken_dark.mix(t.window_body, 0.22));
+        c.fill_rect(
+            Rect::new(bounds.x + 1.0, bounds.y + 1.0, bounds.w - 2.0, 28.0),
+            t.sunken_dark.mix(t.window_body, 0.22),
+        );
         c.fill_rect(Rect::new(bounds.x + 1.0, bounds.y + 1.0, 3.0, 28.0), t.accent);
         c.line(bounds.x + 1.0, bounds.y + 29.0, bounds.right() - 1.0, bounds.y + 29.0, 1.0, t.text.with_alpha(26));
         c.stroke_rrect(bounds, 2.0, 1.0, t.text.with_alpha(34));

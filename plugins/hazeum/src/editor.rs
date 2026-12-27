@@ -158,15 +158,7 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
                 let cy = r.y + radius + 8.0;
                 c.fill_circle(cx, cy, radius + 2.5, t.sunken_dark);
                 c.stroke_circle(cx, cy, radius + 2.5, 1.0, t.text.with_alpha(28));
-                ui::kit::eq::arc_knob(
-                    c,
-                    cx,
-                    cy,
-                    radius,
-                    norm,
-                    t.accent,
-                    ui::kit::State::default(),
-                );
+                ui::kit::eq::arc_knob(c, cx, cy, radius, norm, t.accent, ui::kit::State::default());
                 let mod_depth = target_modulation_depth(vals, control.id);
                 if mod_depth.abs() > 0.005 {
                     let bar_w = (r.w - 14.0).max(8.0);
@@ -193,18 +185,18 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
                 let index = vals.plain(control.id).round().max(0.0) as usize;
                 let text = labels.get(index).copied().unwrap_or("—");
                 c.text_center(label, button, t.text, text);
-                c.text_center(value, Rect::new(r.x + 3.0, r.bottom() - 20.0, r.w - 6.0, 15.0), t.text_dim, control.label);
+                c.text_center(
+                    value,
+                    Rect::new(r.x + 3.0, r.bottom() - 20.0, r.w - 6.0, 15.0),
+                    t.text_dim,
+                    control.label,
+                );
             }
             ControlKind::Toggle => {
                 let on = vals.norm(control.id) >= 0.5;
                 let button = Rect::new(r.x + 6.0, r.y + 8.0, r.w - 12.0, (r.h - 32.0).clamp(22.0, 30.0));
                 c.fill_rrect(button, 2.0, if on { t.accent.with_alpha(30) } else { t.sunken_dark });
-                c.stroke_rrect(
-                    button,
-                    2.0,
-                    1.0,
-                    if on { t.accent } else { t.text.with_alpha(32) },
-                );
+                c.stroke_rrect(button, 2.0, 1.0, if on { t.accent } else { t.text.with_alpha(32) });
                 let led = Rect::new(button.x + 6.0, button.cy() - 3.0, 6.0, 6.0);
                 c.fill_rect(led, if on { t.accent } else { t.text_dim.with_alpha(90) });
                 c.text_center(
@@ -213,7 +205,12 @@ fn paint_controls(c: &mut Canvas, t: &Palette, vals: &Vals, controls: &[Control]
                     if on { t.text } else { t.text_dim },
                     if on { "ON" } else { "OFF" },
                 );
-                c.text_center(value, Rect::new(r.x + 3.0, r.bottom() - 20.0, r.w - 6.0, 15.0), t.text_dim, control.label);
+                c.text_center(
+                    value,
+                    Rect::new(r.x + 3.0, r.bottom() - 20.0, r.w - 6.0, 15.0),
+                    t.text_dim,
+                    control.label,
+                );
             }
         }
     }
@@ -1878,12 +1875,7 @@ impl View {
             (Self::scope_button(), "SCOPE".to_owned(), self.page == Page::Scope),
         ] {
             c.fill_rrect(rect, 2.0, if active { t.accent.with_alpha(30) } else { t.sunken_dark });
-            c.stroke_rrect(
-                rect,
-                2.0,
-                1.0,
-                if active { t.accent } else { t.text.with_alpha(34) },
-            );
+            c.stroke_rrect(rect, 2.0, 1.0, if active { t.accent } else { t.text.with_alpha(34) });
             c.text_center(small, rect, t.text, &label);
         }
         // Pixel-aligned rigid hardware tab bar (Page::tab sits at y=49..81, x=18..SIZE.0-23).
@@ -1968,12 +1960,7 @@ impl View {
             let r = self.source_button(i);
             let dragging = self.route_drag.is_some_and(|d| d.source == source);
             c.fill_rrect(r, 2.0, if dragging { t.accent.with_alpha(38) } else { t.sunken_dark });
-            c.stroke_rrect(
-                r,
-                2.0,
-                1.0,
-                if dragging { t.accent } else { t.text.with_alpha(32) },
-            );
+            c.stroke_rrect(r, 2.0, 1.0, if dragging { t.accent } else { t.text.with_alpha(32) });
             c.fill_rect(Rect::new(r.x + 7.0, r.cy() - 2.5, 5.0, 5.0), t.accent);
             c.text_center(small, Rect::new(r.x + 8.0, r.y, r.w - 8.0, r.h), t.text, name);
         }
@@ -2216,7 +2203,9 @@ mod tests {
         view.set_page(Page::Mix);
         let r = control(&view, "filter-mode").rect;
         let out = click(&mut view, r.cx(), r.cy(), Button::Left);
-        assert!(matches!(&out[..], [Output::Menu { items, .. }, Output::Repaint] if items.len() == crate::filter::MODE_NAMES.len()));
+        assert!(
+            matches!(&out[..], [Output::Menu { items, .. }, Output::Repaint] if items.len() == crate::filter::MODE_NAMES.len())
+        );
         let out = InlineEditor::input(&mut view, Input::MenuPick(3));
         assert!(matches!(&out[..], [
             Output::Gesture { phase: Gesture::Begin, .. }, Output::Param { id, .. },

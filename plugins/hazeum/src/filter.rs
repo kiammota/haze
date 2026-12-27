@@ -248,12 +248,7 @@ impl State {
             let high = x - k * band - low;
             let allpass = low - k * band + high;
             let peak = x + shape.peak_gain * band;
-            out += low * w[1]
-                + band * w[2]
-                + high * w[3]
-                + (low + high) * w[4]
-                + allpass * w[11]
-                + peak * w[12];
+            out += low * w[1] + band * w[2] + high * w[3] + (low + high) * w[4] + allpass * w[11] + peak * w[12];
         }
 
         // 4-pole 24 dB/oct zero-delay-feedback transistor ladder with soft tanh saturation.
@@ -287,8 +282,8 @@ impl State {
             let frac = delay - whole as f64;
             let idx0 = (self.comb_pos + COMB_LEN - whole) % COMB_LEN;
             let idx1 = (idx0 + COMB_LEN - 1) % COMB_LEN;
-            let delayed =
-                f64::from(self.comb_buf[idx0]) + (f64::from(self.comb_buf[idx1]) - f64::from(self.comb_buf[idx0])) * frac;
+            let delayed = f64::from(self.comb_buf[idx0])
+                + (f64::from(self.comb_buf[idx1]) - f64::from(self.comb_buf[idx0])) * frac;
             // Gentle one-pole high-frequency damping in the feedback loop.
             self.comb_lp += 0.35 * (delayed - self.comb_lp);
             let polarity = (w[6] - w[10]) / (w[6] + w[10]).max(1e-9);
