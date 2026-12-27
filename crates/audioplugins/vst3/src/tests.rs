@@ -1341,7 +1341,10 @@ mod window {
     /// The editor attaches to a host window (never shown), reports its size, and detaches.
     #[test]
     fn editor_attaches_to_a_host_window() {
-        let Some((_m, shared)) = sampler() else { return };
+        // This test checks the VST3 view's synchronous HWND attachment. Isolated
+        // editors open asynchronously and report their size on a later update.
+        let Some(m) = module_in_process("Haze Sampler") else { return };
+        let shared = m.clone().create(&m.plugins()[0].id).unwrap();
         let mut p = shared.lock().unwrap();
         assert!(p.has_editor());
         let hwnd = host_window(false);
@@ -1365,7 +1368,7 @@ mod window {
     #[test]
     fn editor_shots() {
         for (name, setup) in [("Haze Sampler", true), ("HazEQ", false)] {
-            let Some(m) = module(name) else { continue };
+            let Some(m) = module_in_process(name) else { continue };
             let shared = m.clone().create(&m.plugins()[0].id).unwrap();
             let mut p = shared.lock().unwrap();
             if setup {
