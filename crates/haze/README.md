@@ -1,8 +1,10 @@
 # `haze`
 
+## Overview
+
 The desktop entry-point crate that boots Haze, owns native windows and the event loop, connects platform services (audio/MIDI backends, clipboard, file transfers, plugin editor frames), and coordinates rendering with `app` and `session`.
 
-## Architecture & Module Responsibilities
+## Modules
 
 ```text
 src/

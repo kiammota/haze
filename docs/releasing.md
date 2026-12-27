@@ -52,7 +52,7 @@ apart.
 | Windows | The `.exe`'s file name, icon and version resource, the window's title | `assets/haze-nightly.ico` |
 | Linux | The AppImage's file name, desktop entry and icon, the window's app id and icon | `assets/haze-nightly.png` |
 | macOS | The app's name, identifier and icon | `assets/haze-nightly.car` and `.icns` |
-| Startup splash | The moon, its craters, the night sky and the stars | `crate::logo`'s `NIGHTLY_*`, [splash.rs](../crates/haze/src/splash.rs) |
+| Startup splash | The moon, its craters, the night sky and the stars | `crate::logo`'s `NIGHTLY_*`, [logo.rs](../crates/project/session/src/logo.rs) |
 
 All of these are in `crates/ui/app/assets` and are committed, so a build needs no tools to make them. To change them,
 edit the sources in `assets/logo`, then regenerate:

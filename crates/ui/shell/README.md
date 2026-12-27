@@ -4,7 +4,7 @@
 
 `shell` provides platform-neutral window-system services completely decoupled from rendering (`kit`), styling (`theme`), and DAW state (`app`).
 
-## Architecture & Backend Contract
+## Modules
 
 - `display.rs` — `Backend` (`Windows`, `MacOS`, `X11`, `Wayland`, `Unknown`) and explicit `PlatformCapabilities` (`for_window`, `for_backend`) modeling platform differences (global window/cursor positioning, cursor warp/capture, plugin embedding, fractional scaling, multi-monitor) rather than forcing a lowest common denominator.
 - `platform/` — Per-OS adapters (`linux.rs` + `display_probe.rs` + `wayland_warp.rs`, `macos.rs`, `windows.rs`) behind the shared functions in `platform/mod.rs`.

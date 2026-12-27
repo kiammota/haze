@@ -4,7 +4,7 @@
 
 `app` composes Haze's complete DAW interface on top of `theme`, `ui` (`kit`), and `shell`, coordinating user interactions with `project/session` and `audio/engine`.
 
-## Architecture
+## Modules
 
 - `app/core/` — Application bootstrap, lifecycle, theme wiring, and top-level `State`.
 - `app/frame/` — Event-driven frame orchestration: localized damage (`damage.rs`, backed by `ui::damage`), invalidation (`invalidation.rs`), hit-testing (`hit_test.rs`), painting (`paint.rs`), scheduling (`schedule.rs`), and wake diagnostics (`updates.rs` with `WakeReasons` / `needs_schedule()`).

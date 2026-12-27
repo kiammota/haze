@@ -4,7 +4,7 @@
 
 `dsp` provides reusable, real-time-safe signal-processing primitives shared by `engine` and Haze's built-in stock plugins.
 
-## Module Structure
+## Modules
 
 - **Smoothing & Gain**: `glide` (one-pole parameter smoothing), `level` (gain/pan laws), `num` (audio math & fixed-point helpers).
 - **Curves & Modulation**: `curve` (curve representation & coefficient fitting), `curve/walk` (envelope playback state machine), `curve/lfo` (LFO oscillator & waveform shaping), `curve/map` (mapping curve walker & table lookup), `articulator`.

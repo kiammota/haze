@@ -4,6 +4,8 @@
 
 `crates/audio` is Haze's core audio layer. It is split into two focused crates with clear responsibilities and zero UI or platform-driver coupling:
 
+## Modules
+
 - [`dsp/`](./dsp) — Reusable, allocation-free signal-processing primitives (filters, smoothing/glide, biquads, parametric EQ, dynamics, distortion, reverb/delay helpers, resamplers, and time-stretching).
 - [`engine/`](./engine) — Tick-based real-time audio engine: project scheduling, voice management, mixer graph, sends/sidechains, Plugin Delay Compensation (PDC), live edits, multicore graph execution, real-time diagnostics, and offline export.
 

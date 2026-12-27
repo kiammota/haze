@@ -1,8 +1,10 @@
 # `ui` (`crates/ui`)
 
-## Layered Architecture
+## Overview
 
 Haze's UI is organized into four focused crates with strict one-way dependencies (`theme` → `kit` (`ui`) → `shell` ← `app`), separating visual styling, rendering/widgets, native window-system services, and DAW workflows:
+
+## Modules
 
 | Layer / Crate | Responsibilities | Does NOT depend on |
 |---|---|---|

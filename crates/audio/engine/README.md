@@ -4,7 +4,7 @@
 
 `engine` renders Haze's project graph tick by tick for both low-latency live playback and sample-accurate offline export, while remaining completely independent of OS audio drivers.
 
-## Module Map
+## Modules
 
 ### Crate Root (`engine/src/`)
 - `engine.rs` — Top-level `Engine` struct, public playback/rendering entrypoints, and tick orchestration (~1,620 lines).

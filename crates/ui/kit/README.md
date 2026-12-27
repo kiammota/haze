@@ -4,7 +4,7 @@
 
 `ui` (`crates/ui/kit`) provides Haze's backend-independent 2D `Canvas`, damage tracking, typography, icons, CPU/GPU (`wgpu`) renderers, and canonical themed widget painters.
 
-## Module Map
+## Modules
 
 ### Core Canvas & Primitives (`kit/src/`)
 - `lib.rs` — Core `Canvas` struct, viewport/clip/region orchestration, and GPU draw-list capture (`DrawList`).
