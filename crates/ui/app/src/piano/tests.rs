@@ -549,7 +549,7 @@ fn auto_zoom_in_piano_roll() {
     set_check(&AUTO_ZOOM_PIANO, false);
 }
 
-/// Checkered Piano Roll grid: natural vs sharp row differentiation, subtle beat alternation,
+/// Checkered Piano Roll grid: natural vs sharp row differentiation, four-bar phrase alternation,
 /// line hierarchy, alignment with notes/ruler/keys across zooms, and partial-damage parity.
 #[test]
 fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
@@ -577,20 +577,20 @@ fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
     };
     let lum = |(r, g, b): (u8, u8, u8)| u16::from(r) + u16::from(g) + u16::from(b);
 
-    // Default zoom (96 px/beat): 4 distinct checkerboard tones + bar > beat > step line hierarchy.
+    // Default zoom (96 px/beat): four distinct tones and bar > beat > step line hierarchy.
     app.state.piano.px_per_beat = 96.0;
     app.paint(&mut canvas, None);
     let g = app.piano_geom().unwrap();
     let y_nat = g.y_of(62) + g.row / 2.0; // D5 (natural, no note)
     let y_sharp = g.y_of(61) + g.row / 2.0; // C#5 (sharp, no note)
     let nat_even = px_at(&canvas, g.x_of(36.0), y_nat);
-    let nat_odd = px_at(&canvas, g.x_of(132.0), y_nat);
+    let nat_odd = px_at(&canvas, g.x_of((4 * g.bar) as f32 + 36.0), y_nat);
     let sharp_even = px_at(&canvas, g.x_of(36.0), y_sharp);
-    let sharp_odd = px_at(&canvas, g.x_of(132.0), y_sharp);
-    assert_ne!(nat_even, nat_odd, "even and odd beats differ on natural rows");
-    assert_ne!(sharp_even, sharp_odd, "even and odd beats differ on sharp rows");
+    let sharp_odd = px_at(&canvas, g.x_of((4 * g.bar) as f32 + 36.0), y_sharp);
+    assert_ne!(nat_even, nat_odd, "alternating phrases differ on natural rows");
+    assert_ne!(sharp_even, sharp_odd, "alternating phrases differ on sharp rows");
     assert!(lum(nat_even) > lum(sharp_even) && lum(nat_odd) > lum(sharp_odd), "natural rows stay lighter than sharps");
-    assert!(lum(nat_even) > lum(sharp_odd), "odd sharp beat stays darker than even natural beat");
+    assert!(lum(nat_even) > lum(sharp_odd), "shaded sharp rows stay darker than natural rows");
 
     // Visual line hierarchy on natural row: bar < beat < step division < cell fill.
     let bar2_x = g.x_of(384.0).floor();
@@ -613,16 +613,16 @@ fn checkered_grid_tones_hierarchy_and_zoom_alignment() {
         assert_eq!(notes(&app.state.session)[0], note, "zoom {zoom} preserves note ticks");
     }
 
-    // Zoomed way out (12 px/beat): beat lines are omitted, checkerboard switches cleanly to bars.
+    // Zoomed way out (12 px/beat): beat lines are omitted, and phrases still alternate.
     app.state.piano.px_per_beat = 12.0;
     app.paint(&mut canvas, None);
     let g_low = app.piano_geom().unwrap();
     let y_nat_low = g_low.y_of(62) + g_low.row / 2.0;
     let bar1_beat1 = px_at(&canvas, g_low.x_of(48.0), y_nat_low);
     let bar1_beat2 = px_at(&canvas, g_low.x_of(144.0), y_nat_low);
-    let bar2_beat1 = px_at(&canvas, g_low.x_of(384.0 + 48.0), y_nat_low);
+    let next_phrase = px_at(&canvas, g_low.x_of((4 * g_low.bar) as f32 + 48.0), y_nat_low);
     assert_eq!(bar1_beat1, bar1_beat2, "beat lines/checkerboard hidden at very low zoom");
-    assert_ne!(bar1_beat1, bar2_beat1, "bar-level checkerboard alternates between bar 1 and bar 2");
+    assert_ne!(bar1_beat1, next_phrase, "four-bar phrases alternate");
 
     // Localized damage repaint matches full repaint pixel-for-pixel with the checkered grid.
     app.state.piano.px_per_beat = 96.0;

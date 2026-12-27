@@ -979,14 +979,15 @@ fn paint_drag_supports_2d_tracks_prevents_gesture_overlaps_and_allows_explicit_r
 
     // After releasing, a new explicit click on empty grid near an existing clip allows intentional overlap.
     app.state.playlist.snap = EditorSnap::Grid(Snap::Step);
-    let step = beat / 4;
-    app.mouse = (g.x_of((2 * bar - step) as f32), g.y_of(1) + g.rows.height(1) * 0.5);
+    // Stay outside the magnetic edge's resistance zone while overlapping the next clip.
+    let position = 2 * bar - beat / 2;
+    app.mouse = (g.x_of(position as f32), g.y_of(1) + g.rows.height(1) * 0.5);
     press_grid(&mut app, grid, false);
     if let Some(Drag::Pl(d)) = app.drag.take() {
         drag_end(&mut app, d, grid);
     }
     assert_eq!(clips(&app.state.session).len(), count_after_drag + 1);
-    assert_eq!(clips(&app.state.session).last().unwrap().position, 2 * bar - step);
+    assert_eq!(clips(&app.state.session).last().unwrap().position, position);
     let _ = std::fs::remove_file(&wav);
 }
 
