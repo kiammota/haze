@@ -5,13 +5,14 @@
 use hazeum::params::WaveParams;
 use nih_plug::prelude::Params;
 
-// The host sees these IDs, order, default values and plain range endpoints.
-// Keep the original prefix stable when adding new parameters.
+// The host sees these IDs, order, default values and current plain range endpoints.
+// Keep the original prefix stable when adding new parameters. Unison and filter
+// modes were expanded, which changes normalized automation from older versions.
 const LEGACY: &[(&str, f32, f32, f32)] = &[
     ("oversampling", 0.0, 0.0, 2.0),
     ("frame-size", 3.0, 0.0, 4.0),
     ("position", 0.0, 0.0, 1.0),
-    ("voices", 1.0, 1.0, 4.0),
+    ("voices", 1.0, 1.0, 16.0),
     ("detune", 12.0, 0.0, 100.0),
     ("spread", 0.5, 0.0, 1.0),
     ("phase", 0.0, 0.0, 1.0),
@@ -22,7 +23,7 @@ const LEGACY: &[(&str, f32, f32, f32)] = &[
     ("sustain", 0.75, 0.0, 1.0),
     ("release", 0.22, 0.001, 5.0),
     ("level", 0.2, 0.0, 1.0),
-    ("filter-mode", 0.0, 0.0, 8.0),
+    ("filter-mode", 0.0, 0.0, 12.0),
     ("cutoff", 12000.0, 20.0, 20000.0),
     ("resonance", 0.707, 0.5, 20.0),
     ("mod-mode", 0.0, 0.0, 3.0),
@@ -58,7 +59,7 @@ const LEGACY: &[(&str, f32, f32, f32)] = &[
 ];
 
 #[test]
-fn original_automation_ids_and_ranges_are_unchanged() {
+fn legacy_automation_ids_defaults_and_current_ranges_are_stable() {
     let params = WaveParams::default();
     let map = params.param_map();
     assert!(map.len() >= LEGACY.len());
