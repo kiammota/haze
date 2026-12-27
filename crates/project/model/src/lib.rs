@@ -2811,11 +2811,7 @@ pub mod target {
     /// Encodes a mixer `(track, slot)` into the 16-bit target place word (`0x7000..0x9000` for slots `0..64`,
     /// `0x9000..0xF000` for Haze's extended slots `64..=255`).
     pub fn slot_place(track: u16, slot: u8) -> u16 {
-        if slot < 64 {
-            0x7000 + track * 64 + u16::from(slot)
-        } else {
-            0x9000 + track * 192 + u16::from(slot - 64)
-        }
+        if slot < 64 { 0x7000 + track * 64 + u16::from(slot) } else { 0x9000 + track * 192 + u16::from(slot - 64) }
     }
 
     /// Decodes a 16-bit target place word back to `(track, slot)` for mixer slots `0..=255`.
