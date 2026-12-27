@@ -31,7 +31,7 @@ use crate::app::{Action, App};
 use ui::Canvas;
 
 /// Options > Show icons and text on tabs ▸ (spec §4): Auto is icons at the default width (the names don't fit),
-/// Text gives each tab a quarter of the strip, Icons the 36 px tabs again; one of the three is marked.
+/// Text gives each tab a quarter of the strip, Icons uses the compact tabs again; one mode is marked.
 #[test]
 fn tabs_show_icons_or_names() {
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -51,13 +51,14 @@ fn tabs_show_icons_or_names() {
             .collect()
     };
     assert_eq!(marks(&app), [Mark::Radio(true), Mark::Radio(false), Mark::Radio(false)]);
-    assert_eq!(tab_w(&mut app, &mut c), 36.0, "Auto at the default width: icons");
+    assert_eq!(tab_w(&mut app, &mut c), 40.0, "Auto at the default width: icons");
     crate::playlist::run(&mut app, Cmd::Browser(BCmd::Tabs(2)));
     assert_eq!(marks(&app), [Mark::Radio(false), Mark::Radio(false), Mark::Radio(true)]);
-    let bw = crate::views::browser_w(&app.state) - 8.0;
-    assert_eq!(tab_w(&mut app, &mut c), (bw - 4.0) / 4.0 - 2.0, "Text: the tabs share the strip");
+    let strip_width = crate::views::browser_w(&app.state) - 8.0 - 1.0;
+    let padded_width = strip_width - 8.0;
+    assert_eq!(tab_w(&mut app, &mut c), padded_width / 4.0 - 2.0, "Text: the tabs share the strip");
     crate::playlist::run(&mut app, Cmd::Browser(BCmd::Tabs(1)));
-    assert_eq!(tab_w(&mut app, &mut c), 36.0);
+    assert_eq!(tab_w(&mut app, &mut c), 40.0);
     crate::playlist::run(&mut app, Cmd::Browser(BCmd::Tabs(0)));
     app.state.browser_w = 700.0;
     assert!(tab_w(&mut app, &mut c) > 100.0, "Auto on a wide browser: names");
@@ -179,7 +180,7 @@ fn favorites() {
 #[test]
 fn search_finds_files_in_closed_folders() {
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
-    let dir = folder("browser_find", &["A/Bzz/Qzx Kick.wav", "A/Bzz/notes.txt", "Other/Snare.wav"]);
+    let dir = folder("browser_find", &["A/Bzz/Qzx Kick.wav", "A/Bzz/notes.mid", "A/Bzz/notes.txt", "Other/Snare.wav"]);
     let mut app = App::new(None);
     app.state.browser_folders.push(dir.clone());
     app.state.browser_search = "qzx".into();
@@ -199,7 +200,7 @@ fn search_finds_files_in_closed_folders() {
     app.state.browser_search = "bzz".into();
     assert_eq!(labels(&app), ["Bzz"]);
     app.browser_cmd(BCmd::Toggle(view::OPT_EXPAND));
-    assert_eq!(labels(&app), ["Bzz", "notes.txt", "Qzx Kick"]);
+    assert_eq!(labels(&app), ["Bzz", "notes.mid", "Qzx Kick"]);
     assert_eq!(view::rows(&app.state)[1].depth, 1);
     app.browser_cmd(BCmd::Toggle(view::OPT_EXPAND));
     // Indexing off: closed folders are not searched.
