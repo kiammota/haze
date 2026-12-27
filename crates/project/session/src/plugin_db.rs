@@ -272,7 +272,9 @@ fn toggle(list: &mut Vec<String>, uid: &str) {
 /// What scanning a file gave (§4, §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum Status {
+    #[default]
     Ok,
     Error,
     Crashed,
@@ -372,12 +374,6 @@ fn kind_label(k: Kind) -> &'static str {
         Kind::Instrument => "Instrument",
         Kind::Effect => "Effect",
         Kind::Other => "Other",
-    }
-}
-
-impl Default for Status {
-    fn default() -> Self {
-        Status::Ok
     }
 }
 
@@ -619,10 +615,10 @@ pub fn search_dirs(p: &Prefs) -> Vec<SearchDir> {
         }
     }
     v.extend(p.folders.iter().map(|f| SearchDir { path: PathBuf::from(&f.path), kind: DirKind::Added, on: f.on }));
-    if let Some(managed) = managed_plugins_dir().filter(|d| d.exists()) {
-        if !v.iter().any(|d| same_path(&d.path, &managed)) {
-            v.push(SearchDir { path: managed, kind: DirKind::Added, on: true });
-        }
+    if let Some(managed) = managed_plugins_dir().filter(|d| d.exists())
+        && !v.iter().any(|d| same_path(&d.path, &managed))
+    {
+        v.push(SearchDir { path: managed, kind: DirKind::Added, on: true });
     }
     v
 }
@@ -1541,7 +1537,7 @@ pub fn sort_filter_with(rows: &[TableRow], col: Col, rev: bool, find: &str, filt
         scored.sort_by(|a, b| {
             b.0.cmp(&a.0)
                 .then_with(|| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()))
-                .then_with(|| a.1.format.cmp(&b.1.format))
+                .then_with(|| a.1.format.cmp(b.1.format))
         });
         return scored.into_iter().map(|(_, r)| r).collect();
     }

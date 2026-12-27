@@ -147,10 +147,10 @@ fn find_entry_recursive(dir: &Path, target_name: &str, depth: u32) -> Option<Pat
     let mut subdirs = Vec::new();
     for entry in rd.flatten() {
         let p = entry.path();
-        if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-            if name.eq_ignore_ascii_case(target_name) {
-                return Some(p);
-            }
+        if let Some(name) = p.file_name().and_then(|n| n.to_str())
+            && name.eq_ignore_ascii_case(target_name)
+        {
+            return Some(p);
         }
         if p.is_dir() {
             subdirs.push(p);

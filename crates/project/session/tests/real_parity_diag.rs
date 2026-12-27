@@ -159,8 +159,8 @@ fn build_complex_project(dir: &Path) -> Project {
 
     // Mixer: 0 Master, 1..5 inserts -> bus 6 -> Master 0 + send to bus 7 (Reverb) -> Master 0
     let mut mixer: Vec<MixerTrack> = (0..8u16).map(MixerTrack::new).collect();
-    for t in 1..=5 {
-        mixer[t].routes = vec![6];
+    for track in mixer.iter_mut().take(6).skip(1) {
+        track.routes = vec![6];
     }
     mixer[2].routes.push(7);
     mixer[2].send_levels.push((7, 0.45));
@@ -293,11 +293,13 @@ fn real_flp_and_hz_projects_stage_by_stage_parity_diag() {
 
     for &(label, path) in &[("FLP", &flp_path), ("HZ", &hz_path)] {
         for &hq in &[true, false] {
-            let mut opts = Options::default();
-            opts.hq = hq;
-            opts.formats = [true, true, true, true]; // WAV 32f, FLAC 16, MP3 192, OGG 192
-            opts.wav_depth = 2;
-            opts.tail = Tail::Cut;
+            let opts = Options {
+                hq,
+                formats: [true, true, true, true], // WAV 32f, FLAC 16, MP3 192, OGG 192
+                wav_depth: 2,
+                tail: Tail::Cut,
+                ..Options::default()
+            };
             let report = diagnose_project_file(path, 48_000, Some((0, 96 * 8)), opts, false).unwrap();
             assert_stage_parity(&report, &format!("{label} hq={hq}"), 0.25);
         }
@@ -366,8 +368,8 @@ fn wrapped_plugins_all_fx_stretch_resampling_and_main_volume_diag() {
     channels.push(c4);
 
     let mut mixer: Vec<MixerTrack> = (0..7u16).map(MixerTrack::new).collect();
-    for t in 1..=5 {
-        mixer[t].routes = vec![6];
+    for track in mixer.iter_mut().take(6).skip(1) {
+        track.routes = vec![6];
     }
     mixer[6].volume = Some(0.8);
     mixer[6].routes = vec![0];
@@ -435,12 +437,14 @@ fn wrapped_plugins_all_fx_stretch_resampling_and_main_volume_diag() {
     }
 
     for &hq in &[true, false] {
-        let mut opts = Options::default();
-        opts.hq = hq;
-        opts.formats = [true, false, false, false];
-        opts.wav_depth = 1; // 24-bit PCM!
-        opts.rate = 44_100; // Export resampling 48k -> 44.1k!
-        opts.tail = Tail::Cut;
+        let opts = Options {
+            hq,
+            formats: [true, false, false, false],
+            wav_depth: 1, // 24-bit PCM!
+            rate: 44_100, // Export resampling 48k -> 44.1k!
+            tail: Tail::Cut,
+            ..Options::default()
+        };
         let report = diagnose_project_file(&hz_path, 48_000, Some((0, 96 * 4)), opts, false).unwrap();
         println!("\n=== WRAPPED/FX/RESAMPLE/MAINVOL hq={hq} ===\n{}", report.text);
         assert_stage_parity(&report, &format!("wrapped_all_fx hq={hq}"), 0.5);
@@ -545,11 +549,8 @@ fn multicore_citrus_hq_oversample_sampler_fx_and_pattern_mode_diag() {
         session::project_io::save(&mut ses, &hz_path).0.unwrap();
     }
 
-    let mut opts = Options::default();
-    opts.hq = true;
-    opts.formats = [true, false, false, false];
-    opts.wav_depth = 2;
-    opts.tail = Tail::Cut;
+    let opts =
+        Options { hq: true, formats: [true, false, false, false], wav_depth: 2, tail: Tail::Cut, ..Options::default() };
     let report = diagnose_project_file(&hz_path, 48_000, Some((0, 96 * 4)), opts, false).unwrap();
     println!("\n=== MULTICORE CITRUS OVERSAMPLE (1x vs 8x) + SAMPLER FX + HAZEQ HQ+ ===\n{}", report.text);
     assert_stage_parity(&report, "multicore_citrus_hq", 0.35);
@@ -640,11 +641,8 @@ fn remaining_fx_synths_direct_outputs_and_pattern_mode_diag() {
         session::project_io::save(&mut ses, &hz_path).0.unwrap();
     }
 
-    let mut opts = Options::default();
-    opts.hq = true;
-    opts.formats = [true, false, false, false];
-    opts.wav_depth = 2;
-    opts.tail = Tail::Cut;
+    let opts =
+        Options { hq: true, formats: [true, false, false, false], wav_depth: 2, tail: Tail::Cut, ..Options::default() };
     let report = diagnose_project_file(&hz_path, 48_000, Some((0, 96 * 4)), opts.clone(), false).unwrap();
     println!("\n=== REMAINING FX/SYNTHS (SONG MODE) ===\n{}", report.text);
     assert_stage_parity(&report, "remaining_fx_synths_song", 0.35);

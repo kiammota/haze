@@ -197,7 +197,7 @@ pub struct PluginCandidate {
 pub fn compare_versions(candidate: &str, installed: &str) -> Option<std::cmp::Ordering> {
     let parse = |s: &str| -> Vec<u64> {
         s.trim()
-            .trim_start_matches(|c: char| c == 'v' || c == 'V')
+            .trim_start_matches(['v', 'V'])
             .split(|c: char| !c.is_ascii_digit())
             .filter(|part| !part.is_empty())
             .filter_map(|part| part.parse::<u64>().ok())
@@ -438,7 +438,7 @@ fn pe_exports(f: &mut File, pe: u64) -> Option<Vec<String>> {
     }
     let table = read_at(f, opt_at + opt_size as u64, sections.checked_mul(40)?)?;
     let to_off = |rva: u32| -> Option<u64> {
-        table.chunks_exact(40).find_map(|s| {
+        table.as_chunks::<40>().0.iter().find_map(|s| {
             let (vsize, va, raw_size, raw) = (u32_le(s, 8)?, u32_le(s, 12)?, u32_le(s, 16)?, u32_le(s, 20)?);
             (rva >= va && rva - va < vsize.max(raw_size)).then(|| u64::from(raw) + u64::from(rva - va))
         })
@@ -618,17 +618,17 @@ fn pick_module_binary(path: &Path, format: Format) -> Option<PathBuf> {
     }
     // Fallback across all bundle architectures (e.g. inspecting a Windows/macOS bundle on Linux).
     let macos = path.join("Contents/MacOS");
-    if let Ok(rd) = std::fs::read_dir(&macos) {
-        if let Some(file) = rd.flatten().map(|e| e.path()).find(|p| p.is_file()) {
-            return Some(file);
-        }
+    if let Ok(rd) = std::fs::read_dir(&macos)
+        && let Some(file) = rd.flatten().map(|e| e.path()).find(|p| p.is_file())
+    {
+        return Some(file);
     }
     for sub in ["x86_64-linux", "aarch64-linux", "i386-linux", "x86_64-win", "x86-win", "arm64-win"] {
         let d = path.join("Contents").join(sub);
-        if let Ok(rd) = std::fs::read_dir(&d) {
-            if let Some(file) = rd.flatten().map(|e| e.path()).find(|p| p.is_file()) {
-                return Some(file);
-            }
+        if let Ok(rd) = std::fs::read_dir(&d)
+            && let Some(file) = rd.flatten().map(|e| e.path()).find(|p| p.is_file())
+        {
+            return Some(file);
         }
     }
     None

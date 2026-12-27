@@ -163,14 +163,18 @@ fn read_wav_as_f32(path: &Path) -> (u16, u16, u32, Vec<f32>) {
     let samples = match (tag, bits) {
         (3, 32) => raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect(),
         (1, 24) => raw
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|b| {
                 let v = i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8;
                 (f64::from(v) / 8_388_608.0) as f32
             })
             .collect(),
         (1, 16) => raw
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| {
                 let v = i16::from_le_bytes([b[0], b[1]]);
                 (f64::from(v) / 32_768.0) as f32
@@ -326,8 +330,7 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     mixer[1].pan = Some(-0.25);
     mixer[1].routes = vec![4, 0];
     mixer[1].send_levels = vec![(4, 0.7), (0, 0.35)];
-    let mut eq_state = eq::Settings::default();
-    eq_state.main_db = 2.0;
+    let eq_state = eq::Settings { main_db: 2.0, ..eq::Settings::default() };
     let mut eq_bytes = Vec::new();
     eq_bytes.extend_from_slice(&0i32.to_le_bytes());
     for p in eq_state.params() {

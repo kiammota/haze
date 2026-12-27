@@ -2675,10 +2675,10 @@ impl Audio {
         self.held = None;
         // Paused with the live engine processing its plugins: its effects rang there.
         let parked_engine = self.parked.take();
-        if let Some((e, _)) = &parked_engine {
-            if let Ok(mut slot) = self.shared.gate.lock() {
-                *slot = Some(e.load_gate());
-            }
+        if let Some((e, _)) = &parked_engine
+            && let Ok(mut slot) = self.shared.gate.lock()
+        {
+            *slot = Some(e.load_gate());
         }
         let parked = parked_engine.is_some();
         let hosted = self.inst.lock().is_ok_and(|l| !l.fx.is_empty() || !l.inst.is_empty());

@@ -94,10 +94,8 @@ pub fn recover_managed_installs(root: &Path) -> Vec<String> {
         let entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
         for p in &entries {
             let Some(name) = p.file_name().and_then(|n| n.to_str()) else { continue };
-            if name.starts_with('.') && name.ends_with(STAGE_SUFFIX) {
-                if remove_any(p).is_ok() {
-                    actions.push(format!("Cleaned incomplete staging artifact {}", p.display()));
-                }
+            if name.starts_with('.') && name.ends_with(STAGE_SUFFIX) && remove_any(p).is_ok() {
+                actions.push(format!("Cleaned incomplete staging artifact {}", p.display()));
             }
         }
         for p in entries {
@@ -224,10 +222,10 @@ fn module_binary_for_arch(path: &Path, format: Format) -> Option<PathBuf> {
     };
     for sub in arch_dirs {
         let dir = path.join("Contents").join(sub);
-        if let Ok(rd) = std::fs::read_dir(&dir) {
-            if let Some(file) = rd.filter_map(Result::ok).map(|e| e.path()).find(|p| p.is_file()) {
-                return Some(file);
-            }
+        if let Ok(rd) = std::fs::read_dir(&dir)
+            && let Some(file) = rd.filter_map(Result::ok).map(|e| e.path()).find(|p| p.is_file())
+        {
+            return Some(file);
         }
     }
     None
@@ -336,11 +334,9 @@ pub(super) fn copy_entry(src: &Path, dst: &Path) -> Result<(), String> {
         return Err(format!("Failed to copy {} into {}: {e}", src.display(), parent.display()));
     }
     let had_dst = dst.exists();
-    if had_dst {
-        if let Err(e) = std::fs::rename(dst, &backup) {
-            cleanup(&stage);
-            return Err(format!("Could not replace existing {}: {e}", dst.display()));
-        }
+    if had_dst && let Err(e) = std::fs::rename(dst, &backup) {
+        cleanup(&stage);
+        return Err(format!("Could not replace existing {}: {e}", dst.display()));
     }
     if let Err(e) = std::fs::rename(&stage, dst) {
         if had_dst && backup.exists() {

@@ -2392,7 +2392,7 @@ fn live_edits_eq_channel_switch_and_undo_keep_audio_running_without_underruns_or
         let mut edited = project.clone();
         edited.mixer[0].volume = Some(0.5 + f64::from(step) * 0.04);
         edited.mixer[0].pan = Some(-0.2 + f64::from(step) * 0.05);
-        edited.mixer[0].eq[0][1] = 200 * i32::from(step) - 600;
+        edited.mixer[0].eq[0][1] = 200 * step - 600;
         t.update(&edited);
         std::thread::sleep(Duration::from_millis(8));
     }

@@ -351,6 +351,41 @@ pub fn start(prefs: &db::Prefs, old: Cache, mode: Mode) -> Sweep {
     Sweep { rx, cancel }
 }
 
+/// Classifies dynamic-linker, ABI, and initialization errors from scanner output and stderr
+/// so missing shared libraries or incompatible ABIs are clearly distinguished from generic crashes.
+pub fn classify_loader_error(error: &str, stderr: &str) -> String {
+    let combined = if stderr.is_empty() {
+        error.to_string()
+    } else if error.is_empty() {
+        stderr.to_string()
+    } else if error.contains(stderr) {
+        error.to_string()
+    } else {
+        format!("{error} — {stderr}")
+    };
+    let lower = combined.to_ascii_lowercase();
+    if lower.contains("cannot open shared object file")
+        || lower.contains("library not loaded")
+        || lower.contains("image not found")
+        || lower.contains("the specified module could not be found")
+        || lower.contains("error_mod_not_found")
+    {
+        format!("Missing dynamic dependency: {combined}")
+    } else if lower.contains("undefined symbol")
+        || lower.contains("glibc_")
+        || lower.contains("glibcxx_")
+        || lower.contains("symbol not found")
+        || lower.contains("wrong elf class")
+        || lower.contains("exec format error")
+        || lower.contains("bad cpu type")
+        || lower.contains("not a valid win32 application")
+    {
+        format!("ABI / binary compatibility failure: {combined}")
+    } else {
+        combined
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -431,40 +466,5 @@ mod tests {
         let r = scan_here(&p, Format::Clap);
         assert_eq!(r.status, Status::Error);
         let _ = std::fs::remove_file(p);
-    }
-}
-
-/// Classifies dynamic-linker, ABI, and initialization errors from scanner output and stderr
-/// so missing shared libraries or incompatible ABIs are clearly distinguished from generic crashes.
-pub fn classify_loader_error(error: &str, stderr: &str) -> String {
-    let combined = if stderr.is_empty() {
-        error.to_string()
-    } else if error.is_empty() {
-        stderr.to_string()
-    } else if error.contains(stderr) {
-        error.to_string()
-    } else {
-        format!("{error} — {stderr}")
-    };
-    let lower = combined.to_ascii_lowercase();
-    if lower.contains("cannot open shared object file")
-        || lower.contains("library not loaded")
-        || lower.contains("image not found")
-        || lower.contains("the specified module could not be found")
-        || lower.contains("error_mod_not_found")
-    {
-        format!("Missing dynamic dependency: {combined}")
-    } else if lower.contains("undefined symbol")
-        || lower.contains("glibc_")
-        || lower.contains("glibcxx_")
-        || lower.contains("symbol not found")
-        || lower.contains("wrong elf class")
-        || lower.contains("exec format error")
-        || lower.contains("bad cpu type")
-        || lower.contains("not a valid win32 application")
-    {
-        format!("ABI / binary compatibility failure: {combined}")
-    } else {
-        combined
     }
 }
