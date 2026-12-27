@@ -1,6 +1,9 @@
 use std::rc::Rc;
 
-use super::super::{cache::Cache, Source};
+use super::super::{
+    cache::{Cache, MAX_BYTES, MAX_ENTRIES},
+    Source,
+};
 use super::wave;
 
 #[test]
@@ -13,10 +16,12 @@ fn visible_geometry_is_bounded_and_reused_across_gain_changes() {
     assert!(Rc::ptr_eq(&a, &b));
     // At high zoom a bin center can add one vertex between device pixels.
     assert!(a.len() <= 2 * 800 + 5);
-    for i in 0..100 {
+    for i in 0..MAX_ENTRIES + 20 {
         cache.get(&wave, source, i as f64, i as f64 + 800.0, 1.0);
     }
     let (entries, bytes) = cache.usage();
-    assert!(entries <= 32);
-    assert!(bytes <= 2 * 1024 * 1024);
+    assert!(entries <= MAX_ENTRIES);
+    assert!(bytes <= MAX_BYTES);
+    let reloaded = cache.get(&wave, source, 0.0, 800.0, 1.0);
+    assert!(!Rc::ptr_eq(&a, &reloaded), "old geometry is evicted");
 }

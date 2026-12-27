@@ -5,8 +5,8 @@ use std::rc::{Rc, Weak};
 use super::peaks::{Peak, Source};
 use super::{columns, Wave};
 
-const MAX_ENTRIES: usize = 256;
-const MAX_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const MAX_ENTRIES: usize = 256;
+pub(super) const MAX_BYTES: usize = 8 * 1024 * 1024;
 
 struct Entry {
     wave: Weak<Wave>,
