@@ -40,13 +40,13 @@ impl App {
         }
     }
 
-    /// Open rack row `i`'s window (not hosted: Lemon Sampler's for a sampler or audio clip, else the channel window).
+    /// Open rack row `i`'s window (not hosted: Haze Sampler's for a sampler or audio clip, else the channel window).
     pub fn open_channel_window(&mut self, i: usize) {
         let s = &mut self.state;
         if s.session.project.channels.get(i).is_some_and(crate::container::is_container_channel) {
             crate::container_ui::show(s, i as u16, crate::container::CHANNEL);
         } else if s.session.project.channels.get(i).is_some_and(|c| c.kind.is_sampler()) {
-            // Not hosted yet (just added): Lemon Sampler starts on the next tick and its window opens then.
+            // Not hosted yet (just added): Haze Sampler starts on the next tick and its window opens then.
             s.session.pending_open = Some(i);
             self.state.session.plugins.sampler_failed.retain(|&r| r != i);
         } else {
@@ -59,7 +59,7 @@ impl App {
     }
 
     /// ADD > Audio clip / Automation clip (spec: ui/add-clip-channels.md §3): the channel goes last in the rack (kept
-    /// in view) and its window opens: an audio clip's settings (Lemon Sampler's window), an automation clip's channel
+    /// in view) and its window opens: an audio clip's settings (Haze Sampler's window), an automation clip's channel
     /// window.
     pub fn add_clip_channel(&mut self, kind: ChannelKind) {
         let row = crate::playlist::add_clip_channel(&mut self.state, kind);
@@ -289,7 +289,7 @@ impl App {
     pub fn plugin_copy(&self, r: usize) -> Option<(usize, Vec<u8>)> {
         let ch = self.state.session.project.channels.get(r)?;
         let name = match ch.kind {
-            ChannelKind::Sampler | ChannelKind::AudioClip => crate::plugins::LEMON_SAMPLER.to_string(),
+            ChannelKind::Sampler | ChannelKind::AudioClip => crate::plugins::HAZE_SAMPLER.to_string(),
             // A hosted plugin is found by its identity (a wrapped channel's plugin name is the wrapper's).
             ChannelKind::Plugin => {
                 let d = self.state.session.plugins.descriptor(r)?;

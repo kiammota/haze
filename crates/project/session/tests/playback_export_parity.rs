@@ -581,7 +581,7 @@ fn offline_quality_mode_and_nondeterministic_plugin_audit() {
 
 #[cfg(feature = "stock-trio")]
 #[test]
-fn stock_synth_and_lemon_sampler_playback_vs_export_parity() {
+fn stock_synth_and_haze_sampler_playback_vs_export_parity() {
     let dir = TestDirectory::new("stock");
     let wav_path = dir.0.join("pad.wav");
     write_test_wav(&wav_path, 48_000, 330.0);
@@ -589,7 +589,7 @@ fn stock_synth_and_lemon_sampler_playback_vs_export_parity() {
     let mut live_plugins = session::plugins::Plugins::builtins();
     live_plugins.set_rate(RATE);
     let trio_idx = live_plugins.index_of(session::osc3::LEMON_TRIO).expect("Lemon Trio");
-    let smp_idx = live_plugins.index_of(session::plugins::LEMON_SAMPLER).expect("Lemon Sampler");
+    let smp_idx = live_plugins.index_of(session::plugins::HAZE_SAMPLER).expect("Haze Sampler");
     live_plugins.create(0, trio_idx).unwrap();
     live_plugins.create(1, smp_idx).unwrap();
     assert!(live_plugins.load_sample(1, &wav_path.to_string_lossy()));
@@ -603,10 +603,10 @@ fn stock_synth_and_lemon_sampler_playback_vs_export_parity() {
     let mut ch0 = session::projects::sampler_channel(0, session::osc3::LEMON_TRIO, 1);
     ch0.kind = ChannelKind::Plugin;
     ch0.plugin = Some(session::osc3::FILE_NAME.into());
-    let mut ch1 = session::projects::sampler_channel(1, session::plugins::LEMON_SAMPLER, 2);
+    let mut ch1 = session::projects::sampler_channel(1, session::plugins::HAZE_SAMPLER, 2);
     ch1.kind = ChannelKind::Plugin;
     ch1.sample_path = Some(wav_path.to_string_lossy().into_owned());
-    ch1.pitch_cents = 200; // Forces resampling in Lemon Sampler (Table live vs Exact offline).
+    ch1.pitch_cents = 200; // Forces resampling in Haze Sampler (Table live vs Exact offline).
 
     let mut project = Project {
         ppq: 96,
@@ -644,6 +644,6 @@ fn stock_synth_and_lemon_sampler_playback_vs_export_parity() {
     assert!(cmp.rms_diff_db < 0.005, "stock RMS diff: {cmp:?}");
     assert!(cmp.max_sample_diff < 1e-4, "stock max sample diff: {cmp:?}");
     assert!(cmp.null_peak_db < -80.0, "stock null peak: {cmp:?}");
-    // Lemon Sampler uses Exact sinc offline vs Table sinc live (< 2e-6 coefficient error).
+    // Haze Sampler uses Exact sinc offline vs Table sinc live (< 2e-6 coefficient error).
     assert!(cmp.null_rms_db < -90.0, "stock synth + sampler null RMS: {cmp:?}");
 }

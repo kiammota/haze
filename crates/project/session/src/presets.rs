@@ -23,7 +23,7 @@ pub const PARAMS_BODY: &str = "params";
 /// What a preset was saved from (the header line after the magic).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Header {
-    /// Plugin name as the host shows it ("Lemon Sampler").
+    /// Plugin name as the host shows it ("Haze Sampler").
     pub plugin: String,
     /// The plugin's own id (CLAP id / VST3 class id), empty when unknown.
     pub id: String,
@@ -612,7 +612,7 @@ mod tests {
     #[test]
     fn preset_files_round_trip() {
         let h = Header {
-            plugin: "Lemon Sampler".into(),
+            plugin: "Haze Sampler".into(),
             id: "org.lemonstudio.lemon-sampler".into(),
             format: "clap".into(),
             body: String::new(),
@@ -651,7 +651,7 @@ mod tests {
         assert!(same_uid("clap:org.openstudio.open-parametric-eq-2", "clap:org.lemonstudio.lemon-parametric-eq"));
         assert!(same_uid("clap:org.openstudio.open-3x-osc", "clap:org.lemonstudio.lemon-trio"));
         assert!(same_uid("clap:org.openstudio.press", "clap:org.lemonstudio.press"));
-        assert_eq!(canonical_uid("vst3:4F70656E53747564696F53616D706C72"), "vst3:4C656D6F6E53747564696F536D706C72");
+        assert_eq!(canonical_uid("vst3:4F70656E53747564696F53616D706C72"), "vst3:48617A6553747564696F5F536D706C72");
         assert_eq!(canonical_uid("vst3:4F70656E53747564696F506172455132"), "vst3:4C656D6F6E53747564696F5061724551");
         assert_eq!(canonical_uid("vst3:4F70656E53747564696F33784F736321"), "vst3:4C656D6F6E53747564696F5472696F21");
         // Plugin manager favorites/hidden written under legacy IDs stay matched and toggle cleanly.
@@ -845,8 +845,8 @@ mod tests {
         assert!(root.join("Open 3x Osc").exists());
         save(&file_for(&root.join("Open Sampler"), "Kick"), &Header::default(), b"x").unwrap();
         save(&file_for(&root.join("Open Thing"), "Pad"), &Header::default(), b"x").unwrap();
-        let dir = dir_in(&root, crate::plugins::LEMON_SAMPLER);
-        assert_eq!(dir, root.join("Lemon Sampler"));
+        let dir = dir_in(&root, crate::plugins::HAZE_SAMPLER);
+        assert_eq!(dir, root.join("Haze Sampler"));
         assert_eq!(list_in(&dir).len(), 1);
         assert!(!root.join("Open Sampler").exists());
         assert_eq!(dir_in(&root, "Thing"), root.join("Thing"));

@@ -67,7 +67,7 @@ clap = { path = "../../audioplugins/clap" }
 host.workspace = true
 paths.workspace = true
 smf.workspace = true
-lemon-sampler = { path = "../../../plugins/lemon-sampler", features = ["linked", "editor"] }
+haze-sampler = { path = "../../../plugins/haze-sampler", features = ["linked", "editor"] }
 hazeum = { path = "../../../plugins/hazeum", optional = true, default-features = false, features = ["linked", "editor"] }
 haze-saturate = { path = "../../../plugins/haze-saturate", optional = true, default-features = false, features = ["linked", "editor"] }
 haze-q2 = { path = "../../../plugins/haze-q2", optional = true, default-features = false, features = ["linked", "editor"] }

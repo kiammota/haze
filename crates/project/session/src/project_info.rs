@@ -239,7 +239,7 @@ mod tests {
         let mut p = crate::projects::default_project(st);
         let ch = p.channels[0].clone();
         p.channels = vec![ch.clone(), ch.clone(), ch];
-        p.channels[0].plugin = Some("Lemon Sampler".into());
+        p.channels[0].plugin = Some("Haze Sampler".into());
         p.channels[1].plugin = Some(String::new());
         p.channels[2].plugin = None;
         (p.channels[0].mixer_track, p.channels[1].mixer_track, p.channels[2].mixer_track) = (1, 1, 0);

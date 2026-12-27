@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Lemon Sampler voices: pitch, loop, declicking, the channel's envelopes and LFOs, the channel filter, the gains, and
+//! Haze Sampler voices: pitch, loop, declicking, the channel's envelopes and LFOs, the channel filter, the gains, and
 //! the realtime stretch methods. The played sample itself is built in `fx`.
 //!
 //! Everything that changes during a note changes at tick starts, as in FL: the envelopes and LFOs step, the ratio, the

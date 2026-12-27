@@ -240,7 +240,7 @@ pub struct Tick {
 }
 
 /// `App::params_tick` in the session: the hosted instances' parameter lists kept, their editors' edits as undo steps,
-/// the user's edits marked, Lemon Sampler's own settings taken by its channel.
+/// the user's edits marked, Haze Sampler's own settings taken by its channel.
 pub fn params_in(ses: &mut crate::session::Session) -> Tick {
     let ui = &mut ses.params;
     ui.lists.retain(|k, _| ses.plugins.hosted.contains_key(k));
@@ -255,13 +255,13 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
     // channel from the value the host sent so Undo also updates every Playlist preview while playing.
     for (&(key, id), &v) in &host_values {
         if key >= crate::plugins::FX_KEY
-            || !ses.plugins.hosted.get(&key).is_some_and(|h| h.name == crate::plugins::LEMON_SAMPLER)
+            || !ses.plugins.hosted.get(&key).is_some_and(|h| h.name == crate::plugins::HAZE_SAMPLER)
         {
             continue;
         }
         if let Some(entry) = ui.lists.get(&key).and_then(|l| l.params.iter().find(|p| p.id == id)) {
             stretch.push((key, entry.name.clone(), v));
-            if entry.name == lemon_sampler::params::FX_REVERSE {
+            if entry.name == haze_sampler::params::FX_REVERSE {
                 reverse.push((key, v > 0.5));
             }
         }
@@ -365,12 +365,12 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
                 (l.read_at, l.reread) = (std::time::Instant::now(), false);
             }
         }
-        let sampler = key < crate::plugins::FX_KEY && h.name == crate::plugins::LEMON_SAMPLER;
+        let sampler = key < crate::plugins::FX_KEY && h.name == crate::plugins::HAZE_SAMPLER;
         let reverse_id = sampler
             .then(|| {
                 ui.lists
                     .get(&key)
-                    .and_then(|l| l.params.iter().find(|i| i.name == lemon_sampler::params::FX_REVERSE))
+                    .and_then(|l| l.params.iter().find(|i| i.name == haze_sampler::params::FX_REVERSE))
                     .map(|i| i.id)
             })
             .flatten();
@@ -434,7 +434,7 @@ pub fn params_in(ses: &mut crate::session::Session) -> Tick {
     for key in edited {
         ses.plugins.mark_edited(key);
     }
-    // Lemon Sampler's time-stretch knobs are the channel's own settings: the channel takes the editor's edits, so
+    // Haze Sampler's time-stretch knobs are the channel's own settings: the channel takes the editor's edits, so
     // its audio clips get their new length (`playlist::fit_audio`), playback and saving follow (ui/playlist.md §9c).
     // So are its root note page's: the engine applies the main pitch switch.
     for (row, name, v) in stretch {

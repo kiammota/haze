@@ -429,7 +429,7 @@ mod tests {
         d
     }
 
-    /// A hosted Lemon Sampler on rack row 0, presets in a temp folder (`HAZE_PRESETS`, kept while the guard is).
+    /// A hosted Haze Sampler on rack row 0, presets in a temp folder (`HAZE_PRESETS`, kept while the guard is).
     fn hosted_sampler(name: &str) -> (App, PathBuf, std::sync::MutexGuard<'static, ()>) {
         let guard = PRESETS_ENV.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tmp(name);
@@ -438,18 +438,18 @@ mod tests {
         let mut app = crate::app::App::new(None);
         let mut pl = crate::plugins::Plugins::default();
         pl.available = crate::plugins::builtin();
-        let index = pl.index_of(crate::plugins::LEMON_SAMPLER).expect("built in");
+        let index = pl.index_of(crate::plugins::HAZE_SAMPLER).expect("built in");
         pl.create(0, index).unwrap();
         app.state.session.plugins = pl;
         (app, dir, guard)
     }
 
-    /// Save, list, step and load through a hosted Lemon Sampler: the state goes through the hosting layer and back.
+    /// Save, list, step and load through a hosted Haze Sampler: the state goes through the hosting layer and back.
     #[test]
     fn presets_of_a_hosted_plugin() {
         let (mut app, dir, _env) = hosted_sampler("hosted");
         let h = header(&app, 0).unwrap();
-        assert_eq!(h.plugin, "Lemon Sampler");
+        assert_eq!(h.plugin, "Haze Sampler");
         assert!(h.id.starts_with("clap:"));
         let state = app.state.session.plugins.state(0).unwrap();
         // Two presets: the default state, and one with a sample path.
@@ -494,7 +494,7 @@ mod tests {
     fn presets_of_a_container_member() {
         let (mut app, dir, _env) = hosted_sampler("member");
         let key = crate::plugins::MEMBER_KEY;
-        let index = app.state.session.plugins.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
+        let index = app.state.session.plugins.index_of(crate::plugins::HAZE_SAMPLER).unwrap();
         app.state.session.plugins.create(key, index).unwrap();
         let h = header(&app, key).unwrap();
         let other =
@@ -630,7 +630,7 @@ mod tests {
         assert!(app.state.show_browser);
         assert_eq!(
             app.state.browser_sel.as_deref(),
-            Some(format!("{}/Lemon Sampler", crate::views::browser::presets_key()).as_str())
+            Some(format!("{}/Haze Sampler", crate::views::browser::presets_key()).as_str())
         );
         let rows = crate::views::browser::rows(&app.state);
         assert!(
@@ -654,7 +654,7 @@ mod tests {
         let mut app = App::new(None);
         let mut pl = crate::plugins::Plugins::default();
         pl.available = crate::plugins::builtin();
-        let index = pl.index_of(crate::plugins::LEMON_SAMPLER).expect("built in");
+        let index = pl.index_of(crate::plugins::HAZE_SAMPLER).expect("built in");
         // Rack row 0's instance, and one in Insert 1's first slot, which holds Fruity Delay 3.
         let fx = crate::plugins::fx_key(1, 0);
         pl.create(0, index).unwrap();

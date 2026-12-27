@@ -27,7 +27,7 @@ fn physical_keyboard_sampler_is_silent_after_transport_commands() {
     }];
     for mode in [PlayMode::Song, PlayMode::Pattern(1)] {
         let mut plugins = crate::plugins::Plugins::builtins();
-        let index = plugins.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
+        let index = plugins.index_of(crate::plugins::HAZE_SAMPLER).unwrap();
         let state = crate::plugins::sampler_state(&settings, &project.channels[0]);
         plugins.create_with(0, index, Some(&state)).unwrap();
         let t = Transport::new(None);
@@ -69,7 +69,7 @@ fn physical_keyboard_sampler_is_silent_after_transport_commands() {
 }
 
 #[test]
-fn lemon_sampler_keyboard_audio_ends_on_transport_and_at_preview_limit() {
+fn haze_sampler_keyboard_audio_ends_on_transport_and_at_preview_limit() {
     let rate = 48000;
     let path = std::env::temp_dir().join(format!("haze-keyboard-audio-{}.wav", std::process::id()));
     let samples: Vec<f32> = (0..rate * 24)
@@ -83,7 +83,7 @@ fn lemon_sampler_keyboard_audio_ends_on_transport_and_at_preview_limit() {
     let mut project = crate::projects::default_project(&settings);
     project.channels[0].sample_path = Some(path.to_string_lossy().into_owned());
     let mut plugins = crate::plugins::Plugins::builtins();
-    let index = plugins.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
+    let index = plugins.index_of(crate::plugins::HAZE_SAMPLER).unwrap();
     let state = crate::plugins::sampler_state(&settings, &project.channels[0]);
     plugins.create_with(0, index, Some(&state)).unwrap();
     let mut e = Engine::new(&project, &mut SampleLibrary::default(), rate, PlayMode::Pattern(1));
@@ -94,7 +94,7 @@ fn lemon_sampler_keyboard_audio_ends_on_transport_and_at_preview_limit() {
         e.process(&mut out);
         out.into_iter().map(f32::abs).fold(0.0f32, f32::max)
     };
-    // A released one-shot is still sounding inside Lemon Sampler.
+    // A released one-shot is still sounding inside Haze Sampler.
     e.note_on(0, 60, 100);
     assert!(peak(&mut e, 4096) > 0.01, "keyboard produces audio");
     e.note_off(0, 60);

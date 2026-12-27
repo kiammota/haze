@@ -217,7 +217,7 @@ the alpha; the larger gaps it found are on the roadmap.
 - [ ] **ADD ▸ Automation clip can't be linked.** Nothing in the app can give the new clip a target, so it drives nothing
 - [ ] **FL plugins with no Lemon version aren't reported.** Their channels play silent and their slots pass dry, but the
   missing-files box doesn't list them
-- [ ] **Export's Resampling choice doesn't reach Lemon Sampler channels.** Only the engine's own voices and the
+- [ ] **Export's Resampling choice doesn't reach Haze Sampler channels.** Only the engine's own voices and the
   converter after the mix use it
 
 ## After the alpha

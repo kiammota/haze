@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::{Rc, Weak};
 
-use lemon_sampler::editor as sampler;
+use haze_sampler::editor as sampler;
 use session::plugins::inline_editor as api;
 use ui::{Canvas, Rect};
 
@@ -117,8 +117,8 @@ impl InlineEditor {
     }
 
     pub(crate) fn sampler_editor(
-        params: std::sync::Arc<lemon_sampler::params::SamplerParams>,
-        shared: std::sync::Arc<lemon_sampler::Shared>,
+        params: std::sync::Arc<haze_sampler::params::SamplerParams>,
+        shared: std::sync::Arc<haze_sampler::Shared>,
         offset: f32,
     ) -> Self {
         Self::Sampler(Box::new(super::plugin::InlineSampler::new(params, shared, offset)))
@@ -960,7 +960,7 @@ mod tests {
             .plugins
             .available
             .iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER)
             .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
         let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -1038,7 +1038,7 @@ mod tests {
             .plugins
             .available
             .iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER)
             .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
         app.state.session.plugins.hosted.get_mut(&0).unwrap().inline = Some(std::sync::Arc::new(factory));
@@ -1489,7 +1489,7 @@ mod tests {
             .plugins
             .available
             .iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER)
             .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
         use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};

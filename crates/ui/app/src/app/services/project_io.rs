@@ -28,8 +28,8 @@ impl App {
         self.export_reveal = job.options.reveal;
         // MIDI output stays muted for the entire export, independently of plugin quality.
         crate::lemon_midi_out::set_offline(true);
-        // Lemon Sampler voices playing from disk wait for their frames in every export, high quality or not.
-        lemon_sampler::stream::export_started();
+        // Haze Sampler voices playing from disk wait for their frames in every export, high quality or not.
+        haze_sampler::stream::export_started();
         self.state.session.transport.export(&p, mode, rate, job);
         self.state.session.export = Some((name, 0.0));
         self.invalidate();

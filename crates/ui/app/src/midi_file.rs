@@ -69,7 +69,7 @@ impl Instrument {
         match self {
             Instrument::Trio => crate::osc3::LEMON_TRIO,
             Instrument::Citrus => crate::citrus::CITRUS,
-            Instrument::Sampler => crate::plugins::LEMON_SAMPLER,
+            Instrument::Sampler => crate::plugins::HAZE_SAMPLER,
             Instrument::SoundFont => crate::soundfont::LEMON_SOUNDFONT,
         }
     }

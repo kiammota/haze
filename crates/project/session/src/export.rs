@@ -823,7 +823,7 @@ pub fn poll(ses: &mut crate::session::Session) -> Polled {
                 ses.midi_out.notes_off();
             }
             crate::lemon_midi_out::set_offline(false);
-            lemon_sampler::stream::export_finished();
+            haze_sampler::stream::export_finished();
             Polled::Done(name, r)
         }
         crate::transport::Export::Idle => Polled::Idle,

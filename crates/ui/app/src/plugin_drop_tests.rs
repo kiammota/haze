@@ -20,7 +20,7 @@ mod slicer_tests {
     use crate::app::App;
     use crate::views::browser::Item;
 
-    /// The test project with Lemon Sampler on its sampler channels and Lemon Slicer on a channel of its own (loaded with
+    /// The test project with Haze Sampler on its sampler channels and Lemon Slicer on a channel of its own (loaded with
     /// `first`); returns the app and the Slicer's row.
     fn app(first: &str) -> (App, usize) {
         let mut a = App::new(None);
@@ -28,7 +28,7 @@ mod slicer_tests {
         a.state.session.plugins = crate::plugins::Plugins::default();
         a.state.session.plugins.available = crate::plugins::builtin();
         a.plugin_tick();
-        assert!(a.state.session.hosted_rows.contains(&0), "Lemon Sampler on channel 1");
+        assert!(a.state.session.hosted_rows.contains(&0), "Haze Sampler on channel 1");
         a.sample_from_plugin(first.to_string(), hostlink::AudioTo::Slicer);
         let slicer = a.state.session.project.channels.len() - 1;
         assert!(a.state.session.plugins.slicer_file_state(slicer).is_some(), "Lemon Slicer on the last channel");
@@ -52,7 +52,7 @@ mod slicer_tests {
         PLUGIN_UNDER_CURSOR.with(|c| c.set(row));
     }
 
-    /// A file from the system's file manager dropped over Lemon Sampler's window replaces its sample (and the channel's);
+    /// A file from the system's file manager dropped over Haze Sampler's window replaces its sample (and the channel's);
     /// over Lemon Slicer's it replaces the loop. No channel is added, whatever lies under the window.
     #[test]
     fn system_drop_over_a_plugin_window_loads_into_it() {
@@ -92,7 +92,7 @@ mod slicer_tests {
         }
     }
 
-    /// A sample dragged from the browser and released over Lemon Sampler's or Lemon Slicer's window goes into it.
+    /// A sample dragged from the browser and released over Haze Sampler's or Lemon Slicer's window goes into it.
     #[test]
     fn browser_drop_over_a_plugin_window_loads_into_it() {
         let first = wav("bfirst");

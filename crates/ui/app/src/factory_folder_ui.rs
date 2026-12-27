@@ -20,7 +20,7 @@ impl App {
     }
 
     /// The factory content folder becomes `chosen` (`None`: Reset, the install found on this computer): the engines
-    /// take the samples behind the placeholders from there, and so do the hosted Lemon Samplers.
+    /// take the samples behind the placeholders from there, and so do the hosted Haze Samplers.
     pub fn set_factory_folder(&mut self, chosen: Option<PathBuf>) {
         crate::settings_file::write(
             KEY,
@@ -34,7 +34,7 @@ impl App {
             let Some(path) = ch.sample_path.as_deref().filter(|p| engine::SampleLibrary::has_placeholder(p)) else {
                 continue;
             };
-            if self.state.session.plugins.descriptor(row).is_some_and(|d| d.name == crate::plugins::LEMON_SAMPLER) {
+            if self.state.session.plugins.descriptor(row).is_some_and(|d| d.name == crate::plugins::HAZE_SAMPLER) {
                 self.state
                     .session
                     .plugins

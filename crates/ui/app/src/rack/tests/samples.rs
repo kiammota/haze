@@ -1,13 +1,13 @@
-/// A new project's channel name, "Lemon Sampler", fits the 100 % name button at every UI scale: the label keeps
+/// A new project's channel name, "Haze Sampler", fits the 100 % name button at every UI scale: the label keeps
 /// 4 px on each side (§17). Runs with the platform's text engine (GDI's Cuprum on Windows, Barlow on Linux).
 #[test]
-fn default_name_button_shows_lemon_sampler_whole() {
+fn default_name_button_shows_haze_sampler_whole() {
     let app = App::new(None);
     let w = crate::views::rack::cols(&app.state).name_w;
     assert_eq!(w, NAME_W);
     for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
         let mut c = ui::Canvas::new(64, 64, scale).expect("canvas");
-        let text = c.text_width(ui::Font::new(14), crate::plugins::LEMON_SAMPLER);
+        let text = c.text_width(ui::Font::new(14), crate::plugins::HAZE_SAMPLER);
         assert!(text <= w - 8.0, "{text} px at scale {scale}");
     }
 }
@@ -130,16 +130,16 @@ fn every_sample_load_reads_the_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The channel's Lemon Sampler gets the root note and stretch the load read, with the sample, in the next tick;
+/// The channel's Haze Sampler gets the root note and stretch the load read, with the sample, in the next tick;
 /// a plain file after it keeps the stretch there too.
 #[test]
-fn lemon_sampler_takes_what_the_load_read() {
+fn haze_sampler_takes_what_the_load_read() {
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
     let r = sampler_row(&app);
     app.plugin_tick();
-    assert!(app.state.session.hosted_rows.contains(&r), "Lemon Sampler hosts the row");
+    assert!(app.state.session.hosted_rows.contains(&r), "Haze Sampler hosts the row");
     let params = |app: &App| {
         let st = app.state.session.plugins.state(r).expect("state");
         let (_, json) = crate::plugins::state_json(&st);
@@ -147,10 +147,10 @@ fn lemon_sampler_takes_what_the_load_read() {
     };
     let read = |app: &App| {
         let p = params(app);
-        let steps = lemon_sampler::params::time_steps(p["ts_time"]["f32"].as_f64().unwrap() as f32);
+        let steps = haze_sampler::params::time_steps(p["ts_time"]["f32"].as_f64().unwrap() as f32);
         (p["root"]["i32"].as_i64().unwrap(), p["ts_mode"]["i32"].as_i64().unwrap(), steps.round() as i64)
     };
-    let auto_index = i64::from(lemon_sampler::params::stretch_index(model::stretch_mode::AUTO));
+    let auto_index = i64::from(haze_sampler::params::stretch_index(model::stretch_mode::AUTO));
     let both = tagged_wav(None, "hosted", 0.5, &[smpl(67), acid(4, 60, 95.0)]);
     sample_chosen(&mut app, r, both.clone());
     app.plugin_tick();
@@ -237,7 +237,7 @@ fn the_hosted_sampler_follows_undo_and_redo() {
     app.plugin_tick();
     assert!(app.state.session.hosted_rows.contains(&r));
     let start = sampler_side(&app, r);
-    let auto_index = i64::from(lemon_sampler::params::stretch_index(model::stretch_mode::AUTO));
+    let auto_index = i64::from(haze_sampler::params::stretch_index(model::stretch_mode::AUTO));
     let (plain, both) =
         (tagged_wav(None, "undo-plain", 0.5, &[]), tagged_wav(None, "undo-both", 0.5, &[smpl(67), acid(4, 60, 95.0)]));
     let (plain_s, both_s) = (plain.to_string_lossy().into_owned(), both.to_string_lossy().into_owned());

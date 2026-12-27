@@ -33,7 +33,7 @@ fn channel() -> model::Channel {
         index: 0,
         kind: model::ChannelKind::Plugin,
         name: None,
-        plugin: Some("Lemon Sampler".into()),
+        plugin: Some("Haze Sampler".into()),
         plugin_state: None,
         color: None,
         enabled: true,

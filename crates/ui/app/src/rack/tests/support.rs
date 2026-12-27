@@ -109,12 +109,12 @@ fn sampler_row(app: &App) -> usize {
         .unwrap()
 }
 
-/// Row `r`'s Lemon Sampler: its sample, root note, stretch method (its menu index) and TIME in steps.
+/// Row `r`'s Haze Sampler: its sample, root note, stretch method (its menu index) and TIME in steps.
 fn sampler_side(app: &App, r: usize) -> (String, i64, i64, i64) {
     let st = app.state.session.plugins.state(r).expect("hosted");
     let (_, json) = crate::plugins::state_json(&st);
     let p = serde_json::from_slice::<serde_json::Value>(json).unwrap()["params"].clone();
-    let steps = lemon_sampler::params::time_steps(p["ts_time"]["f32"].as_f64().unwrap() as f32);
+    let steps = haze_sampler::params::time_steps(p["ts_time"]["f32"].as_f64().unwrap() as f32);
     let path = app.state.session.plugins.sampler_path(r).unwrap_or_default();
     (path, p["root"]["i32"].as_i64().unwrap(), p["ts_mode"]["i32"].as_i64().unwrap(), steps.round() as i64)
 }

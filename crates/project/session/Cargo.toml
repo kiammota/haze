@@ -67,7 +67,7 @@ vst3 = { workspace = true, optional = true }
 vst2 = { workspace = true, optional = true }
 paths.workspace = true
 hazelog.workspace = true
-lemon-sampler = { path = "../../../plugins/lemon-sampler", default-features = false, features = ["linked"] }
+haze-sampler = { path = "../../../plugins/haze-sampler", default-features = false, features = ["linked"] }
 hazeum = { path = "../../../plugins/hazeum", optional = true, default-features = false, features = ["linked"] }
 haze-saturate = { path = "../../../plugins/haze-saturate", optional = true, default-features = false, features = ["linked"] }
 haze-q2 = { path = "../../../plugins/haze-q2", optional = true, default-features = false, features = ["linked"] }

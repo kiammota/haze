@@ -663,7 +663,7 @@ fn playing_lemon_3x_osc_keeps_the_audio_going() {
     assert!(du < 5 && v == 0, "while playing: {du} dropouts; {v} voices after Stop");
 }
 
-/// Lemon Sampler's Keep on disk (spec: plugins/lemon-sampler.md "Keep on disk (Haze)"): an export, high
+/// Haze Sampler's Keep on disk (spec: plugins/lemon-sampler.md "Keep on disk (Haze)"): an export, high
 /// quality off (the instances stay in realtime mode), of an audio clip playing from disk and a copy trimmed to start
 /// half way into the file is the export with the sample in memory, to the bit, and no decoded copy of the file is
 /// held while it plays from disk (the host's engine keeps only its length).
@@ -689,7 +689,7 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
         crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
         let row = a.state.session.project.channels.len() - 1;
         a.plugin_tick();
-        assert!(a.state.session.hosted_rows.contains(&row), "Lemon Sampler hosts the audio clip channel");
+        assert!(a.state.session.hosted_rows.contains(&row), "Haze Sampler hosts the audio clip channel");
         let st = crate::plugins::with_params(
             &a.state.session.plugins.state(row).unwrap(),
             &[("keep_disk", json!({ "bool": keep }))],
@@ -697,7 +697,7 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
         .unwrap();
         assert!(a.state.session.plugins.set_state(row, &st));
         if keep {
-            assert!(lemon_sampler::stream::open_files() > 0, "the sample plays from disk");
+            assert!(haze_sampler::stream::open_files() > 0, "the sample plays from disk");
         }
         a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
         let first = *crate::edit::playlist::arr_mut(&mut a.state.session).clips.last().unwrap();
@@ -712,7 +712,7 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
         let out = std::env::temp_dir().join(format!("app-keep-on-disk-{}-{keep}.wav", std::process::id()));
         // As `start_export` does with high quality off.
         a.state.session.plugins.set_offline(false);
-        lemon_sampler::stream::export_started();
+        haze_sampler::stream::export_started();
         a.state.session.transport.export(&p, PlayMode::Song, 48000, crate::export::Job::wav(&out));
         let t0 = std::time::Instant::now();
         loop {
@@ -722,7 +722,7 @@ fn an_export_playing_from_disk_is_the_one_from_memory() {
                 _ => std::thread::sleep(Duration::from_millis(10)),
             }
         }
-        lemon_sampler::stream::export_finished();
+        haze_sampler::stream::export_finished();
         // Playing from disk, nothing holds the decoded file: the engine that rendered the export (and its sample
         // library, which plays on) kept only the length. From memory, the instance holds it.
         assert_eq!(engine::sample::held(&wav), !keep, "the decoded file is held: keep on disk {keep}");

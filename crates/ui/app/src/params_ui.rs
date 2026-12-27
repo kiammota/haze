@@ -113,10 +113,10 @@ pub fn set_user_param(s: &mut State, key: usize, index: usize, v: f64) -> bool {
         .plugins
         .hosted
         .get(&key)
-        .filter(|h| h.name == crate::plugins::LEMON_SAMPLER)
+        .filter(|h| h.name == crate::plugins::HAZE_SAMPLER)
         .and_then(|_| s.session.params.lists.get(&key))
         .and_then(|list| {
-            let id = lemon_sampler::params::envelope_switch_id(list.params.get(index)?.id)?;
+            let id = haze_sampler::params::envelope_switch_id(list.params.get(index)?.id)?;
             list.params.iter().position(|p| p.id == id)
         });
     let switch = switch
@@ -336,7 +336,7 @@ impl App {
     }
 
     /// A channel's sample Reverse affects every clip sourced from it, not just the one whose editor changed.
-    /// Polls hosted Lemon Samplers on every UI tick so background precompute completions immediately
+    /// Polls hosted Haze Samplers on every UI tick so background precompute completions immediately
     /// repaint affected Playlist clips and the Audio Clip Picker even when the mouse is idle.
     pub(crate) fn sync_sampler_waveforms_tick(&mut self) {
         let changed = self.state.session.samples.sync_sampler_waveforms(

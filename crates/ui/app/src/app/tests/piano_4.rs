@@ -250,7 +250,7 @@ fn open_pattern_in_project_browser() {
 }
 
 /// The toolbar's pattern box: a short name sits at its right; a name too long for the box keeps its start, cut at
-/// the spin arrow (macOS test of #61: "Lemon Sampler" read "mon Sampler").
+/// the spin arrow (macOS test of #61: "Haze Sampler" read "mon Sampler").
 #[test]
 fn pattern_box_keeps_the_start_of_long_names() {
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -271,7 +271,7 @@ fn pattern_box_keeps_the_start_of_long_names() {
     let empty = left(&mut app, &mut c, "");
     assert_eq!(left(&mut app, &mut c, "P1"), empty, "a short name is right-aligned");
     // The first letter shows: names differing only there draw differently.
-    let (a, b) = (left(&mut app, &mut c, "Lemon Sampler and more"), left(&mut app, &mut c, "Wemon Sampler and more"));
+    let (a, b) = (left(&mut app, &mut c, "Haze Sampler and more"), left(&mut app, &mut c, "Wemon Sampler and more"));
     assert!(a != empty && a != b, "a long name shows its start");
 }
 

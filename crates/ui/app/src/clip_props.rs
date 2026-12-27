@@ -312,12 +312,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// The whole way through Lemon Sampler, as FILE ▸ Export audio plays it: a clip of a rising ramp reversed plays
+    /// The whole way through Haze Sampler, as FILE ▸ Export audio plays it: a clip of a rising ramp reversed plays
     /// falling, and pitched an octave up plays it twice as fast. With `reopen` the project is saved as a `.lemon` file
     /// and opened in a new app first, which exports it without any edit (the reversed copy is switched on as the
     /// project's samplers start).
     #[test]
-    fn reversed_and_pitched_clips_export_through_lemon_sampler() {
+    fn reversed_and_pitched_clips_export_through_haze_sampler() {
         use std::time::Duration;
         let fresh = || {
             let mut a = App::new(None);
@@ -334,7 +334,7 @@ mod tests {
             crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
             let row = a.state.session.project.channels.len() - 1;
             a.plugin_tick();
-            assert!(a.state.session.hosted_rows.contains(&row), "Lemon Sampler hosts the audio clip channel");
+            assert!(a.state.session.hosted_rows.contains(&row), "Haze Sampler hosts the audio clip channel");
             a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
             a.state.playlist.sel = vec![clips(&a.state.session).len() - 1];
             if rev {
@@ -384,7 +384,7 @@ mod tests {
         }
     }
 
-    /// Lemon Sampler keeps a reversed copy of the sample while the channel has a reversed clip: switched on when one
+    /// Haze Sampler keeps a reversed copy of the sample while the channel has a reversed clip: switched on when one
     /// is reversed, on again when the project is opened (with no edit, the song not played offline), and off when the
     /// last one plays forward again with the song stopped.
     #[test]
@@ -402,8 +402,8 @@ mod tests {
             let info = p
                 .param_infos(row)
                 .into_iter()
-                .find(|i| i.name == lemon_sampler::params::REVERSED_COPY)
-                .expect("Lemon Sampler");
+                .find(|i| i.name == haze_sampler::params::REVERSED_COPY)
+                .expect("Haze Sampler");
             p.param_value(row, info.id).expect("its value") > 0.5
         };
         let mut a = fresh();

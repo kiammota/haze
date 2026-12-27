@@ -390,7 +390,7 @@ impl App {
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
         if let Some(Action::InlinePlugin(row)) = action {
-            return self.inline_input(row, InlineInput::Down(lemon_sampler::editor::Btn::Middle, false));
+            return self.inline_input(row, InlineInput::Down(haze_sampler::editor::Btn::Middle, false));
         }
         if let Some(Action::Mix(h)) = action
             && crate::mixer::middle(self, h)
@@ -439,7 +439,7 @@ impl App {
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
         if let Some(Action::InlinePlugin(row)) = action {
-            return self.inline_input(row, InlineInput::Down(lemon_sampler::editor::Btn::Right, false));
+            return self.inline_input(row, InlineInput::Down(haze_sampler::editor::Btn::Right, false));
         }
         if self.state.menu_open.is_some() {
             self.state.menu_open = None;
@@ -789,7 +789,7 @@ impl App {
         }
         if let Some(Drag::InlinePlugin { row, .. }) = self.drag.clone() {
             self.drag = None;
-            self.inline_input(row, InlineInput::Up(lemon_sampler::editor::Btn::Left));
+            self.inline_input(row, InlineInput::Up(haze_sampler::editor::Btn::Left));
             return self.invalidate();
         }
         let had_overlay = self.state.piano.overlay.take().is_some();

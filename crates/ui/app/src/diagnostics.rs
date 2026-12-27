@@ -32,7 +32,7 @@ impl App {
         let (decodes, decode_bytes) = engine::sample::shared_decode_usage();
         let (waves, wave_bytes, tones, tone_bytes) = s.session.samples.cache_usage();
         let transport = &s.session.transport;
-        let streams = lemon_sampler::stream::residency_stats();
+        let streams = haze_sampler::stream::residency_stats();
         let out = [
             format!("Haze {}", crate::version::staged()),
             format!("System: {} {}, {cpus} logical processors", std::env::consts::OS, std::env::consts::ARCH),

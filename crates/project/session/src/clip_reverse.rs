@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Audio clips' own pitch, pan and reverse (Clip Properties, spec: ui/playlist-clip-properties.md). The Lemon Sampler
+//! Audio clips' own pitch, pan and reverse (Clip Properties, spec: ui/playlist-clip-properties.md). The Haze Sampler
 //! of a channel with a reversed clip keeps a reversed copy of its sample, so the clip's voice can play backwards
 //! (Haze's design; spec: ui/audio-clip-pitch-reverse.md "How it plays"). A `.lemon` file keeps the settings
 //! in its own event ([`flp::lemon::CLIP_PROPS`]): where FL's clip record keeps them is not measured.
@@ -85,7 +85,7 @@ pub fn rows_with_reversed(project: &Project) -> Vec<usize> {
         .collect()
 }
 
-/// Turns on "Keep a reversed copy" (a hidden parameter) in the Lemon Sampler of every channel with a reversed clip,
+/// Turns on "Keep a reversed copy" (a hidden parameter) in the Haze Sampler of every channel with a reversed clip,
 /// and off again in those without one while the song is stopped (a voice still playing the copy is not cut; the copy
 /// costs memory). A new instance starts without it.
 pub fn sync(ses: &crate::session::Session) {
@@ -93,7 +93,7 @@ pub fn sync(ses: &crate::session::Session) {
     let stopped = !ses.transport.playing();
     for (&row, h) in &ses.plugins.hosted {
         let sampler = ses.project.channels.get(row).is_some_and(|c| c.kind.is_sampler())
-            && h.name == crate::plugins::LEMON_SAMPLER;
+            && h.name == crate::plugins::HAZE_SAMPLER;
         let need = want.contains(&row);
         if !sampler || !(need || stopped) {
             continue;
@@ -102,11 +102,11 @@ pub fn sync(ses: &crate::session::Session) {
             .plugins
             .param_infos(row)
             .into_iter()
-            .find(|i| i.name == lemon_sampler::params::REVERSED_COPY)
+            .find(|i| i.name == haze_sampler::params::REVERSED_COPY)
             .and_then(|i| ses.plugins.param_value(row, i.id))
             .map(|v| v > 0.5);
         if on.is_some_and(|on| on != need) {
-            ses.plugins.set_param_named(row, lemon_sampler::params::REVERSED_COPY, if need { 1.0 } else { 0.0 });
+            ses.plugins.set_param_named(row, haze_sampler::params::REVERSED_COPY, if need { 1.0 } else { 0.0 });
         }
     }
 }

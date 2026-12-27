@@ -234,7 +234,7 @@ SOFTWARE
 -------------------------------------------------------------------------------
 
 NIH-plug by Robbert van der Helm (https://github.com/robbert-vdh/nih-plug), the
-plugin framework Haze's own plugins (Lemon Sampler, Lemon Trio, Lemon
+plugin framework Haze's own plugins (Haze Sampler, Lemon Trio, Lemon
 Parametric EQ) are built with. Its licence:
 
 ISC License

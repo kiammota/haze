@@ -3,8 +3,8 @@
 // This file is part of Haze.
 
 //! The voices: a note starts every pad on its key; a pad plays its layers whose velocity range holds the note's
-//! velocity (one of them, in turn, when the pad's layers take turns), each layer through Lemon Sampler's own voices
-//! (`lemon_sampler::dsp::Engine`: its resampler, its declicking, its velocity law) at the pad's and the layer's level,
+//! velocity (one of them, in turn, when the pad's layers take turns), each layer through Haze Sampler's own voices
+//! (`haze_sampler::dsp::Engine`: its resampler, its declicking, its velocity law) at the pad's and the layer's level,
 //! pan and tune. A pad of a cut group stops the pads that group cuts. Pads play their samples to the end (one shot).
 //! Muted pads are silent; while a pad is soloed only soloed pads play. The laws are the original's, measured from
 //! renders (spec fpc.md §2).
@@ -14,7 +14,7 @@
 use std::f64::consts::{PI, SQRT_2};
 use std::sync::Arc;
 
-use lemon_sampler::dsp::{Block, Engine as Voices};
+use haze_sampler::dsp::{Block, Engine as Voices};
 use engine::sample::Sample;
 
 use crate::state::{Pad, State, SW_MUTE, SW_SOLO, SW_TAKE_TURNS};

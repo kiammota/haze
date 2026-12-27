@@ -23,8 +23,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 model.workspace = true
 # The built-in EQ, linked (no exported entry points), for the parameter tests.
 haze-eq = { path = "../../../plugins/haze-eq", features = ["linked"] }
-# The built-in Lemon Sampler, linked, for the portamento test.
-lemon-sampler = { path = "../../../plugins/lemon-sampler", features = ["linked"] }
+# The built-in Haze Sampler, linked, for the portamento test.
+haze-sampler = { path = "../../../plugins/haze-sampler", features = ["linked"] }
 # The built-in Lemon Trio and Citrus, linked, for the note mods test.
 lemon-3x-osc = { path = "../../../plugins/lemon-3x-osc", features = ["linked"] }
 citrus = { path = "../../../plugins/citrus", features = ["linked"] }

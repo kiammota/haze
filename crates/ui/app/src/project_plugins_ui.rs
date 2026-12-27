@@ -114,7 +114,7 @@ mod tests {
     use model::{ChannelKind, PluginRef, SlotPlugin};
     use crate::plugins::Plugins;
     use crate::app::App;
-    use crate::plugins::{fx_key, HAZE_EQ, LEMON_SAMPLER};
+    use crate::plugins::{fx_key, HAZE_EQ, HAZE_SAMPLER};
 
     /// A stand-in native plugin: its state is a few bytes; `exact` false = it gives a loaded state back with one byte
     /// appended (a plugin whose state does not round-trip, spec plugins/fruity-abi.md "Saved state").
@@ -203,8 +203,8 @@ mod tests {
         a.state.session.path = None;
         a.state.session.plugins.available = crate::plugins::builtin();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), LEMON_SAMPLER);
-        a.state.session.plugins.create(row, a.state.session.plugins.index_of(LEMON_SAMPLER).unwrap()).unwrap();
+        let row = crate::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), HAZE_SAMPLER);
+        a.state.session.plugins.create(row, a.state.session.plugins.index_of(HAZE_SAMPLER).unwrap()).unwrap();
         a.state.session.hosted_rows.push(row);
         assert!(a.state.session.plugins.load_sample(row, "C:/samples/one.wav"));
         let mut fl = haze_eq::params::default_state();
@@ -231,7 +231,7 @@ mod tests {
         assert_eq!((ch.kind, ch.plugin.as_deref()), (ChannelKind::Plugin, Some(WRAPPER)));
         let r = wrapped_channel(ch).unwrap();
         // (A plugin file's extension gives the format: `.clap` / `.vst3`; the stand-in's file is this program.)
-        assert_eq!(r.name, LEMON_SAMPLER);
+        assert_eq!(r.name, HAZE_SAMPLER);
         assert_eq!(std::path::PathBuf::from(&r.path), std::env::current_exe().unwrap());
         assert_eq!(Some(r.state.clone()), a.state.session.plugins.state(row));
         let s = wrapped_slot(saved.mixer[3].slots[2].as_ref().unwrap()).unwrap();

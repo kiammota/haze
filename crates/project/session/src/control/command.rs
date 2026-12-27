@@ -85,7 +85,7 @@ pub enum Command {
     },
 
     // ----- Channels
-    /// A new channel at the bottom of the rack: a Lemon Sampler channel (with `sample` loaded, when given), or one
+    /// A new channel at the bottom of the rack: a Haze Sampler channel (with `sample` loaded, when given), or one
     /// played by generator `plugin` (a plugin's name as the plugin menu lists it). On mixer track `track` when given,
     /// else on the next free insert as the rack's Add button does. The result names its id.
     AddChannel {
@@ -146,7 +146,7 @@ pub enum Command {
         channel: u32,
         row: usize,
     },
-    /// The channel's instrument replaced by generator `plugin` (none: Lemon Sampler), as the rack's Replace does: the
+    /// The channel's instrument replaced by generator `plugin` (none: Haze Sampler), as the rack's Replace does: the
     /// channel keeps its row, notes, mixer track, levels and Misc settings, takes the plugin's name and a new instance
     /// from its defaults, and a new id (the result names it), so an undo brings the old instrument back by the old one.
     ReplaceInstrument {
@@ -2545,7 +2545,7 @@ impl Command {
             }
             Command::AddChannel { name, plugin, sample, track, state, .. } => {
                 let track = track.map(|t| track_number(&s.project, t)).transpose()?;
-                let sampler = plugin.as_deref().is_none_or(|p| p == crate::plugins::LEMON_SAMPLER);
+                let sampler = plugin.as_deref().is_none_or(|p| p == crate::plugins::HAZE_SAMPLER);
                 if !sampler && sample.is_some() {
                     return Err("a sample goes into a sampler channel (no plugin)".into());
                 }
@@ -2612,13 +2612,13 @@ impl Command {
             }
             Command::ReplaceInstrument { channel, plugin } => {
                 let row = channel_row(&s.project, channel)?;
-                let sampler = plugin.as_deref().is_none_or(|p| p == crate::plugins::LEMON_SAMPLER);
+                let sampler = plugin.as_deref().is_none_or(|p| p == crate::plugins::HAZE_SAMPLER);
                 crate::project_plugins::drop_row(s, row);
                 let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
                 ch.plugin_state = None;
                 // A new id at once, before the new instance is hosted and takes its channel's.
                 ch.id = Id::NONE;
-                let name = plugin.clone().unwrap_or_else(|| crate::plugins::LEMON_SAMPLER.to_string());
+                let name = plugin.clone().unwrap_or_else(|| crate::plugins::HAZE_SAMPLER.to_string());
                 let midi_out = name == crate::lemon_midi_out::LEMON_MIDI_OUT;
                 if midi_out {
                     // Hosted from its settings, on the master track; the channel keeps its name (Set up for MIDI
@@ -4040,7 +4040,7 @@ fn put(s: &mut crate::session::Session, t: Taken) {
         Taken::Channel(c) => {
             if let Ok(row) = channel_row(&s.project, c.id.0) {
                 let ch = &mut s.project.for_command(&COMMAND_WRITE).channels[row];
-                // A sampler's sample: its Lemon Sampler follows.
+                // A sampler's sample: its Haze Sampler follows.
                 if ch.sample_path != c.sample_path && c.kind.is_sampler() {
                     s.sample_loads.push((row, c.sample_path.clone().unwrap_or_default()));
                 }

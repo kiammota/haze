@@ -140,7 +140,7 @@ mod tests {
         let _ = std::fs::remove_file(p);
     }
 
-    /// The channel's Lemon Sampler gets the switch with the sample on the next tick, and follows undo.
+    /// The channel's Haze Sampler gets the switch with the sample on the next tick, and follows undo.
     #[test]
     fn the_hosted_sampler_sees_it() {
         let mut app = App::new(None);
@@ -148,7 +148,7 @@ mod tests {
         app.state.session.plugins.available = crate::plugins::builtin();
         let r = sampler_row(&app);
         app.plugin_tick();
-        assert!(app.state.session.hosted_rows.contains(&r), "Lemon Sampler hosts the row");
+        assert!(app.state.session.hosted_rows.contains(&r), "Haze Sampler hosts the row");
         let keep_disk = |app: &App| {
             let st = app.state.session.plugins.state(r).expect("state");
             let (_, json) = crate::plugins::state_json(&st);

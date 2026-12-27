@@ -509,7 +509,7 @@ mod tests {
             .plugins
             .available
             .iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER)
             .expect("built-in sampler plugin");
         app.state.session.plugins.create(0, sampler).unwrap();
         app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();

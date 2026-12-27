@@ -45,7 +45,7 @@ Format and behavior references include [File Formats](https://fileformats.org/au
 
 ## Audio measurements
 
-In an end-to-end validation, a Release build of Haze opened a test FLP containing a VocalSet f1 vocal clip and a Pitcher state. The `--render --builtin-only --rate 48000 --seconds 3` log identified Lemon Sampler on channel 0 and HazeTune in slot 1.0. The WAV was 3.13 seconds long with a linear peak of 0.026. This run verifies import and processing in the host. The precision measurements below use the isolated DSP.
+In an end-to-end validation, a Release build of Haze opened a test FLP containing a VocalSet f1 vocal clip and a Pitcher state. The `--render --builtin-only --rate 48000 --seconds 3` log identified Haze Sampler on channel 0 and HazeTune in slot 1.0. The WAV was 3.13 seconds long with a linear peak of 0.026. This run verifies import and processing in the host. The precision measurements below use the isolated DSP.
 
 - For harmonic tones detuned by 35–39 cents, the maximum detected F0 error was **0.09**, **0.69**, and **1.44 cents** at 44.1, 48, and 96 kHz, respectively. The output peak converged to the target note on a 1-cent measurement grid.
 - An impulse followed by noise measured **1,680 samples** of delay at 48 kHz, zero tonal analysis hops, and zero error against the delayed original.

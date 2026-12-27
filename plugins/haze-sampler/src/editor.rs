@@ -192,7 +192,7 @@ impl Model for Vals {
     }
 }
 
-/// Default values of a fresh Lemon Sampler (offscreen renders, tests).
+/// Default values of a fresh Haze Sampler (offscreen renders, tests).
 pub struct Defaults(pub Vals);
 
 impl Defaults {
@@ -687,7 +687,7 @@ impl Logic {
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, double: bool) -> Vec<Act> {
         if debug() {
-            eprintln!("[lemon-sampler] down {x},{y} {btn:?} -> {:?} ({} hits)", self.at(x, y), self.hits.len());
+            eprintln!("[haze-sampler] down {x},{y} {btn:?} -> {:?} ({} hits)", self.at(x, y), self.hits.len());
         }
         let Some(t) = self.at(x, y) else { return vec![] };
         if !view::works(&t) {
@@ -2002,7 +2002,7 @@ mod win32 {
 
     /// One class per DLL instance: the name carries this module's address so two Haze plugins never share it.
     fn class_name(kind: &str) -> Vec<u16> {
-        wide(&format!("LemonSampler{kind}{:x}", wndproc as *const () as usize))
+        wide(&format!("HazeSampler{kind}{:x}", wndproc as *const () as usize))
     }
 
     fn register(kind: &str, proc_: WNDPROC) -> Vec<u16> {
@@ -2049,7 +2049,7 @@ mod win32 {
                 logic: Logic::new(params.clone(), shared.clone(), Some(ctx)),
                 params,
                 shared,
-                palette: plugkit::palette(),
+                palette: (*theme::current()).clone(),
                 spectrum: SpectrumCache::default(),
                 tones: ToneCache::default(),
                 near: NearCache::default(),
@@ -2348,7 +2348,7 @@ mod win32 {
                         self.lock = Some(p);
                         let n = ShowCursor(0);
                         if super::debug() {
-                            eprintln!("[lemon-sampler] lock at {},{} (cursor count {n})", p.x, p.y);
+                            eprintln!("[haze-sampler] lock at {},{} (cursor count {n})", p.x, p.y);
                         }
                         if n >= 0 {
                             while ShowCursor(0) >= 0 {}
@@ -3111,7 +3111,7 @@ mod gui {
                 params,
                 shared,
                 logic,
-                palette: plugkit::palette(),
+                palette: (*theme::current()).clone(),
                 spectrum: SpectrumCache::default(),
                 tones: ToneCache::default(),
                 near: NearCache::default(),

@@ -118,8 +118,8 @@ fn start_prefetch(generation: Arc<AtomicU64>) -> Option<SyncSender<Request>> {
                 }
                 let now = Instant::now();
                 if checked.is_none_or(|at| now - at >= Duration::from_secs(2)) {
-                    if let Some(percent) = lemon_sampler::stream::memory_load_percent() {
-                        pressure = lemon_sampler::stream::under_memory_pressure(pressure, percent);
+                    if let Some(percent) = haze_sampler::stream::memory_load_percent() {
+                        pressure = haze_sampler::stream::under_memory_pressure(pressure, percent);
                     }
                     checked = Some(now);
                 }
@@ -128,7 +128,7 @@ fn start_prefetch(generation: Arc<AtomicU64>) -> Option<SyncSender<Request>> {
                 }
                 resolver.set_factory_dir(request.factory);
                 if let Some(file) = resolver.resolve(&request.path) {
-                    lemon_sampler::stream::prefetch_pcm(&file, request.source_ms, &mut scratch);
+                    haze_sampler::stream::prefetch_pcm(&file, request.source_ms, &mut scratch);
                 }
             }
         })

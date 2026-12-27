@@ -58,9 +58,11 @@ def module_path(bundle, name, system, arch, suffix):
 
 def plugin_plist(package, name, extension, version):
     numeric_version = bundle_version(version)
+    # Keep the macOS bundle identity stable across the sampler's package rename.
+    bundle_package = "lemon-sampler" if package == "haze-sampler" else package
     return {
         "CFBundleDevelopmentRegion": "English", "CFBundleExecutable": name,
-        "CFBundleIdentifier": f"org.lemonstudio.{package}.{extension}",
+        "CFBundleIdentifier": f"org.lemonstudio.{bundle_package}.{extension}",
         "CFBundleInfoDictionaryVersion": "6.0", "CFBundleName": name, "CFBundleDisplayName": name,
         "CFBundlePackageType": "BNDL", "CFBundleSignature": "????",
         "CFBundleShortVersionString": numeric_version, "CFBundleVersion": numeric_version, "NSHighResolutionCapable": True,

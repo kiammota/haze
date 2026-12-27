@@ -742,7 +742,7 @@ fn walk(
 /// is used (a second copy in the process would share the built-in one's editor window class).
 fn builtin_file(p: &Path) -> bool {
     let builtin = [
-        crate::plugins::LEMON_SAMPLER,
+        crate::plugins::HAZE_SAMPLER,
         crate::plugins::HAZE_EQ,
         crate::plugins::HAZEUM,
         crate::osc3::LEMON_TRIO,
@@ -1103,7 +1103,7 @@ pub fn categories(effects: bool) -> impl Iterator<Item = &'static str> {
 /// A plugin's category (§4): the first category in table order with a matching feature string.
 pub fn category(d: &Descriptor) -> &'static str {
     match d.name.as_str() {
-        n if n == crate::plugins::LEMON_SAMPLER
+        n if n == crate::plugins::HAZE_SAMPLER
             || n == crate::slicer::LEMON_SLICER
             || n == crate::drums::LEMON_DRUMS
             || n == crate::soundfont::LEMON_SOUNDFONT =>
@@ -1732,7 +1732,7 @@ mod tests {
         let plugin = fake("Lemon Sampler", Kind::Instrument);
         let uid = plugin.desc.uid();
         let rows = table(&[plugin], &[], &Cache::default(), &Prefs::default(), &HashSet::new());
-        let found = sort_filter(&rows, Col::Name, false, "Haze Sampler");
+        let found = sort_filter(&rows, Col::Name, false, "Lemon Sampler");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "Lemon Sampler");
         assert_eq!(found[0].uid, uid);
@@ -1779,7 +1779,7 @@ mod tests {
     /// Installed bundles of built-in plugins are not scanned: the built-in copy is used, but retired effects are not.
     #[test]
     fn installed_copies_of_built_in_plugins_are_skipped() {
-        for name in ["Lemon Sampler.clap", "HazEQ.vst3", "HazeComp.clap", "HazeVerb.vst3", "HazeWave.clap"] {
+        for name in ["Haze Sampler.clap", "Lemon Sampler.vst3", "HazEQ.vst3", "HazeComp.clap", "HazeVerb.vst3", "HazeWave.clap"] {
             assert!(builtin_file(Path::new(&format!("/Library/Audio/Plug-Ins/{name}"))), "{name}");
         }
         assert!(!builtin_file(Path::new("/Library/Audio/Plug-Ins/Lemon Chorus.vst3")));
@@ -1879,7 +1879,7 @@ mod tests {
         w("added/Vendor/Deep/Er/Fx.vst3");
         w("added/Bundle.vst3/Contents/x86_64-win/Bundle.vst3");
         w("added/Bundle.vst3/Contents/x86_64-win/Inner.clap");
-        w("added/Lemon Sampler.clap");
+        w("added/Haze Sampler.clap");
         w("added/Open Parametric EQ 2.vst3/Contents/x86_64-win/Open Parametric EQ 2.vst3");
         w("added/readme.txt");
         // A macOS CLAP bundle: a plugin on macOS, a plain folder elsewhere.

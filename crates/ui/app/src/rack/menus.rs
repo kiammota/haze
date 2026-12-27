@@ -139,7 +139,7 @@ pub fn add_one_items(s: &State) -> Vec<PItem> {
 /// Sampler's list names them (spec: audio/declick.md), greyed out while no channel is selected.
 pub fn declick_items(s: &State) -> Vec<PItem> {
     let none = s.rack.sel.is_empty();
-    lemon_sampler::params::DECLICK
+    haze_sampler::params::DECLICK
         .iter()
         .enumerate()
         .map(|(m, &label)| {
@@ -175,7 +175,7 @@ pub fn key_focus_items() -> Vec<PItem> {
 /// Switch all (`all`) / selected audio clip channels to ▸ (§17 "Switch", also TOOLS; spec: ui/channel-switches.md §1):
 /// the stretch methods named and stored as audio/time-stretch.md gives them, in two columns with headers, no marks.
 pub fn stretch_items(all: bool) -> Vec<PItem> {
-    use lemon_sampler::params::{STRETCH, STRETCH_FILE};
+    use haze_sampler::params::{STRETCH, STRETCH_FILE};
     let pick = |i: usize| it(STRETCH[i], RCmd::StretchClips(all, STRETCH_FILE[i]));
     let mut v = Vec::new();
     for (head, picks) in [("Realtime", 0..3), ("Elastique", 3..5), ("Special", 5..7)] {
@@ -199,7 +199,7 @@ pub(super) fn ask_stretch(app: &mut App, all: bool, method: i32, sel: &[usize]) 
     if rows.is_empty() {
         return;
     }
-    let name = lemon_sampler::params::STRETCH[lemon_sampler::params::stretch_index(method) as usize].to_lowercase();
+    let name = haze_sampler::params::STRETCH[haze_sampler::params::stretch_index(method) as usize].to_lowercase();
     let which = if all { "All" } else { "Selected" };
     let text = format!(
         "{which} audio clip channels will be set to {name} mode. Some channels may need manual time adjustment."
@@ -214,7 +214,7 @@ pub(super) fn ask_stretch(app: &mut App, all: bool, method: i32, sel: &[usize]) 
 }
 
 /// Rows `rows` take stretch method `method`, their TIME, PITCH and MUL kept: the channel's sound settings, which the
-/// engine plays and the project saves, and its Lemon Sampler (spec: ui/channel-switches.md §1).
+/// engine plays and the project saves, and its Haze Sampler (spec: ui/channel-switches.md §1).
 pub fn set_stretch(app: &mut App, rows: &[usize], method: i32) {
     let s = &mut app.state;
     if let Some(e) = set_rows(s, SETTINGS, rows, |s, r| set_channel!(s, r, stretch: method as u32)) {
@@ -223,7 +223,7 @@ pub fn set_stretch(app: &mut App, rows: &[usize], method: i32) {
 }
 
 /// Every selected channel (`rows`) takes declick mode `mode`: the channel's sound settings, which the engine plays, and
-/// a sampler channel's Lemon Sampler, which plays it in their place (spec: audio/declick.md, plugins/lemon-sampler.md §7).
+/// a sampler channel's Haze Sampler, which plays it in their place (spec: audio/declick.md, plugins/lemon-sampler.md §7).
 pub(super) fn set_declick(app: &mut App, rows: &[usize], mode: u8) -> Option<String> {
     set_rows(&mut app.state, SETTINGS, rows, |s, r| set_channel!(s, r, declick: mode))
 }

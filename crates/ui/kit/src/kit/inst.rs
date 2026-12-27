@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Instrument-window controls (channel / plugin windows: Lemon Sampler and later Lemon plugins): the FL-style dial with
+//! Instrument-window controls (channel / plugin windows: Haze Sampler and later Lemon plugins): the FL-style dial with
 //! a 360° value ring, the big brushed filter knob, round radios, outlined panels with a header tab, the A/B switch,
 //! the fine-tune slider and the dark list box. Measured looks: spec `plugins/lemon-sampler.md` §Look. The Lemon
 //! design draws every one of them its own way in the same place (spec `ui/lemon-design.md` §11.1). The controls the
@@ -238,21 +238,37 @@ pub fn list_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, st: State) {
     c.glyph(ac, &g);
 }
 
+/// A lit control using the host theme's accent.
+pub fn lit(c: &mut Canvas, t: &Palette, r: Rect, radius: f32, hover: bool) {
+    let top = t.accent.mix(t.text, if hover { 0.45 } else { 0.25 });
+    c.fill_rect_gradient(r, top, t.accent, radius);
+}
+
+/// A raised button whose active face follows the host theme.
+pub fn button(c: &mut Canvas, t: &Palette, r: Rect, st: State) -> Color {
+    if !st.on || st.disabled {
+        return lemon::plug_button(c, r, 6.0, st);
+    }
+    c.fill_rrect(r, 6.0, t.accent_dim);
+    lit(c, t, r.inset(1.0), 5.0, st.hover);
+    t.pill_text
+}
+
 /// Small push button with a text label ("Reset"), lit when `st.on`.
-pub fn text_button(c: &mut Canvas, r: Rect, s: &str, st: State) {
-    let ink = lemon::plug_button(c, r, 6.0, st);
+pub fn text_button(c: &mut Canvas, t: &Palette, r: Rect, s: &str, st: State) {
+    let ink = button(c, t, r, st);
     c.text_center(LABEL, r, ink, s);
 }
 
 /// Vertical A / B switch (reverb type): a rounded slot with a lit square on the chosen side, letters to the right.
-pub fn ab_switch(c: &mut Canvas, r: Rect, b: bool, st: State) {
+pub fn ab_switch(c: &mut Canvas, t: &Palette, r: Rect, b: bool, st: State) {
     let slot = Rect::new(r.x, r.y, 12.0, r.h);
     lemon::field(c, slot, State { pressed: false, ..st });
     let by = if b { slot.bottom() - 6.5 } else { slot.y + 6.5 };
-    lemon::lit(c, Rect::new(slot.x + 1.5, by - 4.5, 9.0, 9.0), 3.0, st.hover);
+    lit(c, t, Rect::new(slot.x + 1.5, by - 4.5, 9.0, 9.0), 3.0, st.hover);
     let f = Font::new(12).bold();
     let lh = c.line_height(f);
-    let (on, off) = (theme::design::lemon::TEXT, plug::FAINT);
+    let (on, off) = (t.text, t.text_faint);
     c.text(f, slot.right() + 4.0, (slot.y + 6.5 - lh / 2.0).round(), if b { off } else { on }, "A");
     c.text(f, slot.right() + 4.0, (slot.bottom() - 6.5 - lh / 2.0).round(), if b { on } else { off }, "B");
 }
@@ -306,11 +322,11 @@ mod tests {
                 big_dial(&mut c, 100.0, 40.0, 1.0, t.a(0x5ea733), st);
                 radio(&mut c, &t, 150.0, 20.0, true, st);
                 list_box(&mut c, &t, Rect::new(2.0, 60.0, 100.0, 20.0), "Fast LP", st);
-                ab_switch(&mut c, Rect::new(150.0, 40.0, 24.0, 26.0), true, st);
+                ab_switch(&mut c, &t, Rect::new(150.0, 40.0, 24.0, 26.0), true, st);
                 hslider(&mut c, &t, 10.0, 110.0, 100.0, 0.5, st);
                 panel(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0));
                 panel_tab(&mut c, &t, Rect::new(2.0, 2.0, 60.0, 40.0), 40.0, "Filter");
-                text_button(&mut c, Rect::new(2.0, 90.0, 40.0, 20.0), "Reset", st);
+                text_button(&mut c, &t, Rect::new(2.0, 90.0, 40.0, 20.0), "Reset", st);
                 graph_bg(&mut c, Rect::new(60.0, 60.0, 50.0, 30.0));
                 caption(&mut c, &t, 30.0, 40.0, "AMT", st.disabled);
                 label(&mut c, &t, 120.0, 100.0, "Tempo", st.disabled);

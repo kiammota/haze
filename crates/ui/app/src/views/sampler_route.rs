@@ -6,7 +6,7 @@ use crate::app::{Action, State, Ui};
 use crate::knobs::KnobId;
 use crate::plugin_window as pw;
 
-const STRIP: f32 = lemon_sampler::view::STRIP_ROWS as f32;
+const STRIP: f32 = haze_sampler::view::STRIP_ROWS as f32;
 
 /// The hosted sampler bitmap, controls and pointer input share this transform.
 /// The editor retains its native size when the window has extra space.
@@ -18,7 +18,7 @@ pub(crate) struct SamplerViewport {
 
 impl SamplerViewport {
     pub(crate) fn new(body: Rect) -> Option<Self> {
-        use lemon_sampler::view::{EDITOR_H, EDITOR_W};
+        use haze_sampler::view::{EDITOR_H, EDITOR_W};
         let scale = (body.w / EDITOR_W as f32).min(body.h / EDITOR_H as f32).clamp(0.0, 1.0);
         if !scale.is_finite() || scale <= 0.0 {
             return None;
@@ -31,7 +31,7 @@ impl SamplerViewport {
     /// Maps coordinates from the sampler's uncropped editor to the host window.
     #[allow(dead_code)]
     pub(crate) fn at(self, x: f32, y: f32, w: f32, h: f32) -> Rect {
-        use lemon_sampler::view::{CROP_X, CROP_Y};
+        use haze_sampler::view::{CROP_X, CROP_Y};
         Rect::new(
             self.rect.x + (x - CROP_X as f32) * self.scale,
             self.rect.y + (y - CROP_Y as f32) * self.scale,

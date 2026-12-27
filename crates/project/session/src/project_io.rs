@@ -36,7 +36,7 @@ fn project_size_exceeds_limit(size: u64) -> bool {
     size > MAX_PROJECT_FILE_BYTES
 }
 
-/// Sampler channels keep their sample and settings in Lemon Sampler: copied to the channel so the FLP stores them.
+/// Sampler channels keep their sample and settings in Haze Sampler: copied to the channel so the FLP stores them.
 pub fn store_samplers(ses: &mut Session) {
     crate::control::host::host_commands(ses);
     ses.plugins.sync_sampler_models(&ses.settings, &ses.project.channels);
@@ -51,7 +51,7 @@ fn store_samplers_in(
 ) {
     for &row in hosted_rows {
         if project.channels.get(row).is_some_and(|c| c.kind.is_sampler()) {
-            let lemon = plugins.descriptor(row).is_some_and(|d| d.name == crate::plugins::LEMON_SAMPLER);
+            let lemon = plugins.descriptor(row).is_some_and(|d| d.name == crate::plugins::HAZE_SAMPLER);
             if lemon && let Some(st) = plugins.state(row) {
                 crate::plugins::store_sampler(settings, &mut project.channels[row], &st);
             }

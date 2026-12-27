@@ -10,7 +10,7 @@ fn sampler_envelope_user_edits_undo_together_and_persist_manual_off() {
     app.state.session.settings.set_check(&crate::prefs::UNDO_KNOB_TWEAKS, true);
     let row = app.state.session.project.channels.iter().position(|c| c.kind.is_sampler()).unwrap();
     let index = |app: &App, id: &str| {
-        let hash = lemon_sampler::params::parameter_id(id);
+        let hash = haze_sampler::params::parameter_id(id);
         app.state.session.params.lists[&row].params.iter().position(|p| p.id == hash).unwrap()
     };
     let (attack, on) = (index(&app, "envvol_att"), index(&app, "envvol_on"));
@@ -60,9 +60,8 @@ fn sampler_header_shows_controls_with_and_without_audio() {
         app.state.session.plugins = crate::plugins::Plugins::builtins();
         app.sync_samplers(None);
         let state = app.state.session.plugins.hosted[&row].inline.as_ref().unwrap();
-        let (_, shared) =
-            state.downcast_ref::<(Arc<lemon_sampler::params::SamplerParams>, Arc<lemon_sampler::Shared>)>().unwrap();
-        let shared = Arc::clone(shared);
+        let sampler = state.downcast_ref::<haze_sampler::HostState>().unwrap();
+        let shared = Arc::clone(&sampler.shared);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while sample.is_some() && !shared.has_sample() && std::time::Instant::now() < deadline {
             app.plugin_tick();
@@ -284,7 +283,7 @@ fn linked_reverse_undo_updates_all_clip_instances_without_waiting_for_audio() {
         .plugins
         .param_infos(row)
         .into_iter()
-        .find(|p| p.name == lemon_sampler::params::FX_REVERSE)
+        .find(|p| p.name == haze_sampler::params::FX_REVERSE)
         .unwrap();
     let clips = &mut crate::playlist::arr_mut(&mut app.state.session).clips;
     clips.push(model::Clip::new(0, 960, 0, model::ClipSource::Channel(channel)));

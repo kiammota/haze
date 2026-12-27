@@ -1010,7 +1010,7 @@ mod tests {
         a.state.session.plugins = crate::plugins::Plugins::default();
         a.state.session.plugins.available = crate::plugins::builtin();
         let n = a.state.session.project.channels.len();
-        let sampler = a.state.session.plugins.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
+        let sampler = a.state.session.plugins.index_of(crate::plugins::HAZE_SAMPLER).unwrap();
         let trio = a.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).unwrap();
         crate::plugin_menu::add_generator(&mut a, sampler, None);
         crate::plugin_menu::add_generator(&mut a, trio, None);

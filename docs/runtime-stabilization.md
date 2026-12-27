@@ -11,7 +11,7 @@ manual or hardware validation.
 
 - Implementation: bounded PCM residency/prefetch and pressure hysteresis are in the session transport
   and sampler crates.
-- Automated evidence: run `cargo test -p lemon-sampler --lib` and the relevant session transport tests.
+- Automated evidence: run `cargo test -p haze-sampler --lib` and the relevant session transport tests.
 - Missing gates: eviction/prefetch pressure and bounded queues under live playback, with zero audio
   interruption; compare the Astes benchmark to an identical release build and settings.
 - Reproduction: use `python -m eng.scripts.profiling.resources`, real HZ/FLP projects, and the final release binary.

@@ -1,6 +1,6 @@
 [package]
-name = "lemon-sampler"
-description = "Lemon Sampler: Haze's sampler instrument as a VST3 / CLAP plugin"
+name = "haze-sampler"
+description = "Haze Sampler: Haze's sampler instrument as a VST3 / CLAP plugin"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -223,7 +223,7 @@ pub fn run(app: &mut App, c: PlugCmd) -> Option<String> {
 }
 
 /// A new channel for generator `index` (spec §1): at the bottom of the rack, or right below row `after`; selected and
-/// in view. Lemon Sampler makes an empty sampler channel (hosted on the next tick); any other generator a plugin
+/// in view. Haze Sampler makes an empty sampler channel (hosted on the next tick); any other generator a plugin
 /// channel hosting it. Its plugin window opens once it is hosted. One undo step, "Add channel" (`Command::AddChannel`):
 /// undone, the channel goes and its instance is kept; redone, it comes back with it (`control::host`).
 pub fn add_generator(app: &mut App, index: usize, after: Option<usize>) -> Option<String> {
@@ -265,12 +265,12 @@ pub fn add_generator(app: &mut App, index: usize, after: Option<usize>) -> Optio
         let view_h = crate::views::rack::panel(r).h;
         s.rack_scroll = (crate::views::rack::content_h(s) - view_h).max(0.0);
     }
-    sampler.then(|| "Added a sampler channel (Lemon Sampler)".into())
+    sampler.then(|| "Added a sampler channel (Haze Sampler)".into())
 }
 
-/// Whether generator `d` is the built-in Lemon Sampler (a channel of its own kind, no plugin).
+/// Whether generator `d` is the built-in Haze Sampler (a channel of its own kind, no plugin).
 pub fn is_sampler(d: &host::Descriptor) -> bool {
-    d.name == crate::plugins::LEMON_SAMPLER && crate::project_plugins::is_builtin(d)
+    d.name == crate::plugins::HAZE_SAMPLER && crate::project_plugins::is_builtin(d)
 }
 
 /// Channel `id` on row `row` just given generator `index`: the interface hosts it its own way, so its plugin window
@@ -297,7 +297,7 @@ pub fn replace_generator(app: &mut App, index: usize, row: usize) -> Option<Stri
     use crate::control::command::Command;
     let d = app.state.session.plugins.available.get(index)?.desc.clone();
     let s = &mut app.state;
-    let sampler = d.name == crate::plugins::LEMON_SAMPLER && crate::project_plugins::is_builtin(&d);
+    let sampler = d.name == crate::plugins::HAZE_SAMPLER && crate::project_plugins::is_builtin(&d);
     crate::mixer::track_ids(s);
     let channel = s.session.project.channels.get(row)?.id.0;
     let c = Command::ReplaceInstrument { channel, plugin: (!sampler).then(|| d.name.clone()) };

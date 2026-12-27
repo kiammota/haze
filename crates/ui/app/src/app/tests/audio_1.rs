@@ -79,15 +79,15 @@ fn retired_fl_effects_are_preserved_unhosted() {
 
 /// Writes the toolbar with a live-looking signal to OS_MONITOR_SHOT (a look-and-feel check, not an assertion).
 #[test]
-fn new_project_is_one_empty_lemon_sampler() {
+fn new_project_is_one_empty_haze_sampler() {
     let p = default_project(&crate::settings_file::store());
     assert_eq!(p.channels.len(), 1);
     let c = &p.channels[0];
     assert_eq!(
         (c.kind, c.name.as_deref(), c.sample_path.as_deref(), c.mixer_track),
-        (ChannelKind::Sampler, Some("Lemon Sampler"), None, 1)
+        (ChannelKind::Sampler, Some("Haze Sampler"), None, 1)
     );
-    // Its starting Lemon Sampler state names no sample and carries the channel's envelope records.
+    // Its starting Haze Sampler state names no sample and carries the channel's envelope records.
     let st = crate::plugins::sampler_state(&crate::settings_file::store(), c);
     let json = String::from_utf8_lossy(&st[8..]).to_string();
     assert!(json.contains("\"envvol_on\":{\"bool\":false}") && json.contains("\"sample-path\":\"\\\"\\\"\""), "{json}");

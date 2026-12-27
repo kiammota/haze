@@ -71,6 +71,10 @@ class PluginBundleTests(unittest.TestCase):
         configured = {plugin["package"]: plugin["stem"] for plugin in plugin_config()["plugins"]}
         self.assertEqual(configured, expected)
 
+    def test_sampler_bundle_keeps_its_previous_identity(self):
+        info = plugin_plist("haze-sampler", "Haze Sampler", "vst3", "1.0.0")
+        self.assertEqual(info["CFBundleIdentifier"], "org.lemonstudio.lemon-sampler.vst3")
+
     def test_native_layouts_and_install_reuse(self):
         cases = (("Linux", "x86_64"), ("Linux", "aarch64"), ("Windows", "AMD64"),
                  ("Windows", "ARM64"), ("Darwin", "arm64"))

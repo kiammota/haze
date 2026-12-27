@@ -26,7 +26,7 @@ fn channel_rack_window() {
     app.act(Action::ToggleWin(Win::ChannelRack));
     frame(&mut app, &mut a, None);
 
-    // Name button opens the channel's Lemon Sampler (a sampler row never shows the info window); the slot selects.
+    // Name button opens the channel's Haze Sampler (a sampler row never shows the info window); the slot selects.
     let hr = hit_rect(&app, &Action::ChannelSelect(2));
     click(&mut app, &mut a, hr);
     assert_eq!((app.state.session.pending_open, app.state.selected_channel), (Some(2), 2));
@@ -107,15 +107,15 @@ fn channel_rack_window() {
     frame(&mut app, &mut a, None);
 
     // Add channels until the rows overflow: a vertical scroll bar appears. "+" opens the plugin palette of generators
-    // (spec: ui/plugin-menu.md Â§1, Â§6); Lemon Sampler adds a sampler channel at the bottom.
+    // (spec: ui/plugin-menu.md Â§1, Â§6); Haze Sampler adds a sampler channel at the bottom.
     app.state.session.plugins = crate::plugins::Plugins::builtins();
     app.state.plugdb.rebuild(&app.state.session.plugins);
     let n = app.state.session.project.channels.len();
     for _ in 0..6 {
         let hr = hit_rect(&app, &Action::RackAdd);
         click(&mut app, &mut a, hr);
-        let pick = crate::plugin_palette::cmd_of(&app.state, crate::plugins::LEMON_SAMPLER);
-        crate::playlist::run(&mut app, pick.expect("the palette lists Lemon Sampler"));
+        let pick = crate::plugin_palette::cmd_of(&app.state, crate::plugins::HAZE_SAMPLER);
+        crate::playlist::run(&mut app, pick.expect("the palette lists Haze Sampler"));
         app.close_plugin_palette();
         frame(&mut app, &mut a, None);
     }
@@ -455,7 +455,7 @@ fn plugin_palette_adds_plugins_where_they_belong() {
 /// The menu bar dropdown's â–¸ entries (spec: ui/menus.md "Look"): a click opens the submenu, the app's popup, to the
 /// right of the row over the dropdown, which stays open; a click on the entry again closes it, one elsewhere closes
 /// both; a pick closes both. TOOLS > Change declicking for selected channels to â–¸ sets the mode of every selected
-/// channel, in the channel and its Lemon Sampler, for playback (spec: ui/channel-rack.md Â§17, audio/declick.md).
+/// channel, in the channel and its Haze Sampler, for playback (spec: ui/channel-rack.md Â§17, audio/declick.md).
 #[test]
 fn dropdown_submenu_changes_declicking_of_selected_channels() {
     use views::menus::{DECLICK_LABEL, PROJECT_MENU};
@@ -466,7 +466,7 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
     app.state.session.plugins.available = crate::plugins::builtin();
     app.sync_samplers(None);
     app.mark_saved();
-    assert!(app.state.session.hosted_rows.contains(&1), "Lemon Sampler plays the sampler channels");
+    assert!(app.state.session.hosted_rows.contains(&1), "Haze Sampler plays the sampler channels");
     app.state.rack.sel = [1, 3].into();
     let entry = views::menus::MENUS[PROJECT_MENU]
         .cols
@@ -504,7 +504,7 @@ fn dropdown_submenu_changes_declicking_of_selected_channels() {
     let modes: Vec<u8> = app.state.session.project.channels.iter().map(|ch| ch.sound.declick).collect();
     assert_eq!(modes, [0, 3, 0, 3, 0]);
     assert!(app.unsaved() && app.state.session.dirty, "a change to the project, played at once");
-    // Lemon Sampler plays the new mode (and a save keeps it): the change reaches it on the next UI tick.
+    // Haze Sampler plays the new mode (and a save keeps it): the change reaches it on the next UI tick.
     app.plugin_tick();
     let mut ch = app.state.session.project.channels[1].clone();
     ch.sound.declick = 0;

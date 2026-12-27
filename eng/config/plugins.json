@@ -1,9 +1,9 @@
 {
   "plugins": [
     {
-      "package": "lemon-sampler",
-      "stem": "lemon_sampler",
-      "name": "Lemon Sampler"
+      "package": "haze-sampler",
+      "stem": "haze_sampler",
+      "name": "Haze Sampler"
     },
     {
       "package": "haze-eq",
@@ -107,6 +107,7 @@
     "Tesla",
     "Lemon Parametric EQ 2",
     "Lemon 3x Osc",
+    "Lemon Sampler",
     "Open Sampler",
     "Open Parametric EQ 2",
     "Open 3x Osc"

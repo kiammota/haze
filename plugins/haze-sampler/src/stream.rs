@@ -327,7 +327,7 @@ fn aiff(f: &mut File, aifc: bool) -> Option<Layout> {
 }
 
 /// The length in frames and the rate of a file that can play from disk ([`Layout::of`]), from its headers: the frames
-/// and rate decoding it gives. Haze's engine keeps only these of a sample Lemon Sampler plays, not its decoded
+/// and rate decoding it gives. Haze's engine keeps only these of a sample Haze Sampler plays, not its decoded
 /// frames (`engine::SampleLibrary::length_reader`).
 pub fn length(path: &Path) -> Option<(usize, u32)> {
     Layout::of(path).map(|l| (l.frames, l.rate))
@@ -569,7 +569,7 @@ fn readers() -> &'static [Reader] {
                 let stats = Arc::new(ReaderStats::default());
                 let counters = stats.clone();
                 let thread = std::thread::Builder::new()
-                    .name(format!("lemon-sampler-disk-{n}"))
+                    .name(format!("haze-sampler-disk-{n}"))
                     .spawn(move || run_reader(requests, counters))
                     .ok()?
                     .thread()
@@ -1188,7 +1188,7 @@ mod tests {
     fn dir() -> PathBuf {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let d = std::env::temp_dir().join(format!(
-            "lemon-sampler-stream-{}-{}",
+            "haze-sampler-stream-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));

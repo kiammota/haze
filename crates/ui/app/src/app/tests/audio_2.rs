@@ -231,7 +231,7 @@ fn render_ahead_on_asio() {
     }
 }
 
-/// ADD â–¸ Lemon Sampler with "Open new plugin windows floating" on: the new channel's instance opens detached; channels added
+/// ADD â–¸ Haze Sampler with "Open new plugin windows floating" on: the new channel's instance opens detached; channels added
 /// before and the project's own keep docked (spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins
 /// and startup").
 #[test]
@@ -239,7 +239,7 @@ fn added_sampler_channels_take_the_detach_check() {
     let mut a = App::new(None);
     a.state.session.plugins = crate::plugins::Plugins::default();
     a.state.session.plugins.available = crate::plugins::builtin();
-    let sampler = a.state.session.plugins.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
+    let sampler = a.state.session.plugins.index_of(crate::plugins::HAZE_SAMPLER).unwrap();
     crate::plugin_menu::add_generator(&mut a, sampler, None);
     let off = a.state.session.pending_open.expect("its window opens once hosted");
     a.sync_samplers(None);
@@ -255,7 +255,7 @@ fn added_sampler_channels_take_the_detach_check() {
     assert!(!detached(0), "the project's channel");
 }
 
-/// Lemon Sampler's settings are saved with the project and come back when it is reopened (spec:
+/// Haze Sampler's settings are saved with the project and come back when it is reopened (spec:
 /// plugins/lemon-sampler.md Â§7): envelopes and LFOs, the channel filter, declick, the sampler flags, the start
 /// offset, the precomputed settings and the root note page. Untouched settings keep the channel's own values.
 #[test]
@@ -327,7 +327,7 @@ fn sampler_settings_save_and_reopen() {
     );
     assert_eq!(ch.sound.resonance, untouched.sound.resonance);
 
-    // Reopened: the file holds them, and the new Lemon Sampler starts with them.
+    // Reopened: the file holds them, and the new Haze Sampler starts with them.
     let saved = ch.clone();
     let mut b = App::new(None);
     b.state.session.plugins = crate::plugins::Plugins::default();
@@ -346,7 +346,7 @@ fn sampler_settings_save_and_reopen() {
         (m.root, m.fine, m.main_pitch, m.add_key, m.key_range),
         (n.root, n.fine, n.main_pitch, n.add_key, n.key_range)
     );
-    let st = b.state.session.plugins.state(row).expect("Lemon Sampler hosted again");
+    let st = b.state.session.plugins.state(row).expect("Haze Sampler hosted again");
     let v: serde_json::Value = serde_json::from_slice(&st[8..]).unwrap();
     for (id, want) in &edits {
         let got = &v["params"][*id];
@@ -378,14 +378,14 @@ fn sampler_reverse_tracks_edits_undo_redo_and_reopen() {
         .plugins
         .param_infos(row)
         .into_iter()
-        .find(|i| i.name == lemon_sampler::params::FX_REVERSE)
+        .find(|i| i.name == haze_sampler::params::FX_REVERSE)
         .expect("the sample Reverse parameter");
     let owner = app.state.session.project.channels[row].id.0;
     let reversed = |app: &App| app.state.session.project.channels[row].sound.fx.flags & model::SampleFx::REVERSE != 0;
     let set = |app: &mut App, on| {
         assert!(app.state.session.plugins.set_param_named(
             row,
-            lemon_sampler::params::FX_REVERSE,
+            haze_sampler::params::FX_REVERSE,
             if on { 1.0 } else { 0.0 }
         ));
         app.state.session.params.reread(row);
@@ -435,13 +435,13 @@ fn sampler_reverse_tracks_edits_undo_redo_and_reopen() {
     app.state.session.settings.set_check(&crate::prefs::UNDO_KNOB_TWEAKS, undo_knob_tweaks);
 }
 
-/// A Lemon Sampler state read back into the channel it started from changes nothing: every value the file holds,
+/// A Haze Sampler state read back into the channel it started from changes nothing: every value the file holds,
 /// even one a knob cannot show exactly, is kept while its knob is untouched.
 #[test]
 fn untouched_sampler_settings_store_as_they_were() {
     let mut pl = crate::plugins::Plugins::default();
     pl.available = crate::plugins::builtin();
-    let index = pl.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
+    let index = pl.index_of(crate::plugins::HAZE_SAMPLER).unwrap();
     let mut ch = test_project().channels.remove(0);
     let vol = &mut ch.envelopes[model::Envelope::VOLUME];
     (vol.enabled, vol.attack, vol.sustain, vol.lfo_amount, vol.lfo_shape, vol.flags) =
@@ -466,7 +466,7 @@ fn untouched_sampler_settings_store_as_they_were() {
     assert_eq!(back, ch);
 }
 
-/// Loop points are frames of the sample file and Lemon Sampler's loop knobs fractions of its last frame's index
+/// Loop points are frames of the sample file and Haze Sampler's loop knobs fractions of its last frame's index
 /// (2000 for this 2001-frame file; spec: plugins/lemon-sampler.md Â§7): FL's values for the sample's ends show the
 /// whole sample, stored points come back while the knobs are untouched, and a moved knob stores its frame.
 #[test]
@@ -476,7 +476,7 @@ fn sampler_loop_points_are_frames_of_the_file() {
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &[0.25; 4002]).unwrap();
     let mut pl = crate::plugins::Plugins::default();
     pl.available = crate::plugins::builtin();
-    let index = pl.index_of(crate::plugins::LEMON_SAMPLER).unwrap();
+    let index = pl.index_of(crate::plugins::HAZE_SAMPLER).unwrap();
     let mut ch = test_project().channels.remove(0);
     ch.sample_path = Some(wav.to_string_lossy().into_owned());
     let knobs = |pl: &crate::plugins::Plugins| {
@@ -535,7 +535,7 @@ fn opened_projects_load_their_samplers_first() {
     }
     assert!(!app.loading(), "loading ends");
     for &r in &rows {
-        assert!(app.state.session.hosted_rows.contains(&r), "row {r} has its Lemon Sampler");
+        assert!(app.state.session.hosted_rows.contains(&r), "row {r} has its Haze Sampler");
         assert_eq!(app.state.session.plugins.sampler_path(r).as_deref(), Some(wav.as_str()));
     }
     let _ = std::fs::remove_file(&wav);

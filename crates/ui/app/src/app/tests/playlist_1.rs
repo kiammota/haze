@@ -224,10 +224,10 @@ fn the_palettes_rows_go_to_a_new_arrangement() {
     crate::anim::set_clock(false);
 }
 
-/// Audio-clip channels (dropped audio, FL's audio clips) are hosted and opened by Lemon Sampler, never the info
+/// Audio-clip channels (dropped audio, FL's audio clips) are hosted and opened by Haze Sampler, never the info
 /// window (spec: plugins/lemon-sampler.md Â§7).
 #[test]
-fn audio_clip_channels_use_lemon_sampler() {
+fn audio_clip_channels_use_haze_sampler() {
     let mut app = App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();
@@ -238,11 +238,11 @@ fn audio_clip_channels_use_lemon_sampler() {
     let row = app.state.session.project.channels.len() - 1;
     assert_eq!(app.state.session.project.channels[row].kind, ChannelKind::AudioClip);
     app.plugin_tick();
-    assert!(app.state.session.hosted_rows.contains(&row), "Lemon Sampler hosts the audio clip channel");
+    assert!(app.state.session.hosted_rows.contains(&row), "Haze Sampler hosts the audio clip channel");
     assert_eq!(app.state.session.plugins.sampler_path(row).as_deref(), Some(path.as_str()));
     app.toggle_channel_window(row);
     assert!(!app.state.shown(Win::Plugin), "no information window");
-    assert_eq!(app.state.session.pending_open, Some(row), "Lemon Sampler's window opens");
+    assert_eq!(app.state.session.pending_open, Some(row), "Haze Sampler's window opens");
 }
 
 /// An M4A (AAC or ALAC) dropped on the playlist becomes an audio clip there, as a WAV does.
@@ -450,7 +450,7 @@ fn a_long_audio_clip_exports_once() {
 }
 
 /// One sample on one playlist track twice, the copy starting half way through the first, with Project â–¸ Automatic
-/// crossfades on, exported as FILE â–¸ Export audio does it (one audio clip channel, played by Lemon Sampler): the
+/// crossfades on, exported as FILE â–¸ Export audio does it (one audio clip channel, played by Haze Sampler): the
 /// level stays flat through the overlap and the second clip plays to its own end (spec: audio/audio-clips.md
 /// "Automatic crossfades").
 #[test]
@@ -465,7 +465,7 @@ fn overlapping_clips_of_one_sample_export_flat() {
     crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
     let row = a.state.session.project.channels.len() - 1;
     a.plugin_tick();
-    assert!(a.state.session.hosted_rows.contains(&row), "Lemon Sampler hosts the audio clip channel");
+    assert!(a.state.session.hosted_rows.contains(&row), "Haze Sampler hosts the audio clip channel");
     a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
     let first = *crate::edit::playlist::arr_mut(&mut a.state.session).clips.last().unwrap();
     let second = model::Clip { position: first.position + first.length / 2, ..first };

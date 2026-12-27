@@ -101,10 +101,10 @@ fn plugin_editors_follow_the_scale() {
         p
     };
     let mut host = native_host();
-    let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
+    let index = pl.index_of(HAZE_SAMPLER).expect("built-in Haze Sampler");
     pl.create_with(0, index, None).unwrap();
     let info = ChannelInfo {
-        name: LEMON_SAMPLER.into(),
+        name: HAZE_SAMPLER.into(),
         target: "Bus 1".into(),
         enabled: true,
         volume: 0.78,
@@ -154,7 +154,7 @@ fn plugin_window_shots() {
     let mut host = native_host();
     pl.create(0, 0).unwrap();
     let info = ChannelInfo {
-        name: "Lemon Sampler".into(),
+        name: "Haze Sampler".into(),
         target: "Bus 1".into(),
         enabled: true,
         volume: 0.78,
@@ -169,7 +169,7 @@ fn plugin_window_shots() {
     host.open_window(&mut pl, 0, info).unwrap();
     pump(&mut host, &mut pl, 400);
     let hwnd = host.editors[&0].window.as_ref().unwrap().hwnd();
-    assert!(host.editors[&0].link.is_some(), "Lemon Sampler should join the strip");
+    assert!(host.editors[&0].link.is_some(), "Haze Sampler should join the strip");
     capture(hwnd, &dir.join("win_sample.bmp"));
     click(hwnd, 68, 47); // second page tab
     pump(&mut host, &mut pl, 300);
@@ -450,7 +450,7 @@ fn plugin_editor_stress() {
     let mut host = native_host();
     pl.create(0, 0).unwrap();
     let info = ChannelInfo {
-        name: "Lemon Sampler".into(),
+        name: "Haze Sampler".into(),
         target: "Bus 1".into(),
         enabled: true,
         volume: 0.78,
@@ -563,7 +563,7 @@ fn plugin_knob_drag_holds_the_cursor() {
     let mut host = native_host();
     pl.create(0, 0).unwrap();
     let info = ChannelInfo {
-        name: "Lemon Sampler".into(),
+        name: "Haze Sampler".into(),
         target: "Bus 1".into(),
         enabled: true,
         volume: 0.78,
@@ -668,7 +668,7 @@ fn plugin_knob_edit_changes_the_sound() {
     let mut host = native_host();
     pl.create(0, 0).unwrap();
     let info = ChannelInfo {
-        name: "Lemon Sampler".into(),
+        name: "Haze Sampler".into(),
         target: "Bus 1".into(),
         enabled: true,
         volume: 0.78,
@@ -779,7 +779,7 @@ fn app_hears_plugin_knob_edits() {
     let mut host = native_host();
     pl.create(0, 0).unwrap();
     let info = ChannelInfo {
-        name: "Lemon Sampler".into(),
+        name: "Haze Sampler".into(),
         target: "Bus 1".into(),
         enabled: true,
         volume: 0.78,
@@ -811,7 +811,7 @@ fn app_hears_plugin_knob_edits() {
     pump(&mut host, &mut pl, 300);
     let mut project = app::projects::test_project();
     project.channels.clear();
-    let row = app::projects::add_plugin_channel(&mut project, "Lemon Sampler");
+    let row = app::projects::add_plugin_channel(&mut project, "Haze Sampler");
     assert_eq!(row, 0);
     let transport = app::transport::Transport::new(None);
     transport.update(&project);
@@ -1067,7 +1067,7 @@ fn fixture_mp3() -> String {
     p.canonicalize().unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string()
 }
 
-/// Main swing delays an off-beat step played by a hosted Lemon Sampler (spec: flp/events/project-info.md "Swing timing").
+/// Main swing delays an off-beat step played by a hosted Haze Sampler (spec: flp/events/project-info.md "Swing timing").
 #[test]
 fn swing_reaches_hosted_sampler() {
     let wav = std::env::temp_dir().join(format!("os-swing-click-{}.wav", std::process::id()));
@@ -1086,7 +1086,7 @@ fn swing_reaches_hosted_sampler() {
             p.set_rate(48000);
             p
         };
-        let index = pl.index_of(LEMON_SAMPLER).unwrap();
+        let index = pl.index_of(HAZE_SAMPLER).unwrap();
         let mut p = app::projects::test_project();
         p.channels.truncate(1);
         p.patterns = vec![model::Pattern {
@@ -1132,10 +1132,10 @@ fn swing_reaches_hosted_sampler() {
     assert!((shift - 2769).abs() < 20, "{shift}");
 }
 
-/// Lemon Sampler is compiled in: no `.clap` file is needed, and a sample loads into a running instance without
+/// Haze Sampler is compiled in: no `.clap` file is needed, and a sample loads into a running instance without
 /// touching its other settings.
 #[test]
-fn builtin_lemon_sampler_takes_a_sample() {
+fn builtin_haze_sampler_takes_a_sample() {
     let mut pl = {
         let mut p = Plugins::default();
         p.available = builtin();
@@ -1143,7 +1143,7 @@ fn builtin_lemon_sampler_takes_a_sample() {
         p.set_rate(48000);
         p
     };
-    let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
+    let index = pl.index_of(HAZE_SAMPLER).expect("built-in Haze Sampler");
     let mut ch = app::projects::test_project().channels.remove(0);
     ch.envelopes[1].enabled = true;
     ch.envelopes[1].attack = 65536 / 2;
@@ -1257,7 +1257,7 @@ fn lemon_trio_glides_on_a_mono_portamento_channel() {
     assert!(mid / before > 1.15 && mid / before < 1.85, "between the keys mid-glide: {before} -> {mid}");
 }
 
-/// Hosted instruments' voices (spec: audio/voices.md §2-§5): Lemon Sampler counts a voice until its sample ends (the
+/// Hosted instruments' voices (spec: audio/voices.md §2-§5): Haze Sampler counts a voice until its sample ends (the
 /// plugin reports the end), Lemon Trio until its release is over; a reset (Stop) ends every voice at once. The
 /// counts reach `Plugins::voices` through the instances' meters, without locking them.
 #[test]
@@ -1269,7 +1269,7 @@ fn hosted_instrument_voices_follow_the_plugins() {
         p.set_rate(48000);
         p
     };
-    let sampler = pl.index_of(LEMON_SAMPLER).unwrap();
+    let sampler = pl.index_of(HAZE_SAMPLER).unwrap();
     pl.create_with(0, sampler, None).unwrap();
     // A tenth of a second of sound.
     let wav = std::env::temp_dir().join(format!("app-voices-{}.wav", std::process::id()));
@@ -1316,10 +1316,10 @@ fn hosted_instrument_voices_follow_the_plugins() {
     let _ = std::fs::remove_file(&wav);
 }
 
-/// A channel's stretch settings reach its Lemon Sampler (spec: audio/time-stretch.md "Fields"), which plays them:
+/// A channel's stretch settings reach its Haze Sampler (spec: audio/time-stretch.md "Fields"), which plays them:
 /// in Stretch, twice as long with the pitch moved by PITCH alone.
 #[test]
-fn builtin_lemon_sampler_takes_the_stretch_settings() {
+fn builtin_haze_sampler_takes_the_stretch_settings() {
     let mut pl = {
         let mut p = Plugins::default();
         p.available = builtin();
@@ -1327,7 +1327,7 @@ fn builtin_lemon_sampler_takes_the_stretch_settings() {
         p.set_rate(48000);
         p
     };
-    let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
+    let index = pl.index_of(HAZE_SAMPLER).expect("built-in Haze Sampler");
     let wav = std::env::temp_dir().join(format!("app-sampler-stretch-{}.wav", std::process::id()));
     let tone: Vec<f32> = (0..48000)
         .flat_map(|i| {
@@ -1376,18 +1376,18 @@ fn builtin_lemon_sampler_takes_the_stretch_settings() {
     sound.set_stretch_time(4.0);
     assert!(pl.set_sampler_stretch(0, &sound));
     let p = params(&pl);
-    assert!((lemon_sampler::params::time_steps(f(&p["ts_time"]) as f32) - 16.0).abs() < 1e-3);
+    assert!((haze_sampler::params::time_steps(f(&p["ts_time"]) as f32) - 16.0).abs() < 1e-3);
     assert!((f(&p["ts_mul"]) - 0.5).abs() < 1e-6);
     assert_eq!(p["ts_mode"], serde_json::json!({"i32": 1}), "the method kept");
     let _ = std::fs::remove_file(&wav);
 }
 
-/// A channel's sample settings reach its Lemon Sampler (spec: audio/precomputed-effects.md "Settings",
+/// A channel's sample settings reach its Haze Sampler (spec: audio/precomputed-effects.md "Settings",
 /// audio/channel-filter.md, audio/declick.md): the knobs stand where the file's values put them, the file's own
 /// values travel whole, and the sample is played as they build it.
 #[test]
-fn builtin_lemon_sampler_takes_the_sample_settings() {
-    use lemon_sampler::params::fx_from_text;
+fn builtin_haze_sampler_takes_the_sample_settings() {
+    use haze_sampler::params::fx_from_text;
     use model::SampleFx;
     let mut pl = {
         let mut p = Plugins::default();
@@ -1396,7 +1396,7 @@ fn builtin_lemon_sampler_takes_the_sample_settings() {
         p.set_rate(48000);
         p
     };
-    let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
+    let index = pl.index_of(HAZE_SAMPLER).expect("built-in Haze Sampler");
     let saved = |pl: &Plugins, row| {
         let st = pl.state(row).unwrap();
         serde_json::from_slice::<serde_json::Value>(&st[8..]).unwrap()
@@ -1463,11 +1463,11 @@ fn builtin_lemon_sampler_takes_the_sample_settings() {
     let _ = std::fs::remove_file(&wav);
 }
 
-/// Lemon Sampler's root note page edits reach the channel as they happen (`misc_param`): the engine plays the main
+/// Haze Sampler's root note page edits reach the channel as they happen (`misc_param`): the engine plays the main
 /// pitch switch; the key zone's top key is FL's "no zone".
 #[test]
-fn lemon_sampler_root_page_edits_give_the_channel_settings() {
-    use lemon_sampler::params::KEY_MAX;
+fn haze_sampler_root_page_edits_give_the_channel_settings() {
+    use haze_sampler::params::KEY_MAX;
     let mut m = model::ChannelMisc::default();
     assert!(misc_param("Affected by the main pitch", 0.0, &mut m) && !m.main_pitch);
     assert!(misc_param("Add root note to key", 1.0, &mut m) && m.add_key);
@@ -1478,10 +1478,10 @@ fn lemon_sampler_root_page_edits_give_the_channel_settings() {
     assert!(!misc_param("Pitch shift", 0.5, &mut m));
 }
 
-/// A Lemon Sampler state that names no sample (an undone load into an empty channel, `history`) leaves it with
+/// A Haze Sampler state that names no sample (an undone load into an empty channel, `history`) leaves it with
 /// none: a note plays nothing.
 #[test]
-fn lemon_sampler_state_without_a_sample_plays_nothing() {
+fn haze_sampler_state_without_a_sample_plays_nothing() {
     let mut pl = {
         let mut p = Plugins::default();
         p.available = builtin();
@@ -1489,7 +1489,7 @@ fn lemon_sampler_state_without_a_sample_plays_nothing() {
         p.set_rate(48000);
         p
     };
-    let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
+    let index = pl.index_of(HAZE_SAMPLER).expect("built-in Haze Sampler");
     let wav = std::env::temp_dir().join(format!("app-sampler-cleared-{}.wav", std::process::id()));
     let tone: Vec<f32> = (0..9600).flat_map(|i| [((i as f32) * 0.0576).sin() * 0.5; 2]).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone).unwrap();
@@ -1515,10 +1515,10 @@ fn lemon_sampler_state_without_a_sample_plays_nothing() {
     let _ = std::fs::remove_file(&wav);
 }
 
-/// Lemon Sampler's time-stretch parameters read back into the channel's stretch settings (`stretch_param`, the
+/// Haze Sampler's time-stretch parameters read back into the channel's stretch settings (`stretch_param`, the
 /// inverse of `stretch_params`): what the app does with the editor's edits (spec: ui/playlist.md §9c).
 #[test]
-fn lemon_sampler_stretch_parameters_give_the_channel_settings() {
+fn haze_sampler_stretch_parameters_give_the_channel_settings() {
     let mut pl = {
         let mut p = Plugins::default();
         p.available = builtin();
@@ -1526,7 +1526,7 @@ fn lemon_sampler_stretch_parameters_give_the_channel_settings() {
         p.set_rate(48000);
         p
     };
-    let index = pl.index_of(LEMON_SAMPLER).expect("built-in Lemon Sampler");
+    let index = pl.index_of(HAZE_SAMPLER).expect("built-in Haze Sampler");
     let mut ch = app::projects::test_project().channels.remove(0);
     let read = |pl: &Plugins| {
         let p = pl.hosted[&0].plugin.lock().unwrap();
@@ -1593,10 +1593,10 @@ fn builtin_parametric_eq_takes_and_gives_the_file_state() {
     assert_eq!(new_slot(HAZE_EQ).name, EQ_FILE_NAME);
 }
 
-/// Playlist clips through Lemon Sampler (spec: plugins/lemon-sampler.md §7): a note can start partway into the sample
+/// Playlist clips through Haze Sampler (spec: plugins/lemon-sampler.md §7): a note can start partway into the sample
 /// (per-note modulation of the start offset) and a choke ends it at once.
 #[test]
-fn lemon_sampler_starts_late_and_chokes() {
+fn haze_sampler_starts_late_and_chokes() {
     let mut pl = {
         let mut p = Plugins::default();
         p.available = builtin();
@@ -1604,7 +1604,7 @@ fn lemon_sampler_starts_late_and_chokes() {
         p.set_rate(48000);
         p
     };
-    let index = pl.index_of(LEMON_SAMPLER).unwrap();
+    let index = pl.index_of(HAZE_SAMPLER).unwrap();
     pl.create_with(0, index, None).unwrap();
     // One second: silent first half, 0.5 in the second.
     let wav = std::env::temp_dir().join(format!("app-start-late-{}.wav", std::process::id()));
@@ -1635,7 +1635,7 @@ fn lemon_sampler_starts_late_and_chokes() {
     assert!(after[3..].iter().all(|&p| p < 1e-4), "choked: {after:?}");
 }
 
-/// A file dropped on an open Lemon Sampler window (what a browser drag released over it does) reaches its editor
+/// A file dropped on an open Haze Sampler window (what a browser drag released over it does) reaches its editor
 /// the way an Explorer drop does: `OS_CLAP` not needed (`cargo test -p app drop_on -- --ignored`).
 #[test]
 #[ignore]
@@ -1649,9 +1649,9 @@ fn drop_on_plugin_window_loads_the_sample() {
         p
     };
     let mut host = native_host();
-    pl.create(0, pl.index_of(LEMON_SAMPLER).unwrap()).unwrap();
+    pl.create(0, pl.index_of(HAZE_SAMPLER).unwrap()).unwrap();
     let info = ChannelInfo {
-        name: "Lemon Sampler".into(),
+        name: "Haze Sampler".into(),
         target: "Bus 1".into(),
         enabled: true,
         volume: 0.78,
@@ -1711,7 +1711,7 @@ fn bundled(file: &str) -> Option<PathBuf> {
 /// the same plugin in both formats gets format labels in the picker and each label finds its own entry.
 #[test]
 fn vst3_plugins_host_like_clap_ones() {
-    let (Some(clap), Some(vst3)) = (bundled("Lemon Sampler.clap"), bundled("Lemon Sampler.vst3")) else { return };
+    let (Some(clap), Some(vst3)) = (bundled("Haze Sampler.clap"), bundled("Haze Sampler.vst3")) else { return };
     let available = |p: &std::path::Path, load: fn(&std::path::Path) -> Result<Arc<dyn Library>, String>| {
         let lib = load(p).unwrap();
         Available { desc: lib.plugins()[0].clone(), lib }
@@ -1726,14 +1726,14 @@ fn vst3_plugins_host_like_clap_ones() {
         p.set_rate(48000);
         p
     };
-    assert_eq!(pl.index_of("Lemon Sampler"), Some(0), "a name finds the first");
+    assert_eq!(pl.index_of("Haze Sampler"), Some(0), "a name finds the first");
     pl.create(0, 1).unwrap();
     let d = pl.descriptor(0).unwrap();
     assert_eq!(d.format, host::Format::Vst3);
     assert!(d.uid().starts_with("vst3:") && d.uid().len() == 5 + 32);
     let wav = std::env::temp_dir().join(format!("app-vst3-{}.wav", std::process::id()));
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &[0.5; 9600]).unwrap();
-    // A VST3 instance takes a bare component state too (here Lemon Sampler's JSON with the sample).
+    // A VST3 instance takes a bare component state too (here Haze Sampler's JSON with the sample).
     let json = format!(
         "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
         json_text(&json_text(&wav.to_string_lossy()))
@@ -1755,7 +1755,7 @@ fn vst3_plugins_host_like_clap_ones() {
 /// flp/events/plugins.md §4).
 #[test]
 fn vst3_plugins_save_and_reopen() {
-    let (Some(smp), Some(eq)) = (bundled("Lemon Sampler.vst3"), bundled("HazEQ.vst3")) else { return };
+    let (Some(smp), Some(eq)) = (bundled("Haze Sampler.vst3"), bundled("HazEQ.vst3")) else { return };
     let load = |p: &std::path::Path| {
         let lib = vst3::Module::load(p).map(|l| l as Arc<dyn Library>).unwrap();
         Available { desc: lib.plugins()[0].clone(), lib }
@@ -1769,7 +1769,7 @@ fn vst3_plugins_save_and_reopen() {
     a.state.session.path = None;
     a.state.session.plugins.available = vec![load(&smp)];
     a.state.session.plugins.effects = vec![load(&eq)];
-    let row = app::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Lemon Sampler");
+    let row = app::projects::add_plugin_channel(a.state.session.project.project_mut_for_test(), "Haze Sampler");
     a.state.session.plugins.create(row, 0).unwrap();
     a.state.session.hosted_rows.push(row);
     let json = format!(
@@ -1818,7 +1818,7 @@ fn vst3_plugins_save_and_reopen() {
     let r = app::project_plugins::wrapped_channel(&saved.channels[row]).unwrap();
     assert_eq!(
         (r.format.as_str(), r.id.as_str(), r.name.as_str()),
-        ("vst3", a.state.session.plugins.available[0].desc.id.as_str(), "Lemon Sampler")
+        ("vst3", a.state.session.plugins.available[0].desc.id.as_str(), "Haze Sampler")
     );
     assert_eq!(r.state, ch_state);
     let s = app::project_plugins::wrapped_slot(saved.mixer[3].slots[2].as_ref().unwrap()).unwrap();
@@ -1849,7 +1849,7 @@ fn vst3_plugins_save_and_reopen() {
 fn vst3_window_shots() {
     let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
     let dir = std::path::PathBuf::from(dir);
-    for (file, effect) in [("Lemon Sampler.vst3", false), ("HazEQ.vst3", true)] {
+    for (file, effect) in [("Haze Sampler.vst3", false), ("HazEQ.vst3", true)] {
         let Some(path) = bundled(file) else { continue };
         let lib = vst3::Module::load(&path).unwrap();
         let a = Available { desc: lib.plugins()[0].clone(), lib };

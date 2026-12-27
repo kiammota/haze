@@ -472,7 +472,7 @@ impl EditorHost {
     }
 
     /// Drops file `path` on row `row`'s plugin window at screen point (x, y), as Explorer would: the window under the
-    /// point that accepts files gets `WM_DROPFILES`. Lemon Sampler rows without one (the strip, the frame) load the sample
+    /// point that accepts files gets `WM_DROPFILES`. Haze Sampler rows without one (the strip, the frame) load the sample
     /// through their state. Returns whether the plugin got the file.
     #[cfg(windows)]
     pub fn drop_file(&mut self, pl: &mut Plugins, row: usize, x: i32, y: i32, path: &str, sampler: bool) -> bool {
@@ -499,7 +499,7 @@ impl EditorHost {
     }
 
     /// Drops file `path` on row `row`'s plugin window: macOS plugins take files only from a drag session of their own,
-    /// so only Lemon Sampler rows load it (through their state). Returns whether the plugin got the file.
+    /// so only Haze Sampler rows load it (through their state). Returns whether the plugin got the file.
     #[cfg(target_os = "macos")]
     pub fn drop_file(&mut self, pl: &mut Plugins, row: usize, _x: i32, _y: i32, path: &str, sampler: bool) -> bool {
         self.sync(pl);
@@ -524,8 +524,6 @@ impl EditorHost {
     /// Open a linked plugin in the workspace without a native child window.
     #[cfg(plugin_windows)]
     pub(crate) fn open_inline(&mut self, pl: &Plugins, row: usize) -> Result<(), String> {
-        use std::sync::Arc;
-        type SamplerState = (Arc<lemon_sampler::params::SamplerParams>, Arc<lemon_sampler::Shared>);
         if let Some(editor) = self.inline(row) {
             let editor = editor.borrow();
             let mut window = editor.window().get();
@@ -536,8 +534,8 @@ impl EditorHost {
         let offset = (self.editors.values().filter(|e| e.open()).count() % 8) as f32 * 20.0;
         let hosted = pl.hosted.get(&row).ok_or("not a plugin channel")?;
         let state = hosted.inline.as_ref().ok_or("This plugin does not provide an internal editor")?;
-        let editor = if let Some((params, shared)) = state.downcast_ref::<SamplerState>() {
-            crate::app::InlineEditor::sampler_editor(params.clone(), shared.clone(), offset)
+        let editor = if let Some(sampler) = state.downcast_ref::<haze_sampler::HostState>() {
+            crate::app::InlineEditor::sampler_editor(sampler.params.clone(), sampler.shared.clone(), offset)
         } else if let Some(factory) = state.downcast_ref::<session::plugins::inline_editor::EditorFactory>() {
             crate::app::InlineEditor::plugin_editor(factory, hosted, offset)
         } else {

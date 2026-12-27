@@ -29,7 +29,7 @@ pub const PLUGINS_URL: &str = "https://github.com/kiammota/LemonStudioFork/tree/
 
 /// Repository folder for each built-in plugin.
 const PLUGIN_PAGES: [(&str, &str); 19] = [
-    ("Lemon Sampler", "lemon-sampler"),
+    ("Haze Sampler", "haze-sampler"),
     ("Lemon Trio", "lemon-3x-osc"),
     ("Citrus", "citrus"),
     ("Smith", "smith"),

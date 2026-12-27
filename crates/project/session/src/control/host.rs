@@ -270,7 +270,7 @@ pub fn host_commands(ses: &mut crate::session::Session) {
     }
 }
 
-/// Samples loaded into channels (`Session::sample_loads`) reach their hosted Lemon Sampler, with the root note and
+/// Samples loaded into channels (`Session::sample_loads`) reach their hosted Haze Sampler, with the root note and
 /// stretch settings the load may have read from the file (`rack::read_tags`).
 pub fn sample_loads(ses: &mut crate::session::Session) {
     for (row, path) in std::mem::take(&mut ses.sample_loads) {
@@ -281,7 +281,7 @@ pub fn sample_loads(ses: &mut crate::session::Session) {
         // A row hosted this tick already started from its channel's sample.
         let new = ses.plugins.sampler_path(row).as_deref() != Some(path.as_str());
         if !ses.plugins.set_sampler(row, new.then_some(path.as_str()), &set) {
-            ses.touched.views.push(crate::session::View::Message(format!("Lemon Sampler did not take {path}")));
+            ses.touched.views.push(crate::session::View::Message(format!("Haze Sampler did not take {path}")));
             ses.touched.repaint = true;
         }
     }

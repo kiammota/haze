@@ -557,7 +557,7 @@ impl App {
             | Action::RackGraphTab(_)
             | Action::RackFill(_) => {}
             Action::InlinePlugin(row) => {
-                self.inline_input(row, InlineInput::Down(lemon_sampler::editor::Btn::Left, false))
+                self.inline_input(row, InlineInput::Down(haze_sampler::editor::Btn::Left, false))
             }
             Action::WinDrag(win) => {
                 // Double-click on the title bar toggles maximized / floating (like the max button).

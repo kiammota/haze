@@ -318,7 +318,7 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
 - Audio clips play at the sample's own level
 - Audio clip fades follow the measured fade curve. Automatic crossfades (Project settings) fade overlapping
   audio clips on a track into each other and follow moves, the tempo and undo; the playlist draws each one
-  as an X with a handle that bends both fades. Lemon Sampler gives each clip its own fades, so two clips of
+  as an X with a handle that bends both fades. Haze Sampler gives each clip its own fades, so two clips of
   one sample crossfade flat; another instrument on an audio clip channel shares one gain between overlapping
   clips, so their crossfade dips
 - MP3 samples are placed as the original encoder output (the info frame plays as silence)
@@ -471,7 +471,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 
 ## 🚧 Built-in instruments and effects
 
-- Lemon Sampler, Lemon Trio (a three-oscillator synth) and Lemon Parametric EQ, also available as VST3
+- Haze Sampler, Lemon Trio (a three-oscillator synth) and Lemon Parametric EQ, also available as VST3
   and CLAP bundles for other hosts
 - Citrus, a six-operator synthesizer (a recreation of Sytrus) with its editor: it plays every Sytrus channel of a
   project and Sytrus patches, keeping their state byte for byte; also a VST3 and CLAP plugin
@@ -526,7 +526,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - Drum sampler: a project's FPC channels open as Lemon Drum Sampler (VST3 and CLAP, Pith editor with the 4×4 pad
   grid, banks A and B, the chosen pad's and layer's key, cut groups, volume, pan and tune) with their pads and
   samples, and save back unchanged. It is in the generator list too. Pads play their layers by velocity through
-  Lemon Sampler's voices with the original's level, pan and tune laws, cut groups, mute, solo and layers taking
+  Haze Sampler's voices with the original's level, pan and tune laws, cut groups, mute, solo and layers taking
   turns, measured from FL Studio 2026's renders; a sample is loaded with LOAD or dropped on a pad. The pads'
   envelopes and the multi-output offsets are kept but not played, and the original's FPC presets aren't listed
 - SoundFont player: a project's Fruity Soundfont Player channels (FL 12's and FL 2026's) open as Lemon SoundFont
@@ -647,7 +647,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 ## ✅ MIDI files
 
 - FILE ▸ Import ▸ MIDI file... (or a .mid dropped on the window): the Import MIDI data form picks the tracks, the
-  MIDI channels, the instrument (Lemon Trio, Citrus, Lemon Sampler or Lemon SoundFont Player) and the options; a new
+  MIDI channels, the instrument (Lemon Trio, Citrus, Haze Sampler or Lemon SoundFont Player) and the options; a new
   project, or the file added to this one as one undo step. A channel per track (or per MIDI channel) with its notes,
   volume, pan and pitch bends, the tempo changes, time signatures and markers, in a channel group named after the file
 - With Lemon SoundFont Player, Accept asks for a SoundFont and every new channel plays it, at its track's General MIDI

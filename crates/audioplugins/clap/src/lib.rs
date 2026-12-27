@@ -1593,7 +1593,7 @@ impl Plugin {
     }
 
     /// Sends each audio clip voice's end (`Instrument::voice_start`) as per-note modulation of the parameter named
-    /// `name` (UI thread): Lemon Sampler's own link, whose parameter is hidden and so carries no per-note flag
+    /// `name` (UI thread): Haze Sampler's own link, whose parameter is hidden and so carries no per-note flag
     /// (nih-plug gives a hidden parameter none); the instance then ends the voice there itself
     /// (`Instrument::voice_ends`; spec: audio/audio-clips.md "What a clip plays"). False if the plugin has no parameter
     /// of that name.
@@ -1603,7 +1603,7 @@ impl Plugin {
     }
 
     /// Sends a reversed audio clip voice's switch (`NoteLevels::reverse`) as per-note modulation (to 1) of the
-    /// parameter named `name` (UI thread): Lemon Sampler's hidden "Clip reverse", found as `use_end_param` finds its
+    /// parameter named `name` (UI thread): Haze Sampler's hidden "Clip reverse", found as `use_end_param` finds its
     /// "Clip end" (spec: ui/audio-clip-pitch-reverse.md). False if the plugin has no parameter of that name.
     pub fn use_reverse_param(&mut self, name: &str) -> bool {
         self.rev_param = self.param_named(name);
@@ -1663,7 +1663,7 @@ impl Plugin {
     }
 
     /// Sends the gains the engine gives audio clip voices (`Instrument::voice_gain`; UI thread) as CLAP volume note
-    /// expressions with the voice's note id: for Lemon Sampler, which takes the first at once and glides to each later
+    /// expressions with the voice's note id: for Haze Sampler, which takes the first at once and glides to each later
     /// one over `engine::instrument::VOICE_GAIN_FRAMES` frames (a Haze choice: CLAP says nothing of how a
     /// plugin moves to a new volume). Without it the engine puts the clips' fades on the instance's whole output.
     pub fn use_voice_gains(&mut self) -> bool {
@@ -1678,7 +1678,7 @@ impl Plugin {
     }
 
     /// Sends the channel's volume and pan (`Instrument::channel_levels`) as the SysEx message of
-    /// `hostlink::levels`, at the start of the block they apply from, when they change: for Lemon Sampler, which
+    /// `hostlink::levels`, at the start of the block they apply from, when they change: for Haze Sampler, which
     /// works them into its voices' final levels (spec: plugins/host-link.md "Channel levels"). The engine then leaves
     /// the instance's output as it is.
     pub fn use_channel_levels(&mut self) -> bool {
@@ -2071,7 +2071,7 @@ impl Plugin {
             } else if e.time < n && e.kind == Kind::Gain {
                 // A named voice's gain (`use_voice_gains`): CLAP volume expression with its note id; a voice that has
                 // ended is not sent one. Do not cap at 4.0: audio clips include `audio_clip_level()` (~2.57x) plus up
-                // to +36 dB clip gain (~63.1x), and Lemon Sampler applies linear gains directly without an upper bound.
+                // to +36 dB clip gain (~63.1x), and Haze Sampler applies linear gains directly without an upper bound.
                 let Some(&(_, id, key, channel)) = self.named.iter().find(|v| Some(v.0) == e.voice) else { continue };
                 let gain = f64::from(e.velocity);
                 self.exprs.push(clap_event_note_expression {
@@ -3199,10 +3199,10 @@ mod tests {
         assert!(p.in_bufs.is_empty());
     }
 
-    /// Loads the bundled Lemon Sampler (built by `cargo run -p bundle-plugins`) when it is there.
-    fn lemon_sampler() -> Option<Arc<Library>> {
+    /// Loads the bundled Haze Sampler (built by `cargo run -p bundle-plugins`) when it is there.
+    fn haze_sampler() -> Option<Arc<Library>> {
         if let Some(dir) = std::env::var_os("HAZE_TEST_BUNDLE_DIR") {
-            let path = PathBuf::from(dir).join("Lemon Sampler.clap");
+            let path = PathBuf::from(dir).join("Haze Sampler.clap");
             assert!(
                 module_file(&path).metadata().is_ok_and(|m| m.is_file() && m.len() > 0),
                 "required CLAP module missing in {}",
@@ -3219,12 +3219,12 @@ mod tests {
         let exe = std::env::current_exe().ok();
         let ancestors = exe.as_deref().into_iter().flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf);
         for t in configured.into_iter().chain(ancestors).chain(["target-dev", "target"].map(|t| root.join(t))) {
-            let p = t.join("bundled").join("Lemon Sampler.clap");
+            let p = t.join("bundled").join("Haze Sampler.clap");
             if module_file(&p).metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
                 return Some(Library::load(&p).expect("load"));
             }
         }
-        eprintln!("HAZE_TEST_SKIP kind=fixture reason=Lemon_Sampler_clap_not_built");
+        eprintln!("HAZE_TEST_SKIP kind=fixture reason=Haze_Sampler_clap_not_built");
         None
     }
 
@@ -3664,7 +3664,7 @@ mod tests {
     /// reaching the plugin's state.
     #[test]
     fn parameters_through_the_hosting_layer() {
-        let Some(lib) = lemon_sampler() else { return };
+        let Some(lib) = haze_sampler() else { return };
         let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
         let mut p = shared.lock().unwrap();
         assert!(p.param_count() > 20);
@@ -3683,10 +3683,10 @@ mod tests {
     }
 
     #[test]
-    fn hosts_lemon_sampler() {
-        let Some(lib) = lemon_sampler() else { return };
+    fn hosts_haze_sampler() {
+        let Some(lib) = haze_sampler() else { return };
         let d = &lib.plugins[0];
-        assert_eq!(d.name, "Lemon Sampler");
+        assert_eq!(d.name, "Haze Sampler");
         assert!(d.is_instrument());
         let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &d.id).unwrap();
         let mut p = shared.lock().unwrap();
@@ -3749,8 +3749,8 @@ mod tests {
 
     /// The whole path Haze uses: a pattern on a plugin channel, played by the engine through the hosted .clap.
     #[test]
-    fn engine_plays_a_pattern_through_lemon_sampler() {
-        let Some(lib) = lemon_sampler() else { return };
+    fn engine_plays_a_pattern_through_haze_sampler() {
+        let Some(lib) = haze_sampler() else { return };
         let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
         let wav = std::env::temp_dir().join(format!("clap-engine-{}.wav", std::process::id()));
         let tone: Vec<f32> = (0..9600)
@@ -3777,7 +3777,7 @@ mod tests {
             index: 0,
             kind: model::ChannelKind::Plugin,
             name: None,
-            plugin: Some("Lemon Sampler".into()),
+            plugin: Some("Haze Sampler".into()),
             plugin_state: None,
             color: None,
             enabled: true,
@@ -3807,13 +3807,13 @@ mod tests {
         let mut out = vec![0.0f32; 1024];
         e.process(&mut out);
         let peak = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        assert!(peak > 0.05, "engine output through Lemon Sampler (peak {peak})");
+        assert!(peak > 0.05, "engine output through Haze Sampler (peak {peak})");
     }
 
-    /// An MP3 sample (engine's fixture: click of 0.9 at 0.1 s) loads and plays through Lemon Sampler at 48 kHz.
+    /// An MP3 sample (engine's fixture: click of 0.9 at 0.1 s) loads and plays through Haze Sampler at 48 kHz.
     #[test]
-    fn lemon_sampler_plays_an_mp3() {
-        let Some(lib) = lemon_sampler() else { return };
+    fn haze_sampler_plays_an_mp3() {
+        let Some(lib) = haze_sampler() else { return };
         let shared = host::Library::create(lib.clone() as Arc<dyn host::Library>, &lib.plugins[0].id).unwrap();
         let mp3 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../audio/engine/tests/data/click_sine.mp3");
         let mp3 = mp3.canonicalize().unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string();
@@ -3832,7 +3832,7 @@ mod tests {
             index: 0,
             kind: model::ChannelKind::Plugin,
             name: None,
-            plugin: Some("Lemon Sampler".into()),
+            plugin: Some("Haze Sampler".into()),
             plugin_state: None,
             color: None,
             enabled: true,
@@ -3879,8 +3879,8 @@ mod tests {
     /// sounding past the engine's 5 s idle tail until the sample ends.
     #[test]
     fn long_live_note_is_in_tune_and_not_cut_off() {
-        let entry = &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Sampler.clap")) }.expect("linked Lemon Sampler");
+        let entry = &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }.expect("linked Haze Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // 30 s of a 441 Hz sine at 44.1 kHz.
         let wav = std::env::temp_dir().join(format!("clap-long-{}.wav", std::process::id()));
@@ -3905,7 +3905,7 @@ mod tests {
             index: 0,
             kind: model::ChannelKind::Plugin,
             name: None,
-            plugin: Some("Lemon Sampler".into()),
+            plugin: Some("Haze Sampler".into()),
             plugin_state: None,
             color: None,
             enabled: true,
@@ -3960,8 +3960,8 @@ mod tests {
     /// One note_on through the engine (as the typing keyboard plays it) must fire the sample exactly once.
     #[test]
     fn one_note_on_fires_the_sample_once() {
-        let entry = &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Sampler.clap")) }.expect("linked Lemon Sampler");
+        let entry = &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }.expect("linked Haze Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // A single-unit impulse then silence: every voice start is one spike.
         let wav = std::env::temp_dir().join(format!("clap-impulse-{}.wav", std::process::id()));
@@ -3983,7 +3983,7 @@ mod tests {
             index: 0,
             kind: model::ChannelKind::Plugin,
             name: None,
-            plugin: Some("Lemon Sampler".into()),
+            plugin: Some("Haze Sampler".into()),
             plugin_state: None,
             color: None,
             enabled: true,
@@ -4032,10 +4032,10 @@ mod tests {
     }
 
     /// JSON string literal holding `s` as a JSON string (nih-plug stores persisted fields as serialised JSON).
-    /// Every sound control of Lemon Sampler must change what a note sounds like (state-set parameters, rendered here).
+    /// Every sound control of Haze Sampler must change what a note sounds like (state-set parameters, rendered here).
     #[test]
-    fn lemon_sampler_parameters_change_the_sound() {
-        let Some(lib) = lemon_sampler() else { return };
+    fn haze_sampler_parameters_change_the_sound() {
+        let Some(lib) = haze_sampler() else { return };
         // A 2 s decaying saw-ish tone at 44.1 kHz, stereo with different channels.
         let wav = std::env::temp_dir().join(format!("clap-params-{}.wav", std::process::id()));
         let n = 44100 * 2;
@@ -4142,12 +4142,12 @@ mod tests {
     }
 
     /// Mono + portamento on the channel (the Misc tab): a second, overlapping note does not start a new attack; the
-    /// sounding note glides to the new key through CLAP tuning expressions, which Lemon Sampler follows.
+    /// sounding note glides to the new key through CLAP tuning expressions, which Haze Sampler follows.
     // spec: audio/channel-voices.md
     #[test]
-    fn mono_portamento_glides_through_lemon_sampler() {
-        let entry = &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Sampler.clap")) }.expect("linked Lemon Sampler");
+    fn mono_portamento_glides_through_haze_sampler() {
+        let entry = &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }.expect("linked Haze Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // 4 s of a 441 Hz sine at 48 kHz.
         let wav = std::env::temp_dir().join(format!("clap-porta-{}.wav", std::process::id()));
@@ -4173,7 +4173,7 @@ mod tests {
             index: 0,
             kind: model::ChannelKind::Plugin,
             name: None,
-            plugin: Some("Lemon Sampler".into()),
+            plugin: Some("Haze Sampler".into()),
             plugin_state: None,
             color: None,
             enabled: true,
@@ -4232,11 +4232,11 @@ mod tests {
         wav
     }
 
-    /// The built-in Lemon Sampler playing `wav` (the state Haze gives a sampler channel: its sample), activated
+    /// The built-in Haze Sampler playing `wav` (the state Haze gives a sampler channel: its sample), activated
     /// at 48 kHz.
     fn sampler_of(wav: &Path) -> Plugin {
-        let entry = &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
-        let lib = unsafe { Library::from_entry(entry, Path::new("Lemon Sampler.clap")) }.expect("linked Lemon Sampler");
+        let entry = &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("Haze Sampler.clap")) }.expect("linked Haze Sampler");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         let state = format!(
             "{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}",
@@ -4249,14 +4249,14 @@ mod tests {
         p
     }
 
-    /// Glides (spec: audio/channel-voices.md): a plugin whose note port takes CLAP notes (Lemon Sampler) gets tuning
+    /// Glides (spec: audio/channel-voices.md): a plugin whose note port takes CLAP notes (Haze Sampler) gets tuning
     /// expressions; one that reads MIDI only gets them as pitch bend over its range, centred before each new note.
     #[test]
     fn glides_are_tuning_expressions_or_pitch_bend() {
         use engine::Instrument as _;
         let wav = dc_wav("bend");
         let mut p = sampler_of(&wav);
-        assert!(p.bend.is_none(), "Lemon Sampler takes CLAP notes");
+        assert!(p.bend.is_none(), "Haze Sampler takes CLAP notes");
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
         p.note_on(0, 60, 0.8);
         p.tune(4, 60, 2.0);
@@ -4331,11 +4331,11 @@ mod tests {
         let _ = std::fs::remove_file(&wav);
     }
 
-    /// An audio clip voice's end (`use_end_param`): Lemon Sampler's hidden "Clip end" is found by name and given the
+    /// An audio clip voice's end (`use_end_param`): Haze Sampler's hidden "Clip end" is found by name and given the
     /// end as per-note modulation with the voice's note id, and the voice closes there (spec: audio/audio-clips.md
     /// "What a clip plays"); the engine is told the instance ends its voices. Without the switch the voice plays on.
     #[test]
-    fn a_clip_voice_ends_in_lemon_sampler() {
+    fn a_clip_voice_ends_in_haze_sampler() {
         use engine::Instrument as _;
         let wav = dc_wav("clip-end");
         for linked in [true, false] {
@@ -4371,11 +4371,11 @@ mod tests {
         assert_eq!(p.auto[0].1, p.ranges[0].0);
     }
 
-    /// The channel's levels (`use_channel_levels`): Lemon Sampler is sent the volume and pan as the host-link message,
+    /// The channel's levels (`use_channel_levels`): Haze Sampler is sent the volume and pan as the host-link message,
     /// at the block's start and ahead of its notes, only when they change, and again after it is activated; it works
     /// them into its voices, so the engine is told to leave the output alone. Without the switch it is told otherwise.
     #[test]
-    fn lemon_sampler_takes_the_channel_levels() {
+    fn haze_sampler_takes_the_channel_levels() {
         use engine::{ChannelLevels, Instrument as _};
         let wav = dc_wav("levels");
         let render = |levels: Option<ChannelLevels>| {
@@ -4435,11 +4435,11 @@ mod tests {
         let _ = std::fs::remove_file(&wav);
     }
 
-    /// Two overlapping audio clips of one sample through Lemon Sampler, as Haze plays them: one audio clip
+    /// Two overlapping audio clips of one sample through Haze Sampler, as Haze plays them: one audio clip
     /// channel, one key. With automatic crossfades each voice has its own fades, so the level stays flat through the
     /// overlap and the second clip plays to its own end (spec: audio/audio-clips.md "Automatic crossfades").
     #[test]
-    fn lemon_sampler_crossfades_two_clips_of_one_sample() {
+    fn haze_sampler_crossfades_two_clips_of_one_sample() {
         use model::{Clip, ClipSource};
         let wav = dc_wav("crossfade");
         let render = |clips: Vec<Clip>| {

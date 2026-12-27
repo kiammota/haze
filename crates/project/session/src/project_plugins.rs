@@ -8,7 +8,7 @@
 //!
 //! A third-party plugin is stored the way the project format stores every such plugin: as the wrapper plugin, whose
 //! state names the plugin (format, class id, name, vendor, file) and holds the plugin's own saved state. Plugins
-//! compiled into Haze keep their own mapping (Lemon Sampler = sampler channels, Lemon Parametric EQ = the
+//! compiled into Haze keep their own mapping (Haze Sampler = sampler channels, Lemon Parametric EQ = the
 //! file's parametric EQ). Native plugins keep their own state format: a hosted native instance writes its state into
 //! its channel or slot as it is, and native plugins that are not hosted keep the bytes the file had.
 //!
@@ -41,8 +41,8 @@ mod display_name_tests {
         assert_eq!(display_name("Lemon Sampler"), "Haze Sampler");
         assert_eq!(display_name("Lemon Sampler (CLAP)"), "Haze Sampler (CLAP)");
         assert_eq!(display_name("Lemon Studio"), "Haze");
-        assert_eq!(display_name("My Lemon Sampler"), "My Lemon Sampler");
-        assert_eq!(crate::plugins::LEMON_SAMPLER, "Lemon Sampler");
+        assert_eq!(display_name("My Haze Sampler"), "My Haze Sampler");
+        assert_eq!(crate::plugins::HAZE_SAMPLER, "Haze Sampler");
     }
 }
 

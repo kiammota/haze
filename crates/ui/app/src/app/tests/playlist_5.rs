@@ -49,7 +49,7 @@ fn add_audio_and_automation_clip_channels() {
         (s.playlist.source, s.playlist.picker, pl::clips(&s.session).len()),
         (Some(ClipSource::Channel(5)), PickKind::Audio, clips)
     );
-    assert_eq!(s.session.pending_open, Some(5), "its settings (Lemon Sampler's window) open");
+    assert_eq!(s.session.pending_open, Some(5), "its settings (Haze Sampler's window) open");
     assert!(app.unsaved());
     // Automation clip.
     app.state.session.pending_open = None;
@@ -140,7 +140,7 @@ fn add_audio_and_automation_clip_channels() {
 
 /// TOOLS / the channel rack's options > Switch all / selected audio clip channels to â–¸ (spec: ui/channel-switches.md
 /// Â§1, Â§6): the stretch methods in two columns; a pick asks "Confirm" first; Ok sets the method on the audio clip
-/// channels (all, or the selected ones) and their Lemon Sampler, keeping TIME, PITCH and MUL; Cancel changes nothing;
+/// channels (all, or the selected ones) and their Haze Sampler, keeping TIME, PITCH and MUL; Cancel changes nothing;
 /// with no channel concerned nothing is asked. Saving keeps the method.
 #[test]
 fn switch_audio_clip_channels_stretch_method() {
@@ -166,7 +166,7 @@ fn switch_audio_clip_channels_stretch_method() {
     app.mark_saved();
     assert!(
         app.state.session.hosted_rows.contains(&a) && app.state.session.hosted_rows.contains(&b),
-        "Lemon Sampler plays the audio clips"
+        "Haze Sampler plays the audio clips"
     );
     let sampler = |app: &App, row: usize| {
         let p = app.state.session.plugins.hosted[&row].plugin.lock().unwrap();
@@ -246,7 +246,7 @@ fn switch_audio_clip_channels_stretch_method() {
     assert_eq!(
         (sampler(&app, a), sampler(&app, b), sampler(&app, 0)),
         (sm::STRETCH_PRO, sm::STRETCH_PRO, 0),
-        "Lemon Sampler follows"
+        "Haze Sampler follows"
     );
     // The rack's options menu: Switch selected... > e2 speech, on the selected audio clip channel only (Enter = Ok).
     app.state.rack.sel = [0, b].into();

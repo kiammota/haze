@@ -67,9 +67,9 @@ impl App {
             MenuCmd::Settings(tab) => self.open_settings(tab),
             MenuCmd::ExportZip => crate::zipped_ui::export_dialog(self),
             MenuCmd::ExportGroups => crate::group_export::ask_folder(self),
-            // ADD > Sampler: a new Lemon Sampler channel at the bottom of the rack (spec: ui/plugin-menu.md §1).
+            // ADD > Sampler: a new Haze Sampler channel at the bottom of the rack (spec: ui/plugin-menu.md §1).
             MenuCmd::Sampler => {
-                if let Some(index) = self.state.session.plugins.index_of(crate::plugins::LEMON_SAMPLER) {
+                if let Some(index) = self.state.session.plugins.index_of(crate::plugins::HAZE_SAMPLER) {
                     self.state.message = crate::plugin_menu::add_generator(self, index, None);
                 }
             }

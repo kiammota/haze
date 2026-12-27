@@ -3,7 +3,7 @@
 // This file is part of Haze.
 
 //! Project loading: an opened project's samples are decoded on worker threads, then its sampler channels get their
-//! Lemon Sampler instances a few per frame (their played samples are built on build threads), then its plugin
+//! Haze Sampler instances a few per frame (their played samples are built on build threads), then its plugin
 //! channels and mixer effects start a few per frame, while a progress panel shows and the window takes no input.
 //! Opening a sampler afterwards never waits for a file.
 //!
@@ -139,7 +139,7 @@ pub struct Loading {
     /// Plugin channels and filled mixer slots, and how many have started or failed (`App::loading_tick`).
     pub plugins: usize,
     pub plugins_done: usize,
-    /// The samplers are all started: their played samples are being built (`lemon_sampler::pending_builds`), and the
+    /// The samplers are all started: their played samples are being built (`haze_sampler::pending_builds`), and the
     /// most that were waiting at once.
     pub builds: Option<usize>,
     /// What is happening now (file or channel name).
@@ -225,7 +225,7 @@ impl Loading {
                         return;
                     }
                     let file = PathBuf::from(path);
-                    let layout = lemon_sampler::stream::Layout::of(&file);
+                    let layout = haze_sampler::stream::Layout::of(&file);
                     if !decode_required.contains(path) && layout.is_some() {
                         let wave_paths = wave_paths_by_file.get(path).cloned().unwrap_or_default();
                         if !wave_paths.is_empty() {
@@ -327,7 +327,7 @@ impl Loading {
         }
         let plugins = project.channels.iter().filter(|c| c.kind == model::ChannelKind::Plugin).count()
             + project.mixer.iter().map(|m| m.slots.iter().flatten().count()).sum::<usize>();
-        lemon_sampler::set_deferred_builds(true);
+        haze_sampler::set_deferred_builds(true);
         Loading {
             files: 0,
             decoded: 0,
@@ -363,14 +363,14 @@ impl Loading {
 
     /// The played samples still being built, once every instance has started: true when there are none left.
     pub fn builds_done(&mut self) -> bool {
-        let left = lemon_sampler::pending_builds();
+        let left = haze_sampler::pending_builds();
         let most = self.builds.unwrap_or(0).max(left);
         self.builds = Some(most);
         left == 0
     }
 
     fn builds_left(&self) -> usize {
-        self.builds.map_or(0, |_| lemon_sampler::pending_builds())
+        self.builds.map_or(0, |_| haze_sampler::pending_builds())
     }
 
     /// Takes finished decodes; true when every file completed or its worker failure was reported.
@@ -681,7 +681,7 @@ impl Drop for Loading {
         if let Ok(mut q) = self.queue.lock() {
             q.clear();
         }
-        lemon_sampler::set_deferred_builds(false);
+        haze_sampler::set_deferred_builds(false);
     }
 }
 
@@ -733,12 +733,12 @@ pub fn tick(ses: &mut crate::session::Session, scanning: bool) -> Option<bool> {
     Some(false)
 }
 
-/// Every sampler channel is played and edited by Lemon Sampler (owner, 2026-10-10; spec: plugins/lemon-sampler.md §7):
-/// a channel without an instance gets one, started from the channel's sample and envelopes. Without Lemon Sampler
+/// Every sampler channel is played and edited by Haze Sampler (owner, 2026-10-10; spec: plugins/lemon-sampler.md §7):
+/// a channel without an instance gets one, started from the channel's sample and envelopes. Without Haze Sampler
 /// (plugin not found) sampler channels keep the engine's own sample playback.
 /// With a `deadline` it stops after the instance that passes it; returns whether every sampler row is done.
 pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::time::Instant>) -> bool {
-    let Some(index) = ses.plugins.index_of(crate::plugins::LEMON_SAMPLER) else { return true };
+    let Some(index) = ses.plugins.index_of(crate::plugins::HAZE_SAMPLER) else { return true };
     // These lists grow with the project. Membership checks in the channel loop must stay constant-time.
     let hosted: HashSet<_> = ses.hosted_rows.iter().copied().collect();
     let failed: HashSet<_> = ses.plugins.sampler_failed.iter().copied().collect();
@@ -825,7 +825,7 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
                 ses.plugins.remember_sampler(row, ch);
                 ses.hosted_rows.push(row);
                 added = true;
-                // A channel just added (ADD ▸ Lemon Sampler): its window is about to open (spec:
+                // A channel just added (ADD ▸ Haze Sampler): its window is about to open (spec:
                 // ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup").
                 if ses.pending_open == Some(row) {
                     ses.plugins.added(&ses.settings, row);
@@ -833,7 +833,7 @@ pub fn sync_samplers(ses: &mut crate::session::Session, deadline: Option<std::ti
             }
             Err(e) => {
                 ses.plugins.sampler_failed.push(row);
-                ses.touched.views.push(crate::session::View::Message(format!("Lemon Sampler: {e}")));
+                ses.touched.views.push(crate::session::View::Message(format!("Haze Sampler: {e}")));
             }
         }
     }
@@ -1100,13 +1100,8 @@ mod tests {
         let saved_tempo = state["fields"]["project-tempo"].as_str().unwrap();
         assert_eq!(serde_json::from_str::<String>(saved_tempo).unwrap(), "90");
         let inline = ses.plugins.hosted[&0].inline.as_ref().expect("linked sampler state");
-        let sampler = inline
-            .downcast_ref::<(
-                std::sync::Arc<lemon_sampler::params::SamplerParams>,
-                std::sync::Arc<lemon_sampler::Shared>,
-            )>()
-            .expect("sampler startup state");
-        let (params, shared) = sampler;
+        let sampler = inline.downcast_ref::<haze_sampler::HostState>().expect("sampler startup state");
+        let (params, shared) = (&sampler.params, &sampler.shared);
         assert_eq!(shared.tempo(), 90.0, "initialization sees the saved project's tempo");
         assert!(!shared.stale(params), "the processed sample is built for that tempo before playback");
 
@@ -1119,7 +1114,7 @@ mod tests {
         };
         assert!((value("Pitch shift") - 500.0f64 / 2400.0 - 0.5).abs() < 0.01);
         assert!((value("Time stretch (multiplicator)") - 0.75).abs() < 0.01);
-        assert!((value("Time stretch (time)") - f64::from(lemon_sampler::params::time_norm(16.0))).abs() < 0.01);
+        assert!((value("Time stretch (time)") - f64::from(haze_sampler::params::time_norm(16.0))).abs() < 0.01);
         assert!((value("Stretching method") - 3.0 / 11.0).abs() < 0.01);
         assert!(value("Resample").abs() < 0.01);
 

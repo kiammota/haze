@@ -7,7 +7,7 @@
 //! `plugin_db` / `plugin_scan`), one instance per plugin channel or mixer slot, their windows, and the instrument /
 //! effect lists the transport plays.
 //!
-// spec: plugins/plugin-formats.md (hosting, Lemon Sampler state), ui/plugin-manager.md §4 (scan results, loading for
+// spec: plugins/plugin-formats.md (hosting, Haze Sampler state), ui/plugin-manager.md §4 (scan results, loading for
 // use), ui/plugin-window.md, plugins/host-link.md (Lemon plugins join the window strip)
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -364,7 +364,7 @@ pub struct Plugins {
     pub next_member: usize,
     /// The Lemon MIDI Out instruments, by rack row (`App::sync_midi_outs`; spec: plugins/midi-out.md §6).
     pub midi_outs: BTreeMap<usize, std::sync::Arc<std::sync::Mutex<crate::lemon_midi_out::MidiOutInstrument>>>,
-    /// Sampler channel rows whose Lemon Sampler instance could not be created (not retried).
+    /// Sampler channel rows whose Haze Sampler instance could not be created (not retried).
     pub sampler_failed: Vec<usize>,
     /// Mixer slots (`plugins::fx_key`) whose Lemon Parametric EQ could not start (not retried).
     pub fx_failed: Vec<usize>,
@@ -384,7 +384,7 @@ pub struct Plugins {
     pub not_found: Vec<String>,
 }
 
-/// Live snapshot of a hosted Lemon Sampler's processed sample, used so Playlist/Arranger
+/// Live snapshot of a hosted Haze Sampler's processed sample, used so Playlist/Arranger
 /// audio clip waveforms mirror Haze Sampler's preview (precomputed effects, cuts, fades,
 /// normalize, reverse, polarity, DC offset, stereo ops, and playback start offset).
 pub struct SamplerWaveformSnapshot {
@@ -394,7 +394,7 @@ pub struct SamplerWaveformSnapshot {
     pub start_offset: f32,
 }
 
-type SamplerInlineState = (Arc<lemon_sampler::params::SamplerParams>, Arc<lemon_sampler::Shared>);
+type SamplerInlineState = haze_sampler::HostState;
 
 type TickRowResult = (Option<String>, Option<(host::Menu, (i32, i32))>);
 
@@ -407,7 +407,7 @@ impl Plugins {
         hosted.inline.as_ref()?.downcast_ref::<SamplerInlineState>()
     }
 
-    /// True when any hosted Lemon Sampler is still rebuilding its processed waveform in the background.
+    /// True when any hosted Haze Sampler is still rebuilding its processed waveform in the background.
     pub fn has_pending_sampler_precompute(&self) -> bool {
         self.hosted.iter().any(|(&row, hosted)| {
             row < FX_KEY
@@ -415,26 +415,26 @@ impl Plugins {
                     .inline
                     .as_ref()
                     .and_then(|s| s.downcast_ref::<SamplerInlineState>())
-                    .is_some_and(|(params, shared)| shared.busy() || shared.stale(params))
+                    .is_some_and(|state| state.shared.busy() || state.shared.stale(&state.params))
         })
     }
 
-    /// Monotonic stamp `(shared.version(), start_offset_bits)` for a hosted Lemon Sampler channel.
+    /// Monotonic stamp `(shared.version(), start_offset_bits)` for a hosted Haze Sampler channel.
     /// Triggers background precomputation if the sampler's processed buffer is stale.
     pub fn sampler_waveform_stamp(&self, row: usize) -> Option<(u64, u32)> {
-        use lemon_sampler::params::Live as _;
-        let (params, shared) = self.sampler_inline(row)?;
+        use haze_sampler::params::Live as _;
+        let SamplerInlineState { params, shared } = self.sampler_inline(row)?;
         if shared.stale(params) {
             shared.precompute_async(params);
         }
         Some((shared.version(), params.start_offset.live().to_bits()))
     }
 
-    /// Non-blocking snapshot of a hosted Lemon Sampler's processed sample for UI paint paths.
+    /// Non-blocking snapshot of a hosted Haze Sampler's processed sample for UI paint paths.
     pub fn sampler_waveform_snapshot(&self, row: usize) -> Option<SamplerWaveformSnapshot> {
-        use lemon_sampler::params::Live as _;
+        use haze_sampler::params::Live as _;
         use std::sync::atomic::Ordering;
-        let (params, shared) = self.sampler_inline(row)?;
+        let SamplerInlineState { params, shared } = self.sampler_inline(row)?;
         if shared.stale(params) {
             shared.precompute_async(params);
         }
@@ -586,7 +586,7 @@ macro_rules! stock {
     }};
 }
 
-/// Lemon Sampler compiled into Haze and hosted through its own CLAP entry, so sampler channels never depend on
+/// Haze Sampler compiled into Haze and hosted through its own CLAP entry, so sampler channels never depend on
 /// finding a `.clap` file (spec: plugins/lemon-sampler.md §7); Lemon Trio, Citrus, Smith, Lemon Slicer and Lemon Drum
 /// Sampler likewise (spec: plugins/lemon-3x-osc.md §6, plugins/citrus.md, plugins/smith.md, plugins/lemon-slicer.md §6,
 /// plugins/lemon-drum-sampler.md §4).
@@ -599,7 +599,7 @@ pub fn builtin() -> Vec<Available> {
     static SLICER: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
     static DRUMS: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
     static SOUNDFONT: OnceLock<Option<Arc<clap::Library>>> = OnceLock::new();
-    let mut v = linked(&LIB, &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, LEMON_SAMPLER);
+    let mut v = linked(&LIB, &haze_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, HAZE_SAMPLER);
     v.extend(stock!("stock-hazeum", hazeum).map(|e| linked(&HAZEUM_LIB, e, HAZEUM)).unwrap_or_default());
     v.extend(stock!("stock-trio", lemon_3x_osc).map(|e| linked(&OSC3, e, crate::osc3::LEMON_TRIO)).unwrap_or_default());
     v.extend(stock!("stock-citrus", citrus).map(|e| linked(&CITRUS, e, crate::citrus::CITRUS)).unwrap_or_default());
@@ -897,7 +897,7 @@ impl Plugins {
         // Trimmed audio clips start their note further into the sample (spec: plugins/lemon-sampler.md §7).
         p.use_start_param(SAMPLE_START);
         // A note's own pan and mod X / Y reach the built-in Lemon instruments only (spec: audio/voice-levels.md); audio
-        // clips' fades and gain reach Lemon Sampler's voices one by one, so overlapping clips of one sample crossfade
+        // clips' fades and gain reach Haze Sampler's voices one by one, so overlapping clips of one sample crossfade
         // (spec: audio/audio-clips.md "Fades and clip gain"); the instruments work the channel's volume and pan into
         // their voices' final levels (spec: audio/voice-levels.md "Final levels").
         // A third-party plugin gets the channel's levels as FL's plugin wrapper gives them (spec: audio/voice-levels.md
@@ -907,15 +907,15 @@ impl Plugins {
         }
         if crate::project_plugins::is_builtin(&a.desc) {
             p.use_note_levels();
-            if a.desc.name == LEMON_SAMPLER {
+            if a.desc.name == HAZE_SAMPLER {
                 p.use_voice_gains();
                 // Each audio clip's voice ends at its trimmed end, in the sampler (spec: audio/audio-clips.md "What a
                 // clip plays").
                 p.use_end_param(CLIP_END);
                 // A reversed clip's voice plays backwards, in the sampler (spec: ui/audio-clip-pitch-reverse.md).
-                p.use_reverse_param(lemon_sampler::params::CLIP_REVERSE);
+                p.use_reverse_param(haze_sampler::params::CLIP_REVERSE);
             }
-            if [LEMON_SAMPLER, crate::osc3::LEMON_TRIO, crate::citrus::CITRUS].contains(&a.desc.name.as_str()) {
+            if [HAZE_SAMPLER, crate::osc3::LEMON_TRIO, crate::citrus::CITRUS].contains(&a.desc.name.as_str()) {
                 p.use_channel_levels();
             }
             if a.desc.name == crate::citrus::CITRUS {
@@ -996,7 +996,7 @@ impl Plugins {
             Ok(())
         };
         // Sampler initialization reads the restored path and builds the played sample.
-        let restore_first = name == LEMON_SAMPLER;
+        let restore_first = name == HAZE_SAMPLER;
         if !restore_first {
             activate(p)?;
         }
@@ -1162,7 +1162,10 @@ impl Plugins {
 
     /// Index of the available plugin called `name` (the built-in plugins come first).
     pub fn index_of(&self, name: &str) -> Option<usize> {
-        self.available.iter().position(|a| a.desc.name == name)
+        self.available
+            .iter()
+            .position(|a| a.desc.name == name)
+            .or_else(|| self.available.iter().position(|a| a.desc.name == canonical_plugin_name(name)))
     }
 
     /// Index of the effect plugin called `name`.
@@ -1311,7 +1314,7 @@ impl Plugins {
         fl_from_recreation_state(lemon, &p.save_state()?)
     }
 
-    /// Row `row`'s Lemon Sampler takes the stretch settings `sound` holds (§9b), keeping its other settings.
+    /// Row `row`'s Haze Sampler takes the stretch settings `sound` holds (§9b), keeping its other settings.
     pub fn set_sampler_stretch(&mut self, row: usize, sound: &model::ChannelSound) -> bool {
         self.set_sampler(row, None, &stretch_params(sound))
     }
@@ -1328,7 +1331,7 @@ impl Plugins {
     pub fn sync_sampler_models(&mut self, st: &crate::settings_file::SettingsStore, channels: &[model::Channel]) {
         for (&row, h) in &mut self.hosted {
             let Some(ch) = channels.get(row).filter(|c| c.kind.is_sampler()) else { continue };
-            if h.name != LEMON_SAMPLER {
+            if h.name != HAZE_SAMPLER {
                 continue;
             }
             let Some(old) = h.sampler_model.as_ref() else { continue };
@@ -1354,7 +1357,8 @@ impl Plugins {
             let applied = if path_changed {
                 p.load_state(&next) && p.restart()
             } else {
-                apply_sampler_parameters(&mut *p, &before, &after, old.sound.stretch != ch.sound.stretch)
+                let native = h.inline.as_ref().and_then(|s| s.downcast_ref::<SamplerInlineState>());
+                apply_sampler_parameters(&mut *p, native, &before, &after, old.sound.stretch != ch.sound.stretch)
             };
             if applied {
                 h.sampler_model = Some(ch.clone());
@@ -1362,18 +1366,29 @@ impl Plugins {
         }
     }
 
-    /// Loads sample `path` into row `row`'s Lemon Sampler: its current state with a new `sample-path`, so every other
+    /// Loads sample `path` into row `row`'s Haze Sampler: its current state with a new `sample-path`, so every other
     /// setting stays. False when the row hosts nothing or the plugin refused the state.
     pub fn load_sample(&mut self, row: usize, path: &str) -> bool {
         self.set_sampler(row, Some(path), &[])
     }
 
-    /// Row `row`'s Lemon Sampler takes parameters `set` and, with `path`, that sample, in one change of its state:
+    /// Row `row`'s Haze Sampler takes parameters `set` and, with `path`, that sample, in one change of its state:
     /// every other setting stays. False when the row hosts nothing or the plugin refused the state.
     pub fn set_sampler(&mut self, row: usize, path: Option<&str>, set: &[(&str, serde_json::Value)]) -> bool {
         let Some(h) = self.hosted.get(&row) else { return false };
         let Ok(mut p) = h.plugin.lock() else { return false };
         p.flush_pending();
+        if let Some(path) = path
+            && set.is_empty()
+            && let Some(native) = h.inline.as_ref().and_then(|s| s.downcast_ref::<SamplerInlineState>())
+        {
+            let Ok(current) = native.params.sample_path.read() else { return false };
+            if *current == path {
+                return true;
+            }
+            drop(current);
+            return native.load_sample(path).is_ok() && p.restart();
+        }
         let Some(mut new) = p.save_state() else { return false };
         let changed_path = path.is_some_and(|path| sample_path_of(&new).as_deref() != Some(path));
         if !changed_path {
@@ -1382,7 +1397,7 @@ impl Plugins {
             else {
                 return false;
             };
-            let params = lemon_sampler::host_parameters(&values);
+            let params = haze_sampler::host_parameters(&values);
             return params.len() == values.len() && params.into_iter().all(|(id, value)| p.set_param(id, value));
         }
         if let Some(path) = path {
@@ -1409,8 +1424,11 @@ impl Plugins {
         self.midi_outs.clear();
     }
 
-    /// The sample file a Lemon Sampler instance holds (its persisted `sample-path`), `Some("")` when it has none.
+    /// The sample file a Haze Sampler instance holds (its persisted `sample-path`), `Some("")` when it has none.
     pub fn sampler_path(&self, row: usize) -> Option<String> {
+        if let Some(native) = self.sampler_inline(row) {
+            return native.params.sample_path.read().ok().map(|path| path.clone());
+        }
         let h = self.hosted.get(&row)?;
         let blob = h.lock_for_state()?.save_state()?;
         sample_path_of(&blob)
@@ -1418,7 +1436,7 @@ impl Plugins {
 
     /// The instances for the transport.
     /// Switches every hosted instance to offline rendering (an export) or back to live playback: plugins that know
-    /// the difference use their best quality offline (Lemon Sampler: the resampler's exact weights).
+    /// the difference use their best quality offline (Haze Sampler: the resampler's exact weights).
     pub fn set_offline(&mut self, offline: bool) {
         // Lemon MIDI Out sends nothing while a render or export runs.
         crate::lemon_midi_out::set_offline(offline);
@@ -1552,7 +1570,7 @@ pub fn retired_count() -> usize {
 }
 
 /// Name of Haze's sampler plugin: it plays and edits every sampler channel (spec: plugins/lemon-sampler.md §7).
-pub const LEMON_SAMPLER: &str = "Lemon Sampler";
+pub const HAZE_SAMPLER: &str = "Haze Sampler";
 /// Display names of the retained built-in effects.
 pub const HAZE_EQ: &str = "HazEQ";
 pub const HAZEUM: &str = "Hazeum";
@@ -1587,10 +1605,11 @@ pub const EDISON_FILE_NAME: &str = "Edison";
 /// with it are played by HazEQ.
 pub const EQ_FILE_NAME: &str = "Fruity Parametric EQ 2";
 /// Earlier built-in names and names now, for persisted plugin preferences and preset folders.
-pub const OLD_NAMES: [(&str, &str); 13] = [
+pub const OLD_NAMES: [(&str, &str); 14] = [
     ("Lemon Parametric EQ 2", HAZE_EQ),
     ("Lemon 3x Osc", crate::osc3::LEMON_TRIO),
-    ("Open Sampler", LEMON_SAMPLER),
+    ("Open Sampler", HAZE_SAMPLER),
+    ("Lemon Sampler", HAZE_SAMPLER),
     ("Open Parametric EQ 2", HAZE_EQ),
     ("Open 3x Osc", crate::osc3::LEMON_TRIO),
     ("Lemon Parametric EQ", HAZE_EQ),
@@ -1604,7 +1623,9 @@ pub const OLD_NAMES: [(&str, &str); 13] = [
 ];
 
 /// Earlier built-in names and FL Studio identifiers kept as project/plugin lookup aliases.
-pub const PLUGIN_NAME_ALIASES: [(&str, &str); 17] = [
+pub const PLUGIN_NAME_ALIASES: [(&str, &str); 19] = [
+    ("Open Sampler", HAZE_SAMPLER),
+    ("Lemon Sampler", HAZE_SAMPLER),
     ("Lemon Parametric EQ", HAZE_EQ),
     ("Lemon Parametric EQ 2", HAZE_EQ),
     (EQ_FILE_NAME, HAZE_EQ),
@@ -1656,9 +1677,11 @@ pub fn canonical_uid(uid: &str) -> std::borrow::Cow<'_, str> {
         && rest[.."org.openstudio.".len()].eq_ignore_ascii_case("org.openstudio.")
     {
         Some(Cow::Owned(format!("org.lemonstudio.{}", &rest["org.openstudio.".len()..])))
-    } else if rest.eq_ignore_ascii_case("4F70656E53747564696F53616D706C72") {
-        // Legacy VST3 FUID for "OpenStudioSamplr" -> "HazeSmplr"
-        Some(Cow::Borrowed("4C656D6F6E53747564696F536D706C72"))
+    } else if rest.eq_ignore_ascii_case("4F70656E53747564696F53616D706C72")
+        || rest.eq_ignore_ascii_case("4C656D6F6E53747564696F536D706C72")
+    {
+        // OpenStudioSamplr and LemonStudioSmplr identify the current sampler.
+        Some(Cow::Borrowed("48617A6553747564696F5F536D706C72"))
     } else if rest.eq_ignore_ascii_case("4F70656E53747564696F506172455132") {
         // Legacy VST3 FUID for "OpenStudioParEQ2" -> "HazeParEQ"
         Some(Cow::Borrowed("4C656D6F6E53747564696F5061724551"))
@@ -1764,12 +1787,12 @@ pub fn new_slot(name: &str) -> model::SlotPlugin {
 /// File (in the user folder) remembering which native plugins passed the child-process check.
 #[cfg(feature = "fl-native")]
 const NATIVE_CHECKS: &str = "native-checks.txt";
-/// The sampler parameter a note's sample start modulates per note (Lemon Sampler's START OFFSET).
+/// The sampler parameter a note's sample start modulates per note (Haze Sampler's START OFFSET).
 const SAMPLE_START: &str = "Sample start offset";
-/// Lemon Sampler's hidden parameter an audio clip voice's end modulates per note.
+/// Haze Sampler's hidden parameter an audio clip voice's end modulates per note.
 const CLIP_END: &str = "Clip end";
 
-/// Lemon Sampler's starting state for a sampler channel of the project: its sample, its five envelope records, its
+/// Haze Sampler's starting state for a sampler channel of the project: its sample, its five envelope records, its
 /// stretch settings, project tempo for initial TIME stretching, the sample's start, length, loop points, loop options
 /// and precomputed effects, the channel filter, declick mode and sampler flags, and the root note page (nih-plug JSON
 /// state with the u64 length prefix of its CLAP state; spec: plugins/lemon-sampler.md §6, §7).
@@ -1834,7 +1857,7 @@ pub fn sampler_state_with_resolved_path_and_tempo(
             params.push(format!("\"{pre}_{id}\":{{\"bool\":{}}}", e.flags & bit != 0));
         }
     }
-    // Stretch settings (spec: audio/time-stretch.md "Fields"; Lemon Sampler stretches for the channel).
+    // Stretch settings (spec: audio/time-stretch.md "Fields"; Haze Sampler stretches for the channel).
     if ch.sound.stretch != [0; 4] {
         for (id, v) in stretch_params(&ch.sound) {
             params.push(format!("\"{id}\":{v}"));
@@ -1850,10 +1873,10 @@ pub fn sampler_state_with_resolved_path_and_tempo(
     for (id, v) in channel_params(ch, || sample_frames(path), force_disk) {
         params.push(format!("\"{id}\":{v}"));
     }
-    // The persisted fields are JSON strings holding JSON. The file's own precomputed values travel whole: Lemon Sampler
+    // The persisted fields are JSON strings holding JSON. The file's own precomputed values travel whole: Haze Sampler
     // plays them while its knobs stand where they put them (values beyond a knob's range, start and length doubles).
     let inner = json_string(path);
-    let settings = json_string(&lemon_sampler::params::fx_text(&ch.sound.fx));
+    let settings = json_string(&haze_sampler::params::fx_text(&ch.sound.fx));
     let project_tempo = json_string(&json_string(&project_tempo.to_string()));
     let state = format!(
         "{{\"version\":\"0.0.1\",\"params\":{{{}}},\"fields\":{{\"sample-path\":{},\"file-settings\":{},\"project-tempo\":{}}}}}",
@@ -1867,14 +1890,14 @@ pub fn sampler_state_with_resolved_path_and_tempo(
     blob
 }
 
-/// Writes Lemon Sampler's settings from its saved `state` into its channel, the inverse of [`sampler_state`]: the five
+/// Writes Haze Sampler's settings from its saved `state` into its channel, the inverse of [`sampler_state`]: the five
 /// envelope records with their LFOs, the channel filter, the declick mode, the sampler flags, the sample's start,
 /// length, loop points, start offset, loop options and precomputed effects, and the root note page (spec:
 /// plugins/lemon-sampler.md §7). A value whose knob still stands where the channel's value puts it keeps the channel's
 /// value, so an untouched setting is saved as the file had it. The stretch settings follow the editor's edits as they
 /// happen (`params_tick`).
 pub fn store_sampler(_st: &crate::settings_file::SettingsStore, ch: &mut model::Channel, state: &[u8]) {
-    use lemon_sampler::params as sp;
+    use haze_sampler::params as sp;
     let (_, json) = state_json(state);
     let Ok(v) = serde_json::from_slice::<serde_json::Value>(json) else { return };
     let Some(params) = v.get("params").and_then(|p| p.as_object()) else { return };
@@ -2012,7 +2035,7 @@ pub fn store_sampler(_st: &crate::settings_file::SettingsStore, ch: &mut model::
     }
 }
 
-/// The five envelope records' parameter prefixes in Lemon Sampler, in the model's order.
+/// The five envelope records' parameter prefixes in Haze Sampler, in the model's order.
 const ENV_PREFIXES: [&str; 5] = ["envpan", "envvol", "envmodx", "envmody", "envpitch"];
 /// Envelope record flags and their switches: 1 = envelope times follow the tempo, 2 = LFO times follow the tempo,
 /// 0x20 = global LFO (spec: audio/envelopes-and-lfos.md).
@@ -2032,9 +2055,9 @@ fn amount_scale(k: usize) -> i32 {
     if k == model::Envelope::PITCH { 2400 } else { 128 }
 }
 
-/// The stored key zone end for Lemon Sampler's key: its highest key is FL's "no zone" 256.
+/// The stored key zone end for Haze Sampler's key: its highest key is FL's "no zone" 256.
 fn zone_units(key: i32) -> i32 {
-    if key >= lemon_sampler::params::KEY_MAX { 256 } else { key.max(0) }
+    if key >= haze_sampler::params::KEY_MAX { 256 } else { key.max(0) }
 }
 
 /// Frames of the sample file at `path` (placeholders resolved), when it can be read.
@@ -2049,7 +2072,7 @@ fn sample_frames(path: &str) -> Option<u64> {
     Some(s.frames() as u64).filter(|&n| n > 0)
 }
 
-/// Lemon Sampler's loop start / end knobs for stored loop points (frames) of a sample of `n` frames: fractions of its
+/// Haze Sampler's loop start / end knobs for stored loop points (frames) of a sample of `n` frames: fractions of its
 /// last frame's index, where FL's END knob stops; -1, `i64::MAX` and points past it are the sample's ends.
 fn loop_knobs(points: Option<[i64; 2]>, n: u64) -> (f32, f32) {
     let last = n.saturating_sub(1);
@@ -2063,7 +2086,7 @@ fn loop_frame(k: f32, n: u64) -> i64 {
     (f64::from(k.clamp(0.0, 1.0)) * n.saturating_sub(1) as f64).round() as i64
 }
 
-/// Lemon Sampler's parameters for what a channel stores outside its sound settings: the root note page (root note,
+/// Haze Sampler's parameters for what a channel stores outside its sound settings: the root note page (root note,
 /// fine tune, main pitch, add to key, key zone), the start offset, the sampler flags' switches and the loop points
 /// (`frames` gives the sample's length; it is read only for loop points).
 fn channel_params(
@@ -2071,7 +2094,7 @@ fn channel_params(
     frames: impl FnOnce() -> Option<u64>,
     force_disk: bool,
 ) -> Vec<(&'static str, serde_json::Value)> {
-    use lemon_sampler::params::KEY_MAX;
+    use haze_sampler::params::KEY_MAX;
     use serde_json::json;
     let (m, s) = (&ch.misc, &ch.sound);
     let mut out = vec![
@@ -2102,10 +2125,10 @@ fn channel_params(
     out
 }
 
-/// Lemon Sampler's parameters for what loading a sample may read into its channel (`rack::read_tags`): the root note,
+/// Haze Sampler's parameters for what loading a sample may read into its channel (`rack::read_tags`): the root note,
 /// the stretch settings and Keep on disk (`keep_on_disk::keep_long`).
 pub fn tag_params(ch: &model::Channel) -> Vec<(&'static str, serde_json::Value)> {
-    let root = i32::from(ch.misc.root).clamp(0, lemon_sampler::params::KEY_MAX);
+    let root = i32::from(ch.misc.root).clamp(0, haze_sampler::params::KEY_MAX);
     let mut set = vec![("root", serde_json::json!({ "i32": root }))];
     set.extend(stretch_params(&ch.sound));
     let flags = ch.sound.sampler_flags.unwrap_or(model::ChannelSound::DEFAULT_FLAGS);
@@ -2113,10 +2136,10 @@ pub fn tag_params(ch: &model::Channel) -> Vec<(&'static str, serde_json::Value)>
     set
 }
 
-/// Writes an edit of one of Lemon Sampler's root note page parameters (`name`, at normalized value `norm`) into the
+/// Writes an edit of one of Haze Sampler's root note page parameters (`name`, at normalized value `norm`) into the
 /// channel's settings, so playback follows it (the engine applies the main pitch). False for other parameters.
 pub fn misc_param(name: &str, norm: f64, misc: &mut model::ChannelMisc) -> bool {
-    use lemon_sampler::params::KEY_MAX;
+    use haze_sampler::params::KEY_MAX;
     let key = || (norm.clamp(0.0, 1.0) * f64::from(KEY_MAX)).round() as i32;
     match name {
         "Root note" => misc.root = key().min(127) as u8,
@@ -2158,16 +2181,16 @@ fn json_string(s: &str) -> String {
     o
 }
 
-/// `blob` (a Lemon Sampler state) with its `sample-path` field replaced by `path`.
-/// Lemon Sampler's MUL knob position of a stretch multiplier (25 %..400 %, doubling every quarter).
+/// `blob` (a Haze Sampler state) with its `sample-path` field replaced by `path`.
+/// Haze Sampler's MUL knob position of a stretch multiplier (25 %..400 %, doubling every quarter).
 fn stretch_mul_norm(m: f64) -> f32 {
     ((m.log2() + 2.0) / 4.0).clamp(0.0, 1.0) as f32
 }
 
-/// Lemon Sampler's time-stretch parameters for a channel's stretch settings: method, MUL, PITCH and TIME (spec:
+/// Haze Sampler's time-stretch parameters for a channel's stretch settings: method, MUL, PITCH and TIME (spec:
 /// audio/time-stretch.md "Fields", plugins/lemon-sampler.md §5.6).
 fn stretch_params(sound: &model::ChannelSound) -> [(&'static str, serde_json::Value); 4] {
-    use lemon_sampler::params as sp;
+    use haze_sampler::params as sp;
     let steps = sound.stretch_time().map_or(0.0, |beats| beats * 4.0);
     [
         ("ts_mode", serde_json::json!({ "i32": sp::stretch_index(sound.stretch_mode()) })),
@@ -2183,7 +2206,7 @@ mod stretch_mapping_tests {
 
     #[test]
     fn fl_stretch_fields_round_trip_in_every_processing_mode() {
-        use lemon_sampler::params as sp;
+        use haze_sampler::params as sp;
         for (index, mode) in sp::STRETCH_FILE.into_iter().enumerate() {
             let stored = [(768.0f32).to_bits(), (-700i32) as u32, (-10000i32) as u32, mode as u32];
             let sound = model::ChannelSound { stretch: stored, ..Default::default() };
@@ -2205,12 +2228,12 @@ mod stretch_mapping_tests {
     }
 }
 
-/// Lemon Sampler's parameters for a channel's sample settings: start and length, the precomputed effects and the loop
+/// Haze Sampler's parameters for a channel's sample settings: start and length, the precomputed effects and the loop
 /// options (spec: audio/precomputed-effects.md "Settings"), the channel filter (audio/channel-filter.md: knob
 /// positions = stored / 256) and the declick mode (audio/declick.md). "Use loop points" only when the file has the
 /// sampler flags (value 8), or off on an audio clip channel (`clip`) without them: FL's clips never loop.
 fn sample_params(sound: &model::ChannelSound, clip: bool) -> Vec<(&'static str, serde_json::Value)> {
-    use lemon_sampler::params::{unit, Unit};
+    use haze_sampler::params::{unit, Unit};
     use model::SampleFx;
     use serde_json::json;
     let fx = &sound.fx;
@@ -2247,7 +2270,7 @@ fn sample_params(sound: &model::ChannelSound, clip: bool) -> Vec<(&'static str, 
         ("f_cut", f(sound.cutoff.clamp(0, 256) as f32 / 256.0)),
         ("f_res", f(sound.resonance.clamp(0, 256) as f32 / 256.0)),
         ("f_type", json!({ "i32": sound.filter_type.clamp(0, 7) })),
-        // Lemon Sampler's list holds modes 0 to 5: mode 6 (valid only as stored data) plays as mode 0 (Haze).
+        // Haze Sampler's list holds modes 0 to 5: mode 6 (valid only as stored data) plays as mode 0 (Haze).
         ("declick", json!({ "i32": if sound.declick <= 5 { i32::from(sound.declick) } else { 0 } })),
     ];
     match sound.sampler_flags {
@@ -2257,10 +2280,10 @@ fn sample_params(sound: &model::ChannelSound, clip: bool) -> Vec<(&'static str, 
     out
 }
 
-/// Writes an edit of one of Lemon Sampler's time-stretch parameters (`name`, at normalized value `norm`) into a
+/// Writes an edit of one of Haze Sampler's time-stretch parameters (`name`, at normalized value `norm`) into a
 /// channel's stretch settings (event 215 ints 24..27, the inverse of `stretch_params`). False for other parameters.
 pub fn stretch_param(name: &str, norm: f64, stretch: &mut [u32; 4]) -> bool {
-    use lemon_sampler::params as sp;
+    use haze_sampler::params as sp;
     let v = norm.clamp(0.0, 1.0) as f32;
     match name {
         "Time stretch (time)" => {
@@ -2280,7 +2303,13 @@ pub fn stretch_param(name: &str, norm: f64, stretch: &mut [u32; 4]) -> bool {
 }
 
 /// Copy only model fields that changed, keeping plugin-owned values that the model did not edit.
-fn apply_sampler_parameters(p: &mut dyn host::Plugin, before: &[u8], after: &[u8], stretch_changed: bool) -> bool {
+fn apply_sampler_parameters(
+    p: &mut dyn host::Plugin,
+    native: Option<&SamplerInlineState>,
+    before: &[u8],
+    after: &[u8],
+    stretch_changed: bool,
+) -> bool {
     let Some(target) = merge_sampler_changes(before, before, after, stretch_changed) else { return false };
     let Ok(before): Result<serde_json::Value, _> = serde_json::from_slice(state_json(before).1) else { return false };
     let Ok(target): Result<serde_json::Value, _> = serde_json::from_slice(state_json(&target).1) else { return false };
@@ -2293,7 +2322,7 @@ fn apply_sampler_parameters(p: &mut dyn host::Plugin, before: &[u8], after: &[u8
         let Some(plain) = sampler_plain(value) else { return false };
         values.push((name.as_str(), plain));
     }
-    let params = lemon_sampler::host_parameters(&values);
+    let params = haze_sampler::host_parameters(&values);
     if params.len() != values.len() || !params.into_iter().all(|(id, value)| p.set_param(id, value)) {
         return false;
     }
@@ -2303,7 +2332,10 @@ fn apply_sampler_parameters(p: &mut dyn host::Plugin, before: &[u8], after: &[u8
         else {
             return false;
         };
-        let Some(message) = lemon_sampler::file_settings_message(&text) else { return false };
+        if let Some(native) = native {
+            return native.set_file_settings(&text);
+        }
+        let Some(message) = haze_sampler::file_settings_message(&text) else { return false };
         return p.send_sysex(&message);
     }
     true
@@ -2355,7 +2387,7 @@ fn merge_sampler_changes(current: &[u8], before: &[u8], after: &[u8], stretch_ch
     Some(out)
 }
 
-/// `blob` (a Lemon Sampler state) with parameters set to the given JSON values.
+/// `blob` (a Haze Sampler state) with parameters set to the given JSON values.
 pub fn with_params(blob: &[u8], set: &[(&str, serde_json::Value)]) -> Option<Vec<u8>> {
     let (prefixed, json) = state_json(blob);
     let mut v: serde_json::Value = serde_json::from_slice(json).ok()?;
@@ -2380,7 +2412,7 @@ pub fn with_sample_path(blob: &[u8], path: &str) -> Option<Vec<u8>> {
     Some(b)
 }
 
-/// The `sample-path` field of a Lemon Sampler (or Lemon Trio) state blob.
+/// The `sample-path` field of a Haze Sampler (or Lemon Trio) state blob.
 pub use hostlink::state::json as state_json;
 
 pub fn sample_path_of(blob: &[u8]) -> Option<String> {
@@ -2623,9 +2655,53 @@ mod inline_editor_tests {
     #[test]
     fn linked_sampler_exposes_its_editor_state() {
         let mut plugins = Plugins::builtins();
-        let index = plugins.available.iter().position(|p| p.desc.name == LEMON_SAMPLER).unwrap();
+        let index = plugins.available.iter().position(|p| p.desc.name == HAZE_SAMPLER).unwrap();
         plugins.create(0, index).unwrap();
-        type State = (std::sync::Arc<lemon_sampler::params::SamplerParams>, std::sync::Arc<lemon_sampler::Shared>);
-        assert!(plugins.hosted[&0].inline.as_ref().and_then(|state| state.downcast_ref::<State>()).is_some());
+        assert!(
+            plugins.hosted[&0].inline.as_ref().and_then(|state| state.downcast_ref::<SamplerInlineState>()).is_some()
+        );
+    }
+
+    #[test]
+    fn renamed_sampler_resolves_legacy_names_and_ids() {
+        let plugins = Plugins::builtins();
+        let index = plugins.index_of(HAZE_SAMPLER).unwrap();
+        assert_eq!(plugins.index_of("Lemon Sampler"), Some(index));
+        assert_eq!(plugins.index_of("Open Sampler"), Some(index));
+        assert_eq!(plugins.index_of_uid("clap:org.lemonstudio.lemon-sampler"), Some(index));
+        assert_eq!(plugins.index_of_uid("clap:org.openstudio.open-sampler"), Some(index));
+        let vst3 = "vst3:48617A6553747564696F5F536D706C72";
+        assert!(same_uid("vst3:4F70656E53747564696F53616D706C72", vst3));
+        assert!(same_uid("vst3:4C656D6F6E53747564696F536D706C72", vst3));
+    }
+
+    #[test]
+    fn linked_sampler_loads_and_persists_native_state() {
+        let path = std::env::temp_dir().join(format!("haze-sampler-native-{}.wav", std::process::id()));
+        let mut file = std::fs::File::create(&path).unwrap();
+        engine::wav::write_f32_stereo(&mut file, 48000, &[0.25, -0.25, 0.5, -0.5]).unwrap();
+        drop(file);
+
+        let mut plugins = Plugins::builtins();
+        let index = plugins.index_of(HAZE_SAMPLER).unwrap();
+        plugins.create(0, index).unwrap();
+        let path = path.to_str().unwrap();
+        assert!(plugins.load_sample(0, path));
+        assert_eq!(plugins.sampler_path(0).as_deref(), Some(path));
+        assert!(!plugins.load_sample(0, "/nonexistent/haze-sampler.wav"));
+        assert_eq!(plugins.sampler_path(0).as_deref(), Some(path));
+
+        let native = plugins.sampler_inline(0).unwrap();
+        let settings = haze_sampler::params::fx_text(&model::SampleFx { normalize: true, ..Default::default() });
+        assert!(!native.set_file_settings("invalid"));
+        assert!(native.set_file_settings(&settings));
+        let saved = plugins.state(0).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(state_json(&saved).1).unwrap();
+        let stored: String = serde_json::from_str(json["fields"]["file-settings"].as_str().unwrap()).unwrap();
+        assert_eq!(stored, settings);
+        assert!(plugins.load_sample(0, ""));
+        assert_eq!(plugins.sampler_path(0).as_deref(), Some(""));
+        drop(plugins);
+        let _ = std::fs::remove_file(path);
     }
 }

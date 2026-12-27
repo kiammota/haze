@@ -72,12 +72,12 @@ fn metadata_only_bundles_are_incomplete_and_invalid_modules_do_not_load() {
 }
 
 fn sampler() -> Option<(Arc<Module>, ::host::SharedPlugin)> {
-    let m = module("Lemon Sampler")?;
+    let m = module("Haze Sampler")?;
     let p = m.clone().create(&m.plugins()[0].id).expect("create");
     Some((m, p))
 }
 
-/// Lemon Sampler's state with a sample (nih-plug's VST 3 state is its JSON; persisted fields are JSON strings).
+/// Haze Sampler's state with a sample (nih-plug's VST 3 state is its JSON; persisted fields are JSON strings).
 fn sampler_state(wav: &Path, params: &str) -> Vec<u8> {
     let inner = format!("\"{}\"", wav.to_string_lossy().replace('\\', "\\\\"));
     let path = format!("\"{}\"", inner.replace('\\', "\\\\").replace('"', "\\\""));
@@ -142,22 +142,22 @@ fn finds_bundles_and_single_file_modules() {
 
 #[test]
 fn lists_instrument_and_effect_classes() {
-    let Some(m) = module("Lemon Sampler") else { return };
+    let Some(m) = module("Haze Sampler") else { return };
     let d = &m.plugins()[0];
     assert_eq!(m.plugins().len(), 1);
-    assert_eq!(d.name, "Lemon Sampler");
+    assert_eq!(d.name, "Haze Sampler");
     assert!(d.is_instrument(), "{:?}", d.features);
     // The module declares HazeStudio_Smplr as its VST3 class ID on every platform.
     assert_eq!(d.uid(), "vst3:48617A6553747564696F5F536D706C72");
     assert!(!d.vendor.is_empty() && !d.version.is_empty());
-    assert_eq!(d.path, bundle("Lemon Sampler").unwrap());
+    assert_eq!(d.path, bundle("Haze Sampler").unwrap());
     let Some(eq) = module("HazEQ") else { return };
     assert!(eq.plugins()[0].is_effect(), "{:?}", eq.plugins()[0].features);
 }
 
 /// An instrument plays notes, saves its state in FL Studio's wrapper layout and loads it into a second instance.
 #[test]
-fn hosts_lemon_sampler() {
+fn hosts_haze_sampler() {
     let Some((m, shared)) = sampler() else { return };
     let mut p = shared.lock().unwrap();
     let wav = tone("vst3-test.wav", 4800);
@@ -420,7 +420,7 @@ fn engine_plays_a_pattern() {
         index: 0,
         kind: model::ChannelKind::Plugin,
         name: None,
-        plugin: Some("Lemon Sampler".into()),
+        plugin: Some("Haze Sampler".into()),
         plugin_state: None,
         color: None,
         enabled: true,
@@ -478,7 +478,7 @@ fn mono_portamento_glides_through_the_tuning_expression() {
         index: 0,
         kind: model::ChannelKind::Plugin,
         name: None,
-        plugin: Some("Lemon Sampler".into()),
+        plugin: Some("Haze Sampler".into()),
         plugin_state: None,
         color: None,
         enabled: true,
@@ -535,7 +535,7 @@ fn mono_portamento_glides_through_the_tuning_expression() {
 #[test]
 fn rate_changes_reactivate_on_idle() {
     use engine::Instrument as _;
-    let Some(m) = module_in_process("Lemon Sampler") else { return };
+    let Some(m) = module_in_process("Haze Sampler") else { return };
     let mut p = Plugin::new(&m, &m.plugins()[0].id).unwrap();
     assert!(p.load_state(&sampler_state(&tone("vst3-rate.wav", 4800), "")));
     assert!(p.activate(48000));
@@ -1364,7 +1364,7 @@ mod window {
     /// `OS_SHOT_DIR=<dir>` keeps them as BMP files.
     #[test]
     fn editor_shots() {
-        for (name, setup) in [("Lemon Sampler", true), ("HazEQ", false)] {
+        for (name, setup) in [("Haze Sampler", true), ("HazEQ", false)] {
             let Some(m) = module(name) else { continue };
             let shared = m.clone().create(&m.plugins()[0].id).unwrap();
             let mut p = shared.lock().unwrap();

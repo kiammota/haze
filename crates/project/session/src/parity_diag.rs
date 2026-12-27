@@ -363,20 +363,20 @@ fn diagnose_project_inner(
     job.options.tail = crate::export::Tail::Cut;
 
     crate::lemon_midi_out::set_offline(true);
-    lemon_sampler::stream::export_started();
+    haze_sampler::stream::export_started();
     ses.transport.export(&project, mode, rate, job);
     let exp_deadline = Instant::now() + Duration::from_secs(60);
     let (_secs, files) = loop {
         match ses.transport.export_status() {
             crate::transport::Export::Done(r) => {
                 crate::lemon_midi_out::set_offline(false);
-                lemon_sampler::stream::export_finished();
+                haze_sampler::stream::export_finished();
                 break r?;
             }
             crate::transport::Export::Running(_) => {
                 if Instant::now() >= exp_deadline {
                     crate::lemon_midi_out::set_offline(false);
-                    lemon_sampler::stream::export_finished();
+                    haze_sampler::stream::export_finished();
                     return Err("diagnostic export timed out".into());
                 }
                 std::thread::sleep(Duration::from_millis(5));

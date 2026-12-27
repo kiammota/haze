@@ -1232,14 +1232,14 @@ fn a_replaced_generator_stays_replaced() {
         "the old sampler is not hosted again"
     );
     assert_eq!(a.state.session.hosted_rows.iter().filter(|&&r| r == 0).count(), 1);
-    // And back: Lemon Sampler hosts the channel, not the Lemon Trio it replaced.
+    // And back: Haze Sampler hosts the channel, not the Lemon Trio it replaced.
     let sampler =
-        a.state.session.plugins.available.iter().position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER).unwrap();
+        a.state.session.plugins.available.iter().position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER).unwrap();
     crate::plugin_menu::replace_generator(&mut a, sampler, 0);
     for _ in 0..3 {
         a.plugin_tick();
     }
-    assert_eq!(a.state.session.plugins.descriptor(0).map(|d| d.name), Some(crate::plugins::LEMON_SAMPLER.to_string()));
+    assert_eq!(a.state.session.plugins.descriptor(0).map(|d| d.name), Some(crate::plugins::HAZE_SAMPLER.to_string()));
 }
 
 #[test]
@@ -1629,7 +1629,7 @@ fn a_hosted_slots_scaling_and_help() {
     let fx = crate::plugins::fx_key(1, 0);
     a.state.session.plugins.hosted.insert(fx, crate::plugins::Hosted::new(knob));
     crate::edit::mixer::track_mut(&mut a.state.session, 1).unwrap().slots[0] =
-        Some(crate::plugins::new_slot("Lemon Sampler"));
+        Some(crate::plugins::new_slot("Haze Sampler"));
     crate::mixer::select(&mut a.state, 1, false);
     let scaling = |a: &App| slot_menu(a, 0, 0.0, 0.0).items.into_iter().find(|i| i.label == "Scaling").unwrap();
     let m = scaling(&a);
@@ -1644,7 +1644,7 @@ fn a_hosted_slots_scaling_and_help() {
     assert_eq!(a.state.session.plugins.scale_for(fx, 1.5), 1.5, "Main");
     assert_eq!(
         run(&mut a, MCmd::SlotHelp(0)),
-        Some(format!("Opening {}", crate::help_links::plugin_page("Lemon Sampler")))
+        Some(format!("Opening {}", crate::help_links::plugin_page("Haze Sampler")))
     );
     // No instance (an effect the engine plays itself has no editor): greyed.
     a.state.session.plugins.hosted.clear();

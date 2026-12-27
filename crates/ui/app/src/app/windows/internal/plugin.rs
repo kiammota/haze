@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use lemon_sampler::{editor as sampler, params::SamplerParams, view, Shared};
+use haze_sampler::{editor as sampler, params::SamplerParams, view, Shared};
 use ui::{Canvas, RasterImage, Rect};
 
 use crate::app::WinState;
@@ -249,7 +249,7 @@ impl InlineSampler {
             && plugin.lock().is_ok_and(|mut plugin| {
                 let mut changed = false;
                 for (id, old, v) in edits {
-                    let hash = lemon_sampler::params::parameter_id(&id);
+                    let hash = haze_sampler::params::parameter_id(&id);
                     if plugin.set_param(hash, f64::from(v)) {
                         changed = true;
                         let (old, value) = (f64::from(old), f64::from(v));
@@ -348,7 +348,7 @@ pub(super) fn param_index(s: &crate::app::State, row: usize, id: &str) -> Option
     let hash = id
         .strip_prefix('#')
         .and_then(|s| s.parse::<u32>().ok())
-        .unwrap_or_else(|| lemon_sampler::params::parameter_id(id));
+        .unwrap_or_else(|| haze_sampler::params::parameter_id(id));
     if let Some(list) = s.session.params.lists.get(&row) {
         return list.params.iter().position(|p| p.id == hash);
     }
@@ -636,7 +636,7 @@ mod tests {
             .plugins
             .available
             .iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER)
             .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
         app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
@@ -682,7 +682,7 @@ mod tests {
             .plugins
             .available
             .iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER)
             .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
         app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();
@@ -714,7 +714,7 @@ mod tests {
             .plugins
             .available
             .iter()
-            .position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER)
+            .position(|p| p.desc.name == crate::plugins::HAZE_SAMPLER)
             .unwrap();
         app.state.session.plugins.create(0, index).unwrap();
         app.state.editor_host.open_inline(&app.state.session.plugins, 0).unwrap();

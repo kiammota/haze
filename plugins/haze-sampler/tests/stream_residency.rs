@@ -4,9 +4,9 @@
 
 //! Opt-in disk-residency benchmark using real, generated stereo PCM WAV files.
 //!
-//! Build first with `cargo test --release -p lemon-sampler --no-default-features
+//! Build first with `cargo test --release -p haze-sampler --no-default-features
 //! --test stream_residency --no-run </dev/null`, then run on a local filesystem with:
-//! `timeout 180s cargo test --release -p lemon-sampler --no-default-features \
+//! `timeout 180s cargo test --release -p haze-sampler --no-default-features \
 //!   --test stream_residency -- --ignored --nocapture --test-threads=1 </dev/null`
 //!
 //! Set LEMON_STREAM_DIR to an existing directory to choose the filesystem.
@@ -27,7 +27,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dsp::resample::Quality;
-use lemon_sampler::stream::{self, Disk, Feed, Layout, Played};
+use haze_sampler::stream::{self, Disk, Feed, Layout, Played};
 
 const RATE: u32 = 48_000;
 const FRAMES: usize = stream::RING * 8;

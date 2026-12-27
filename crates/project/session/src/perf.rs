@@ -295,7 +295,7 @@ mod tests {
         let t0 = Instant::now();
         let mut p = Perf::default();
         let list =
-            |a: &Arc<Meter>, b: &Arc<Meter>| vec![src(0, "Lemon Sampler", a, true), src(1 << 24, "HazEQ", b, false)];
+            |a: &Arc<Meter>, b: &Arc<Meter>| vec![src(0, "Haze Sampler", a, true), src(1 << 24, "HazEQ", b, false)];
         p.read(t0, list(&a, &b));
         assert!(p.rows.iter().all(|r| r.time == 0.0), "no time over the first reading");
         // 5 ms and 1 ms of processing over half a second: 10 000 and 2 000 µs per second.
@@ -303,7 +303,7 @@ mod tests {
         b.add(Duration::from_millis(1));
         a.set_voices(3);
         assert!(p.read(t0 + Duration::from_millis(500), list(&a, &b)));
-        assert_eq!(p.rows[0].name, "Lemon Sampler", "Time, largest first");
+        assert_eq!(p.rows[0].name, "Haze Sampler", "Time, largest first");
         assert!((p.rows[0].time - 10_000.0).abs() < 1e-6 && (p.rows[0].share() - 1.0).abs() < 1e-9);
         assert_eq!((p.rows[0].voices, p.rows[1].voices), (Some(3), None));
         // Quieter now: Time falls, Peak and Total stay.
@@ -313,13 +313,13 @@ mod tests {
         assert_eq!(p.rows[0].peak, 0.0);
         // Text sorts A to Z; a second click reverses.
         p.sort_by(Col::Plugin);
-        assert_eq!(p.rows[0].name, "HazEQ");
+        assert_eq!(p.rows[0].name, "Haze Sampler");
         p.sort_by(Col::Plugin);
-        assert_eq!(p.rows[0].name, "Lemon Sampler");
+        assert_eq!(p.rows[0].name, "HazEQ");
         p.find = "EQ".into();
         assert_eq!(p.shown().len(), 1);
         p.find = "channel 0".into();
-        assert_eq!(p.shown()[0].name, "Lemon Sampler", "the place is searched too");
+        assert_eq!(p.shown()[0].name, "Haze Sampler", "the place is searched too");
         // Frozen: the list stays.
         p.freeze = true;
         a.add(Duration::from_millis(50));

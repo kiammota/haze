@@ -39,7 +39,7 @@ High cut = 40
   skipped.
 
 A preset may also hold the plugin's whole saved state (no `body=` key, the state's bytes after line 2). That is what
-"Save preset as..." writes. It is what to use for settings that are not parameters, such as Lemon Sampler's sample.
+"Save preset as..." writes. It is what to use for settings that are not parameters, such as Haze Sampler's sample.
 
 The test `presets::tests::factory_presets_are_listed_and_read_by_path` checks that every file here decodes, that its
 `plugin` matches its folder, and that a parameter list parses.

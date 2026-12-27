@@ -2,22 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Renders the Lemon Sampler editor offscreen:
-//! `cargo run -p lemon-sampler --example shot -- out.png [tab] [sample.wav|""] [full|hosted|-] [sub] [fx-page] [x,y] [spectrum]`.
+//! Renders the Haze Sampler editor offscreen:
+//! `cargo run -p haze-sampler --example shot -- out.png [tab] [sample.wav|""] [full|hosted|-] [sub] [fx-page] [x,y] [spectrum]`.
 //! `tab` 0 = sample page, 1 = envelope page; `sub` = envelope target (0 Panning .. 4 Pitch); `fx-page` 0 tools / 1 effects;
 //! `x,y` = mouse position (hover looks, painted-frame coordinates).
-use lemon_sampler::editor::Vals;
-use lemon_sampler::params::SamplerParams;
-use lemon_sampler::view::{self, SampleView, ViewState};
+use haze_sampler::editor::Vals;
+use haze_sampler::params::SamplerParams;
+use haze_sampler::view::{self, SampleView, ViewState};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let arg = |i: usize| args.get(i).map(String::as_str).filter(|a| !a.is_empty() && *a != "-");
-    let out = arg(1).unwrap_or("lemon-sampler.png");
+    let out = arg(1).unwrap_or("haze-sampler.png");
     let tab: u8 = arg(2).and_then(|t| t.parse().ok()).unwrap_or(0);
     let path = arg(3).unwrap_or("");
     let sample = arg(3).map(|p| engine::sample::load(std::path::Path::new(p)).expect("sample"));
-    let bits = arg(3).map_or(16, |p| lemon_sampler::source_bits(std::path::Path::new(p))) as u16;
+    let bits = arg(3).map_or(16, |p| haze_sampler::source_bits(std::path::Path::new(p))) as u16;
     let mode = arg(4).unwrap_or("");
     let sub: u8 = arg(5).and_then(|t| t.parse().ok()).unwrap_or(1);
     let fx_page: u8 = arg(6).and_then(|t| t.parse().ok()).unwrap_or(0);

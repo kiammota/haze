@@ -75,11 +75,11 @@ pub fn add_channel(p: &mut Project) -> usize {
     let index = p.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
     let track =
         (p.channels.iter().map(|c| c.mixer_track).max().unwrap_or(0) + 1).min(crate::edit::mixer::max_insert(p));
-    p.channels.push(sampler_channel(index, crate::plugins::LEMON_SAMPLER, track));
+    p.channels.push(sampler_channel(index, crate::plugins::HAZE_SAMPLER, track));
     p.channels.len() - 1
 }
 
-/// A new project (owner's choice, 2026-10-10): one empty sampler channel, played and edited by Lemon Sampler, on
+/// A new project (owner's choice, 2026-10-10): one empty sampler channel, played and edited by Haze Sampler, on
 /// insert 1, and pattern 1.
 /// `now` is the project as `saved` but for what FL does not count as an unsaved change though the file keeps it
 /// (`ui/undo-steps.md`): the channels' locks, the song mode, the filter groups and filter shown, and the patterns' loops.
@@ -114,7 +114,7 @@ pub fn same_as_saved(saved: &Project, now: &Project) -> bool {
 }
 
 pub fn default_project(st: &crate::settings_file::SettingsStore) -> Project {
-    template_project(st, &[crate::plugins::LEMON_SAMPLER])
+    template_project(st, &[crate::plugins::HAZE_SAMPLER])
 }
 
 /// A one-channel project that plays `path` once from the start (browser sample preview, spec: ui/browser.md §7).

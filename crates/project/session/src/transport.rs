@@ -1668,20 +1668,20 @@ impl Drop for Transport {
     }
 }
 
-/// The sample library for engines whose sampler channels Lemon Sampler instances play. They stretch for themselves
+/// The sample library for engines whose sampler channels Haze Sampler instances play. They stretch for themselves
 /// (spec: audio/time-stretch.md), and of a sample one of them plays the engine keeps only the length and rate Lemon
 /// Sampler reads from the file's headers, for the files it can play from disk (spec: plugins/lemon-sampler.md "Keep on
 /// disk (Haze)"); other files are decoded, a copy shared with the instance playing it. The note rules learn from
-/// Lemon Sampler which files it loops, so a looping voice gets its note's end.
+/// Haze Sampler which files it loops, so a looping voice gets its note's end.
 pub fn host_library(factory: Option<PathBuf>) -> SampleLibrary {
     let mut library = SampleLibrary::new(factory);
     library.resample_stretches = true;
     library.length_reader = Some(|path| {
-        lemon_sampler::stream::length(path)
+        haze_sampler::stream::length(path)
             .or_else(|| engine::sample::cached_length(path))
             .or_else(|| engine::sample::length_from_header(path).map(|(frames, rate)| (frames as usize, rate)))
     });
-    library.loop_reader = Some(lemon_sampler::file_loops);
+    library.loop_reader = Some(haze_sampler::file_loops);
     library
 }
 
@@ -1700,8 +1700,8 @@ fn engine(
     if plugins && std::env::var_os("OS_DEBUG").is_some() {
         eprintln!("[transport] attach {} instrument(s), {} effect(s)", list.len(), fx.len());
     }
-    // The engine hands its instruments one tick per call: Lemon Sampler's voices step on those calls.
-    lemon_sampler::set_host_ticks(project.ppq);
+    // The engine hands its instruments one tick per call: Haze Sampler's voices step on those calls.
+    haze_sampler::set_host_ticks(project.ppq);
     let mut e = Engine::with_instruments(project, library, rate, mode, &list);
     crate::effect_ports::attach_effects(&mut e, project, fx);
     crate::effect_ports::attach_outputs(&mut e, project);

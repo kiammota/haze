@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Lemon Sampler: Haze's sampler instrument as a VST3 / CLAP plugin (nih-plug).
+//! Haze Sampler: Haze's sampler instrument as a VST3 / CLAP plugin (nih-plug).
 //!
 // spec: plugins/lemon-sampler.md, plugins/plugin-formats.md
 
@@ -45,6 +45,42 @@ pub fn host_parameters(values: &[(&str, f32)]) -> Vec<(u32, f64)> {
 }
 
 use params::{DiskKey, FxKey, Live, SamplerParams};
+
+/// State shared directly with Haze when the sampler is linked into the host.
+#[derive(Clone)]
+pub struct HostState {
+    pub params: Arc<SamplerParams>,
+    pub shared: Arc<Shared>,
+}
+
+impl HostState {
+    /// Load or clear a sample without serializing the plugin state.
+    /// Call on the host's control thread, then restart the hosted processor.
+    pub fn load_sample(&self, path: &str) -> Result<(), String> {
+        if path.is_empty() {
+            self.shared.clear(&self.params);
+            Ok(())
+        } else {
+            self.shared.load_for_host(path, &self.params)
+        }
+    }
+
+    /// Apply the project's exact precomputed settings to the linked sampler.
+    pub fn set_file_settings(&self, settings: &str) -> bool {
+        if !settings.is_empty() && params::fx_from_text(settings).is_none() {
+            return false;
+        }
+        let Ok(mut current) = self.params.file_settings.write() else { return false };
+        if *current == settings {
+            return true;
+        }
+        current.clear();
+        current.push_str(settings);
+        drop(current);
+        self.shared.precompute_async(&self.params);
+        true
+    }
+}
 
 /// The processed sample for one (loaded sample version, precomputed settings, Keep on disk settings) set.
 pub struct Processed {
@@ -121,6 +157,10 @@ fn find_built(list: &[BuiltEntry], raw: &Arc<Sample>, source: &fx::Source, key: 
 /// `fx::build`, shared with the other instances (`BUILT`). Built outside the lock; when another instance built the
 /// same meanwhile, its copy is taken and this one let go.
 fn shared_build(raw: &Arc<Sample>, source: &fx::Source, key: &FxKey) -> SharedBuilt {
+    // The common case plays the decoded frames directly. Avoid copying and comparing the entire sample.
+    if let Some(looped) = fx::as_is(source, key, raw.rate, raw.frames()) {
+        return SharedBuilt { sample: raw.clone(), looped, per_file_frame: 1.0 };
+    }
     if let Some(b) = find_built(&BUILT.lock().unwrap_or_else(|e| e.into_inner()), raw, source, key) {
         return b;
     }
@@ -559,7 +599,7 @@ impl Shared {
             }
             let disk = match &old {
                 Some(d) => Some(d.disk().clone()),
-                None => stream::Disk::open(Path::new(&path), l).map_err(|e| nih_log!("Lemon Sampler: {e}")).ok(),
+                None => stream::Disk::open(Path::new(&path), l).map_err(|e| nih_log!("Haze Sampler: {e}")).ok(),
             };
             if let Some(disk) = disk {
                 let played = stream::Played::new(disk, &points, old.as_deref());
@@ -659,7 +699,7 @@ impl Shared {
         let s = match engine::sample::load_shared(Path::new(path)) {
             Ok(s) => s,
             Err(e) => {
-                nih_log!("Lemon Sampler: {e}");
+                nih_log!("Haze Sampler: {e}");
                 return None;
             }
         };
@@ -786,7 +826,7 @@ pub enum Task {
     Precompute,
 }
 
-pub struct LemonSampler {
+pub struct HazeSampler {
     params: Arc<SamplerParams>,
     shared: Arc<Shared>,
     engine: dsp::Engine,
@@ -799,9 +839,9 @@ pub struct LemonSampler {
     offline: bool,
 }
 
-impl Default for LemonSampler {
+impl Default for HazeSampler {
     fn default() -> Self {
-        let plugin = LemonSampler {
+        let plugin = HazeSampler {
             params: Arc::new(SamplerParams::default()),
             shared: Arc::new(Shared::default()),
             engine: dsp::Engine::new(44100.0),
@@ -811,7 +851,7 @@ impl Default for LemonSampler {
             offline: false,
         };
         #[cfg(feature = "linked")]
-        plugkit::inline::register(|| (plugin.params.clone(), plugin.shared.clone()));
+        plugkit::inline::register(|| HostState { params: plugin.params.clone(), shared: plugin.shared.clone() });
         plugin
     }
 }
@@ -854,7 +894,7 @@ fn take(engine: &mut dsp::Engine, p: &Processed) {
     engine.file_frames = p.file_frames;
 }
 
-impl LemonSampler {
+impl HazeSampler {
     /// Takes a newer processed sample when the background task has one ready (never blocks).
     fn pick_up_sample(&mut self, _ctx: &mut impl ProcessContext<Self>) {
         let p = &self.params;
@@ -942,8 +982,8 @@ impl LemonSampler {
     }
 }
 
-impl Plugin for LemonSampler {
-    const NAME: &'static str = "Lemon Sampler";
+impl Plugin for HazeSampler {
+    const NAME: &'static str = "Haze Sampler";
     const VENDOR: &'static str = "Haze";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
@@ -1002,7 +1042,7 @@ impl Plugin for LemonSampler {
         let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
         if !path.is_empty() && path != self.shared.loaded_path() {
             if let Err(e) = self.shared.load_for_host(&path, &self.params) {
-                nih_log!("Lemon Sampler: {e}");
+                nih_log!("Haze Sampler: {e}");
             }
         } else if path.is_empty() && !self.shared.loaded_path().is_empty() {
             // A restored state without a sample (the host undid a load into an empty channel): nothing plays.
@@ -1084,9 +1124,8 @@ impl Plugin for LemonSampler {
     }
 }
 
-// CLAP id and VST3 class id keep the spelling of the plugin's earlier "Open" name: hosts find saved sessions'
-// plugins by them (spec: plugins/plugin-formats.md, identity).
-impl ClapPlugin for LemonSampler {
+// Keep the published CLAP and VST3 IDs so existing hosts can reopen saved sessions.
+impl ClapPlugin for HazeSampler {
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-sampler";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Haze's sampler instrument");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
@@ -1094,7 +1133,7 @@ impl ClapPlugin for LemonSampler {
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::Instrument, ClapFeature::Sampler, ClapFeature::Stereo];
 }
 
-impl Vst3Plugin for LemonSampler {
+impl Vst3Plugin for HazeSampler {
     const VST3_CLASS_ID: [u8; 16] = *b"HazeStudio_Smplr";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Instrument, Vst3SubCategory::Sampler];
 }
@@ -1102,10 +1141,10 @@ impl Vst3Plugin for LemonSampler {
 // Built as a plugin module: the C entry points hosts look for. Linked into Haze (`linked` feature): only the
 // symbol-free table, so several Lemon plugins fit in one program (spec: plugins/plugin-formats.md).
 #[cfg(not(feature = "linked"))]
-nih_export_clap!(LemonSampler);
+nih_export_clap!(HazeSampler);
 #[cfg(not(feature = "linked"))]
-nih_export_vst3!(LemonSampler);
-plugkit::linked_clap_entry!(LemonSampler);
+nih_export_vst3!(HazeSampler);
+plugkit::linked_clap_entry!(HazeSampler);
 
 #[cfg(test)]
 mod tests {
@@ -1151,9 +1190,32 @@ mod tests {
         assert_eq!(*d.sample, fx::build(&raw, &src, &rev).sample, "built again once no one held it");
     }
 
+    #[test]
+    fn unchanged_frames_and_loop_metadata_match_the_full_build() {
+        for rate in [8000, 44100, 96000] {
+            for frames in [1, 3, 1000] {
+                let raw = Arc::new(Sample {
+                    rate,
+                    left: (0..frames).map(|i| (i as f32 * 0.01).sin()).collect(),
+                    right: vec![0.25; frames],
+                });
+                let source = fx::Source { int16_mono: false, file_loop: Some((2, 800)) };
+                for knob_loop in [None, Some((0.25, 0.75)), Some((0.5, 0.5))] {
+                    let key = FxKey { knob_loop, stretch: true, reversed: true, ..FxKey::neutral() };
+                    let shared = shared_build(&raw, &source, &key);
+                    let built = fx::build(&raw, &source, &key);
+                    assert!(Arc::ptr_eq(&shared.sample, &raw));
+                    assert_eq!((*shared.sample).left, built.sample.left);
+                    assert_eq!((*shared.sample).right, built.sample.right);
+                    assert_eq!((shared.looped, shared.per_file_frame), (built.looped, built.per_file_frame));
+                }
+            }
+        }
+    }
+
     /// A plugin at 48 kHz playing a sine of `hz` (half scale), with its parameters' defaults.
-    fn plugin(hz: f64) -> LemonSampler {
-        let mut p = LemonSampler::default();
+    fn plugin(hz: f64) -> HazeSampler {
+        let mut p = HazeSampler::default();
         p.engine.set_rate(48000.0);
         let x: Vec<f32> =
             (0..48000).map(|i| (2.0 * std::f64::consts::PI * hz * i as f64 / 48000.0).sin() as f32 * 0.5).collect();
@@ -1314,7 +1376,7 @@ mod tests {
     // spec: audio/sampler.md "The sample file": the loop is the first loop of the `smpl` chunk, wherever it sits.
     #[test]
     fn the_file_loop_and_format_are_read() {
-        let dir = std::env::temp_dir().join(format!("lemon-sampler-src-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("haze-sampler-src-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("a.wav");
         std::fs::write(&p, wav(1, 100_001, Some((5, 90_000)))).unwrap();
@@ -1646,7 +1708,7 @@ mod tests {
         drop(r);
         eventually("the reader stops with the sampler", || !alive.load(Ordering::Acquire));
         // The plugin itself.
-        let mut plugin = LemonSampler::default();
+        let mut plugin = HazeSampler::default();
         set(&plugin.params.keep_disk, 1.0);
         plugin.shared.load(p.to_str().unwrap(), &plugin.params).unwrap();
         take(&mut plugin.engine, plugin.shared.processed.lock().unwrap().as_ref().unwrap());

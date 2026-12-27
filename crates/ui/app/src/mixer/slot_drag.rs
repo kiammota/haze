@@ -134,7 +134,7 @@ pub fn sample_to_strip(app: &mut App, path: String, n: u16) -> Option<String> {
     }
     select(s, n, false);
     s.session.dirty = true;
-    Some(format!("{} loaded in Lemon Sampler, into {}", stem.unwrap_or_default(), name(&s.session, n)))
+    Some(format!("{} loaded in Haze Sampler, into {}", stem.unwrap_or_default(), name(&s.session, n)))
 }
 
 #[cfg(test)]
