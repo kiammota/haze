@@ -75,6 +75,7 @@ impl ResourceManager {
         self.update_peak_and_budget();
     }
 
+    #[cfg(any(target_os = "linux", test))]
     pub fn record_gpu_texture_size(&mut self, bytes: usize) {
         self.memory.gpu_texture_bytes = bytes;
         self.update_peak_and_budget();

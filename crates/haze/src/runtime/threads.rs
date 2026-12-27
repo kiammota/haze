@@ -11,6 +11,7 @@
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
+#[cfg(any(target_os = "linux", test))]
 use std::time::Instant;
 
 /// Snapshot of runtime-supervised background thread activity.
@@ -45,6 +46,7 @@ impl ThreadSupervisor {
 
     /// Spawns a named, panic-isolated background task.
     /// Returns `true` if the OS thread was created.
+    #[cfg(any(target_os = "linux", test))]
     pub(crate) fn spawn_task<F>(&self, name: &'static str, task: F) -> bool
     where
         F: FnOnce() + Send + 'static,

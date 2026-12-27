@@ -7,6 +7,7 @@
 
 use std::rc::Rc;
 
+#[cfg(target_os = "linux")]
 use ::app::app::App;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, Touch, TouchPhase, WindowEvent};

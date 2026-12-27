@@ -24,6 +24,7 @@ use ui::Canvas;
 
 use crate::gfx::resources::rgba_bytes;
 use super::input::ctrl;
+#[cfg(target_os = "linux")]
 use super::wake::wake_ui;
 use super::window::{frame_of, place_k, ui_scale};
 use super::Runtime;
