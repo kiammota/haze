@@ -94,6 +94,7 @@ impl ResourceManager {
         self.memory
     }
 
+    #[cfg(test)]
     pub fn within_budget(&self) -> bool {
         self.memory.total_bytes() <= self.memory_budget_bytes
     }

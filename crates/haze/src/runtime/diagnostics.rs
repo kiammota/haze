@@ -177,8 +177,7 @@ impl FrameLog {
     pub(crate) fn record_frame(
         &mut self,
         snap: MetricsSnapshot,
-        cw: u32,
-        ch: u32,
+        (cw, ch): (u32, u32),
         damage_is_none: bool,
         damage_is_full: bool,
         blit_count: usize,

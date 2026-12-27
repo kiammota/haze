@@ -415,34 +415,40 @@ fn ours() -> Option<(Vec<TargetFrame>, Option<MainWindow>, Vec<String>)> {
         let (ws_id, ws_spec) = workspace_spec(&active)?;
         Some(MainWindow { ws_id, ws_spec, at: (0.0, 0.0), size: (0.0, 0.0) })
     });
-    let xw: Vec<(&str, Option<i64>, bool, (f64, f64))> = clients
+    struct XWaylandClient<'a> {
+        address: &'a str,
+        workspace: Option<i64>,
+        floating: bool,
+        size: (f64, f64),
+    }
+    let xw: Vec<XWaylandClient<'_>> = clients
         .iter()
         .filter(|c| {
             // Only manage Haze's own XWayland frame windows; never hijack worker-owned popup menus or dialogs.
             c["xwayland"].as_bool() == Some(true) && c["pid"].as_u64() == Some(pid)
         })
         .filter_map(|c| {
-            let addr = c["address"].as_str()?;
-            let ws = c["workspace"]["id"].as_i64();
+            let address = c["address"].as_str()?;
+            let workspace = c["workspace"]["id"].as_i64();
             let floating = c["floating"].as_bool().unwrap_or(false);
             let size = (c["size"][0].as_f64().unwrap_or(0.0), c["size"][1].as_f64().unwrap_or(0.0));
-            Some((addr, ws, floating, size))
+            Some(XWaylandClient { address, workspace, floating, size })
         })
         .collect();
-    let live: HashSet<&str> = xw.iter().map(|(a, ..)| *a).collect();
+    let live: HashSet<&str> = xw.iter().map(|client| client.address).collect();
     let mut done = PLAIN.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(known) = done.as_mut() {
         known.retain(|addr| live.contains(addr.as_str()));
     }
     let targets = xw
         .into_iter()
-        .filter_map(|(a, ws, floating, size)| {
-            let needs_plain = !done.as_ref().is_some_and(|d| d.contains(a));
-            let wrong_ws = main.as_ref().is_some_and(|m| ws != Some(m.ws_id));
-            let needs_float = !floating;
+        .filter_map(|client| {
+            let needs_plain = !done.as_ref().is_some_and(|d| d.contains(client.address));
+            let wrong_ws = main.as_ref().is_some_and(|m| client.workspace != Some(m.ws_id));
+            let needs_float = !client.floating;
             (needs_plain || wrong_ws || needs_float).then(|| TargetFrame {
-                address: a.to_owned(),
-                size,
+                address: client.address.to_owned(),
+                size: client.size,
                 needs_plain,
                 wrong_ws,
                 needs_float,
