@@ -28,6 +28,10 @@ impl State {
 }
 
 pub struct State {
+    /// Window most recently entered by the pointer, for keyboard routing and its border highlight.
+    pub(crate) pointer_focus: Option<crate::focus::PointerFocus>,
+    /// A keyboard command can temporarily focus a window until the pointer moves again.
+    pub(crate) keyboard_follows_pointer: bool,
     /// The open project and what goes with it (`crate::session`).
     pub session: crate::session::Session,
     /// The parameters tweaked last, newest first ("Most recent", "Second most recent": Tools and Add menus).

@@ -38,6 +38,30 @@ pub use cocoa::{
     take_keys, take_lift_input, FrameWindow as NativeFrame,
 };
 
+/// Return keys to the canvas after the pointer leaves a native plugin editor.
+/// X11 requires a server round trip to inspect focus, so limit repeated probes
+/// during continuous pointer motion.
+pub fn focus_canvas_from_plugin(force: bool) {
+    thread_local! {
+        static LAST_PROBE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    }
+    let now = std::time::Instant::now();
+    let probe = LAST_PROBE.with(|last| {
+        if !force && last.get().is_some_and(|t| now.duration_since(t).as_millis() < 40) {
+            return false;
+        }
+        last.set(Some(now));
+        true
+    });
+    if !probe {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    cocoa::focus_main_if_plugin();
+    #[cfg(any(windows, target_os = "linux"))]
+    focus_main();
+}
+
 /// Where a detached window opening for the first time goes: where a new window opens. Only Windows places it by
 /// monitor (Settings "Open detached plugins with the main window"; spec: ui/settings-choices.md "Miscellaneous:
 /// naming, detached plugins and startup").

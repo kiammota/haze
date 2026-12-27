@@ -10,6 +10,9 @@ impl App {
     /// or its text box is open.
     pub fn pl_focus(&self) -> bool {
         let s = &self.state;
+        if self.pointer_keyboard_target().is_some() {
+            return self.keyboard_window() == Some(Win::Playlist);
+        }
         if s.playlist.edit.is_some() {
             return true;
         }

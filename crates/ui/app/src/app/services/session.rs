@@ -266,6 +266,23 @@ impl App {
                 use crate::editor_host::Request;
                 match r {
                     Request::Close(_) => continue,
+                    Request::PointerEntered(row) => {
+                        if !self.modal_open()
+                            && !self.state.cmd_palette.open
+                            && !self.state.plugin_install.as_ref().is_some_and(|p| p.open)
+                        {
+                            self.set_pointer_focus(crate::focus::PointerFocus::Window(Win::Hosted(row)));
+                        }
+                        continue;
+                    }
+                    Request::PointerLeft(row) => {
+                        if self.state.pointer_focus == Some(crate::focus::PointerFocus::Window(Win::Hosted(row))) {
+                            self.state.pointer_focus = None;
+                            self.state.keyboard_follows_pointer = false;
+                            self.invalidate();
+                        }
+                        continue;
+                    }
                     Request::Raise(row) => {
                         // A click in a plugin window closes an open app popup and the Song info box, as a click elsewhere
                         // does.

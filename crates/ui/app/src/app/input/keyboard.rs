@@ -157,13 +157,13 @@ impl App {
     /// Mixer effects have separate keys and leave the rack selection as the target.
     fn typing_channel(&self) -> usize {
         if self.state.surface.is_none()
-            && !self.state.no_focus
-            && let Some(Win::Hosted(row)) = self.state.z.last()
-            && self.state.session.project.channels.get(*row).is_some_and(|channel| {
+            && (self.pointer_keyboard_target().is_some() || !self.state.no_focus)
+            && let Some(Win::Hosted(row)) = self.keyboard_window()
+            && self.state.session.project.channels.get(row).is_some_and(|channel| {
                 matches!(channel.kind, ChannelKind::Plugin | ChannelKind::Sampler | ChannelKind::Layer)
             })
         {
-            return *row;
+            return row;
         }
         self.state.selected_channel
     }
@@ -280,6 +280,14 @@ impl App {
     /// is in front of it (`App::key` asks those first).
     pub(crate) fn piano_keys(&self) -> bool {
         let s = &self.state;
+        if self.pointer_keyboard_target().is_some() {
+            return self.keyboard_window() == Some(Win::PianoRoll)
+                && s.menu_open.is_none()
+                && !self.settings_has_keyboard()
+                && s.playlist.edit.is_none()
+                && s.playlist.popup.is_none()
+                && s.rack.fill.is_none();
+        }
         s.shown(Win::PianoRoll)
             && s.menu_open.is_none()
             && !s.settings.open

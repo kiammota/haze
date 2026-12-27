@@ -291,6 +291,8 @@ impl App {
             }
             // §3: focus the search field and select any existing text.
             Jump::Find => {
+                self.state.keyboard_follows_pointer = false;
+                let s = &mut self.state;
                 s.browser_search_focus = true;
                 let len = search_char_len(&s.browser_search);
                 s.browser_search_cursor = len;

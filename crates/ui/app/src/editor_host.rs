@@ -197,6 +197,11 @@ pub enum Request {
     Edited(usize),
     /// The window was clicked (or docked / detached): it goes to the front of the app's window stack.
     Raise(usize),
+    /// The pointer entered a native editor window.
+    #[cfg_attr(not(plugin_windows), allow(dead_code))]
+    PointerEntered(usize),
+    #[cfg_attr(not(plugin_windows), allow(dead_code))]
+    PointerLeft(usize),
     /// The menu arrow was clicked: open the window menu at this screen point.
     Menu(usize, i32, i32),
     /// The title-bar Presets box was clicked: open the preset list at this screen point (spec: plugins/presets.md).
@@ -1005,6 +1010,8 @@ impl EditorHost {
                         FrameEvent::EditTrack(x, y) => Request::EditTrack(row, x, y),
                         FrameEvent::RunEnd => Request::RunEnd,
                         FrameEvent::Raise => Request::Raise(row),
+                        FrameEvent::PointerEntered => Request::PointerEntered(row),
+                        FrameEvent::PointerLeft => Request::PointerLeft(row),
                         FrameEvent::Menu(x, y) => Request::Menu(row, x, y),
                         FrameEvent::Presets(x, y) => Request::Presets(row, x, y),
                         FrameEvent::PresetStep(d) => Request::PresetStep(row, d),

@@ -29,9 +29,20 @@ impl App {
     /// A key pressed while surface `on` has the keyboard focus (`None`: the main window, else that detached window's
     /// native window): it acts on that surface, and a popup or type-in box it opens is drawn there.
     pub fn key_on(&mut self, on: Option<Win>, key: &crate::keys::Key, ctrl: bool, alt: bool) {
+        let on = self.keyboard_surface(on);
+        let previous_window = self.state.z.last().copied();
+        let previous_settings = self.state.settings.open;
+        let previous_text = crate::focus::active_text_focus(self);
         let open = |a: &Self| a.state.playlist.popup.is_some() || a.state.playlist.edit.is_some();
         let before = open(self);
         self.on(on, |a| a.key(key, ctrl, alt));
+        let next_text = crate::focus::active_text_focus(self);
+        if self.state.z.last().copied() != previous_window
+            || self.state.settings.open != previous_settings
+            || (next_text.is_some() && next_text != previous_text)
+        {
+            self.state.keyboard_follows_pointer = false;
+        }
         if !before && open(self) {
             self.state.overlay_on = on.filter(|&w| self.state.is_detached(w));
             self.invalidate();
@@ -41,6 +52,7 @@ impl App {
 
     /// Commits OS IME text on the active surface into whichever text widget owns focus.
     pub fn ime_commit(&mut self, on: Option<Win>, text: &str) -> bool {
+        let on = self.keyboard_surface(on);
         let mut handled = false;
         self.on(on, |a| {
             handled = crate::focus::commit_ime_text(a, text);
@@ -113,7 +125,7 @@ impl App {
             if !self.shift && c == "," {
                 return self.act(Action::OpenSettings);
             }
-            if !self.shift && c.eq_ignore_ascii_case("f") && self.state.settings.open {
+            if !self.shift && c.eq_ignore_ascii_case("f") && self.settings_has_keyboard() {
                 let _ = self.settings_find_key(key, ctrl, alt, self.shift);
                 crate::focus::sync_focus_midi_guard(self);
                 return;
@@ -242,13 +254,15 @@ impl App {
             }
             return self.undo_key(alt);
         }
+        let keyboard_window = self.keyboard_window();
+        let settings_focused = self.settings_has_keyboard();
         let detached_piano = self.state.surface == Some(Win::PianoRoll);
         // The event editor's keys while it is in front (spec: ui/event-editor.md §4).
         let s = &self.state;
         if !detached_piano
-            && s.z.last() == Some(&Win::Events)
+            && keyboard_window == Some(Win::Events)
             && s.menu_open.is_none()
-            && !s.settings.open
+            && !settings_focused
             && s.playlist.edit.is_none()
             && s.playlist.popup.is_none()
             && self.events_key(key, ctrl, alt)
@@ -258,9 +272,9 @@ impl App {
         // The channel rack's keys while it is in front (spec: ui/channel-rack.md §20).
         let s = &self.state;
         if !detached_piano
-            && (s.z.last() == Some(&Win::ChannelRack) || s.rack.fill.is_some())
+            && (keyboard_window == Some(Win::ChannelRack) || s.rack.fill.is_some())
             && s.menu_open.is_none()
-            && !s.settings.open
+            && !settings_focused
             && s.playlist.edit.is_none()
             && crate::rack::key(self, key, ctrl, alt)
         {
@@ -270,9 +284,9 @@ impl App {
         // The mixer's keys while it is in front (spec: ui/mixer.md §2).
         let s = &self.state;
         if !detached_piano
-            && s.z.last() == Some(&Win::Mixer)
+            && keyboard_window == Some(Win::Mixer)
             && s.menu_open.is_none()
-            && !s.settings.open
+            && !settings_focused
             && s.playlist.edit.is_none()
             && s.playlist.popup.is_none()
             && crate::mixer::key(self, key, ctrl, alt)
@@ -280,10 +294,10 @@ impl App {
             return;
         }
         // The playlist's editing keys when it is in front (spec: ui/playlist.md §5).
-        if !detached_piano && !self.state.settings.open && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
+        if !detached_piano && !settings_focused && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
             return;
         }
-        if !self.state.settings.open
+        if !settings_focused
             && let Some(cmd) = pattern_shortcut(key, ctrl, alt, self.shift)
         {
             if let Some(m) = self.pattern_cmd(cmd) {
@@ -293,16 +307,16 @@ impl App {
         }
         // The piano roll's editing and tool keys (spec: ui/piano-roll.md §11, ui/piano-keys.md).
         let s = &self.state;
-        if s.shown(Win::PianoRoll)
+        if self.piano_keys()
             && s.menu_open.is_none()
-            && !s.settings.open
+            && !settings_focused
             && s.playlist.edit.is_none()
             && crate::piano_tools::key(self, key, ctrl, alt)
         {
             return;
         }
         // Settings modal window blocks background transport/workspace shortcuts other than Escape & F-keys.
-        if self.state.settings.open
+        if settings_focused
             && matches!(key, Key::Named(NamedKey::Space) | Key::Character(_))
             && !ctrl
         {

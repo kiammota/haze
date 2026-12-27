@@ -3,8 +3,21 @@ use super::*;
 impl App {
     /// Whether the mouse is over the docked browser.
     pub fn over_browser(&self) -> bool {
-        let (x, y) = self.mouse;
-        self.state.browser_shown() && x < crate::views::browser_w(&self.state) && y >= crate::views::work_y(&self.state)
+        if self.pointer_keyboard_target().is_some_and(|target| {
+            target != crate::focus::PointerFocus::Window(crate::app::Win::Browser)
+        }) {
+            return false;
+        }
+        self.browser_at(self.mouse.0, self.mouse.1)
+    }
+
+    pub(crate) fn browser_at(&self, x: f32, y: f32) -> bool {
+        self.state.surface.is_none()
+            && self.state.browser_shown()
+            && x < crate::views::browser_w(&self.state)
+            && y >= crate::views::work_y(&self.state)
+            && self.top_hit(x, y).and_then(|hit| hit.win).is_none()
+            && !(self.state.settings.open && crate::views::settings::rect(&self.state).contains(x, y))
     }
 
     /// Whether typed letters belong to the browser search (the typing keyboard leaves them alone).

@@ -72,6 +72,15 @@ pub fn focus_main() {
     }
 }
 
+/// Only reclaim the keyboard from one of our own plugin views.
+pub fn focus_main_if_plugin() {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+    if app.isActive() && app.keyWindow().as_deref().is_some_and(keys_in_frame) {
+        focus_main();
+    }
+}
+
 /// Docked frames are views AppKit composites over the main window's own layer, which keeps the whole canvas: nothing
 /// they uncover needs presenting again (Windows and Linux do).
 pub fn take_exposed() -> bool {
@@ -267,6 +276,25 @@ define_class!(
             }
         }
 
+        #[unsafe(method(mouseEntered:))]
+        fn mouse_entered(&self, _e: &NSEvent) {
+            if MainThreadMarker::new().is_some_and(|mtm| objc2_app_kit::NSApplication::sharedApplication(mtm).isActive())
+                && let Some(f) = self.ivars().upgrade()
+                && f.state.borrow_mut().pointer_enter()
+            {
+                self.setNeedsDisplay(true);
+            }
+        }
+
+        #[unsafe(method(mouseExited:))]
+        fn mouse_exited(&self, _e: &NSEvent) {
+            if let Some(f) = self.ivars().upgrade()
+                && f.state.borrow_mut().pointer_leave()
+            {
+                self.setNeedsDisplay(true);
+            }
+        }
+
         #[unsafe(method(scrollWheel:))]
         fn scroll_wheel(&self, e: &NSEvent) {
             if let Some(f) = self.ivars().upgrade() {
@@ -419,6 +447,7 @@ impl FrameWindow {
             view.addSubview(&area);
             // Hover over the frame (hints, the Misc page), whether or not its window has the keyboard.
             let opts = NSTrackingAreaOptions::MouseMoved
+                | NSTrackingAreaOptions::MouseEnteredAndExited
                 | NSTrackingAreaOptions::ActiveAlways
                 | NSTrackingAreaOptions::InVisibleRect;
             let track = unsafe {
@@ -1112,13 +1141,18 @@ fn image(xrgb: Vec<u32>, w: usize, h: usize) -> Option<CFRetained<CGImage>> {
 
 /// The frame a press at window point `p` of `window` lands in (its editor included), as AppKit would deliver it.
 fn frame_at(window: &NSWindow, p: NSPoint) -> Option<Rc<Frame>> {
+    let hit = view_at(window, p)?;
+    FRAMES.with(|fr| fr.borrow().iter().filter_map(Weak::upgrade).find(|f| hit.isDescendantOf(&f.view)))
+}
+
+/// The view AppKit would deliver a pointer event to.
+fn view_at(window: &NSWindow, p: NSPoint) -> Option<Retained<NSView>> {
     let content = window.contentView()?;
     let q = match unsafe { content.superview() } {
         Some(s) => s.convertPoint_fromView(p, None),
         None => p,
     };
-    let hit = content.hitTest(q)?;
-    FRAMES.with(|fr| fr.borrow().iter().filter_map(Weak::upgrade).find(|f| hit.isDescendantOf(&f.view)))
+    content.hitTest(q)
 }
 
 /// Whether the keyboard goes into a frame of `window` (a plugin's editor, in the main window or a panel).
@@ -1138,6 +1172,27 @@ fn keys_in_frame(window: &NSWindow) -> bool {
 fn monitor(e: &NSEvent) -> bool {
     let Some(window) = MainThreadMarker::new().and_then(|mtm| e.window(mtm)) else { return false };
     let t = e.r#type();
+    if t == NSEventType::MouseMoved {
+        if let Some(hit) = view_at(&window, e.locationInWindow())
+            && frame_at(&window, e.locationInWindow()).is_some_and(|frame| !hit.isDescendantOf(&frame.area))
+        {
+            focus_main_if_plugin();
+            return false;
+        }
+        if super::editor_keys()
+            && let Some(hit) = view_at(&window, e.locationInWindow())
+            && let Some(frame) = frame_at(&window, e.locationInWindow())
+            && hit.isDescendantOf(&frame.area)
+            && !window
+                .firstResponder()
+                .and_then(|r| r.downcast::<NSView>().ok())
+                .is_some_and(|view| view.isDescendantOf(&frame.view))
+        {
+            window.makeKeyAndOrderFront(None);
+            window.makeFirstResponder(Some(&hit));
+        }
+        return false;
+    }
     if t == NSEventType::KeyDown || t == NSEventType::KeyUp {
         if !keys_in_frame(&window) {
             return false;
@@ -1170,6 +1225,7 @@ fn install_monitor(_mtm: MainThreadMarker) {
     }
     let mask = NSEventMask::KeyDown
         | NSEventMask::KeyUp
+        | NSEventMask::MouseMoved
         | NSEventMask::LeftMouseDown
         | NSEventMask::RightMouseDown
         | NSEventMask::OtherMouseDown;

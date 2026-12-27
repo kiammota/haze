@@ -456,7 +456,7 @@ impl crate::app::App {
     /// The visible internal editor that owns focus, including editors without keyboard shortcuts.
     fn focused_hosted_window(&self) -> Option<usize> {
         if self.state.surface.is_some()
-            || self.state.no_focus
+            || (self.pointer_keyboard_target().is_none() && self.state.no_focus)
             || self.state.menu_open.is_some()
             || self.modal_open()
             || self.state.playlist.edit.is_some()
@@ -474,7 +474,7 @@ impl crate::app::App {
         {
             return None;
         }
-        let crate::app::Win::Hosted(row) = *self.state.z.last()? else { return None };
+        let crate::app::Win::Hosted(row) = self.keyboard_window()? else { return None };
         let editor = self.state.editor_host.inline(row)?;
         let editor = editor.borrow();
         let mini = match &*editor {

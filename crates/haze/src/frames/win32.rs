@@ -8,7 +8,7 @@
 //!
 // spec: ui/plugin-window.md, plugins/host-link.md
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,8 +22,10 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetActiveWindow, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, VK_CONTROL, VK_MENU, VK_SHIFT,
+    GetActiveWindow, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TRACKMOUSEEVENT,
+    TME_LEAVE, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -60,6 +62,78 @@ pub fn take_keys() -> Vec<KeyMsg> {
 }
 
 static KEY_HOOK: Once = Once::new();
+// WM_MOUSELEAVE is defined in the Win32 controls bindings.
+const MOUSE_LEAVE_MESSAGE: u32 = 0x02a3;
+
+thread_local! {
+    static HOVER_FRAME: Cell<HWND> = const { Cell::new(std::ptr::null_mut()) };
+}
+
+/// Update only the two frames whose outlines changed.
+unsafe fn set_hover_frame(frame: Option<HWND>) {
+    let next = frame.unwrap_or(std::ptr::null_mut());
+    HOVER_FRAME.with(|current| {
+        let previous = current.replace(next);
+        if previous == next {
+            return;
+        }
+        for (hwnd, entered) in [(previous, false), (next, true)] {
+            unsafe {
+                if hwnd.is_null() || IsWindow(hwnd) == 0 || frame_of(hwnd) != Some(hwnd) {
+                    continue;
+                }
+                let win = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Win;
+                if !win.is_null() {
+                    let changed = if entered {
+                        (*win).state.borrow_mut().pointer_enter()
+                    } else {
+                        (*win).state.borrow_mut().pointer_leave()
+                    };
+                    if changed {
+                        InvalidateRect(hwnd, std::ptr::null(), 0);
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// Transfer keyboard focus once when entering a native editor. Keep the
+/// editor's selected control while the pointer moves within the same frame.
+unsafe extern "system" fn mouse_focus_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        if code == 0 && wp == WM_MOUSEMOVE as usize && lp != 0 {
+            let hovered = (*(lp as *const MOUSEHOOKSTRUCT)).hwnd;
+            let mut process = 0;
+            GetWindowThreadProcessId(GetForegroundWindow(), &mut process);
+            let frame = (process == GetCurrentProcessId()).then(|| frame_of(hovered)).flatten();
+            set_hover_frame(frame);
+            if let Some(frame) = frame
+                && super::editor_keys()
+                && hovered != frame
+                && frame_of(GetFocus()) != Some(frame)
+            {
+                SetFocus(hovered);
+            } else if frame == Some(hovered) && frame_of(GetFocus()).is_some() {
+                focus_main();
+            }
+            if frame.is_some() {
+                let mut track = TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: hovered,
+                    dwHoverTime: 0,
+                };
+                TrackMouseEvent(&mut track);
+            }
+        } else if code == 0 && wp == MOUSE_LEAVE_MESSAGE as usize {
+            let mut point: POINT = std::mem::zeroed();
+            GetCursorPos(&mut point);
+            set_hover_frame(frame_of(WindowFromPoint(point)));
+        }
+        CallNextHookEx(std::ptr::null_mut(), code, wp, lp)
+    }
+}
 
 /// Thread-wide keyboard hook: a plugin's editor (any plugin, any child window) swallows key messages, so the key
 /// events are copied here whenever the focus is inside one of our plugin frames, and the app plays them. With the
@@ -143,6 +217,7 @@ pub fn focus_main() {
 fn install_key_hook() {
     KEY_HOOK.call_once(|| unsafe {
         SetWindowsHookExW(WH_KEYBOARD, Some(key_hook), std::ptr::null_mut(), GetCurrentThreadId());
+        SetWindowsHookExW(WH_MOUSE, Some(mouse_focus_hook), std::ptr::null_mut(), GetCurrentThreadId());
     });
 }
 

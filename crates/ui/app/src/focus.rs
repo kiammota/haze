@@ -44,6 +44,177 @@ pub enum OwningWindow {
     Workspace,
 }
 
+/// A canvas window under the pointer. Settings and the browser are painted
+/// outside the child-window stacking order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PointerFocus {
+    Window(Win),
+    Settings,
+    PatternName,
+    Workspace,
+}
+
+impl App {
+    pub(crate) fn pointer_keyboard_target(&self) -> Option<PointerFocus> {
+        self.state.pointer_focus.filter(|_| self.state.keyboard_follows_pointer)
+    }
+    /// Resolve the visible window at the pointer without changing its stacking order.
+    pub(crate) fn pointer_target(&self, x: f32, y: f32) -> PointerFocus {
+        let s = &self.state;
+        if self.modal_open()
+            || crate::typein_ui::is_open(s)
+            || s.cmd_palette.open
+            || s.plugin_install.as_ref().is_some_and(|p| p.open)
+        {
+            return PointerFocus::Workspace;
+        }
+        if let Some(win) = s.surface {
+            return PointerFocus::Window(win);
+        }
+        if s.pat_ui.name_box.is_some() && self.top_hit(x, y).is_some_and(|hit| matches!(hit.action, Action::Pat(_))) {
+            return PointerFocus::PatternName;
+        }
+        if s.settings.open && crate::views::settings::rect(s).contains(x, y) {
+            return PointerFocus::Settings;
+        }
+        if let Some(win) = self.top_hit(x, y).and_then(|hit| hit.win) {
+            return PointerFocus::Window(win);
+        }
+        if self.browser_at(x, y) {
+            return PointerFocus::Window(Win::Browser);
+        }
+        PointerFocus::Workspace
+    }
+
+    /// The window receiving editing shortcuts. Before the pointer enters a
+    /// canvas, keyboard-opened windows retain the existing focus behavior.
+    pub(crate) fn keyboard_window(&self) -> Option<Win> {
+        match self.pointer_keyboard_target() {
+            Some(PointerFocus::Window(win)) => Some(win),
+            Some(PointerFocus::Settings | PointerFocus::PatternName | PointerFocus::Workspace) => None,
+            None => self.state.surface.or_else(|| self.state.z.last().copied()),
+        }
+    }
+
+    pub(crate) fn settings_has_keyboard(&self) -> bool {
+        match self.pointer_keyboard_target() {
+            Some(target) => self.state.settings.open && target == PointerFocus::Settings,
+            None => self.state.settings.open,
+        }
+    }
+
+    pub(crate) fn plugin_palette_has_keyboard(&self) -> bool {
+        if self.pointer_keyboard_target().is_some() {
+            self.keyboard_window() == Some(Win::PluginPalette)
+                && self.state.shown(Win::PluginPalette)
+                && self.state.menu_open.is_none()
+                && self.state.playlist.popup.is_none()
+        } else {
+            crate::plugin_palette::has_keys(&self.state)
+        }
+    }
+
+    /// Route shell events to the canvas under the pointer, even if the OS
+    /// delivered the key to another Haze window.
+    pub fn keyboard_surface(&self, fallback: Option<Win>) -> Option<Win> {
+        if self.modal_open() || crate::typein_ui::is_open(&self.state) || self.state.cmd_palette.open {
+            return fallback;
+        }
+        match self.pointer_keyboard_target() {
+            Some(PointerFocus::Window(win)) => self.state.is_detached(win).then_some(win),
+            Some(PointerFocus::Settings | PointerFocus::PatternName | PointerFocus::Workspace) => None,
+            None => fallback,
+        }
+    }
+
+    /// Finish inline edits when the pointer enters another window. Modal
+    /// dialogs and menus keep their normal capture until dismissed.
+    pub(crate) fn follow_pointer_focus(&mut self, x: f32, y: f32) {
+        let target = self.pointer_target(x, y);
+        self.set_pointer_focus(target);
+    }
+
+    pub(crate) fn set_pointer_focus(&mut self, target: PointerFocus) {
+        let text = active_text_focus(self);
+        let belongs = match text {
+            Some(TextFocus::BrowserSearch) => target == PointerFocus::Window(Win::Browser),
+            Some(
+                TextFocus::Info
+                | TextFocus::SearchFolderCell
+                | TextFocus::ThemeName
+                | TextFocus::PluginManagerFind
+                | TextFocus::SettingsFind,
+            ) => target == PointerFocus::Settings,
+            Some(TextFocus::PerfFind) => target == PointerFocus::Window(Win::Perf),
+            Some(TextFocus::PlaylistEdit) => target == PointerFocus::Window(Win::Playlist),
+            Some(TextFocus::PatternName) => target == PointerFocus::PatternName,
+            Some(TextFocus::HostedPlugin) => self.keyboard_window().is_some_and(|w| target == PointerFocus::Window(w)),
+            // These are transient overlays with their own dismissal controls.
+            _ => true,
+        };
+        if !belongs {
+            match text {
+                Some(TextFocus::PlaylistEdit) => crate::playlist::commit_edit(&mut self.state),
+                Some(TextFocus::PatternName) => {
+                    crate::patterns::accept(&mut self.state);
+                    if self.state.pat_ui.name_box.is_some() {
+                        // An invalid colour is cancelled before accepting the name.
+                        crate::patterns::key(&mut self.state, &Key::Named(NamedKey::Escape), false, false, false);
+                        crate::patterns::accept(&mut self.state);
+                    }
+                }
+                Some(TextFocus::HostedPlugin) => {
+                    self.release_hosted_keyboard();
+                }
+                Some(TextFocus::ThemeName) => self.name_close(),
+                _ => blur_inline_text_inputs_except(self, None),
+            }
+            self.invalidate();
+        }
+        if self.state.pointer_focus != Some(target) || !self.state.keyboard_follows_pointer || !belongs {
+            let previous = self.state.pointer_focus;
+            self.state.pointer_focus = Some(target);
+            self.state.keyboard_follows_pointer = true;
+            self.damage_pointer_borders(previous, Some(target));
+            sync_focus_midi_guard(self);
+        }
+    }
+
+    /// Remove the outline when the pointer leaves a canvas surface.
+    pub fn pointer_left_surface(&mut self, surface: Option<Win>) {
+        let previous = self.state.pointer_focus;
+        let on_surface = match previous {
+            Some(PointerFocus::Window(win)) => {
+                if matches!(win, Win::Hosted(row) if self.state.editor_host.inline(row).is_none()) {
+                    false
+                } else {
+                    self.state.is_detached(win).then_some(win) == surface
+                }
+            }
+            Some(PointerFocus::Settings | PointerFocus::PatternName | PointerFocus::Workspace) => surface.is_none(),
+            None => false,
+        };
+        if on_surface {
+            self.state.pointer_focus = None;
+            self.state.keyboard_follows_pointer = false;
+            self.damage_pointer_borders(previous, None);
+        }
+    }
+
+    fn damage_pointer_borders(&mut self, previous: Option<PointerFocus>, next: Option<PointerFocus>) {
+        if previous == next {
+            return;
+        }
+        for target in [previous, next].into_iter().flatten() {
+            match target {
+                PointerFocus::Window(win) if win != Win::Browser => self.damage_win(win),
+                PointerFocus::Settings => self.damage_rect(crate::views::settings::rect(&self.state).outset(5.0)),
+                _ => {}
+            }
+        }
+    }
+}
+
 /// Canonical focus layer determining how keyboard, IME, and typing-MIDI events route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FocusLayer {
@@ -82,7 +253,7 @@ pub fn active_text_focus(app: &App) -> Option<TextFocus> {
     if s.cmd_palette.open {
         return Some(TextFocus::CommandPalette);
     }
-    if crate::plugin_palette::has_keys(s) {
+    if app.plugin_palette_has_keyboard() {
         return Some(TextFocus::PluginPalette);
     }
     // Open dropdown menus / context popups take Esc/Arrows/Enter ahead of background inline fields.
@@ -134,13 +305,13 @@ pub fn focus_layer(app: &App) -> FocusLayer {
     if let Some(row) = app.focused_hosted_keyboard() {
         return FocusLayer::HostedKeyboard(row);
     }
-    if let Some(win) = s.surface {
+    if let Some(win) = app.keyboard_surface(s.surface) {
         return FocusLayer::OwningWindow(OwningWindow::Detached(win));
     }
-    if s.settings.open {
+    if app.settings_has_keyboard() {
         return FocusLayer::OwningWindow(OwningWindow::Settings);
     }
-    let owner = match s.z.last().copied() {
+    let owner = match app.keyboard_window() {
         Some(Win::Events) => OwningWindow::Events,
         Some(Win::ChannelRack) => OwningWindow::ChannelRack,
         Some(Win::Mixer) => OwningWindow::Mixer,
@@ -159,6 +330,7 @@ pub fn allows_typing_midi(app: &App) -> bool {
         && !has_modal_or_capture(app)
         && !crate::typein_ui::is_open(s)
         && active_text_focus(app).is_none()
+        && !app.settings_has_keyboard()
         && !app.browser_takes_typing()
         && s.menu_open.is_none()
         && s.playlist.popup.is_none()

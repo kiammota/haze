@@ -12,6 +12,7 @@ impl State {
 
     /// Show `w` and bring it to the front.
     pub fn raise(&mut self, w: Win) {
+        self.keyboard_follows_pointer = false;
         if w.can_detach() && !self.shown(w) && WindowManagement::configured() == WindowManagement::Native {
             self.detach_window(w);
         }
@@ -29,6 +30,9 @@ impl State {
     }
 
     pub fn hide(&mut self, w: Win) {
+        if self.pointer_focus == Some(crate::focus::PointerFocus::Window(w)) {
+            self.keyboard_follows_pointer = false;
+        }
         self.z.retain(|&o| o != w);
         if w == Win::PluginPalette {
             self.palette.anchor_win = None;

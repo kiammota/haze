@@ -20,6 +20,8 @@ impl App {
             #[cfg(target_os = "linux")]
             audio_playing: false,
             state: State {
+                pointer_focus: None,
+                keyboard_follows_pointer: false,
                 activity_mode: crate::editor_settings::activity_mode(),
                 rack_activity: Default::default(),
                 session: crate::session::Session::new(project, transport, crate::settings_file::store()),

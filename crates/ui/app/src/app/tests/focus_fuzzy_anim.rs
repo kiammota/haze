@@ -12,6 +12,108 @@ use super::*;
 use crate::anim::Level;
 use crate::keys::{Key, KeyCode, NamedKey};
 
+#[test]
+fn pointer_leaves_browser_search_for_playlist_without_clicking() {
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Playlist];
+    app.state.wins[0].maxed = false;
+    app.state.wins[0].rect = Rect::new(230.0, 100.0, 1100.0, 650.0);
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    frame(&mut app, &mut canvas, None);
+    app.mouse_move(400.0, 350.0);
+    assert!(app.pl_focus());
+
+    app.key_on(None, &Key::Character("f".into()), true, false);
+    app.key_on(None, &Key::Character("p".into()), false, false);
+    app.key_on(None, &Key::Named(NamedKey::Space), false, false);
+    assert_eq!(app.state.browser_search, "p ");
+    assert!(!app.state.session.transport.playing());
+
+    app.mouse_move(420.0, 350.0);
+    assert!(!app.state.browser_search_focus);
+    assert!(app.pl_focus());
+    app.key_on(None, &Key::Named(NamedKey::Space), false, false);
+    assert!(app.state.session.transport.playing());
+    assert_eq!(app.state.browser_search, "p ");
+}
+
+#[test]
+fn settings_search_releases_keyboard_to_visible_playlist() {
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Playlist, Win::PianoRoll];
+    app.state.wins[0].maxed = false;
+    app.state.wins[0].rect = Rect::new(230.0, 100.0, 1100.0, 650.0);
+    app.state.wins[2].maxed = false;
+    app.state.wins[2].rect = Rect::new(1000.0, 400.0, 700.0, 500.0);
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    frame(&mut app, &mut canvas, None);
+    app.mouse_move(400.0, 350.0);
+    assert!(app.pl_focus(), "the visible playlist receives focus even behind the piano roll");
+
+    app.open_settings(views::settings::GENERAL);
+    assert!(!crate::focus::allows_typing_midi(&app));
+    app.state.settings.at = Some((700.0, 70.0));
+    app.state.settings.size = Some((600.0, 600.0));
+    app.key_on(None, &Key::Character("f".into()), true, false);
+    app.key_on(None, &Key::Character("x".into()), false, false);
+    assert_eq!(app.state.settings.find, "x");
+    frame(&mut app, &mut canvas, None);
+    app.mouse_move(420.0, 350.0);
+    assert!(app.state.settings.open);
+    assert!(!app.state.settings.finding);
+    assert!(app.pl_focus());
+    app.key_on(None, &Key::Named(NamedKey::Space), false, false);
+    assert!(app.state.session.transport.playing());
+    assert_eq!(app.state.settings.find, "x");
+}
+
+#[test]
+fn native_plugin_entry_releases_browser_search_without_raising_windows() {
+    let mut app = App::new(None);
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    frame(&mut app, &mut canvas, None);
+    app.mouse_move(40.0, 250.0);
+    app.browser_jump(crate::browser::Jump::Find);
+    let order = app.state.z.clone();
+    app.set_pointer_focus(crate::focus::PointerFocus::Window(Win::Hosted(0)));
+    assert!(!app.state.browser_search_focus);
+    assert!(!app.browser_takes_typing());
+    assert_eq!(app.keyboard_window(), Some(Win::Hosted(0)));
+    assert_eq!(app.state.z, order);
+    app.mouse_move(50.0, 250.0);
+    assert_eq!(app.keyboard_window(), Some(Win::Browser));
+}
+
+#[test]
+fn leaving_a_name_box_finishes_the_edit() {
+    let mut app = App::new(None);
+    crate::patterns::open_name_box(&mut app.state, crate::patterns::BoxTarget::Name(1), (100.0, 100.0));
+    app.state.pat_ui.name_box.as_mut().unwrap().text = "New pattern".into();
+    app.set_pointer_focus(crate::focus::PointerFocus::Window(Win::Playlist));
+    assert!(app.state.pat_ui.name_box.is_none());
+    assert_eq!(app.keyboard_window(), Some(Win::Playlist));
+}
+
+#[test]
+fn pointer_outline_is_drawn_only_for_windows() {
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Playlist];
+    app.state.wins[0].maxed = false;
+    app.state.wins[0].rect = Rect::new(230.0, 100.0, 1100.0, 650.0);
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    frame(&mut app, &mut canvas, None);
+    let original = canvas.pixmap.clone();
+
+    app.state.pointer_focus = Some(crate::focus::PointerFocus::Window(Win::Playlist));
+    frame(&mut app, &mut canvas, None);
+    assert_ne!(canvas.pixmap.pixel(231, 200), original.pixel(231, 200));
+    assert_eq!(canvas.pixmap.pixel(100, 200), original.pixel(100, 200));
+
+    app.state.pointer_focus = Some(crate::focus::PointerFocus::Window(Win::Browser));
+    frame(&mut app, &mut canvas, None);
+    assert_eq!(canvas.pixmap.pixel(231, 200), original.pixel(231, 200));
+}
+
 fn setup_daw_app() -> App {
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());

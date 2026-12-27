@@ -553,7 +553,17 @@ impl ApplicationHandler for Runtime {
                 self.mods = m.state();
                 self.sync_mods();
             }
+            WindowEvent::CursorEntered { .. } => {
+                #[cfg(plugin_windows)]
+                crate::frames::focus_canvas_from_plugin(true);
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.app.pointer_left_surface(None);
+                self.gfx.scheduler.mark_pending(true);
+            }
             WindowEvent::CursorMoved { position, .. } => {
+                #[cfg(plugin_windows)]
+                crate::frames::focus_canvas_from_plugin(false);
                 if self.lock.is_some() {
                     return;
                 }
@@ -584,7 +594,11 @@ impl ApplicationHandler for Runtime {
                 }
                 self.edge = if self.app.drag.is_none() { self.edge_at(&window, position.x, position.y) } else { None };
                 let (mx, my) = self.to_app(&window, position.x, position.y);
+                let ime = self.app.ime_allowed();
                 self.app.mouse_move(mx, my);
+                if ime != self.app.ime_allowed() {
+                    window.set_ime_allowed(self.app.ime_allowed());
+                }
                 self.sync_cursor(&window);
                 if self.app.has_damage() {
                     if self.app.drag.is_some() {

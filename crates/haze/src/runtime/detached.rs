@@ -317,7 +317,17 @@ impl Runtime {
                 self.app.state.hide(win);
                 self.app.invalidate();
             }
+            WindowEvent::CursorEntered { .. } => {
+                #[cfg(plugin_windows)]
+                crate::frames::focus_canvas_from_plugin(true);
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.app.pointer_left_surface(Some(win));
+                window.request_redraw();
+            }
             WindowEvent::CursorMoved { position, .. } => {
+                #[cfg(plugin_windows)]
+                crate::frames::focus_canvas_from_plugin(false);
                 // A held knob or scroll-bar drag moves by raw motion (`Runtime::device_event`).
                 if self.lock.is_some() {
                     return;
@@ -326,10 +336,14 @@ impl Runtime {
                     return;
                 }
                 let (x, y) = ((position.x / k) as f32, (position.y / k) as f32);
+                let ime = self.app.ime_allowed();
                 let c = self.app.on_surface(win, |a| {
                     a.mouse_move(x, y);
                     a.cursor()
                 });
+                if ime != self.app.ime_allowed() {
+                    window.set_ime_allowed(self.app.ime_allowed());
+                }
                 let d = &mut self.detached[i];
                 self.cursor.apply(&d.window, c);
             }

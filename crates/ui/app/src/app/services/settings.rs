@@ -108,6 +108,7 @@ impl App {
 
     /// Open the settings window on `tab` (spec: ui/settings.md §1); reads the output devices and theme files.
     pub fn open_settings(&mut self, tab: usize) {
+        self.state.keyboard_follows_pointer = false;
         crate::focus::blur_inline_text_inputs_except(self, None);
         let st = &mut self.state.settings;
         if st.tab != tab {

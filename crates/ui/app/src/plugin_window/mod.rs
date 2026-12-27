@@ -328,6 +328,10 @@ pub struct ChannelInfo {
 #[derive(Clone, Debug, PartialEq)]
 pub enum FrameEvent {
     Close,
+    /// The pointer entered the window without raising it.
+    PointerEntered,
+    /// The pointer left the window.
+    PointerLeft,
     /// The user picked page `n` of the plugin (a tab left of the Misc tab).
     Page(usize),
     ToggleOn,
@@ -408,6 +412,8 @@ pub const BOX_DRAG: f32 = 10.0;
 pub const RANGE_MAX: i32 = 48;
 
 pub struct State {
+    /// Whether the pointer is anywhere in this window, including the editor.
+    pub pointer_over: bool,
     pub info: ChannelInfo,
     pub strip: bool,
     /// The plugin's page tabs, left to right (a plain plugin: the plug).
@@ -464,6 +470,7 @@ impl State {
     /// A new frame's state: strip shown, the plug tab, no hint or preset.
     pub fn new(info: ChannelInfo, editor: (f32, f32), detached: bool) -> State {
         State {
+            pointer_over: false,
             info,
             strip: true,
             pages: vec![PageIcon::Plugin],
@@ -489,6 +496,27 @@ impl State {
             clip: None,
             clip_key: None,
         }
+    }
+
+    /// Mark entry into the frame without raising the window.
+    pub fn pointer_enter(&mut self) -> bool {
+        if self.pointer_over {
+            return false;
+        }
+        self.pointer_over = true;
+        self.events.push(FrameEvent::PointerEntered);
+        clap::wake();
+        true
+    }
+
+    /// Clear the frame outline when the pointer leaves it.
+    pub fn pointer_leave(&mut self) -> bool {
+        let changed = std::mem::replace(&mut self.pointer_over, false);
+        if changed {
+            self.events.push(FrameEvent::PointerLeft);
+            clap::wake();
+        }
+        changed
     }
 
     pub fn knob_value(&self, k: Knob) -> f32 {

@@ -587,6 +587,7 @@ impl App {
         anchor: Option<Win>,
         replacing: bool,
     ) {
+        self.state.keyboard_follows_pointer = false;
         let s = &mut self.state;
         s.menu_open = None;
         s.playlist.popup = None;
@@ -740,7 +741,7 @@ impl App {
     /// The palette's keys while it has the keyboard (§6.1, §6.4); returns whether the key was taken. Typed text goes
     /// into the search; shortcuts with Ctrl or Alt (but AltGr's characters) and the function keys are left to the app.
     pub fn palette_key(&mut self, key: &Key, ctrl: bool, alt: bool) -> bool {
-        if !has_keys(&self.state) {
+        if !self.plugin_palette_has_keyboard() {
             return false;
         }
         let shift = self.shift;

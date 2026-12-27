@@ -366,6 +366,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
             Win::PluginPalette => ui.part(Seg::Win(win), a, |ui| plugin_palette::paint(ui, s, f)),
             _ => {}
         }
+        if win != Win::Browser && s.pointer_focus == Some(crate::focus::PointerFocus::Window(win)) {
+            paint_pointer_border(ui, r);
+        }
         browser::paint_drop_glows(ui, s, win);
         if let Some(l) = behind {
             ui.c.end_layer(l, opacity);
@@ -459,6 +462,9 @@ pub fn paint_detached(ui: &mut Ui, s: &State, f: &FrameInfo, w: Win) -> usize {
         Win::ChannelRack => rack::paint(ui, s, f),
         _ => {}
     }
+    if s.pointer_focus == Some(crate::focus::PointerFocus::Window(w)) {
+        paint_pointer_border(ui, r.inset(1.0));
+    }
     browser::paint_drop_glows(ui, s, w);
     ui.c.pop_clip();
     ui.win = None;
@@ -475,6 +481,12 @@ pub fn paint_detached(ui: &mut Ui, s: &State, f: &FrameInfo, w: Win) -> usize {
     browser::paint_fall(ui, s, Some(w));
     s.motion.borrow_mut().paint_ghosts(ui.c);
     overlays
+}
+
+/// A quiet outline identifies the window under the pointer without changing
+/// the appearance of the controls or panels inside it.
+pub(crate) fn paint_pointer_border(ui: &mut Ui, r: Rect) {
+    ui.c.stroke_rrect(r.inset(0.75), 3.0, 1.25, ui.t.accent.with_alpha(175));
 }
 
 /// Where window `w` paints: its rect (and the channel rack's graph editor hanging below it). The resize zones past

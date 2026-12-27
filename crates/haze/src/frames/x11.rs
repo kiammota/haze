@@ -253,6 +253,7 @@ impl FrameWindow {
             | EventMask::BUTTON_RELEASE
             | EventMask::FOCUS_CHANGE
             | EventMask::POINTER_MOTION
+            | EventMask::ENTER_WINDOW
             | EventMask::LEAVE_WINDOW
             | EventMask::STRUCTURE_NOTIFY;
         let canvas = Canvas::new(u32::from(px(w, k)), u32::from(px(h, k)), k)?;
@@ -282,7 +283,7 @@ impl FrameWindow {
                 0,
                 WindowClass::INPUT_OUTPUT,
                 x11rb::COPY_FROM_PARENT,
-                &CreateWindowAux::new().background_pixel(pixel(c_body())),
+                &CreateWindowAux::new().background_pixel(pixel(c_body())).event_mask(EventMask::ENTER_WINDOW),
             )?;
             c.create_gc(gc, win, &CreateGCAux::new().graphics_exposures(0))?;
             c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
@@ -932,6 +933,17 @@ impl Frame {
         let k = self.scale;
         let screen = |x: f32, y: f32| self.to_screen(x, y);
         match e {
+            Event::EnterNotify(e) if e.event == self.win => {
+                if (MAIN_FOCUSED.with(Cell::get) || self.conn.frame_active.get())
+                    && self.state.borrow_mut().pointer_enter()
+                {
+                    self.dirty.set(true);
+                }
+                if e.child != self.area {
+                    focus_main();
+                }
+            }
+            Event::EnterNotify(e) if e.event == self.area => self.focus_editor_under_pointer(),
             Event::Expose(_) => self.dirty.set(true),
             // A click in the plugin's editor (the grab on the area; `pump` lets the editor have it).
             Event::ButtonPress(e) if e.event == self.area => self.clicked(),
@@ -989,7 +1001,13 @@ impl Frame {
                 let r = self.state.borrow_mut().motion(f32::from(e.event_x) / k, f32::from(e.event_y) / k, fine);
                 self.reply(r, (e.root_x, e.root_y));
             }
-            Event::LeaveNotify(_) => {
+            Event::LeaveNotify(e) => {
+                if e.event == self.win
+                    && e.detail != xproto::NotifyDetail::INFERIOR
+                    && self.state.borrow_mut().pointer_leave()
+                {
+                    self.dirty.set(true);
+                }
                 let r = self.state.borrow_mut().leave();
                 if matches!(r, Reply::Repaint) {
                     self.dirty.set(true);
@@ -1017,6 +1035,45 @@ impl Frame {
             }
             _ => {}
         }
+    }
+
+    /// Give a native editor the keyboard on entry, while preserving the
+    /// editor's own focused control on subsequent pointer movements.
+    fn focus_editor_under_pointer(&self) {
+        if !super::editor_keys() || MODAL.with(Cell::get) != 0 || self.stowed.get() || self.minimized.get() {
+            return;
+        }
+        let c = &self.conn.c;
+        if !c.query_pointer(self.win).ok().and_then(|r| r.reply().ok()).is_some_and(|p| p.child == self.area) {
+            return;
+        }
+        let Some(focus) = c.get_input_focus().ok().and_then(|r| r.reply().ok()).map(|r| r.focus) else { return };
+        if !MAIN_FOCUSED.with(Cell::get) && !in_frame(&self.conn, focus) {
+            return;
+        }
+        // An editor may contain several child windows. Keep its current
+        // focused child if the keyboard already belongs to this frame.
+        let mut ancestor = focus;
+        for _ in 0..32 {
+            if ancestor == self.win {
+                return;
+            }
+            let Some(tree) = c.query_tree(ancestor).ok().and_then(|r| r.reply().ok()) else { break };
+            if tree.parent == x11rb::NONE || tree.parent == tree.root {
+                break;
+            }
+            ancestor = tree.parent;
+        }
+        let mut target = self.area;
+        for _ in 0..32 {
+            let Some(pointer) = c.query_pointer(target).ok().and_then(|r| r.reply().ok()) else { break };
+            if pointer.child == x11rb::NONE {
+                break;
+            }
+            target = pointer.child;
+        }
+        let _ = c.set_input_focus(xproto::InputFocus::PARENT, target, x11rb::CURRENT_TIME);
+        let _ = c.flush();
     }
 }
 
@@ -1286,6 +1343,7 @@ fn window_of(e: &Event) -> Option<xproto::Window> {
         Event::ButtonPress(e) => e.event,
         Event::ButtonRelease(e) => e.event,
         Event::MotionNotify(e) => e.event,
+        Event::EnterNotify(e) => e.event,
         Event::LeaveNotify(e) => e.event,
         Event::ClientMessage(e) => e.window,
         _ => return None,

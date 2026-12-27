@@ -5,6 +5,12 @@ impl App {
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
         let previous_mouse = self.mouse;
         self.mouse = (x, y);
+        if self.drag.is_none()
+            && self.hold.is_none()
+            && (previous_mouse != (x, y) || self.state.pointer_focus.is_none())
+        {
+            self.follow_pointer_focus(x, y);
+        }
         if self.state.mixer.wheel_grab.is_some_and(|(_, _, m)| m != (x, y)) {
             self.state.mixer.wheel_grab = None;
             self.damage_win(Win::Mixer);

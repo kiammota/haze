@@ -113,6 +113,7 @@ impl App {
 
     /// The window at (`x`, `y`) to the front, the keyboard to it; a press on the empty workspace takes it from all.
     pub(in crate::app) fn raise_at_point(&mut self, x: f32, y: f32) {
+        let target = self.pointer_target(x, y);
         if let Some(w) = self.top_hit(x, y).and_then(|h| h.win) {
             if self.state.z.last() != Some(&w) {
                 self.state.raise(w);
@@ -122,6 +123,8 @@ impl App {
         } else if self.state.work_rect().contains(x, y) {
             self.state.no_focus = true;
         }
+        self.state.pointer_focus = Some(target);
+        self.state.keyboard_follows_pointer = true;
     }
 
     /// True while a drag moves a value rather than the cursor (knobs, the tempo, scroll-bar right-drags): the shell
