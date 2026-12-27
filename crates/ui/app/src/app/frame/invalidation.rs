@@ -313,6 +313,23 @@ impl App {
                 self.damage_rect(p);
             }
         }
+        // The playhead uses a pixel-aligned glow. Repaint it after a scroll so the shifted
+        // pixels match its position and opacity in the new view.
+        let tick = if self.shown.playing && self.shown.song {
+            self.shown.tick
+        } else {
+            f64::from(self.state.session.song_pos)
+        };
+        let x = crate::playlist::PGeom::new(&self.state, grid).x_of(tick as f32);
+        let top = grid.y - 22.0 - crate::playlist::MARKER_H;
+        let beam = Rect::new(
+            x - ui::kit::playhead::DAMAGE_LEFT,
+            top,
+            ui::kit::playhead::DAMAGE_WIDTH,
+            grid.bottom() - top,
+        );
+        let viewport = Rect::new(grid.x, top, grid.w, grid.bottom() - top);
+        self.damage_rect(beam.intersect(&viewport));
         let parts = views::playlist::scroll_parts(&self.state, grid);
         self.damage_rect(parts.overview);
         self.damage_rect(parts.vbar);

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Colourful waveforms (General ▸ Display ▸ "Colorful waveforms"): the setting with the theme's Waves gradient, for
+//! Colourful waveforms (Appearance ▸ Sample appearance ▸ "Colorful waveforms"): the setting with the theme's Waves gradient, for
 //! Haze's own views (playlist audio clips; each sample's tones are analysed once and kept next to its peaks,
 //! `PlaylistState::tones`), and shared with the plugin editors running in this process (Lemon Sampler's waveform and
 //! overview strip), which read it through `theme::waves`. A change takes effect at once.

@@ -106,6 +106,8 @@ pub struct Looks<'a> {
     pub through_off: &'a BTreeSet<u32>,
     /// The playlist's Performance flags ([`lemon::PERFORMANCE`]).
     pub performance: u8,
+    /// Song-jump quantization unit (0 = off).
+    pub jump_quantize: u8,
     /// The rack's note locks (`rack::NoteSrc` order).
     pub note_lock: [Option<usize>; 2],
     /// TOOLS > Set keyboard focus of all plugins to ▸ (saved on Windows and macOS, where it applies).
@@ -123,6 +125,7 @@ impl Looks<'static> {
             wave_preview: &NO_CHANNELS,
             through_off: &NO_CHANNELS,
             performance: CLIP_PROGRESS | VELOCITY_SUBCLIPS,
+            jump_quantize: 0,
             note_lock: [None; 2],
             editor_keys: true,
         }
@@ -390,9 +393,9 @@ pub fn slot_colors(s: &crate::session::Session) -> Event {
 }
 
 /// [`lemon::PERFORMANCE`]: one u8 of flags: 1 Performance clip progress, 2 Performance track progress, 4 Ctrl+click
-/// triggers +Scene, 8 Velocity picks sub-clips.
+/// triggers +Scene, 8 Velocity picks sub-clips. The next byte holds the song-jump quantization unit.
 pub fn performance(looks: &Looks) -> Event {
-    Event::new(lemon::PERFORMANCE, Value::var([LAYOUT, looks.performance]))
+    Event::new(lemon::PERFORMANCE, Value::var([LAYOUT, looks.performance, looks.jump_quantize]))
 }
 
 /// [`lemon::MIXER`]: one u8 of flags: 1 Plugin delay compensation ▸ Automatic, 2 View ▸ Waveforms, 4 View ▸ Extra

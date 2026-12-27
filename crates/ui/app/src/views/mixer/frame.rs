@@ -210,7 +210,7 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let ob = Rect::new(r.x + 3.0, y - 9.0, 16.0, 18.0);
     let hov = ui.hit(ob, Action::Mix(MHit::Options), "Mixer options");
     let ink = ui.hover_ink(hov, ob, ui.t.tx(0xc4ccd0), ui.t.tx(0xffffff));
-    chevron(ui, r.x + 11.0, y, true, ink);
+    icons::draw_menu(ui.c, ob, ink);
     // View buttons (multi-touch, waveforms, extra properties, track inspector). Multi-touch and the inspector are not
     // available yet, greyed out (drawn in their colours faded into the title bar, like `Ui::veil`; a veil would show
     // over the bar's gradient). View waveforms and Extra volume / stereo properties are Options ▸ View ▸'s switches

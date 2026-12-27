@@ -137,13 +137,24 @@ impl App {
     /// Open Settings directly scrolled to `group` on `tab`.
     pub fn open_settings_group(&mut self, tab: usize, group: &str) {
         self.open_settings(tab);
+        let st = &mut self.state.settings;
+        st.find.clear();
+        st.find_cursor = 0;
+        st.find_anchor = None;
+        if let Some(gr) = views::settings::page(tab, &self.state).into_iter().find(|gr| gr.title == group && gr.fold) {
+            if gr.closed {
+                self.state.settings.folded.insert(gr.title);
+            } else {
+                self.state.settings.folded.remove(gr.title);
+            }
+        }
         self.state.settings.scroll = views::settings::scroll_to_group(&self.state, group);
         self.invalidate();
     }
 
-    /// Open Settings directly scrolled to the Project credits group (F11 / `Project > Project info`).
+    /// Open Settings directly scrolled to the Project & Info group (F11 / `Project > Project info`).
     pub fn open_project_info(&mut self) {
-        self.open_settings_group(views::settings::GENERAL, "Project credits");
+        self.open_settings_group(views::settings::SESSION, "Project & Info");
     }
 
     /// Fills the Audio page: the output devices, the audio settings and the status (spec: ui/settings.md "Audio").
@@ -663,6 +674,9 @@ impl App {
             // The program settings declared in `crate::prefs`.
             SAct::Combo(views::settings::DEFAULT_TEMPLATE, x, y) => return self.template_menu(x, y),
             SAct::Combo(crate::data_folder::COMBO, x, y) => return self.data_folder_menu(x, y),
+            SAct::Combo(label, x, y) if crate::editor_settings::is_combo(label) => {
+                return crate::editor_settings::combo_menu(self, label, x, y);
+            }
             SAct::Combo(label, x, y) if crate::prefs::find_combo(label).is_some() => {
                 return self.pref_menu(label, x, y);
             }
@@ -748,6 +762,9 @@ impl App {
             SAct::Check(k) if views::settings::plugin_check(k) => self.plugin_check(k),
             SAct::Plug(p) => self.plugin_act(p),
             SAct::Check(k) if k == crate::prefs::COPY_USED_SAMPLES.label => self.toggle_copy_samples(),
+            SAct::Check(k) if crate::editor_settings::is_check(k) => {
+                crate::editor_settings::toggle(self, k);
+            }
             SAct::Check(k) if crate::prefs::find_check(k).is_some() => self.pref_toggle(k),
             SAct::Check(k) if k == views::settings::TRUNCATED_CHECK => self.toggle_play_truncated(),
             SAct::Check(k) if k == views::settings::CROSSFADES_CHECK => self.toggle_auto_crossfades(),
@@ -932,12 +949,17 @@ impl App {
         }
         if tab == vs::GENERAL {
             let _ = self.set_template("Empty");
+            let label = crate::editor_settings::RESIZE;
+            if !self.state.piano.allow_left_resize {
+                crate::editor_settings::toggle(self, label);
+            }
         }
         if tab == vs::AUDIO {
             crate::audio_cfg::AudioCfg::default().apply();
             self.audio_page();
         }
         if tab == vs::APPEARANCE {
+            crate::editor_settings::reset_global_appearance(self);
             self.settings_act(vs::SAct::Button("Reset"));
         }
         if tab == vs::PLUGINS {

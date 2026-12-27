@@ -578,10 +578,12 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::Ghosts => {
             s.piano.ghosts = !s.piano.ghosts;
+            crate::editor_settings::remember_piano(crate::editor_settings::GHOSTS, s.piano.ghosts);
             format!("Ghost channels {}", if s.piano.ghosts { "on" } else { "off" })
         }
         NCmd::Highlights => {
             s.piano.highlights = !s.piano.highlights;
+            crate::editor_settings::remember_piano(crate::editor_settings::HIGHLIGHTS, s.piano.highlights);
             return Some(format!("Note grid highlights {}", if s.piano.highlights { "on" } else { "off" }));
         }
         NCmd::ScaleMenu | NCmd::ScaleRoot(_) => {
@@ -669,6 +671,7 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::ChordName => {
             s.piano.chord_name = !s.piano.chord_name;
+            crate::editor_settings::remember_piano(crate::editor_settings::CHORD, s.piano.chord_name);
             return Some(format!("Show chord name for selection {}", if s.piano.chord_name { "on" } else { "off" }));
         }
         NCmd::StampOnlyOne => {
@@ -687,6 +690,7 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::AllKeyLabels => {
             s.piano.all_key_labels = !s.piano.all_key_labels;
+            crate::editor_settings::remember_piano(crate::editor_settings::LABELS, s.piano.all_key_labels);
             return Some(format!(
                 "Piano roll: key labels {}",
                 if s.piano.all_key_labels { "all notes" } else { "root / octave notes" }
@@ -694,6 +698,7 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         }
         NCmd::AllowLeftResize => {
             s.piano.allow_left_resize = !s.piano.allow_left_resize;
+            crate::editor_settings::remember_piano(crate::editor_settings::RESIZE, s.piano.allow_left_resize);
             return Some(format!(
                 "Piano roll: allow resizing from left {}",
                 if s.piano.allow_left_resize { "on" } else { "off" }

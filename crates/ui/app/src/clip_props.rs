@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! Audio clips' own pitch, pan and reverse: the playlist's keys 7, 8 and 9, its Edit menu's and the clip menu's
+//! Audio clips' own pitch, pan and reverse: the playlist's keys 7, 8 and 9 and the clip menu's
 //! entries. Each is one undo step of the arrangement.
 // spec: ui/playlist-clip-properties.md
 
@@ -15,7 +15,7 @@ use crate::playlist::{arr_edit, arr_mut, clips, source_kind, PickKind};
 pub const PITCH_STEP: &str = "Pitch clips";
 pub const REVERSE_STEP: &str = "Reverse clips";
 
-/// The selected clips that are audio clips (the keys and the Edit menu's entries act on them only, §1).
+/// The selected clips that are audio clips (the keys act on them only, §1).
 pub fn selected_audio(s: &State) -> Vec<usize> {
     let all = clips(&s.session);
     s.playlist.sel.iter().copied().filter(|&i| all.get(i).is_some_and(|c| is_audio(s, c))).collect()
@@ -121,7 +121,7 @@ pub fn pitch_label(c: &Clip) -> Option<String> {
 mod tests {
     use super::*;
     use crate::app::App;
-    use crate::playlist::{clip_menu, options_menu, run, Cmd, Mark};
+    use crate::playlist::{clip_menu, run, Cmd, Mark};
     use model::{ChannelKind, ClipSource};
 
     /// An app with two audio clips of channel 0 on track 0 and a pattern clip on track 1, all selected.
@@ -251,18 +251,6 @@ mod tests {
     #[test]
     fn menu_entries() {
         let mut app = app();
-        let pop = options_menu(&app.state, 0.0, 0.0);
-        let edit = &pop.items.iter().find(|i| i.label == "Edit").expect("Edit").children;
-        let keys: Vec<(&str, &str)> =
-            edit.iter().filter(|i| i.label.contains("audio clips")).map(|i| (i.label.as_ref(), i.key)).collect();
-        assert_eq!(
-            keys,
-            [
-                ("Pitch selected audio clips one semitone down", "7"),
-                ("Pitch selected audio clips one semitone up", "8"),
-                ("Reverse selected audio clips", "9")
-            ]
-        );
         app.state.playlist.sel = vec![1];
         let m = clip_menu(&app.state.session, 0, 0.0, 0.0);
         let rev = m.items.iter().find(|i| i.label == "Reverse").expect("Reverse").clone();

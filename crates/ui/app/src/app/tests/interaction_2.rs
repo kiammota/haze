@@ -650,7 +650,7 @@ fn close_shortcut_closes_dialog_windows_first() {
 #[test]
 fn settings_window() {
     use crate::views::menus::{item_at, FILE_MENU};
-    use crate::views::settings::{SAct, FILE, GENERAL, MIDI, NATIVE_HOST_CHECK, PLUGINS, PROJECT, TABS, THEME};
+    use crate::views::settings::{SAct, FILE, MIDI, NATIVE_HOST_CHECK, PLUGINS, PROJECT, TABS, THEME};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     frame(&mut app, &mut c, None);
@@ -694,6 +694,8 @@ fn settings_window() {
         app.hits.iter().any(|h| matches!(h.action, Action::Settings(SAct::Combo("Timebase (PPQ)", ..)))),
         "the PPQ combo works"
     );
+    app.state.settings.scroll = crate::views::settings::scroll_to_group(&app.state, "Advanced");
+    frame(&mut app, &mut c, None);
     let adv = Action::Settings(SAct::Group("Advanced"));
     let r = hit_rect(&app, &adv);
     click(&mut app, &mut c, r);
@@ -735,7 +737,7 @@ fn settings_window() {
         }
         assert!(app.hits.iter().any(|h| h.action == Action::Settings(live.clone())), "{live:?} works");
     }
-    let r = hit_rect(&app, &Action::Settings(SAct::Tab(GENERAL)));
+    let r = hit_rect(&app, &Action::Settings(SAct::Tab(crate::views::settings::SESSION)));
     click(&mut app, &mut c, r);
     app.wheel(0.0, -3.0, false, false);
     assert!(app.state.settings.scroll > 0.0);

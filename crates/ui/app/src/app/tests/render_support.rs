@@ -375,6 +375,8 @@ fn scroll_moves_at(wav: &std::path::Path, scale: f32) {
     assert!(app.warp.take().is_some());
     check(&mut app, &mut a, &mut b, "popup open", Some(false), false);
     app.state.playlist.popup = None;
+    // Menu navigation moves the pointer to a row. Return it to the grid before scrolling.
+    app.mouse_move(over_grid.0, over_grid.1);
     full(&mut app, &mut a);
 
     // Windows over the playlist: a piano roll and the channel rack.

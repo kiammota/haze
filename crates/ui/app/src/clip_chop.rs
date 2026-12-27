@@ -453,10 +453,9 @@ mod tests {
         crate::history_ui::undo(&mut app.state);
         assert_eq!(spans(&app), [(96, 960)]);
         let pop = crate::playlist::options_menu(&app.state, 0.0, 0.0);
-        let edit = &pop.items.iter().find(|i| i.label == "Edit").unwrap().children;
-        assert!(edit.iter().any(|i| i.label == "Slice and insert space" && i.key == "Ctrl+Alt+Ins"));
-        // Insert space already slices, so the two entries are one action (FL's plain Insert space is not measured).
-        let cmd = |l: &str| edit.iter().find(|i| i.label == l).unwrap().cmd.clone();
-        assert_eq!(cmd("Insert space"), cmd("Slice and insert space"));
+        let item = pop.items.iter().find(|i| i.label == "Insert space").unwrap();
+        // Both Ctrl+Insert and Ctrl+Alt+Insert use the slicing implementation.
+        assert_eq!(item.cmd, crate::playlist::Cmd::InsertSpace);
+        assert_eq!(item.key, "Ctrl+Ins");
     }
 }

@@ -149,19 +149,11 @@ fn choosing_an_input_asks_to_record_it_alone() {
 #[test]
 fn automatic_delay_compensation_is_a_project_switch() {
     let mut a = app();
-    let auto = |a: &App| {
-        let m = options_menu(&a.state, 0.0, 0.0);
-        let pdc = m.items.iter().find(|i| i.label == "Plugin delay compensation").unwrap();
-        pdc.children
-            .iter()
-            .find(|i| i.label == "Automatic")
-            .map(|i| (i.enabled, i.mark, i.cmd.clone()))
-            .unwrap()
-    };
-    assert_eq!(auto(&a), (true, Mark::Check(true), Cmd::Mixer(MCmd::PdcAuto)));
+    let auto = |a: &App| crate::editor_settings::check(&a.state, crate::editor_settings::PDC).unwrap();
+    assert!(auto(&a));
     assert_eq!(run(&mut a, MCmd::PdcAuto).as_deref(), Some("Automatic plugin delay compensation off"));
     assert!(a.state.session.project.pdc_off);
-    assert_eq!(auto(&a).1, Mark::Check(false));
+    assert!(!auto(&a));
     crate::history_ui::undo(&mut a.state);
     assert!(!a.state.session.project.pdc_off, "one undo step");
 }

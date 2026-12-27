@@ -44,10 +44,10 @@ fn six_menu_bar_keyboard_navigation_and_settings_shortcuts() {
     let gear = hit_rect(&app, &Action::OpenSettings);
     click(&mut app, &mut c, gear);
     assert!(app.state.settings.open);
-    assert_eq!(TABS.len(), 8);
+    assert_eq!(TABS.len(), 9);
     assert_eq!(
         TABS.iter().map(|t| t.0).collect::<Vec<_>>(),
-        vec!["General", "Audio", "MIDI", "Plugins", "Appearance", "Files", "Performance", "Shortcuts"]
+        vec!["General", "Audio", "MIDI", "Plugins", "Appearance", "Files", "Performance", "Shortcuts", "Session"]
     );
     app.key(&Key::Character(",".into()), true, false);
     assert!(!app.state.settings.open);

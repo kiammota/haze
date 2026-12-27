@@ -135,8 +135,8 @@ pub enum Scope {
 }
 
 /// Primary unified Settings categories (sidebar): label, subtitle, and whether it contains project-level settings.
-pub const TABS: [(&str, &str, Scope); 8] = [
-    ("General", "System, undo, project & info", Scope::Global),
+pub const TABS: [(&str, &str, Scope); 9] = [
+    ("General", "System, undo & editors", Scope::Global),
     ("Audio", "Audio devices, mixer & recording", Scope::Global),
     ("MIDI", "MIDI controllers, ports & sync", Scope::Global),
     ("Plugins", "Plugin manager, folders & scanner", Scope::Global),
@@ -144,6 +144,7 @@ pub const TABS: [(&str, &str, Scope); 8] = [
     ("Files", "Data folders, backups & browser", Scope::Global),
     ("Performance", "CPU, multithreading, GPU & diagnostics", Scope::Global),
     ("Shortcuts", "Keyboard shortcuts & input modifiers", Scope::Global),
+    ("Session", "Project, arrangement & mixer settings", Scope::Project),
 ];
 pub const GENERAL: usize = 0;
 pub const AUDIO: usize = 1;
@@ -153,15 +154,16 @@ pub const APPEARANCE: usize = 4;
 pub const FILES: usize = 5;
 pub const PERFORMANCE: usize = 6;
 pub const SHORTCUTS: usize = 7;
-/// Dedicated About view (sidebar footer / `Help > About...`), keeping the 8 main categories focused.
-pub const ABOUT: usize = 8;
+pub const SESSION: usize = 8;
+/// Dedicated About view (sidebar footer / `Help > About...`), keeping the main categories focused.
+pub const ABOUT: usize = 9;
 
 // Compatibility aliases for direct category routing across menus, shortcuts, and tests.
 pub const RECORDING: usize = AUDIO;
 pub const THEME: usize = APPEARANCE;
 pub const FILE: usize = FILES;
-pub const PROJECT: usize = GENERAL;
-pub const INFO: usize = GENERAL;
+pub const PROJECT: usize = SESSION;
+pub const INFO: usize = SESSION;
 pub const DEBUG: usize = PERFORMANCE;
 
 /// Opt in to the experimental FL native plugin host (spec plugins/fruity-abi.md), on the Plugins page only with
@@ -258,7 +260,7 @@ const NO_SCRIPTS: &str = "Haze has no MIDI scripts";
 // MIDI: Performance mode MIDI channel stays greyed with its reason.
 /// `LIVE`, and the checks declared in `crate::prefs`.
 fn live(key: &str) -> bool {
-    LIVE.contains(&key) || crate::prefs::find_check(key).is_some()
+    LIVE.contains(&key) || crate::prefs::find_check(key).is_some() || crate::editor_settings::is_check(key)
 }
 
 /// The combos that work (they open a menu of choices, `App::audio_menu`).
@@ -353,6 +355,7 @@ pub const DEFAULT_TEMPLATE: &str = "Default template";
 /// Whether the combo labelled `label` works (opens a menu of choices).
 fn live_combo(label: &str) -> bool {
     LIVE_COMBOS.contains(&label) || PROJECT_COMBOS.contains(&label) || label == DEFAULT_TEMPLATE
+        || crate::editor_settings::is_combo(label)
 }
 
 /// A buffer length as the Audio page shows it: frames and milliseconds at `rate`.

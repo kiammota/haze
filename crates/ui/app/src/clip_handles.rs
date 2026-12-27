@@ -319,16 +319,18 @@ mod tests {
     fn edit_menu_automatic_crossfades() {
         let mut app = app();
         let entry = |app: &App| {
-            let pop = crate::playlist::options_menu(&app.state, 0.0, 0.0);
-            let edit = pop.items.iter().find(|i| i.label == "Edit").unwrap().children.clone();
-            edit.into_iter().find(|i| i.label == "Automatic crossfades").expect("entry")
+            crate::views::settings::page(crate::views::settings::SESSION, &app.state)
+                .into_iter().flat_map(|g| g.rows)
+                .find_map(|r| match r {
+                    crate::views::settings::Row::Check(k, on) if k == crate::views::settings::CROSSFADES_CHECK => Some(on),
+                    _ => None,
+                }).expect("crossfades setting")
         };
         let was = app.state.session.project.auto_crossfades.unwrap_or(false);
-        let e = entry(&app);
-        assert_eq!(e.mark, crate::playlist::Mark::Check(was));
-        crate::playlist::run(&mut app, e.cmd);
+        assert_eq!(entry(&app), was);
+        app.settings_act(crate::views::settings::SAct::Check(crate::views::settings::CROSSFADES_CHECK));
         assert_eq!(app.state.session.project.auto_crossfades, Some(!was));
-        assert_eq!(entry(&app).mark, crate::playlist::Mark::Check(!was));
+        assert_eq!(entry(&app), !was);
         crate::history_ui::undo(&mut app.state);
         assert_eq!(app.state.session.project.auto_crossfades.unwrap_or(false), was);
     }

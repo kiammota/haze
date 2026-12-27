@@ -291,8 +291,7 @@ fn playlist_quantize_song_jumps() {
     use crate::playlist::Mark;
     let mut app = App::new(None);
     let items = |app: &App| {
-        let m = crate::playlist::options_menu(&app.state, 0.0, 0.0);
-        m.items.into_iter().find(|i| i.label == "Quantize song jumps").unwrap().children
+        crate::playlist::jump_items(&app.state)
     };
     let labels: Vec<String> = items(&app).iter().map(|i| i.label.to_string()).collect();
     assert_eq!(labels, ["Off", "Beats", "Bars", "2 bars", "4 bars", "8 bars"]);
@@ -339,16 +338,16 @@ fn playlist_time_markers() {
         ("Add one...", true),
         ("Add auto", true),
         ("Add two...", false),
-        ("Add one every", true),
+        ("Add one every…", true),
         ("Add jump to next bar", true),
         ("Add time signature change...", true),
-        ("Add key marker", true),
+        ("Add key marker…", true),
         ("Place loop", true),
         ("Delete", true),
         ("Change to marker loop", true),
     ];
     assert_eq!(sub.iter().map(|it| (&*it.label, it.enabled)).collect::<Vec<_>>(), want);
-    assert!(menu.items.iter().any(|it| it.label == "Quantize song jumps" && it.enabled && it.children.len() == 6));
+    assert!(menu.items.iter().any(|it| it.label == "Session settings…" && it.enabled));
     pl::run(&mut app, Cmd::MarkerEveryMenu);
     let every = app.state.playlist.popup.take().expect("its list");
     assert_eq!(every.items.iter().map(|it| it.cmd.clone()).collect::<Vec<_>>(), [1, 2, 4, 8].map(Cmd::MarkerEvery));

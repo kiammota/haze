@@ -503,7 +503,7 @@ fn set_performance(s: &mut State, on: bool) {
     }
 }
 
-/// Ctrl+P and the Arranger ▸ menu's Performance mode (§1): switching it on switches to SONG. Off, nothing is launched.
+/// Ctrl+P and the Session settings' Performance mode (§1): switching it on switches to SONG. Off, nothing is launched.
 pub fn toggle(s: &mut State) -> String {
     let on = !on(s);
     set_performance(s, on);
@@ -1007,9 +1007,8 @@ mod tests {
         use crate::playlist::{run, Cmd, Mark};
         let mut app = app();
         let pop = crate::playlist::options_menu(&app.state, 0.0, 0.0);
-        let item = pop.items.iter().find(|i| i.label == "Performance mode").unwrap();
-        assert!(item.key == "Ctrl+P" && matches!(item.mark, Mark::Check(true)));
-        assert!(pop.items.iter().any(|i| i.label == "Prepare for performance mode"));
+        assert_eq!(crate::editor_settings::check(&app.state, crate::editor_settings::PERFORMANCE), Some(true));
+        assert!(pop.items.iter().any(|i| i.label == "Prepare for performance mode…"));
         let menu = crate::playlist::track_menu(&app.state, 2, 0.0, 0.0);
         let sub = &menu.items.iter().find(|i| i.label == "Performance settings").unwrap().children;
         let heads: Vec<&str> = sub.iter().filter(|i| i.head).map(|i| i.label.as_ref()).collect();

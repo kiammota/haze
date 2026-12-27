@@ -7,85 +7,63 @@
 use crate::app::{App, State};
 use crate::piano;
 use crate::piano::tools::{scale_items, NCmd};
-use crate::playlist::{Cmd, Mark, PItem, Popup};
+use crate::playlist::{Cmd, PItem, Popup};
 
 fn item(label: &'static str, c: NCmd) -> PItem {
     PItem::new(label, Cmd::Piano(c))
 }
 
-/// The `▸` Piano roll options menu: File, Edit, Select, Transpose, Tools, and View toggles.
+/// The Piano roll options menu.
 pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     use crate::piano_dlg::Tool;
     use NCmd::*;
+    use crate::views::settings::APPEARANCE;
     let items = vec![
-        PItem::sub(
-            "File",
-            vec![
-                PItem::new("Import MIDI file...", Cmd::MidiImport(true)),
-                PItem::new("Export as MIDI file...", Cmd::MidiExport(true)),
-            ],
-        ),
-        PItem::sub(
-            "Edit",
-            vec![
-                item("Duplicate", Duplicate).key("Ctrl+B"),
-                item("Glue", Glue).key("Ctrl+G"),
-                item("Discard lengths", DiscardLengths).key("Shift+D"),
-                PItem::sub("Group", vec![item("Group", Group).key("Shift+G"), item("Ungroup", Ungroup).key("Alt+G")]),
-                PItem::head("Transpose"),
-                item("Transpose up (+1 semitone)", Transpose(1)).key("Shift+Up"),
-                item("Transpose down (-1 semitone)", Transpose(-1)).key("Shift+Down"),
-                item("Transpose up (+1 octave)", Transpose(12)).key("Ctrl+Up"),
-                item("Transpose down (-1 octave)", Transpose(-12)).key("Ctrl+Down"),
-                PItem::head("Note state"),
-                item("Mute notes", Mute(true)).key("Alt+M"),
-                item("Unmute notes", Mute(false)).key("Alt+Shift+M"),
-            ],
-        ),
-        PItem::sub(
-            "Select",
-            vec![
-                item("Select all", SelectAll).key("Ctrl+A"),
-                item("Deselect", Deselect).key("Ctrl+D"),
-                item("Invert selection", InvertSelection),
-            ],
-        ),
-        PItem::sub(
-            "Tools",
-            vec![
-                item("Quick quantize", Quantize { strength: 100, starts_only: false }).key("Ctrl+Q"),
-                item("Quick quantize start times", Quantize { strength: 100, starts_only: true }).key("Shift+Q"),
-                item("Quantize...", Dialog(Tool::Quantize)).key("Alt+Q"),
-                item("Quick legato", Legato).key("Ctrl+L"),
-                item("Quick chop", QuickChop).key("Ctrl+U"),
-                item("Chop...", Dialog(Tool::Chop)).key("Alt+U"),
-                item("Strum...", Strum).key("Alt+S"),
-                item("Arpeggiate...", Arpeggiate).key("Alt+A"),
-                item("Flam...", Dialog(Tool::Flam)).key("Alt+F"),
-                item("Claw machine...", Dialog(Tool::Claw)).key("Alt+W"),
-                item("Limit...", Dialog(Tool::Limit)).key("Alt+K"),
-                item("Flip...", Dialog(Tool::Flip)).key("Alt+Y"),
-                item("Randomize...", Dialog(Tool::Randomize)).key("Alt+R"),
-                item("Scale levels...", Dialog(Tool::Levels)).key("Alt+X"),
-                item("LFO...", Dialog(Tool::Lfo)).key("Alt+O"),
-            ],
-        ),
-        PItem::sub(
-            "View",
-            vec![
-                item("Ghost channels", Ghosts).key("Alt+V").mark(Mark::Check(s.piano.ghosts)),
-                item("Note grid highlights", Highlights).key("Alt+B").mark(Mark::Check(s.piano.highlights)),
-                PItem { children: scale_items(s), ..item("Scale highlighting", ScaleMenu) },
-                item("Show chord name for selection", ChordName).mark(Mark::Check(s.piano.chord_name)),
-                item("Key labels: All notes", AllKeyLabels).mark(Mark::Check(s.piano.all_key_labels)),
-                item("Zoom to fit notes", ZoomFit),
-            ],
-        ),
-        PItem::head("Mouse & editing"),
-        item("Allow resizing from left", AllowLeftResize).mark(Mark::Check(s.piano.allow_left_resize)),
+        PItem::head("MIDI"),
+        PItem::new("Import MIDI file…", Cmd::MidiImport(true)),
+        PItem::new("Export as MIDI file…", Cmd::MidiExport(true)),
+        PItem::sep(),
+        PItem::head("Edit & Selection"),
+        item("Glue", Glue).key("Ctrl+G"),
+        item("Quick quantize", Quantize { strength: 100, starts_only: false }).key("Ctrl+Q"),
+        item("Quick legato", Legato).key("Ctrl+L"),
+        item("Quick chop", QuickChop).key("Ctrl+U"),
+        item("Group", Group).key("Shift+G"),
+        item("Ungroup", Ungroup).key("Alt+G"),
+        item("Invert selection", InvertSelection),
         item("Add time marker", AddMarker).key("Alt+T"),
+        PItem::sub("Tools", vec![
+            item("Quantize…", Dialog(Tool::Quantize)).key("Alt+Q"),
+            item("Chop…", Dialog(Tool::Chop)).key("Alt+U"),
+            item("Strum…", Strum).key("Alt+S"),
+            item("Arpeggiate…", Arpeggiate).key("Alt+A"),
+            item("Flam…", Dialog(Tool::Flam)).key("Alt+F"),
+            item("Claw machine…", Dialog(Tool::Claw)).key("Alt+W"),
+            item("Limit…", Dialog(Tool::Limit)).key("Alt+K"),
+            item("Flip…", Dialog(Tool::Flip)).key("Alt+Y"),
+            item("Randomize…", Dialog(Tool::Randomize)).key("Alt+R"),
+            item("Scale levels…", Dialog(Tool::Levels)).key("Alt+X"),
+            item("LFO…", Dialog(Tool::Lfo)).key("Alt+O"),
+        ]),
+        PItem { children: flat_scale_items(s), ..item("Scale highlighting", ScaleMenu) },
+        PItem::sep(),
+        PItem::new("Piano roll appearance & settings…", Cmd::SettingsGroup(APPEARANCE, crate::editor_settings::PIANO)),
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
+/// The options menu allows one submenu level, so show incoming MIDI switches inline.
+fn flat_scale_items(s: &State) -> Vec<PItem> {
+    let mut items = Vec::new();
+    for item in scale_items(s) {
+        if item.label == "Snap incoming MIDI" {
+            items.push(PItem::head("Snap incoming MIDI"));
+            items.extend(item.children);
+        } else {
+            items.push(item);
+        }
+    }
+    items
 }
 
 /// Select all notes of the current channel in the active pattern.

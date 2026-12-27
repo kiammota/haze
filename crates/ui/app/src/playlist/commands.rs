@@ -24,6 +24,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let grid_wh = grid.map_or((1400.0, 800.0), |g| (g.w, g.h));
     let msg = match cmd {
         Cmd::Nothing
+        | Cmd::SettingsGroup(..)
         | Cmd::InlinePlugin(..)
         | Cmd::Pick(..)
         | Cmd::Browser(_)
@@ -710,11 +711,15 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             crate::control_ui::run(s, vec![Command::SetStartValue { target: tgt, value: None }]).err()
         }
         Cmd::JumpQuantize(q) => {
+            if s.playlist.jump_quantize != q {
+                s.session.dirty = true;
+            }
             s.playlist.jump_quantize = q;
             None
         }
         Cmd::TrackMeterMode(mode) => {
             s.playlist.meter_mode = mode;
+            crate::editor_settings::remember_meter(mode);
             Some(match mode {
                 TrackMeterMode::PeakMeter => "Track meter: Peak meter".to_string(),
                 TrackMeterMode::ActivityLight => "Track meter: Activity light".to_string(),

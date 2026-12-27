@@ -75,6 +75,7 @@ pub use self::automation::{
 mod menus;
 mod plugin_menus;
 use self::menus::*;
+pub(crate) use self::menus::jump_items;
 pub use self::menus::{
     add_audio_clip, add_audio_clip_as, add_audio_clips, add_audio_clip_in, value_y, value_at_y, auto_tempo, value_text,
     options_menu, jump_unit, key_items, snap_menu, reveal_source, icon_items, clip_at, with_edges, point_x, beat_at,
@@ -123,3 +124,8 @@ pub const BAR_W: f32 = 60.0;
 /// Horizontal zoom bounds in logical pixels per bar.
 pub const MIN_BAR_W: f32 = 1.0;
 pub const MAX_BAR_W: f32 = 61440.0;
+
+/// Display name of a song-jump quantization unit.
+pub fn jump_quantize_label(index: u8) -> &'static str {
+    menus::JUMP_UNITS.get(usize::from(index)).copied().unwrap_or("Off")
+}

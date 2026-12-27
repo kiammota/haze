@@ -11,6 +11,9 @@ impl App {
         let project = test_project();
         #[cfg(not(test))]
         let project = default_project(&crate::settings_file::store());
+        let mut piano = PianoState::default();
+        let mut playlist = crate::playlist::PlaylistState::default();
+        crate::editor_settings::restore(&mut piano, &mut playlist);
         let mut app = App {
             #[cfg(target_os = "linux")]
             audio_watch: Default::default(),
@@ -124,8 +127,8 @@ impl App {
                 multilink: Default::default(),
                 auto_links: Default::default(),
                 maximized: true,
-                piano: PianoState::default(),
-                playlist: crate::playlist::PlaylistState::default(),
+                piano,
+                playlist,
                 global_snap: Default::default(),
                 pat_ui: Default::default(),
                 wins: crate::arrange::default_wins(),

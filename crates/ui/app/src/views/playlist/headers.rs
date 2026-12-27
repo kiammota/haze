@@ -18,7 +18,7 @@ pub(super) fn paint_toolbar(ui: &mut Ui, s: &State, r: Rect) {
     let b = Rect::new(r.x + 6.0, ty, 18.0, 18.0);
     let hov = ui.hit(b, Action::PlOptions, "Arranger options");
     let ink = tool_face(ui, b, false, hov);
-    icons::draw(ui.c, Icon::ArrowRight, b, ink);
+    icons::draw_menu(ui.c, b, ink);
 
     let b = Rect::new(r.x + 26.0, ty, 18.0, 18.0);
     let snap_on = pl::grid_snap(s) != pl::Snap::None;

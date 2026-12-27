@@ -84,116 +84,37 @@ pub fn value_text(s: &State, ch: u16, v: f64) -> String {
 // ---------------------------------------------------------------------------------------------------------
 // Menus (§10)
 
+/// The Playlist options menu contains actions for the current selection and tracks.
 pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
-    let snap_items = snap_items(s);
-    let tools = PlTool::ALL
-        .iter()
-        .map(|&t| PItem::new(format!("{t:?}"), Cmd::Tool(t)).mark(Mark::Radio(s.playlist.tool == t)))
-        .collect();
+    use crate::views::settings::{APPEARANCE, SESSION};
+    use crate::editor_settings::{PLAYLIST, SAMPLES};
     let items = vec![
-        PItem::sub(
-            "Edit",
-            vec![
-                PItem::new("Undo", Cmd::Undo).key("Ctrl+Z"),
-                PItem::new("Cut", Cmd::Cut).key("Ctrl+X"),
-                PItem::new("Copy", Cmd::Copy).key("Ctrl+C"),
-                PItem::new("Paste", Cmd::Paste).key("Ctrl+V"),
-                PItem::new("Duplicate", Cmd::Duplicate).key("Ctrl+B"),
-                PItem::new("Delete", Cmd::Delete).key("Del"),
-                PItem::sep(),
-                PItem::new("Shift left", Cmd::ShiftTime(-1)).key("Shift+Left"),
-                PItem::new("Shift right", Cmd::ShiftTime(1)).key("Shift+Right"),
-                PItem::new("Shift up", Cmd::ShiftTracks(-1)).key("Shift+Up"),
-                PItem::new("Shift down", Cmd::ShiftTracks(1)).key("Shift+Down"),
-                PItem::new("Make unique", Cmd::MakeUnique).key("Shift+Ctrl+C"),
-                PItem::sep(),
-                PItem::new("Mute", Cmd::Mute(true)).key("Alt+M"),
-                PItem::new("Unmute", Cmd::Mute(false)).key("Shift+Alt+M"),
-                PItem::sep(),
-                PItem::new("Insert space", Cmd::InsertSpace).key("Ctrl+Ins"),
-                // FL's two entries; Haze's Insert space already slices, so both do the same (what FL's plain
-                // Insert space does with a crossing clip is not measured: ui/playlist-chop.md §3).
-                PItem::new("Slice and insert space", Cmd::InsertSpace).key("Ctrl+Alt+Ins"),
-                PItem::new("Delete space", Cmd::DeleteSpace).key("Ctrl+Del"),
-                PItem::new("Merge selected clips", Cmd::MergeClips(false)).key("Ctrl+G"),
-                PItem::new("Merge similar pattern clips", Cmd::MergeClips(true)).key("Shift+Ctrl+G"),
-                PItem::new("Merge automation clips", Cmd::MergeAutomation).key("Ctrl+Alt+G"),
-                PItem::sep(),
-                PItem::new("Pitch selected audio clips one semitone down", Cmd::PitchSelected(-1)).key("7"),
-                PItem::new("Pitch selected audio clips one semitone up", Cmd::PitchSelected(1)).key("8"),
-                PItem::new("Reverse selected audio clips", Cmd::ReverseSelected).key("9"),
-                PItem::sep(),
-                PItem::new("Automatic crossfades", Cmd::AutoCrossfades)
-                    .mark(Mark::Check(s.session.project.auto_crossfades.unwrap_or(false))),
-            ],
-        ),
-        PItem::sub(
-            "Tools",
-            vec![
-                PItem::new("Consolidate arranger selection", Cmd::Consolidate).key("Ctrl+Alt+C"),
-                PItem::new("Consolidate from start", Cmd::ConsolidateFromStart).key("Ctrl+Alt+Shift+C"),
-                PItem::new("Export all arranger tracks", Cmd::ExportTracks),
-                PItem::new("Quick quantize start times", Cmd::QuantizeStarts).key("Shift+Q"),
-                PItem::new("Stretch mode", Cmd::StretchMode).key("Shift+M").mark(Mark::Check(s.playlist.stretch)),
-                PItem::new("Slice at cursor", Cmd::SliceAtCursor).key("Ins"),
-                PItem::new("Return to start", Cmd::GoStart).key("Home"),
-                PItem::new("Clone selected playlist track(s)", Cmd::CloneTracks).key("Shift+Ctrl+B"),
-            ],
-        ),
-        PItem::sub("Tool", tools),
-        PItem::sub("Snap", snap_items),
-        PItem::sub(
-            "Select",
-            vec![
-                PItem::new("Deselect", Cmd::Deselect).key("Ctrl+D"),
-                PItem::new("Select all", Cmd::SelectAll).key("Ctrl+A"),
-                PItem::new("Select by selected source", Cmd::SelectSource).key("Shift+C"),
-                PItem::new("Select muted", Cmd::SelectMuted),
-                PItem::new("Invert selection", Cmd::InvertSelection).key("Shift+I"),
-                PItem::sep(),
-                PItem::new("Select time around selection", Cmd::SelectTime).key("Ctrl+Enter"),
-            ],
-        ),
-        PItem::sub(
-            "Group",
-            vec![
-                PItem::new("Group", Cmd::GroupClips).key("Shift+G"),
-                PItem::new("Ungroup", Cmd::UngroupClips).key("Alt+G"),
-            ],
-        ),
-        PItem::sub(
-            "Zoom",
-            vec![
-                PItem::new("Zoom in", Cmd::ZoomIn).key("PgUp"),
-                PItem::new("Zoom out", Cmd::ZoomOut).key("PgDn"),
-                PItem::new("Zoom out far", Cmd::ZoomAll).key("Shift+4"),
-                PItem::new("Zoom on selection", Cmd::ZoomSelection).key("Shift+5"),
-            ],
-        ),
-        PItem::sub(
-            "View",
-            vec![
-                PItem::new("Track peak meters", Cmd::TrackMeterMode(TrackMeterMode::PeakMeter))
-                    .mark(Mark::Radio(s.playlist.meter_mode == TrackMeterMode::PeakMeter)),
-                PItem::new("Track activity light", Cmd::TrackMeterMode(TrackMeterMode::ActivityLight))
-                    .mark(Mark::Radio(s.playlist.meter_mode == TrackMeterMode::ActivityLight)),
-            ],
-        ),
-        PItem::sub("Time markers", time_marker_items(s)),
-        PItem::sub("Quantize song jumps", jump_items(s)),
+        PItem::head("Clips & Selection"),
+        PItem::new("Consolidate selection", Cmd::Consolidate).key("Ctrl+Alt+C"),
+        PItem::new("Consolidate from start", Cmd::ConsolidateFromStart).key("Ctrl+Alt+Shift+C"),
+        PItem::new("Merge selected clips", Cmd::MergeClips(false)).key("Ctrl+G"),
+        PItem::new("Make unique", Cmd::MakeUnique).key("Shift+Ctrl+C"),
+        PItem::new("Group", Cmd::GroupClips).key("Shift+G"),
+        PItem::new("Ungroup", Cmd::UngroupClips).key("Alt+G"),
+        PItem::new("Select by source", Cmd::SelectSource).key("Shift+C"),
+        PItem::new("Select muted", Cmd::SelectMuted),
+        PItem::new("Invert selection", Cmd::InvertSelection).key("Shift+I"),
+        PItem::new("Insert space", Cmd::InsertSpace).key("Ctrl+Ins"),
+        PItem::new("Delete space", Cmd::DeleteSpace).key("Ctrl+Del"),
+        PItem::new("Quick quantize start times", Cmd::QuantizeStarts).key("Shift+Q"),
         PItem::sep(),
-        PItem::new("Reset empty tracks", Cmd::ResetEmptyTracks),
+        PItem::head("Tracks"),
+        PItem::new("Clone selected track(s)", Cmd::CloneTracks).key("Shift+Ctrl+B"),
         PItem::new("Collapse all grouped tracks", Cmd::CollapseAll(true)),
         PItem::new("Expand all grouped tracks", Cmd::CollapseAll(false)),
+        PItem::new("Reset empty tracks", Cmd::ResetEmptyTracks),
+        PItem::new("Export all arranger tracks", Cmd::ExportTracks),
+        PItem::new("Prepare for performance mode…", Cmd::PerfPrepare),
+        PItem::sub("Time markers", time_marker_items(s)),
         PItem::sep(),
-        PItem::new("Prepare for performance mode", Cmd::PerfPrepare),
-        PItem::new("Performance mode", Cmd::PerfToggle).key("Ctrl+P").mark(Mark::Check(crate::perform_ui::on(s))),
-        PItem::new("Performance clip progress", Cmd::PerfClipProgress).mark(Mark::Check(s.playlist.perf_clip_progress)),
-        PItem::new("Performance track progress", Cmd::PerfTrackProgress)
-            .mark(Mark::Check(s.playlist.perf_track_progress)),
-        PItem::new("Ctrl+click triggers +Scene", Cmd::PerfPlusScene).mark(Mark::Check(s.playlist.perf_plus_scene)),
-        PItem::new("Velocity picks sub-clips", Cmd::PerfVelocitySubclips)
-            .mark(Mark::Check(s.playlist.perf_velocity_subclips)),
+        PItem::new("Sample appearance…", Cmd::SettingsGroup(APPEARANCE, SAMPLES)),
+        PItem::new("Playlist appearance…", Cmd::SettingsGroup(APPEARANCE, PLAYLIST)),
+        PItem::new("Session settings…", Cmd::SettingsGroup(SESSION, "Arranger / Playlist (Session)")),
     ];
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
@@ -207,10 +128,10 @@ pub(super) fn time_marker_items(s: &State) -> Vec<PItem> {
         PItem::new("Add one...", Cmd::AddMarker).key("Alt+T"),
         PItem::new("Add auto", Cmd::AddAutoMarker),
         if s.playlist.range.is_some() { two } else { two.off() },
-        PItem { children: every_items(), ..PItem::new("Add one every", Cmd::MarkerEveryMenu) },
+        PItem::new("Add one every…", Cmd::MarkerEveryMenu),
         PItem::new("Add jump to next bar", Cmd::AddJumpMarker),
         PItem::new("Add time signature change...", Cmd::AddSignature).key("Shift+Alt+T"),
-        PItem { children: key_items(s), ..PItem::new("Add key marker", Cmd::KeyMarkerMenu) },
+        PItem::new("Add key marker…", Cmd::KeyMarkerMenu),
         PItem::new("Place loop", Cmd::PlaceLoop).key("Shift+T"),
         PItem::new("Delete", Cmd::DeleteMarkers),
         PItem::new("Change to marker loop", Cmd::ToMarkerLoop),
@@ -218,7 +139,7 @@ pub(super) fn time_marker_items(s: &State) -> Vec<PItem> {
 }
 
 /// Quantize song jumps ▸ (§7a): Off, Beats, Bars, 2, 4 or 8 bars.
-pub(super) fn jump_items(s: &State) -> Vec<PItem> {
+pub(crate) fn jump_items(s: &State) -> Vec<PItem> {
     JUMP_UNITS
         .iter()
         .enumerate()

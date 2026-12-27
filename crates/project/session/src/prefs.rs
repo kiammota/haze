@@ -126,7 +126,7 @@ pub const TOOLBARS_SCALING: Combo = Combo {
     default: 0,
 };
 
-/// General ▸ Display: sample waveforms coloured by what they are made of: Off, Color map (the Waves gradient by
+/// Appearance ▸ Sample appearance: sample waveforms coloured by what they are made of: Off, Color map (the Waves gradient by
 /// spectral centroid) or Multiband (three colours by band power); `crate::waves`. It takes effect at once. Spec:
 /// ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)".
 pub const COLORFUL_WAVEFORMS: Combo = Combo {

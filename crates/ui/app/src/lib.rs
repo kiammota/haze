@@ -10,6 +10,7 @@
 #![cfg_attr(not(test), deny(deprecated))]
 
 pub mod anim;
+pub mod editor_settings;
 pub mod app;
 pub mod arrange;
 pub mod audio_clipboard;

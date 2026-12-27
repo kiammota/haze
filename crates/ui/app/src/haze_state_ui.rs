@@ -37,6 +37,7 @@ fn looks(s: &State) -> Looks<'_> {
         wave_preview: &s.rack.wave_preview,
         through_off: &s.rack.through_off,
         performance,
+        jump_quantize: pl.jump_quantize,
         note_lock: s.rack.note_lock,
         editor_keys,
     }
@@ -96,6 +97,7 @@ pub fn apply(s: &mut State, file: &FlpFile) {
         pl.perf_track_progress = flags & TRACK_PROGRESS != 0;
         pl.perf_plus_scene = flags & PLUS_SCENE != 0;
         pl.perf_velocity_subclips = flags & VELOCITY_SUBCLIPS != 0;
+        pl.jump_quantize = read(lemon::PERFORMANCE).as_deref().and_then(|d| d.get(2)).copied().unwrap_or(0).min(5);
     }
 }
 
@@ -240,6 +242,7 @@ mod tests {
         s.session.project.project_mut_for_test().pdc_off = true;
         s.mixer.waveforms = true;
         s.mixer.extra = false;
+        s.playlist.jump_quantize = 4;
         s.rack.wave_preview.insert(s.session.project.channels[1].id.0);
         s.rack.through_off.insert(s.session.project.channels[2].id.0);
         if s.session.project.arrangements.is_empty() {
@@ -277,6 +280,7 @@ mod tests {
         assert!(!back.unsaved());
         let s = &back.state;
         assert!(s.session.project.pdc_off && s.mixer.waveforms && !s.mixer.extra);
+        assert_eq!(s.playlist.jump_quantize, 4);
         let ids: Vec<u32> = s.session.project.channels.iter().map(|c| c.id.0).collect();
         assert_eq!(s.rack.wave_preview.iter().copied().collect::<Vec<_>>(), [ids[1]]);
         assert_eq!(s.rack.through_off.iter().copied().collect::<Vec<_>>(), [ids[2]]);

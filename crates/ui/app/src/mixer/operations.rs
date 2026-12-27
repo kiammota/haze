@@ -118,6 +118,9 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         MCmd::ViewOpt(o) => {
+            if o == view_opts::Opt::Compact {
+                s.mixer.slot_scroll.clear();
+            }
             view_opts::run(o);
             None
         }

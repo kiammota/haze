@@ -8,6 +8,10 @@ pub(super) fn run_global(
     was: Option<Popup>,
 ) -> ControlFlow<Option<String>, Cmd> {
     match cmd {
+        Cmd::SettingsGroup(tab, group) => {
+            app.open_settings_group(tab, group);
+            ControlFlow::Break(None)
+        }
         Cmd::GoStart => {
             app.state.session.song_pos = 0;
             if app.state.session.transport.playing() && app.state.session.transport.song() {

@@ -84,17 +84,19 @@ fn waveform_history_depends_on_audio_time_not_ui_updates() {
 fn view_waveforms_and_extra_properties() {
     use crate::keys::Key;
     let mut a = app();
-    let view = |a: &App| {
-        let m = options_menu(&a.state, 0.0, 0.0);
-        let v = m.items.iter().find(|i| i.label == "View").unwrap();
-        v.children.iter().map(|i| (i.label.to_string(), i.enabled, i.mark)).collect::<Vec<_>>()
+    use crate::editor_settings::{self as es, EXTRA, WAVEFORMS};
+    use crate::views::settings::{SAct, APPEARANCE};
+    let view = |a: &App, label| {
+        let group = crate::views::settings::page(APPEARANCE, &a.state).into_iter().find(|g| g.title == es::MIXER).unwrap();
+        assert!(group.rows.iter().any(|r| matches!(r, crate::views::settings::Row::Check(k, _) if *k == label)));
+        es::check(&a.state, label).unwrap()
     };
-    let (v, first) = (view(&a), ("Waveforms".into(), true, Mark::Check(false)));
-    assert_eq!((v[0].clone(), v.last().cloned()), (first, Some(("Extra properties".into(), true, Mark::Check(true)))));
-    run(&mut a, MCmd::ViewExtra);
+    assert!(!view(&a, WAVEFORMS));
+    assert!(view(&a, EXTRA));
+    a.settings_act(SAct::Check(EXTRA));
     assert!(!a.state.mixer.extra);
     assert!(key(&mut a, &Key::Character("w".into()), false, true), "Alt+W");
-    assert_eq!(view(&a)[0].2, Mark::Check(true));
+    assert!(view(&a, WAVEFORMS));
     assert!(feed_meters(&mut a.state, &[[0.5, -0.25], [0.0, 0.0]]));
     let now = std::time::Instant::now();
     assert!(feed_waveforms(&mut a.state, 480, 48000, &[(480, vec![[0.5, 0.25], [0.0, 0.0]])], true, now));

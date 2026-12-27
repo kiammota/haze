@@ -185,6 +185,8 @@ pub enum Mark {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cmd {
     Nothing,
+    /// Open a settings category at a named group.
+    SettingsGroup(usize, &'static str),
     /// A command in a linked plugin's currently open internal editor menu.
     InlinePlugin(usize, usize),
     /// The tempo display menu's own part (spec: ui/tempo-menu.md).

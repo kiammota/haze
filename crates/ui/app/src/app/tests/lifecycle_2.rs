@@ -17,7 +17,7 @@ fn project_settings_set_as_time_division() {
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
     app.mark_saved();
-    app.open_settings_group(PROJECT, "Time settings");
+    app.open_settings_group(PROJECT, "Project & Info");
     frame(&mut app, &mut c, None);
     let combo = |app: &App, label: &str| {
         project_rows(app).into_iter().find_map(|r| match r {
@@ -151,7 +151,7 @@ fn project_settings_show_the_unplayed_settings() {
             _ => None,
         });
         let fades = rows.iter().find_map(|r| match r {
-            Row::Check2("Automatic crossfades", v, ..) => Some(*v),
+            Row::Check("Automatic crossfades", v) => Some(*v),
             _ => None,
         });
         (pan, declick, fades)
@@ -170,12 +170,12 @@ fn project_settings_show_the_unplayed_settings() {
 #[test]
 fn project_settings_automatic_crossfades() {
     use crate::prefs::{self, AUTO_CROSSFADES_NEW};
-    use crate::views::settings::{Row, SAct, CROSSFADES_CHECK, PROJECT};
+    use crate::views::settings::{Row, SAct, CROSSFADES_CHECK, GENERAL, PROJECT};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     assert!(prefs::check(&AUTO_CROSSFADES_NEW), "on by default");
     assert_eq!(default_project(&crate::settings_file::store()).auto_crossfades, Some(true));
     let mut app = App::new(None);
-    app.open_settings_group(PROJECT, "Time settings");
+    app.open_settings_group(GENERAL, "Editors");
     frame(&mut app, &mut c, None);
     // The program setting: a click switches it, and File > New follows it both ways.
     let r = hit_rect(&app, &Action::Settings(SAct::Check(AUTO_CROSSFADES_NEW.label)));
@@ -190,10 +190,11 @@ fn project_settings_automatic_crossfades() {
     assert_eq!(app.state.session.project.auto_crossfades, Some(true));
     assert!(!app.unsaved());
     // The project's check shows and switches event 44.
+    app.open_settings_group(PROJECT, "Arranger / Playlist (Session)");
     frame(&mut app, &mut c, None);
     let shown = |app: &App| {
         project_rows(app).into_iter().find_map(|r| match r {
-            Row::Check2(CROSSFADES_CHECK, v, ..) => Some(v),
+            Row::Check(CROSSFADES_CHECK, v) => Some(v),
             _ => None,
         })
     };
@@ -273,10 +274,8 @@ fn project_settings_panning_law() {
     app.state.session.project = crate::locked::Locked::new(test_project());
     (app.state.session.file, app.state.session.path) = (None, None);
     app.mark_saved();
-    app.open_settings_group(PROJECT, "Time settings");
+    app.open_settings_group(PROJECT, "Project & Info");
     frame(&mut app, &mut c, None);
-    let r = hit_rect(&app, &Action::Settings(SAct::Group("Advanced")));
-    click(&mut app, &mut c, r);
     assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(PANNING_LAW)), "not greyed");
     let r = app
         .hits

@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! The mixer's Options ▸ View ▸ Names at top, Routing cables, Compact plugin list, Colorful mixer ▸ and Lines between
-//! tracks (spec: ui/mixer.md §6.2.1, from the manual). They are switches of the window, kept in the settings file: the
-//! spec does not say where the original keeps them, and none is a project setting or an undo step.
+//! Mixer appearance preferences, exposed in Settings > Appearance > Mixer (spec: ui/mixer.md §6.2.1).
+//! These window preferences are kept in the settings file and do not create project undo steps.
 
+#[cfg(test)]
 use super::*;
 use crate::prefs::{Check, Combo};
 
@@ -13,8 +13,7 @@ use crate::prefs::{Check, Combo};
 pub const NAMES_TOP: Check = Check { key: "mixer_names_top", label: "Names at top", default: false };
 /// Routing cables: the current track's cables into its sends are drawn (the default template shows them).
 pub const CABLES: Check = Check { key: "mixer_routing_cables", label: "Routing cables", default: true };
-/// Compact plugin list: the Extra wide layout's plugin lists leave out empty slots. Haze draws only the Wide
-/// layout, so this switch is kept for that layout and changes nothing drawn yet.
+/// Compact plugin list: hide empty slots except the first available one.
 pub const COMPACT: Check = Check { key: "mixer_compact_plugins", label: "Compact plugin list", default: false };
 /// Lines between tracks: a light line divides the strips.
 pub const LINES: Check = Check { key: "mixer_track_lines", label: "Lines between tracks", default: false };
@@ -31,30 +30,6 @@ pub enum Opt {
     Lines,
     /// Colorful mixer ▸ Off (0), Low, Medium, High (3).
     Colorful(u8),
-}
-
-/// The entries after Waveforms, in the manual's order (Track inspector on left side, Alternative mixer highlighting
-/// and Always show external input levels are not here yet).
-pub fn items() -> Vec<PItem> {
-    let check = |c: &'static Check, o: Opt| {
-        PItem::new(c.label, Cmd::Mixer(MCmd::ViewOpt(o))).mark(Mark::Check(crate::prefs::check(c)))
-    };
-    let level = colorful();
-    let colorful = COLORFUL
-        .choices
-        .iter()
-        .enumerate()
-        .map(|(i, l)| {
-            PItem::new(*l, Cmd::Mixer(MCmd::ViewOpt(Opt::Colorful(i as u8)))).mark(Mark::Radio(usize::from(level) == i))
-        })
-        .collect();
-    vec![
-        check(&NAMES_TOP, Opt::NamesTop),
-        check(&CABLES, Opt::Cables),
-        check(&COMPACT, Opt::Compact),
-        PItem::sub(COLORFUL.label, colorful),
-        check(&LINES, Opt::Lines),
-    ]
 }
 
 /// Runs a View ▸ entry: the switch flips, or the colour level is chosen.
@@ -124,9 +99,14 @@ mod tests {
     }
 
     fn view(a: &App) -> Vec<(String, Mark)> {
-        let m = options_menu(&a.state, 0.0, 0.0);
-        let v = m.items.iter().find(|i| i.label == "View").unwrap();
-        v.children.iter().map(|i| (i.label.to_string(), i.mark)).collect()
+        use crate::views::settings::{self, Row};
+        let group = settings::page(settings::APPEARANCE, &a.state)
+            .into_iter().find(|g| g.title == crate::editor_settings::MIXER).unwrap();
+        group.rows.iter().filter_map(|row| match row {
+            Row::Check(label, on) => Some((label.to_string(), Mark::Check(*on))),
+            Row::Combo(_, _, label) => Some((label.to_string(), Mark::None)),
+            _ => None,
+        }).collect()
     }
 
     /// spec: ui/mixer.md §6.2.1: the entries in the manual's order, with their defaults (names at the bottom, cables
@@ -171,20 +151,40 @@ mod tests {
             [Mark::Check(true), Mark::Check(false), Mark::Check(true), Mark::Check(true)]
         );
         assert_eq!(crate::settings_file::read(|s| s.get("mixer_names_top").map(str::to_string)), Some("1".into()));
-        let colors = |a: &App| {
-            let m = options_menu(&a.state, 0.0, 0.0);
-            let v = m.items.into_iter().find(|i| i.label == "View").unwrap();
-            let c = v.children.into_iter().find(|i| i.label == "Colorful mixer").unwrap();
-            c.children.iter().map(|i| (i.label.to_string(), i.mark)).collect::<Vec<_>>()
+        let colors = |a: &mut App| {
+            crate::editor_settings::combo_menu(a, COLORFUL.label, 0.0, 0.0);
+            let popup = a.state.playlist.popup.take().unwrap();
+            popup.items.iter().map(|i| (i.label.to_string(), i.mark)).collect::<Vec<_>>()
         };
-        assert_eq!(colors(&a)[2], ("Medium".into(), Mark::Radio(true)));
+        assert_eq!(colors(&mut a)[2], ("Medium".into(), Mark::Radio(true)));
         super::super::run(&mut a, MCmd::ViewOpt(Opt::Colorful(1)));
-        assert_eq!(colors(&a)[1], ("Low".into(), Mark::Radio(true)));
+        assert_eq!(colors(&mut a)[1], ("Low".into(), Mark::Radio(true)));
         assert_eq!(colorful(), 1);
         assert_eq!(a.state.session.history.at(), steps, "no undo step");
         for o in [Opt::NamesTop, Opt::Cables, Opt::Compact, Opt::Lines, Opt::Colorful(2)] {
             run(o);
         }
+    }
+
+    #[test]
+    fn compact_plugin_list_keeps_the_first_empty_slot_and_plugin_positions() {
+        use crate::views::settings::SAct;
+        use crate::mixer::MHit;
+        let mut a = app();
+        let selected = a.state.selected_mixer;
+        let track = a.state.session.project.project_mut_for_test().mixer.iter_mut()
+            .find(|m| m.index == selected).unwrap();
+        track.slots[2] = Some(model::SlotPlugin { id: model::Id::NONE, name: "Test effect".into(), state: vec![] });
+        let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+        let has_slot = |a: &App, slot| a.hits.iter().any(|h| h.action == Action::Mix(MHit::SlotName(slot)));
+        frame(&mut a, &mut c);
+        assert!(has_slot(&a, 1));
+        a.settings_act(SAct::Check(COMPACT.label));
+        frame(&mut a, &mut c);
+        assert!(has_slot(&a, 0) && !has_slot(&a, 1) && has_slot(&a, 2));
+        a.settings_act(SAct::Check(COMPACT.label));
+        frame(&mut a, &mut c);
+        assert!(has_slot(&a, 1));
     }
 
     /// Routing cables off: no cable is drawn from the current track's sends; Lines between tracks: a light line at each

@@ -62,7 +62,7 @@ fn project_settings_time_signature_and_truncated_notes() {
         vec![Note { length: 276, ..Note::step(0, 24) }];
     assert_eq!(crate::edit::notes::pattern_length(&app.state.session, app.state.pattern()), 384);
     app.mark_saved();
-    app.open_settings_group(PROJECT, "Time settings");
+    app.open_settings_group(PROJECT, "Project & Info");
     frame(&mut app, &mut c, None);
     let shown = |app: &App, label: &str| {
         views::settings::page(PROJECT, &app.state).into_iter().flat_map(|g| g.rows).find_map(|r| match r {
@@ -112,6 +112,8 @@ fn project_settings_time_signature_and_truncated_notes() {
     // Play truncated notes: on in a new project, as in FL's default template (spec: flp/engine-events.md "Event
     // 30"), on File > New too; a click switches it.
     assert!(default_project(&crate::settings_file::store()).play_truncated);
+    app.state.settings.scroll = crate::views::settings::scroll_to_group(&app.state, "Advanced");
+    frame(&mut app, &mut c, None);
     let r = hit_rect(&app, &Action::Settings(SAct::Group("Advanced")));
     click(&mut app, &mut c, r);
     assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(TRUNCATED_CHECK)), "it works");
@@ -177,7 +179,7 @@ fn project_settings_timebase_rescales() {
     app.state.playlist.range = Some((96, 192));
     app.mark_saved();
     let before = app.state.session.project.clone();
-    app.open_settings_group(PROJECT, "Time settings");
+    app.open_settings_group(PROJECT, "Project & Info");
     frame(&mut app, &mut c, None);
     let r = app
         .hits

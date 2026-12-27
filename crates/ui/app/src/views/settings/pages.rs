@@ -66,7 +66,7 @@ const SHORTCUT_REFERENCE: &[(&str, &str)] = &[
     ("Stop sound", "Ctrl+H"),
 ];
 
-/// Returns groups for category `tab` across the 8 main categories + `ABOUT`.
+/// Returns groups for category `tab` across the main categories + `ABOUT`.
 pub fn page(tab: usize, s: &State) -> Vec<Group> {
     use Row::*;
     let st = &s.settings;
@@ -117,7 +117,13 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 combo(&crate::templates::name(), 160.0, DEFAULT_TEMPLATE),
                 combo("Default template", 160.0, "Startup project"),
             ]),
-            gp("Time settings", false, false, {
+            gf("Editors", false, vec![
+                Check(crate::editor_settings::RESIZE, s.piano.allow_left_resize),
+                Check(crate::prefs::AUTO_CROSSFADES_NEW.label, true),
+            ]),
+        ],
+        SESSION => vec![
+            gp("Project & Info", false, false, {
                 let (beats, steps) = s.session.project.bar();
                 let sig = s.session.project.bar_is_signature();
                 let mut rows = vec![
@@ -131,33 +137,38 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     rows.push(Value(beats.to_string(), BEATS_PER_BAR));
                     rows.push(Value(steps.to_string(), STEPS_PER_BEAT));
                 }
+                rows.extend([
+                    combo(&panning_text(s.session.project.panning_law), 82.0, PANNING_LAW),
+                    Gap(8.0),
+                    Text("Title".into(), true),
+                    pair(Edit(InfoField::Title, 288.0), Check(SHOW_INFO_CHECK, s.session.project.show_info.unwrap_or(false))),
+                    Text("Author".into(), true),
+                    Edit(InfoField::Author, 0.0),
+                    Text("Genre".into(), true),
+                    Edit(InfoField::Genre, 288.0),
+                    Text("Comments".into(), true),
+                    Edit(InfoField::Comments, 0.0),
+                    Text("Web link".into(), true),
+                    Edit(InfoField::Url, 0.0),
+                    Gap(8.0),
+                    InfoFooter(crate::project_info_ui::footer(s, std::time::Instant::now())),
+                ]);
                 rows
             }),
             gp("Advanced", true, true, vec![
-                combo(&panning_text(s.session.project.panning_law), 82.0, PANNING_LAW),
                 Check(TRUNCATED_CHECK, s.session.project.play_truncated),
                 Check("Fast fade for choke groups", s.session.project.fast_declick.unwrap_or(false)),
             ]),
-            gp("Arranger", true, false, vec![Check2(
-                CROSSFADES_CHECK,
-                s.session.project.auto_crossfades.unwrap_or(false),
-                crate::prefs::AUTO_CROSSFADES_NEW.label,
-                true,
-            )]),
-            gp("Project credits", false, false, vec![
-                Text("Title".into(), true),
-                pair(Edit(InfoField::Title, 288.0), Check(SHOW_INFO_CHECK, s.session.project.show_info.unwrap_or(false))),
-                Text("Author".into(), true),
-                Edit(InfoField::Author, 0.0),
-                Text("Genre".into(), true),
-                Edit(InfoField::Genre, 288.0),
-                Text("Comments".into(), true),
-                Edit(InfoField::Comments, 0.0),
-                Text("Web link".into(), true),
-                Edit(InfoField::Url, 0.0),
-                Gap(8.0),
-                InfoFooter(crate::project_info_ui::footer(s, std::time::Instant::now())),
+            gp("Arranger / Playlist (Session)", true, false, vec![
+                Check(CROSSFADES_CHECK, s.session.project.auto_crossfades.unwrap_or(false)),
+                Check(crate::editor_settings::PERFORMANCE, crate::perform_ui::on(s)),
+                combo(crate::playlist::jump_quantize_label(s.playlist.jump_quantize), 150.0, crate::editor_settings::JUMPS),
+                Check(crate::editor_settings::CLIP_PROGRESS, s.playlist.perf_clip_progress),
+                Check(crate::editor_settings::TRACK_PROGRESS, s.playlist.perf_track_progress),
+                Check(crate::editor_settings::PLUS_SCENE, s.playlist.perf_plus_scene),
+                Check(crate::editor_settings::VELOCITY, s.playlist.perf_velocity_subclips),
             ]),
+            gp("Mixer (Session)", true, false, vec![Check(crate::editor_settings::PDC, !s.session.project.pdc_off)]),
         ],
         AUDIO => {
             use crate::prefs as p;
@@ -333,7 +344,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
         APPEARANCE => {
             let themes = st.themes.iter().map(|(n, _)| n.clone()).collect();
             vec![
-                g("Themes", vec![Tiles(TileList::Themes, themes, st.preset)]),
+                gf("Theme & Look", false, vec![Tiles(TileList::Themes, themes, st.preset)]),
             ]
             .into_iter()
             .chain(st.unreadable.map(|_| g("", vec![ThemeWarn])))
@@ -346,10 +357,34 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     Slider("Smoothing", 0.2),
                     pair(Check("Transparent menus", true), Check("Thick lines", false)),
                     pair(Check("High visibility", false), Check(NOTE_COLORS_CHECK, s.fl_theme().override_clips)),
-                    pair(combo("Off", 136.0, "Colorful waveforms"), combo(crate::prefs::choice(&crate::prefs::INTERFACE_BORDERS), 116.0, crate::prefs::INTERFACE_BORDERS.label)),
+                    combo(crate::prefs::choice(&crate::prefs::INTERFACE_BORDERS), 116.0, crate::prefs::INTERFACE_BORDERS.label),
                     txt("Define 1 inch / 2.54 cm or set display's PPI"),
                     Text(crate::ppi::label(crate::ppi::ppi(s.display_scale), s.display_scale), true),
                     Ppi,
+                ]),
+                gf(crate::editor_settings::SAMPLES, false, vec![
+                    combo(crate::prefs::choice(&crate::prefs::COLORFUL_WAVEFORMS), 136.0, crate::prefs::COLORFUL_WAVEFORMS.label),
+                ]),
+                gf(crate::editor_settings::PLAYLIST, false, vec![
+                    combo(match s.playlist.meter_mode {
+                        crate::playlist::TrackMeterMode::PeakMeter => "Peak meter",
+                        crate::playlist::TrackMeterMode::ActivityLight => "Activity light",
+                    }, 150.0, crate::editor_settings::METERS),
+                ]),
+                gf(crate::editor_settings::PIANO, false, vec![
+                    Check(crate::editor_settings::GHOSTS, s.piano.ghosts),
+                    Check(crate::editor_settings::HIGHLIGHTS, s.piano.highlights),
+                    Check(crate::editor_settings::CHORD, s.piano.chord_name),
+                    Check(crate::editor_settings::LABELS, s.piano.all_key_labels),
+                ]),
+                gf(crate::editor_settings::MIXER, false, vec![
+                    Check(crate::editor_settings::WAVEFORMS, s.mixer.waveforms),
+                    Check(crate::mixer::view_opts::NAMES_TOP.label, crate::mixer::view_opts::names_top()),
+                    Check(crate::mixer::view_opts::CABLES.label, crate::mixer::view_opts::cables()),
+                    Check(crate::mixer::view_opts::COMPACT.label, crate::prefs::check(&crate::mixer::view_opts::COMPACT)),
+                    combo(crate::prefs::choice(&crate::mixer::view_opts::COLORFUL), 136.0, crate::mixer::view_opts::COLORFUL.label),
+                    Check(crate::mixer::view_opts::LINES.label, crate::mixer::view_opts::lines()),
+                    Check(crate::editor_settings::EXTRA, s.mixer.extra),
                 ]),
                 gf("Smooth & animation tuning (debug)", false, vec![
                     Row::MotionTuning,
@@ -543,7 +578,7 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
     }
 }
 
-/// Active groups to paint in the right pane: all groups for the active tab, or fuzzy-ranked across all 8 categories
+/// Active groups to paint in the right pane: all groups for the active tab, or fuzzy-ranked across all primary categories
 /// when the Settings search field has text. Returns `(category_idx, Group)`.
 pub fn matching_groups(s: &State) -> Vec<(usize, Group)> {
     let pq = crate::fuzzy::PreparedQuery::new(&s.settings.find);

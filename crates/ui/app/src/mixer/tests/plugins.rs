@@ -363,7 +363,7 @@ fn an_added_audio_editor_is_an_undo_step() {
 fn remove_all_audio_editors_asks_first() {
     let mut a = app();
     a.state.session.plugins.effects = crate::plugins::builtin_effects();
-    let label = "Remove all (audio editor) instances";
+    let label = "Remove all audio editor instances";
     assert!(options_menu(&a.state, 0.0, 0.0).items.iter().any(|i| i.label == label && i.enabled));
     assert_eq!(run(&mut a, MCmd::RemoveTeslas).as_deref(), Some("No audio editors in the mixer"));
     a.audio_editor(0, false);

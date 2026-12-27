@@ -135,6 +135,7 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
         // The magnet's hint names the current snap (spec: ui/piano-snap.md §8).
         let hint: std::borrow::Cow<'static, str> =
             if action == Action::PianoSnapMenu { crate::piano_snap::hint(s).into() } else { hint.into() };
+        let menu = action == Action::PianoOptionsMenu;
         let hov = ui.hit(b, action, hint);
         let c = if on {
             t.pill
@@ -143,7 +144,11 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
         } else {
             t.glyph
         };
-        icons::draw(ui.c, icon, b, c);
+        if menu {
+            icons::draw_menu(ui.c, b, c);
+        } else {
+            icons::draw(ui.c, icon, b, c);
+        }
     }
     icons::draw(ui.c, Icon::Speaker, Rect::new(ox + 547.0, r.y + 3.0, 15.0, 15.0), t.text);
 }

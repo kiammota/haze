@@ -11,42 +11,20 @@ pub(super) fn insert_only(n: u16, it: PItem) -> PItem {
     if n == 0 { it.off() } else { it }
 }
 
-/// Mixer options (title-bar ▸), §6.2: its own items, then the track menu's.
+/// Mixer-wide actions. Track actions remain in each track's context menu.
 pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
-    let mut items = vec![
-        PItem::head("Options"),
+    let items = vec![
         PItem::sub("Disk recording", crate::disk_rec_menu::items(s)),
-        PItem::sub(
-            "Plugin delay compensation",
-            vec![PItem::new("Automatic", Cmd::Mixer(MCmd::PdcAuto)).mark(Mark::Check(!s.session.project.pdc_off))],
-        ),
-        // The current track's own controls (Haze's design, ui/mixer.md §6.1; spec: ui/remote-control.md §6).
         PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkTrack(s.selected_mixer))),
-        PItem::sub(
-            "View",
-            std::iter::once(
-                PItem::new("Waveforms", Cmd::Mixer(MCmd::ViewWaveforms))
-                    .key("Alt+W")
-                    .mark(Mark::Check(s.mixer.waveforms)),
-            )
-            .chain(view_opts::items())
-            .chain(std::iter::once(
-                PItem::new("Extra properties", Cmd::Mixer(MCmd::ViewExtra)).mark(Mark::Check(s.mixer.extra)),
-            ))
-            .collect(),
-        ),
-        // In a native window of its own (Haze's design: ui/mixer.md §6.2).
+        PItem::sub("Trim unused tracks", trim_items(&s.session)),
+        PItem::new(AUTO_BYPASS_ALL_LABEL, Cmd::Mixer(MCmd::AutoBypassAll)),
+        PItem::new("Remove all audio editor instances", Cmd::Mixer(MCmd::RemoveTeslas)),
+        PItem::sep(),
         PItem::new("Detached", Cmd::Detach(crate::app::Win::Mixer, !s.is_detached(crate::app::Win::Mixer)))
             .mark(Mark::Check(s.is_detached(crate::app::Win::Mixer))),
         PItem::sep(),
-        PItem::sub("Trim unused tracks", trim_items(&s.session)),
-        PItem::new(AUTO_BYPASS_ALL_LABEL, Cmd::Mixer(MCmd::AutoBypassAll)),
-        PItem::new("Remove all (audio editor) instances", Cmd::Mixer(MCmd::RemoveTeslas)),
-        // The cable physics debug panel, hidden from users; uncomment to tune the cables again.
-        // PItem::new("Cable physics (debug)...", Cmd::Mixer(MCmd::CablePhysics)).mark(Mark::Check(s.cables.borrow().debug)),
-        PItem::head(format!("Mixer track ({})", name(&s.session, s.selected_mixer))),
+        PItem::new("Mixer appearance & settings…", Cmd::SettingsGroup(crate::views::settings::APPEARANCE, crate::editor_settings::MIXER)),
     ];
-    items.extend(track_items(s, s.selected_mixer));
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
 

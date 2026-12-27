@@ -82,8 +82,14 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     let sb_w = 8.0;
     let row_w = r.w - sb_w - 3.0;
     let n_slots = track.map_or(model::DEFAULT_MIXER_SLOTS, |m| m.slots.len());
-    let can_add = n_slots < model::MAX_MIXER_SLOTS;
-    let content_h = if can_add { pitch * n_slots as f32 + row_h + 4.0 * kp } else { pitch * n_slots as f32 };
+    let compact = crate::prefs::check(&mx::view_opts::COMPACT);
+    let occupied = |i: usize| track.is_some_and(|m| m.slots.get(i).is_some_and(Option::is_some));
+    // Keep the first empty slot available for inserting a plugin.
+    let first_empty = compact.then(|| (0..n_slots).find(|&i| !occupied(i))).flatten();
+    let visible = |i: &usize| !compact || occupied(*i) || Some(*i) == first_empty;
+    let visible_count = (0..n_slots).filter(visible).count();
+    let can_add = n_slots < model::MAX_MIXER_SLOTS && (!compact || first_empty.is_none());
+    let content_h = if can_add { pitch * visible_count as f32 + row_h + 4.0 * kp } else { pitch * visible_count as f32 };
     let max_scroll = (content_h - slots_rect.h).max(0.0);
     let scroll = s.mixer.slot_scroll(n).clamp(0.0, max_scroll);
     let hit_clip = |ui: &mut Ui, rect: Rect, act: Action, hint: String| -> bool {
@@ -97,8 +103,8 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
 
     ui.hit(slots_rect, Action::Mix(MHit::SlotsArea), "");
     ui.c.push_clip(slots_rect);
-    for i in 0..n_slots {
-        let row = Rect::new(r.x + 1.0, slots_rect.y + pitch * i as f32 - scroll, row_w, row_h);
+    for (row_index, i) in (0..n_slots).filter(visible).enumerate() {
+        let row = Rect::new(r.x + 1.0, slots_rect.y + pitch * row_index as f32 - scroll, row_w, row_h);
         if row.bottom() <= slots_rect.y || row.y >= slots_rect.bottom() {
             continue;
         }
@@ -192,7 +198,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         led(ui, row.right() - 10.0, row.cy(), slot_active);
     }
     if can_add {
-        let add_row = Rect::new(r.x + 1.0, slots_rect.y + pitch * n_slots as f32 - scroll, row_w, row_h);
+        let add_row = Rect::new(r.x + 1.0, slots_rect.y + pitch * visible_count as f32 - scroll, row_w, row_h);
         if add_row.bottom() > slots_rect.y && add_row.y < slots_rect.bottom() {
             let act = Action::Mix(MHit::AddSlot);
             let hov = hit_clip(ui, add_row, act.clone(), "Add effect slot".into());

@@ -556,7 +556,7 @@ pub fn collapse_all(s: &mut State, collapse: bool) -> bool {
 mod tests {
     use super::*;
     use crate::app::App;
-    use crate::playlist::{arr_mut, options_menu, run, track_menu};
+    use crate::playlist::{arr_mut, options_menu, run, track_menu, Cmd};
     use model::{Note, Pattern};
 
     /// Patterns 1 (a note at 0 and 96) and 2 (a note at 48), clips: 1 at 0 and 2 at 384 on track 0, the same pair
@@ -668,17 +668,8 @@ mod tests {
     fn menus() {
         let mut app = app();
         let pop = options_menu(&app.state, 0.0, 0.0);
-        let edit = &pop.items.iter().find(|i| i.label == "Edit").unwrap().children;
-        let keys: Vec<(&str, &str)> =
-            edit.iter().filter(|i| i.label.starts_with("Merge")).map(|i| (i.label.as_ref(), i.key)).collect();
-        assert_eq!(
-            keys,
-            [
-                ("Merge selected clips", "Ctrl+G"),
-                ("Merge similar pattern clips", "Shift+Ctrl+G"),
-                ("Merge automation clips", "Ctrl+Alt+G")
-            ]
-        );
+        let merge = pop.items.iter().find(|i| i.label == "Merge selected clips").unwrap();
+        assert_eq!((merge.cmd.clone(), merge.key), (Cmd::MergeClips(false), "Ctrl+G"));
         let m = track_menu(&app.state, 3, 0.0, 0.0);
         let merge = m.items.iter().find(|i| i.label == "Merge pattern clips").expect("track entry").cmd.clone();
         run(&mut app, merge);
@@ -762,11 +753,8 @@ mod tests {
             app.state.playlist.sel = vec![0, 1];
         };
         let ask = |app: &mut App, answer: Answer| {
-            let pop = options_menu(&app.state, 0.0, 0.0);
-            let edit = &pop.items.iter().find(|i| i.label == "Edit").unwrap().children;
-            let item = edit.iter().find(|i| i.label == "Merge automation clips").expect("entry");
-            assert!(item.enabled, "the entry works");
-            run(app, item.cmd.clone());
+            // Ctrl+Alt+G still invokes the automation merge command.
+            run(app, Cmd::MergeAutomation);
             let m = app.state.dialogs.pop().expect("the links question");
             let Body::Msg(m) = m.body else { panic!("a message box") };
             assert_eq!(m.labels, ["Keep first clip's links", "Merge all links", "Delete all links", "Cancel"]);
