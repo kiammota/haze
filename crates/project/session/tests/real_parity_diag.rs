@@ -597,7 +597,14 @@ fn remaining_fx_synths_direct_outputs_and_pattern_mode_diag() {
     for b in 0..4u32 {
         let pos = b * u32::from(ppq);
         pat.notes.push(Note { position: pos, length: 48, channel: 0, key: 60, velocity: 110, ..Note::step(0, pos) });
-        pat.notes.push(Note { position: pos + 48, length: 48, channel: 1, key: 57, velocity: 95, ..Note::step(1, pos + 48) });
+        pat.notes.push(Note {
+            position: pos + 48,
+            length: 48,
+            channel: 1,
+            key: 57,
+            velocity: 95,
+            ..Note::step(1, pos + 48)
+        });
     }
     let arr = Arrangement {
         number: 1,

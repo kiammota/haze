@@ -370,7 +370,9 @@ fn match_single_token(tok: &QueryToken, title: &PreparedText, subtitle: Option<&
                 Some(Match { score: ss / 2, title_indices: Vec::new(), subtitle_indices: sidx })
             }
         }
-        (Some((ts, tidx)), None) => Some(Match { score: ts + 1_200, title_indices: tidx, subtitle_indices: Vec::new() }),
+        (Some((ts, tidx)), None) => {
+            Some(Match { score: ts + 1_200, title_indices: tidx, subtitle_indices: Vec::new() })
+        }
         (None, Some((ss, sidx))) => Some(Match { score: ss / 2, title_indices: Vec::new(), subtitle_indices: sidx }),
         (None, None) => None,
     }
@@ -524,20 +526,13 @@ fn optimal_subsequence(needle: &[char], raw_upper: &[bool], hay: &PreparedText) 
 
             // Option A: transition directly from `j - 1` (consecutive match!).
             let direct_prev = scores[(i - 1) * n + (j - 1)];
-            let direct_score = if direct_prev > NEG / 2 {
-                direct_prev + 24 + 34 + bound_b / 2 + case_b
-            } else {
-                NEG
-            };
+            let direct_score = if direct_prev > NEG / 2 { direct_prev + 24 + 34 + bound_b / 2 + case_b } else { NEG };
 
             // Option B: transition from best previous match `best_prev_j < j`.
             let gap = if best_prev_j < j { (j - best_prev_j - 1) as i32 } else { 0 };
             let gap_pen = gap.min(12) * 3;
-            let best_jump_score = if best_prev_score > NEG / 2 {
-                best_prev_score + 24 + bound_b + case_b - gap_pen
-            } else {
-                NEG
-            };
+            let best_jump_score =
+                if best_prev_score > NEG / 2 { best_prev_score + 24 + bound_b + case_b - gap_pen } else { NEG };
 
             let idx = i * n + j;
             if direct_score >= best_jump_score && direct_score > NEG / 2 {
@@ -681,7 +676,7 @@ fn damerau_bounded_1(a: &[char], b: &[char]) -> bool {
         }
         return match diff.as_slice() {
             [] => true,
-            [_] => true, // 1 substitution
+            [_] => true,                                                // 1 substitution
             [i, j] => *j == *i + 1 && a[*i] == b[*j] && a[*j] == b[*i], // 1 adjacent transposition
             _ => false,
         };

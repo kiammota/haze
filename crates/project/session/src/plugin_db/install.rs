@@ -40,13 +40,28 @@ pub enum RemoveOutcome {
 }
 
 const INSTALLER_EXTS: &[(&str, &str)] = &[
-    ("exe", "Windows installer executable (.exe): run the manufacturer's installer or license manager manually so registration and shared resources install properly."),
-    ("msi", "Windows installer package (.msi): run the manufacturer's installer manually, then rescan plugins in Haze."),
+    (
+        "exe",
+        "Windows installer executable (.exe): run the manufacturer's installer or license manager manually so registration and shared resources install properly.",
+    ),
+    (
+        "msi",
+        "Windows installer package (.msi): run the manufacturer's installer manually, then rescan plugins in Haze.",
+    ),
     ("pkg", "macOS installer package (.pkg): run the macOS installer manually, then rescan plugins in Haze."),
-    ("dmg", "macOS disk image (.dmg): mount the image, install/copy the .vst3 or .clap bundle, or run the vendor installer."),
-    ("deb", "Linux Debian package (.deb): install using your system package manager (e.g. apt/dpkg), then rescan plugins."),
+    (
+        "dmg",
+        "macOS disk image (.dmg): mount the image, install/copy the .vst3 or .clap bundle, or run the vendor installer.",
+    ),
+    (
+        "deb",
+        "Linux Debian package (.deb): install using your system package manager (e.g. apt/dpkg), then rescan plugins.",
+    ),
     ("rpm", "Linux RPM package (.rpm): install using your system package manager (e.g. dnf/rpm), then rescan plugins."),
-    ("appimage", "Standalone AppImage (.AppImage): run the vendor's manager/installer or extract its plugin bundle manually."),
+    (
+        "appimage",
+        "Standalone AppImage (.AppImage): run the vendor's manager/installer or extract its plugin bundle manually.",
+    ),
 ];
 
 pub const STAGE_SUFFIX: &str = ".haze-install-tmp";
@@ -73,12 +88,7 @@ fn remove_any(p: &Path) -> std::io::Result<()> {
 /// Cleans partial staging files and restores interrupted swaps inside `root` and its format folders.
 pub fn recover_managed_installs(root: &Path) -> Vec<String> {
     let mut actions = Vec::new();
-    let dirs = [
-        root.to_path_buf(),
-        root.join("CLAP"),
-        root.join("VST3"),
-        root.join("VST2"),
-    ];
+    let dirs = [root.to_path_buf(), root.join("CLAP"), root.join("VST3"), root.join("VST2")];
     for dir in dirs {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         let entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
@@ -160,7 +170,9 @@ pub fn classify_install_source(path: &Path) -> InstallClassification {
     }
     if path.is_file() && matches!(ext.as_str(), "dll" | "so" | "dylib") {
         #[cfg(feature = "vst2")]
-        if vst2::is_plugin(path) || (cfg!(target_os = "linux") && ext == "dll" && super::inspect::is_windows_vst2_dll(path)) {
+        if vst2::is_plugin(path)
+            || (cfg!(target_os = "linux") && ext == "dll" && super::inspect::is_windows_vst2_dll(path))
+        {
             return InstallClassification::Plugin(Format::Vst2);
         }
         return InstallClassification::Unsupported(format!(
@@ -356,8 +368,7 @@ pub fn install_plugin_to(src: &Path, root: &Path, prefs: &mut Prefs) -> Result<I
             let report = super::inspect_install_source(src, Some(root), prefs, None, &mut |_, _, _| {})?;
             let mut installed = None;
             for cand in report.candidates.iter().filter(|c| {
-                c.status.is_recommended()
-                    || (cfg!(test) && matches!(c.status, super::ValidationStatus::ValidHeader))
+                c.status.is_recommended() || (cfg!(test) && matches!(c.status, super::ValidationStatus::ValidHeader))
             }) {
                 installed = Some(install_plugin_to(&cand.source_path, root, prefs)?);
             }
@@ -450,7 +461,10 @@ mod tests {
             assert!(matches!(classify_install_source(&pkg), InstallClassification::Installer { .. }), "{ext}");
             let err = install_plugin_to(&pkg, &dst, &mut prefs).unwrap_err();
             assert!(
-                err.contains("proprietary") || err.contains("installer") || err.contains("package") || err.contains("disk image"),
+                err.contains("proprietary")
+                    || err.contains("installer")
+                    || err.contains("package")
+                    || err.contains("disk image"),
                 "unexpected message for {ext}: {err}"
             );
         }
@@ -617,11 +631,8 @@ mod tests {
         std::fs::write(&live_clap, b"VERSION_2_LIVE").unwrap();
         std::fs::write(&stale_backup, b"VERSION_1_OLD").unwrap();
 
-        let dir_entry = crate::plugin_db::SearchDir {
-            path: root.clone(),
-            kind: crate::plugin_db::DirKind::Added,
-            on: true,
-        };
+        let dir_entry =
+            crate::plugin_db::SearchDir { path: root.clone(), kind: crate::plugin_db::DirKind::Added, on: true };
         let discovered = crate::plugin_db::discover(&[dir_entry], Vec::new());
         assert!(!discovered.iter().any(|f| f.path.to_string_lossy().contains("BrokenBundle")));
         assert!(discovered.iter().any(|f| f.path == valid_vst3));

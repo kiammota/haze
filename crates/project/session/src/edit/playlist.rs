@@ -1143,11 +1143,7 @@ impl Samples {
 
     /// Polls every hosted Lemon Sampler's waveform stamp and returns the channel rows whose
     /// processed waveform changed since the last tick, invalidating their cached entries.
-    pub fn sync_sampler_waveforms(
-        &self,
-        plugins: &crate::plugins::Plugins,
-        channels: &[model::Channel],
-    ) -> Vec<usize> {
+    pub fn sync_sampler_waveforms(&self, plugins: &crate::plugins::Plugins, channels: &[model::Channel]) -> Vec<usize> {
         let mut changed = Vec::new();
         let mut stamps = self.channel_stamps.borrow_mut();
         let mut cache = self.channel_waves.borrow_mut();

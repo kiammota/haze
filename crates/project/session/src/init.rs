@@ -173,9 +173,11 @@ fn set_in_project(p: &mut model::Project, c: InitControl) -> bool {
                 }
             }
         }),
-        Target::SlotOn(t, k) => p.mixer.iter_mut().find(|m| m.index == t).is_some_and(|m| {
-            m.slot_on.get_mut(usize::from(k)).is_some_and(|on| set(on, v != 0))
-        }),
+        Target::SlotOn(t, k) => p
+            .mixer
+            .iter_mut()
+            .find(|m| m.index == t)
+            .is_some_and(|m| m.slot_on.get_mut(usize::from(k)).is_some_and(|on| set(on, v != 0))),
         Target::SlotMix(t, k) => p.mixer.iter_mut().find(|m| m.index == t).is_some_and(|m| {
             m.slot_mix.get_mut(usize::from(k)).is_some_and(|mix| set(mix, (f / 12800.0).clamp(0.0, 1.0)))
         }),

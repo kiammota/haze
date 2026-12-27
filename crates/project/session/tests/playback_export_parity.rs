@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 use engine::effects::{delay, eq, filter, reverb, soft_clipper};
 use engine::{Engine, HostedEffect, Instrument, PlayMode, RenderMode, SampleLibrary, SharedEffect, SharedInstrument};
 use model::target;
-use model::{AutoPoint, Automation, Channel, ChannelKind, Clip, ClipSource, Id, MixerTrack, Note, Pattern, Project, SlotPlugin};
+use model::{
+    AutoPoint, Automation, Channel, ChannelKind, Clip, ClipSource, Id, MixerTrack, Note, Pattern, Project, SlotPlugin,
+};
 use session::export::{Job, Options, Tail};
 use session::transport::{Export, Transport};
 
@@ -331,11 +333,7 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     for p in eq_state.params() {
         eq_bytes.extend_from_slice(&p.to_le_bytes());
     }
-    mixer[1].slots[0] = Some(SlotPlugin {
-        id: Id::NONE,
-        name: "Fruity Parametric EQ 2".into(),
-        state: eq_bytes,
-    });
+    mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, name: "Fruity Parametric EQ 2".into(), state: eq_bytes });
     mixer[2].volume = Some(0.78);
     mixer[2].pan = Some(0.3);
     mixer[2].stereo_separation = Some(0.25);
@@ -343,11 +341,8 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     mixer[2].send_levels = vec![(4, 0.85)];
     mixer[3].volume = Some(0.72);
     mixer[3].routes = vec![0];
-    mixer[3].slots[0] = Some(SlotPlugin {
-        id: Id::NONE,
-        name: "Fruity Delay 3".into(),
-        state: delay::Settings::default().to_state(),
-    });
+    mixer[3].slots[0] =
+        Some(SlotPlugin { id: Id::NONE, name: "Fruity Delay 3".into(), state: delay::Settings::default().to_state() });
     mixer[3].slots[1] = Some(SlotPlugin {
         id: Id::NONE,
         name: "Fruity Reeverb 2".into(),
@@ -357,11 +352,8 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     mixer[4].volume = Some(0.74);
     mixer[4].polarity = true;
     mixer[4].routes = vec![0];
-    mixer[4].slots[0] = Some(SlotPlugin {
-        id: Id::NONE,
-        name: "Fruity Filter".into(),
-        state: filter::Settings::default().to_state(),
-    });
+    mixer[4].slots[0] =
+        Some(SlotPlugin { id: Id::NONE, name: "Fruity Filter".into(), state: filter::Settings::default().to_state() });
     // Muted track 5 must stay silent in both playback and export.
     mixer[5].enabled = false;
     mixer[5].routes = vec![0];
@@ -394,11 +386,7 @@ fn complex_multi_channel_project(sample_path: &Path, main_volume: u16) -> Projec
     let auto = Automation {
         channel: 5,
         targets: vec![target::mixer(1, target::MIXER_VOLUME), target::channel(0, target::CHANNEL_PAN)],
-        points: vec![
-            AutoPoint::new(0.0, 0.5),
-            AutoPoint::new(1.0, 0.9),
-            AutoPoint::new(2.0, 0.65),
-        ],
+        points: vec![AutoPoint::new(0.0, 0.5), AutoPoint::new(1.0, 0.9), AutoPoint::new(2.0, 0.65)],
         header: Vec::new(),
         tail: Vec::new(),
         lfo: Default::default(),
@@ -459,7 +447,15 @@ fn multi_channel_routing_fx_automation_pdc_and_main_volume_null_parity() {
         transport.set_effects(vec![(3, 2, Arc::new(Mutex::new(LookaheadPad::new(320))))]);
 
         let opts = Options { tail: Tail::Cut, markers: false, loops: false, ..Default::default() };
-        let exported = export_wav(&transport, &project, PlayMode::Song, &dir.0, &format!("mix_{main_vol}"), opts, Some((0, end_tick)));
+        let exported = export_wav(
+            &transport,
+            &project,
+            PlayMode::Song,
+            &dir.0,
+            &format!("mix_{main_vol}"),
+            opts,
+            Some((0, end_tick)),
+        );
 
         let cmp = compare_buffers(&live, &exported);
         assert!(cmp.export_peak_l > 0.01 && cmp.live_peak_l > 0.01, "main_vol {main_vol}: silent output {cmp:?}");
@@ -551,7 +547,11 @@ fn offline_quality_mode_and_nondeterministic_plugin_audit() {
         tempo: Some(120.0),
         channels: vec![Channel { kind: ChannelKind::Plugin, ..session::projects::sampler_channel(0, "Probe", 1) }],
         mixer: vec![MixerTrack::new(0), MixerTrack::new(1)],
-        patterns: vec![Pattern { number: 1, notes: vec![Note { length: 48, ..Note::step(0, 0) }], ..Default::default() }],
+        patterns: vec![Pattern {
+            number: 1,
+            notes: vec![Note { length: 48, ..Note::step(0, 0) }],
+            ..Default::default()
+        }],
         ..Default::default()
     };
     p.mixer[1].routes = vec![0];

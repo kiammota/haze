@@ -118,9 +118,7 @@ const SCAN_VERSION: u32 = 3;
 /// Reads a JSON file from the user folder (nothing under test: tests never see the user's files).
 fn read_json_at<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     let bytes = std::fs::read(path).ok()?;
-    serde_json::from_slice(&bytes)
-        .map_err(|e| eprintln!("haze: {}: {e}", path.display()))
-        .ok()
+    serde_json::from_slice(&bytes).map_err(|e| eprintln!("haze: {}: {e}", path.display())).ok()
 }
 
 fn write_json_at<T: Serialize>(path: &Path, v: &T) {
@@ -528,12 +526,7 @@ pub fn installed_catalog(prefs: &Prefs, managed_root: Option<&Path>) -> Vec<Inst
             continue;
         }
         let managed = is_path_managed(&found.path, prefs, managed_root);
-        let fallback_name = found
-            .path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("plugin")
-            .to_string();
+        let fallback_name = found.path.file_stem().and_then(|s| s.to_str()).unwrap_or("plugin").to_string();
         seen_paths.push(found.path.clone());
         entries.push(InstalledEntry {
             id: String::new(),
@@ -1493,10 +1486,7 @@ pub fn match_row_indices(query: &crate::fuzzy::PreparedQuery, r: &TableRow) -> (
     }
     let name_m = crate::fuzzy::match_query(query, &r.name, "");
     let vendor_m = crate::fuzzy::match_query(query, &r.vendor, "");
-    (
-        name_m.map_or_else(Vec::new, |m| m.title_indices),
-        vendor_m.map_or_else(Vec::new, |m| m.title_indices),
-    )
+    (name_m.map_or_else(Vec::new, |m| m.title_indices), vendor_m.map_or_else(Vec::new, |m| m.title_indices))
 }
 
 fn row_fuzzy_score(query: &crate::fuzzy::PreparedQuery, r: &TableRow) -> Option<i32> {
@@ -1639,9 +1629,8 @@ impl Db {
         let sel_key = self.selected_row().map(|r| (r.path.clone(), r.uid.clone(), r.name.clone()));
         self.rows = sort_filter_with(&self.all_rows, self.sort.0, self.sort.1, &self.find, self.filter);
         self.top = self.top.min(self.rows.len().saturating_sub(1));
-        self.selected = sel_key.and_then(|(p, u, n)| {
-            self.rows.iter().position(|r| r.path == p && r.uid == u && r.name == n)
-        });
+        self.selected =
+            sel_key.and_then(|(p, u, n)| self.rows.iter().position(|r| r.path == p && r.uid == u && r.name == n));
     }
 
     /// Currently selected table row, if any.
@@ -1779,7 +1768,9 @@ mod tests {
     /// Installed bundles of built-in plugins are not scanned: the built-in copy is used, but retired effects are not.
     #[test]
     fn installed_copies_of_built_in_plugins_are_skipped() {
-        for name in ["Haze Sampler.clap", "Lemon Sampler.vst3", "HazEQ.vst3", "HazeComp.clap", "HazeVerb.vst3", "HazeWave.clap"] {
+        for name in
+            ["Haze Sampler.clap", "Lemon Sampler.vst3", "HazEQ.vst3", "HazeComp.clap", "HazeVerb.vst3", "HazeWave.clap"]
+        {
             assert!(builtin_file(Path::new(&format!("/Library/Audio/Plug-Ins/{name}"))), "{name}");
         }
         assert!(!builtin_file(Path::new("/Library/Audio/Plug-Ins/Lemon Chorus.vst3")));

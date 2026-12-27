@@ -316,7 +316,9 @@ pub fn fx_key(track: u16, slot: u8) -> usize {
 
 /// The mixer (track, slot) of a `hosted` key, `None` for rack rows and container members.
 pub fn fx_of(key: usize) -> Option<(u16, u8)> {
-    (FX_KEY..MEMBER_KEY).contains(&key).then(|| (((key - FX_KEY) / FX_STRIDE) as u16, ((key - FX_KEY) % FX_STRIDE) as u8))
+    (FX_KEY..MEMBER_KEY)
+        .contains(&key)
+        .then(|| (((key - FX_KEY) / FX_STRIDE) as u16, ((key - FX_KEY) % FX_STRIDE) as u8))
 }
 
 #[derive(Default)]

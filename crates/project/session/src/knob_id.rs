@@ -385,12 +385,9 @@ impl crate::session::Session {
                     self.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.stereo_separation).unwrap_or(0.0);
                 (0.5 + sep as f32 / 2.0).clamp(0.0, 1.0)
             }
-            KnobId::SlotMix(t, k) => self
-                .project
-                .mixer
-                .iter()
-                .find(|m| m.index == t)
-                .map_or(1.0, |m| m.slot_mix(usize::from(k)) as f32),
+            KnobId::SlotMix(t, k) => {
+                self.project.mixer.iter().find(|m| m.index == t).map_or(1.0, |m| m.slot_mix(usize::from(k)) as f32)
+            }
             KnobId::Send(a, b) => crate::edit::mixer::send(self, a, b).unwrap_or(0.8) as f32,
             KnobId::ChanVol(i) => self.project.channels.get(i).map_or(0.8, |c| c.volume as f32).clamp(0.0, 1.0),
             KnobId::ChanPan(i) => {

@@ -87,10 +87,7 @@ pub fn unsupported_archive_reason(path: &Path) -> Option<String> {
         return None;
     }
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_ascii_lowercase();
-    if [".7z", ".rar", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".xz", ".bz2"]
-        .iter()
-        .any(|ext| name.ends_with(ext))
-    {
+    if [".7z", ".rar", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".xz", ".bz2"].iter().any(|ext| name.ends_with(ext)) {
         return Some(format!(
             "Unsupported archive format '{}': extract it manually or package as .zip, .tar, .tar.gz, or .tar.zst.",
             path.file_name().and_then(|n| n.to_str()).unwrap_or("archive")
@@ -135,9 +132,33 @@ pub(crate) fn is_suspicious_payload_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let base = lower.rsplit(['/', '\\']).next().unwrap_or(&lower);
     const SUSPICIOUS_EXTS: &[&str] = &[
-        ".exe", ".msi", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
-        ".scr", ".pif", ".com", ".sh", ".bash", ".zsh", ".command", ".appimage", ".run", ".deb", ".rpm", ".pkg",
-        ".dmg", ".reg",
+        ".exe",
+        ".msi",
+        ".bat",
+        ".cmd",
+        ".ps1",
+        ".psm1",
+        ".vbs",
+        ".vbe",
+        ".js",
+        ".jse",
+        ".wsf",
+        ".wsh",
+        ".hta",
+        ".scr",
+        ".pif",
+        ".com",
+        ".sh",
+        ".bash",
+        ".zsh",
+        ".command",
+        ".appimage",
+        ".run",
+        ".deb",
+        ".rpm",
+        ".pkg",
+        ".dmg",
+        ".reg",
     ];
     SUSPICIOUS_EXTS.iter().any(|ext| base.ends_with(ext))
 }
@@ -180,11 +201,7 @@ pub fn sanitize_rel_path(raw: &str) -> Result<PathBuf, String> {
 }
 
 fn check_cancel(cancel: Option<&AtomicBool>) -> Result<(), String> {
-    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-        Err("Installation cancelled".into())
-    } else {
-        Ok(())
-    }
+    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) { Err("Installation cancelled".into()) } else { Ok(()) }
 }
 
 fn copy_bounded<R: Read>(mut reader: R, out_path: &Path, remaining_budget: u64) -> Result<u64, String> {
@@ -257,10 +274,7 @@ fn extract_zip(
     for i in 0..total {
         check_cancel(cancel)?;
         let mut entry = zip.by_index(i).map_err(|e| format!("Corrupted ZIP entry #{i}: {e}"))?;
-        let raw_name = entry
-            .name()
-            .map_err(|e| format!("Invalid ZIP filename at entry #{i}: {e}"))?
-            .into_owned();
+        let raw_name = entry.name().map_err(|e| format!("Invalid ZIP filename at entry #{i}: {e}"))?.into_owned();
         progress(i + 1, total, &raw_name);
 
         if entry.is_symlink() {
@@ -316,9 +330,7 @@ fn parse_tar_num(field: &[u8]) -> Result<u64, String> {
         }
         return Ok(val);
     }
-    let s = std::str::from_utf8(field)
-        .unwrap_or_default()
-        .trim_matches(|c: char| c == '\0' || c.is_ascii_whitespace());
+    let s = std::str::from_utf8(field).unwrap_or_default().trim_matches(|c: char| c == '\0' || c.is_ascii_whitespace());
     if s.is_empty() {
         return Ok(0);
     }

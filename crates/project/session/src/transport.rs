@@ -1965,8 +1965,7 @@ fn audio_thread(
             match cmd {
                 // Multiple instrument/effect updates queued during project load all read the same
                 // latest `self.inst` slot; skip superseded ones so we do not rebuild graphs repeatedly.
-                Cmd::Instruments
-                    if pending.iter().any(|c| matches!(c, Cmd::Instruments | Cmd::Update)) => {}
+                Cmd::Instruments if pending.iter().any(|c| matches!(c, Cmd::Instruments | Cmd::Update)) => {}
                 // When Stop is immediately followed by Play (e.g. play_song_from), skip idle
                 // preparation so Play starts without an extra wasted graph build.
                 Cmd::Stop(ring) if pending.iter().any(|c| matches!(c, Cmd::Play(..))) => {

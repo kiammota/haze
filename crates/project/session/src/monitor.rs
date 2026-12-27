@@ -285,9 +285,7 @@ impl Monitor {
         peaks: impl FnOnce() -> (f32, f32),
         tap: impl FnOnce(&mut [f32]) -> u64,
     ) -> bool {
-        let dt = self
-            .last_step
-            .map_or(0.0, |prev| now.saturating_duration_since(prev).as_secs_f32().min(0.1));
+        let dt = self.last_step.map_or(0.0, |prev| now.saturating_duration_since(prev).as_secs_f32().min(0.1));
         self.last_step = Some(now);
         let before = (self.wave, self.bars_db, self.meter_db, self.hold, self.clip);
         if rate > 0 {
@@ -493,11 +491,7 @@ impl Monitor {
             let target = if target <= floor + 0.01 { SILENT_DB } else { target };
             let cur = *bar;
             *bar = if target >= cur {
-                if cur <= floor || rise >= 0.999 {
-                    target
-                } else {
-                    cur + (target - cur) * rise
-                }
+                if cur <= floor || rise >= 0.999 { target } else { cur + (target - cur) * rise }
             } else if cur <= floor {
                 SILENT_DB
             } else {

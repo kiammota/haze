@@ -47,8 +47,10 @@ impl MasterTap for MasterBusTap {
         let mut clipped = 0u64;
         let mut n = 0usize;
         let taps = true_peak_taps();
-        let mut hist_l: [f32; 7] = std::array::from_fn(|i| f32::from_bits(self.0.tp_hist[0][i].load(Ordering::Relaxed)));
-        let mut hist_r: [f32; 7] = std::array::from_fn(|i| f32::from_bits(self.0.tp_hist[1][i].load(Ordering::Relaxed)));
+        let mut hist_l: [f32; 7] =
+            std::array::from_fn(|i| f32::from_bits(self.0.tp_hist[0][i].load(Ordering::Relaxed)));
+        let mut hist_r: [f32; 7] =
+            std::array::from_fn(|i| f32::from_bits(self.0.tp_hist[1][i].load(Ordering::Relaxed)));
         let mut pos = self.0.tp_pos.load(Ordering::Relaxed) % 7;
         for f in stereo.chunks_exact(w.max(2)) {
             let (l, r) = (f[0], f[1]);

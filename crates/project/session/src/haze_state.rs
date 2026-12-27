@@ -345,12 +345,14 @@ fn read_icons(s: &mut crate::session::Session, d: &[u8], load: &HazeLoad) {
         let to = match kind {
             CHANNEL => p.channels.get_mut(usize::from(n)).map(|c| &mut c.lemon_icon),
             TRACK => p.mixer.iter_mut().find(|m| m.index == n).map(|m| &mut m.lemon_icon),
-            SLOT => (usize::from(k) < model::MAX_MIXER_SLOTS).then(|| {
-                p.mixer.iter_mut().find(|m| m.index == n).map(|m| {
-                    m.ensure_slots(usize::from(k) + 1);
-                    &mut m.slot_icons[usize::from(k)]
+            SLOT => (usize::from(k) < model::MAX_MIXER_SLOTS)
+                .then(|| {
+                    p.mixer.iter_mut().find(|m| m.index == n).map(|m| {
+                        m.ensure_slots(usize::from(k) + 1);
+                        &mut m.slot_icons[usize::from(k)]
+                    })
                 })
-            }).flatten(),
+                .flatten(),
             _ => continue,
         };
         if let Some(to) = to {
@@ -888,7 +890,8 @@ mod tests {
             let mut a2 = flp::project::new_automation(2, model::target::TEMPO, 0.4, 4.0);
             a2.points[0].id = model::Id(base_part + 801);
             a2.points[1].id = model::Id(base_part + 802);
-            let mut a1 = flp::project::new_automation(1, model::target::mixer(0, model::target::MIXER_VOLUME), 0.7, 4.0);
+            let mut a1 =
+                flp::project::new_automation(1, model::target::mixer(0, model::target::MIXER_VOLUME), 0.7, 4.0);
             a1.points[0].id = model::Id(base_part + 701);
             a1.points[1].id = model::Id(base_part + 702);
             p.automations.extend([a2, a1]);
@@ -905,24 +908,21 @@ mod tests {
         crate::project_io::open_headless(&mut reopened, &path).unwrap();
 
         let p = &reopened.project;
-        assert_eq!(p.patterns[0].notes.iter().map(|n| (n.position, n.id.0)).collect::<Vec<_>>(), [
-            (24, base_part + 100),
-            (192, base_part + 200),
-        ]);
-        assert_eq!(p.patterns[0].controls.iter().map(|c| (c.position, c.id.0)).collect::<Vec<_>>(), [
-            (24, base_part + 300),
-            (192, base_part + 400),
-        ]);
+        assert_eq!(
+            p.patterns[0].notes.iter().map(|n| (n.position, n.id.0)).collect::<Vec<_>>(),
+            [(24, base_part + 100), (192, base_part + 200),]
+        );
+        assert_eq!(
+            p.patterns[0].controls.iter().map(|c| (c.position, c.id.0)).collect::<Vec<_>>(),
+            [(24, base_part + 300), (192, base_part + 400),]
+        );
         assert_eq!(
             p.arrangements[0]
                 .clips
                 .iter()
                 .map(|c| (c.position, c.id.0, c.props.reverse, c.props.semitones, c.subticks))
                 .collect::<Vec<_>>(),
-            [
-                (96, base_part + 500, true, 0, [1234, 5678]),
-                (768, base_part + 600, false, 3, [0, 0]),
-            ]
+            [(96, base_part + 500, true, 0, [1234, 5678]), (768, base_part + 600, false, 3, [0, 0]),]
         );
         assert_eq!(
             p.automation(1).unwrap().points.iter().map(|pt| pt.id.0).collect::<Vec<_>>(),
@@ -940,11 +940,8 @@ mod tests {
         let d = dir("ext_slots");
         let path = d.join("ExtendedSlots.hz");
         let st = crate::settings_file::SettingsStore::memory();
-        let mut s = crate::session::Session::new(
-            crate::projects::test_project(),
-            crate::transport::Transport::new(None),
-            st,
-        );
+        let mut s =
+            crate::session::Session::new(crate::projects::test_project(), crate::transport::Transport::new(None), st);
         crate::control::settle_in(&mut s);
         let t1 = s.project.mixer[1].id.0;
         let t2 = s.project.mixer[2].id.0;

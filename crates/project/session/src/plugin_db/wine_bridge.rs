@@ -216,10 +216,7 @@ pub fn install_and_sync(
     let wine_dest = wine_dir.join(name);
 
     if wine_dest.is_symlink() {
-        return Err(format!(
-            "Refusing to overwrite symbolic link at {}; manage it outside Haze.",
-            wine_dest.display()
-        ));
+        return Err(format!("Refusing to overwrite symbolic link at {}; manage it outside Haze.", wine_dest.display()));
     }
 
     let overwritten = wine_dest.exists();
@@ -233,12 +230,9 @@ pub fn install_and_sync(
     log(LogLevel::Info, format!("Registering Wine plugin folder with yabridgectl add {wine_dir_str}..."));
     let add_out = run_yabridgectl(env, &["add", &wine_dir_str], log)?;
     if !add_out.status.success() {
-        let combined = format!(
-            "{} {}",
-            String::from_utf8_lossy(&add_out.stdout),
-            String::from_utf8_lossy(&add_out.stderr)
-        )
-        .to_ascii_lowercase();
+        let combined =
+            format!("{} {}", String::from_utf8_lossy(&add_out.stdout), String::from_utf8_lossy(&add_out.stderr))
+                .to_ascii_lowercase();
         if !combined.contains("already") {
             return Err(format!(
                 "yabridgectl add failed (exit {}): {}",
@@ -316,8 +310,7 @@ mod tests {
         let found_vst3 = resolve_bridged_path(Path::new("/tmp/goldsrc_dsp.vst3"), Format::Vst3, &vst3_out);
         assert_eq!(found_vst3, Some(vst3_out.join("goldsrc_dsp.vst3")));
 
-        let found_vst2 =
-            resolve_bridged_path(Path::new("/tmp/OldSynth.dll"), Format::Vst2, &base.join("vst/yabridge"));
+        let found_vst2 = resolve_bridged_path(Path::new("/tmp/OldSynth.dll"), Format::Vst2, &base.join("vst/yabridge"));
         assert_eq!(found_vst2, Some(vst2_out.join("OldSynth.so")));
 
         let _ = std::fs::remove_dir_all(&base);

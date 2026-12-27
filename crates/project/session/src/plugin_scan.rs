@@ -434,7 +434,6 @@ mod tests {
     }
 }
 
-
 /// Classifies dynamic-linker, ABI, and initialization errors from scanner output and stderr
 /// so missing shared libraries or incompatible ABIs are clearly distinguished from generic crashes.
 pub fn classify_loader_error(error: &str, stderr: &str) -> String {

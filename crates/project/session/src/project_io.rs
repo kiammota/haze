@@ -2188,9 +2188,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let hz_path = dir.join("song.hz");
         let wav_path = dir.join("tone.wav");
-        let wav_samples: Vec<u8> = (0..1000u32)
-            .flat_map(|i| (((i as f32 * 0.1).sin() * 12_000.0) as i16).to_le_bytes())
-            .collect();
+        let wav_samples: Vec<u8> =
+            (0..1000u32).flat_map(|i| (((i as f32 * 0.1).sin() * 12_000.0) as i16).to_le_bytes()).collect();
         let mut wav = Vec::new();
         wav.extend_from_slice(b"RIFF");
         wav.extend_from_slice(&(36 + wav_samples.len() as u32).to_le_bytes());
@@ -2226,12 +2225,8 @@ mod tests {
                 ..tpl.clone()
             };
             audio_ch.sound.stretch = [0x0010_0000, 300, 6, 0];
-            let auto_ch = model::Channel {
-                index: 2,
-                kind: model::ChannelKind::Automation,
-                name: Some("VolAuto".into()),
-                ..tpl
-            };
+            let auto_ch =
+                model::Channel { index: 2, kind: model::ChannelKind::Automation, name: Some("VolAuto".into()), ..tpl };
             p.channels.push(audio_ch);
             p.channels.push(auto_ch);
             p.mixer[1].routes = vec![2, 0];
@@ -2272,7 +2267,8 @@ mod tests {
         }
         crate::control::settle_in(&mut s1);
         let extra1 = crate::haze_state::events_in(&s1, &s1.plugins, &crate::haze_state::Looks::none());
-        let snap1 = prepare_save_snapshot_with_mode(&mut s1, &hz_path, 1, extra1, &mut |_| {}, SaveMode::SaveAs).unwrap();
+        let snap1 =
+            prepare_save_snapshot_with_mode(&mut s1, &hz_path, 1, extra1, &mut |_| {}, SaveMode::SaveAs).unwrap();
         let saved1 = execute_save_snapshot_tracked(snap1, || false, |_| {}).unwrap();
         adopt_async_save(&mut s1, saved1, true);
         s1.path = Some(hz_path.clone());

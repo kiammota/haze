@@ -150,13 +150,8 @@ pub fn format_comparison_report(title: &str, live: &ParitySnapshot, exp: &Parity
     let _ = writeln!(out, "=== Parity Diagnostic Report: {title} ===");
     fmt_row(&mut out, "generators_total", &live.stages.generators_total, &exp.stages.generators_total);
 
-    let mut chs: Vec<usize> = live
-        .stages
-        .instruments_by_channel
-        .keys()
-        .chain(exp.stages.instruments_by_channel.keys())
-        .copied()
-        .collect();
+    let mut chs: Vec<usize> =
+        live.stages.instruments_by_channel.keys().chain(exp.stages.instruments_by_channel.keys()).copied().collect();
     chs.sort_unstable();
     chs.dedup();
     for c in chs {
@@ -223,8 +218,7 @@ pub fn format_comparison_report(title: &str, live: &ParitySnapshot, exp: &Parity
         }
     }
 
-    let mut tracks: Vec<usize> =
-        live.stages.tracks_out.keys().chain(exp.stages.tracks_out.keys()).copied().collect();
+    let mut tracks: Vec<usize> = live.stages.tracks_out.keys().chain(exp.stages.tracks_out.keys()).copied().collect();
     tracks.sort_unstable();
     tracks.dedup();
     for t in tracks {
@@ -286,11 +280,8 @@ fn diagnose_project_inner(
 ) -> Result<ParityReport, String> {
     let settings = crate::settings_file::SettingsStore::memory();
     let factory = crate::factory_folder::dir(&settings);
-    let mut ses = crate::session::Session::new(
-        model::Project::default(),
-        crate::transport::Transport::new(factory),
-        settings,
-    );
+    let mut ses =
+        crate::session::Session::new(model::Project::default(), crate::transport::Transport::new(factory), settings);
     ses.plugins = if hosted_scan {
         #[cfg(any(test, feature = "test-util"))]
         {
@@ -339,7 +330,9 @@ fn diagnose_project_inner(
         } else {
             project
                 .pattern(pat)
-                .map(|p| p.length.unwrap_or_else(|| p.notes.iter().map(|n| n.position + n.length.max(24)).max().unwrap_or(0)))
+                .map(|p| {
+                    p.length.unwrap_or_else(|| p.notes.iter().map(|n| n.position + n.length.max(24)).max().unwrap_or(0))
+                })
                 .unwrap_or(0)
         };
         let max_ticks = u64::from(ppq) * 16; // up to 4 bars by default for responsive live capture
@@ -399,11 +392,13 @@ fn diagnose_project_inner(
     // Live playback over [start_tick, end_tick] via Transport::play_counted -> Sim output device.
     ses.transport.set_loop(None);
     ses.transport.play_counted(&project, mode, start_tick as f64, 0);
-    let expected_secs = engine::laws::tick_to_frame((end_tick - start_tick) as f64, ppq, tempo, rate) as f64
-        / f64::from(rate);
+    let expected_secs =
+        engine::laws::tick_to_frame((end_tick - start_tick) as f64, ppq, tempo, rate) as f64 / f64::from(rate);
     let deadline = Instant::now() + Duration::from_secs_f64((expected_secs * 3.0 + 3.0).max(5.0));
     while Instant::now() < deadline {
-        if ses.transport.tick() >= end_tick as f64 && live_probe.engine.snapshot().engine_delivered.frames >= target_frames {
+        if ses.transport.tick() >= end_tick as f64
+            && live_probe.engine.snapshot().engine_delivered.frames >= target_frames
+        {
             break;
         }
         std::thread::sleep(Duration::from_millis(5));

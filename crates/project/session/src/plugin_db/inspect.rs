@@ -96,26 +96,10 @@ impl PluginValidation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InstallRelation {
     NewInstall,
-    AlreadyInstalled {
-        existing_path: PathBuf,
-        managed_by_haze: bool,
-        installed_version: String,
-    },
-    UpdateAvailable {
-        existing_path: PathBuf,
-        managed_by_haze: bool,
-        installed_version: String,
-    },
-    Downgrade {
-        existing_path: PathBuf,
-        managed_by_haze: bool,
-        installed_version: String,
-    },
-    Reinstall {
-        existing_path: PathBuf,
-        managed_by_haze: bool,
-        installed_version: String,
-    },
+    AlreadyInstalled { existing_path: PathBuf, managed_by_haze: bool, installed_version: String },
+    UpdateAvailable { existing_path: PathBuf, managed_by_haze: bool, installed_version: String },
+    Downgrade { existing_path: PathBuf, managed_by_haze: bool, installed_version: String },
+    Reinstall { existing_path: PathBuf, managed_by_haze: bool, installed_version: String },
 }
 
 impl InstallRelation {
@@ -659,12 +643,8 @@ fn inspect_candidate(
     run_runtime_probe: bool,
     cancel: Option<&AtomicBool>,
 ) -> PluginCandidate {
-    let mut name = path
-        .file_stem()
-        .or_else(|| path.file_name())
-        .and_then(|n| n.to_str())
-        .unwrap_or("Plugin")
-        .to_string();
+    let mut name =
+        path.file_stem().or_else(|| path.file_name()).and_then(|n| n.to_str()).unwrap_or("Plugin").to_string();
 
     let mut suspicious_inside = Vec::new();
     let size_bytes = if path.is_dir() {
@@ -679,9 +659,8 @@ fn inspect_candidate(
         Format::Vst2 => "VST2",
         Format::Native => "Native",
     };
-    let managed_target_exists = managed_root
-        .and_then(|r| path.file_name().map(|n| r.join(dest_sub).join(n).exists()))
-        .unwrap_or(false);
+    let managed_target_exists =
+        managed_root.and_then(|r| path.file_name().map(|n| r.join(dest_sub).join(n).exists())).unwrap_or(false);
 
     if !suspicious_inside.is_empty() {
         let reason = format!(
@@ -819,10 +798,8 @@ fn inspect_candidate(
                             ValidationStatus::Incompatible { reason },
                         )
                     } else if let Some(env) = super::wine_bridge::detect() {
-                        let reason = format!(
-                            "Windows ({arch}) • Bridge via Wine/yabridge (prefix: {})",
-                            env.prefix.display()
-                        );
+                        let reason =
+                            format!("Windows ({arch}) • Bridge via Wine/yabridge (prefix: {})", env.prefix.display());
                         (
                             arch.clone(),
                             os.into(),
@@ -831,10 +808,8 @@ fn inspect_candidate(
                             ValidationStatus::WineBridgeable { reason },
                         )
                     } else {
-                        let reason = format!(
-                            "Built for windows ({arch}): {}",
-                            super::wine_bridge::missing_tools_hint()
-                        );
+                        let reason =
+                            format!("Built for windows ({arch}): {}", super::wine_bridge::missing_tools_hint());
                         (
                             arch.clone(),
                             os.into(),
@@ -988,12 +963,7 @@ fn inspect_candidate(
     }
 }
 
-fn collect_plugins_in_tree(
-    root: &Path,
-    cur: &Path,
-    depth: u32,
-    out: &mut Vec<(PathBuf, Format, String)>,
-) {
+fn collect_plugins_in_tree(root: &Path, cur: &Path, depth: u32, out: &mut Vec<(PathBuf, Format, String)>) {
     if depth > 8 {
         return;
     }
@@ -1086,15 +1056,17 @@ fn inspect_install_source_inner(
             &mut logs,
             on_log,
             LogLevel::Info,
-            format!("Detected {} archive: {}", kind.label(), src.file_name().and_then(|n| n.to_str()).unwrap_or("archive")),
+            format!(
+                "Detected {} archive: {}",
+                kind.label(),
+                src.file_name().and_then(|n| n.to_str()).unwrap_or("archive")
+            ),
             0.08,
         );
         let stage_dir = std::env::temp_dir().join(format!(
             "haze_plug_stage_{}_{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos())
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
         ));
         emit(
             &mut logs,
@@ -1104,11 +1076,7 @@ fn inspect_install_source_inner(
             0.15,
         );
         let summary = extract_archive_safely(src, kind, &stage_dir, cancel, &mut |done, total, entry| {
-            let frac = if total > 0 {
-                0.15 + 0.45 * (done as f32 / total as f32)
-            } else {
-                0.35
-            };
+            let frac = if total > 0 { 0.15 + 0.45 * (done as f32 / total as f32) } else { 0.35 };
             if done == 1 || done % 25 == 0 || done == total {
                 on_log(LogLevel::Info, format!("Extracting ({done}): {entry}"), frac);
             }
@@ -1194,11 +1162,7 @@ fn inspect_install_source_inner(
                     &mut logs,
                     on_log,
                     LogLevel::Info,
-                    format!(
-                        "{} ({}) ready for Wine/yabridge bridge: {reason}",
-                        cand.name,
-                        fmt.as_str().to_uppercase()
-                    ),
+                    format!("{} ({}) ready for Wine/yabridge bridge: {reason}", cand.name, fmt.as_str().to_uppercase()),
                     frac,
                 ),
                 ValidationStatus::RuntimeFailed { reason } => emit(
@@ -1215,13 +1179,9 @@ fn inspect_install_source_inner(
                     format!("{} ({}) incompatible: {reason}", cand.name, fmt.as_str().to_uppercase()),
                     frac,
                 ),
-                ValidationStatus::Blocked { reason } => emit(
-                    &mut logs,
-                    on_log,
-                    LogLevel::Error,
-                    format!("{} blocked: {reason}", cand.name),
-                    frac,
-                ),
+                ValidationStatus::Blocked { reason } => {
+                    emit(&mut logs, on_log, LogLevel::Error, format!("{} blocked: {reason}", cand.name), frac)
+                }
             }
             candidates.push(cand);
         }
@@ -1259,14 +1219,31 @@ fn inspect_install_source_inner(
             &mut logs,
             on_log,
             LogLevel::Info,
-            format!("Static checks passed for {} ({}) — runtime validation pending [{}]", cand.name, cand.arch, cand.relation.label()),
+            format!(
+                "Static checks passed for {} ({}) — runtime validation pending [{}]",
+                cand.name,
+                cand.arch,
+                cand.relation.label()
+            ),
             1.0,
         ),
         ValidationStatus::WineBridgeable { reason } => {
-            emit(&mut logs, on_log, LogLevel::Info, format!("{} ready for Wine/yabridge bridge: {reason}", cand.name), 1.0);
+            emit(
+                &mut logs,
+                on_log,
+                LogLevel::Info,
+                format!("{} ready for Wine/yabridge bridge: {reason}", cand.name),
+                1.0,
+            );
         }
         ValidationStatus::RuntimeFailed { reason } => {
-            emit(&mut logs, on_log, LogLevel::Error, format!("{} failed isolated validation: {reason}", cand.name), 1.0);
+            emit(
+                &mut logs,
+                on_log,
+                LogLevel::Error,
+                format!("{} failed isolated validation: {reason}", cand.name),
+                1.0,
+            );
         }
         ValidationStatus::Incompatible { reason } => {
             emit(&mut logs, on_log, LogLevel::Warning, format!("{}: {reason}", cand.name), 1.0);
