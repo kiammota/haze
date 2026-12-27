@@ -60,7 +60,9 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
     if track.slots_enabled && if t == 0 { cx.master_fx } else { cx.insert_fx } {
         let (dry, l, r, key_buf, main_buf) = (&mut s.dry, &mut s.l, &mut s.r, &mut s.key, &mut s.main);
         for fx in &mut track.effects {
-            if fx.on && let Some(probe) = cx.signal_probe {
+            if fx.on
+                && let Some(probe) = cx.signal_probe
+            {
                 probe.record_effect_in(t, fx.slot, buf);
             }
             // SAFETY: the tracks a slot listens to do not run meanwhile (`multicore`).
@@ -84,7 +86,9 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
                 cx.auto_bypass,
                 cx.preparation,
             );
-            if fx.on && let Some(probe) = cx.signal_probe {
+            if fx.on
+                && let Some(probe) = cx.signal_probe
+            {
                 probe.record_effect_out(t, fx.slot, buf);
             }
         }

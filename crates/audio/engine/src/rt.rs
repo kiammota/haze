@@ -27,19 +27,13 @@ use crate::parallel::on_audio_thread;
 /// or a parallel render worker.
 #[inline]
 pub fn assert_control_thread(operation: &str) {
-    debug_assert!(
-        !on_audio_thread(),
-        "control-thread operation `{operation}` called on the real-time audio thread"
-    );
+    debug_assert!(!on_audio_thread(), "control-thread operation `{operation}` called on the real-time audio thread");
 }
 
 /// Asserts in debug/test builds that the caller IS running inside an active audio scope.
 #[inline]
 pub fn assert_audio_thread(operation: &str) {
-    debug_assert!(
-        on_audio_thread(),
-        "real-time operation `{operation}` called outside an audio scope"
-    );
+    debug_assert!(on_audio_thread(), "real-time operation `{operation}` called outside an audio scope");
 }
 
 /// Zero-sized capability token proving execution is currently off the real-time audio thread.

@@ -4868,11 +4868,7 @@ fn extended_mixer_slots_process_without_empty_slot_overhead_or_live_rebuild() {
 
     // Moving the effect into slot 33 keeps empty slots uninstantiated while honoring bypass & mix.
     let mut ext = base.clone();
-    ext.mixer[1].slots[33] = Some(model::SlotPlugin {
-        id: model::Id::NONE,
-        name: "TestFX".into(),
-        state: Vec::new(),
-    });
+    ext.mixer[1].slots[33] = Some(model::SlotPlugin { id: model::Id::NONE, name: "TestFX".into(), state: Vec::new() });
     let mut lib = SampleLibrary::new(None);
     let mut e = Engine::new(&ext, &mut lib, 44100, PlayMode::Pattern(1));
     assert_eq!(e.tracks[1].effects.len(), 0, "empty slots never allocate DSP slots before attachment");

@@ -163,11 +163,7 @@ impl SignalStats {
     }
 
     pub fn rms_stereo(&self) -> f64 {
-        if self.frames == 0 {
-            0.0
-        } else {
-            ((self.sum_sq[0] + self.sum_sq[1]) / (2.0 * self.frames as f64)).sqrt()
-        }
+        if self.frames == 0 { 0.0 } else { ((self.sum_sq[0] + self.sum_sq[1]) / (2.0 * self.frames as f64)).sqrt() }
     }
 
     pub fn peak_db(&self) -> f64 {
@@ -271,11 +267,8 @@ impl SignalProbe {
         let samples = len * 2;
         let mut summed = vec![0.0f32; samples];
         if let Ok(mut g) = self.inner.lock() {
-            let cap_take = if limit == 0 {
-                len
-            } else {
-                len.min(limit.saturating_sub(g.generators_total.frames) as usize)
-            };
+            let cap_take =
+                if limit == 0 { len } else { len.min(limit.saturating_sub(g.generators_total.frames) as usize) };
             if cap_take == 0 {
                 return;
             }

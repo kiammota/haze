@@ -30,7 +30,6 @@ pub fn rendered_spans(markers: &[model::TimeMarker], end: u64) -> Vec<(u64, u64)
     m.rendered(start, end)
 }
 
-
 /// A scheduled note on the song's tick line.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Sched {
@@ -128,7 +127,14 @@ pub(super) fn swing_share(project: &Project, channel: u16) -> u16 {
 /// repeating note is retriggered at every multiple of its interval inside its length (spec:
 /// audio/pattern-controls.md, note repeat); a plain step counts as one step long for that. A note the swing can move
 /// keeps what `Engine::set_swing` needs to move it again ([`Swung`]); its repeats keep their number.
-pub(super) fn push_note(out: &mut Vec<Sched>, start: i64, n: &model::Note, project: &Project, swing: bool, cap: Option<u64>) {
+pub(super) fn push_note(
+    out: &mut Vec<Sched>,
+    start: i64,
+    n: &model::Note,
+    project: &Project,
+    swing: bool,
+    cap: Option<u64>,
+) {
     let ppq = project.ppq.max(1);
     let share = swing_share(project, n.channel);
     let delay = if swing { swing_delay(n.position, ppq, project.swing.unwrap_or(0), share) } else { 0 };
@@ -308,7 +314,11 @@ pub(super) fn point_level(t: Target, value: i32) -> Option<f64> {
 
 /// Gives the plugin-parameter points `mine` picks their level, from the parameter's range as the plugin states it
 /// (`model::target::plugin_point_level`).
-pub(super) fn param_points(controls: &mut [CtlEvent], mine: impl Fn(Target) -> bool, range: impl Fn(usize) -> Option<(f64, f64)>) {
+pub(super) fn param_points(
+    controls: &mut [CtlEvent],
+    mine: impl Fn(Target) -> bool,
+    range: impl Fn(usize) -> Option<(f64, f64)>,
+) {
     for e in controls {
         if let CtlTo::Param(t, level) = &mut e.to {
             let (Target::ChannelParam(_, k) | Target::SlotParam(_, _, k)) = *t else { continue };

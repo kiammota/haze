@@ -414,5 +414,4 @@ impl Engine {
             self.triggers[from..].sort_by_key(|t| t.tick);
         }
     }
-
 }

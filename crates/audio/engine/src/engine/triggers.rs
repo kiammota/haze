@@ -448,7 +448,6 @@ impl Engine {
         out
     }
 
-
     /// What the engine itself played into each track this tick (sampler voices, the metronome's clicks) waits in the
     /// track's pad for the latest path into it (spec: audio/delay-compensation.md "Pads").
     pub(super) fn pad_voices(&mut self, len: usize) {
@@ -456,7 +455,6 @@ impl Engine {
             t.pad.run(&mut b[..len * 2]);
         }
     }
-
 
     /// Releases what ends on `tick`: notes whose length is over and audio clips whose end has come; with `song_end`
     /// (one tick before the song's end) every note still sounding. Audio clips are not released early: they end at
@@ -804,5 +802,4 @@ impl Engine {
             self.start_trigger(c, step);
         }
     }
-
 }

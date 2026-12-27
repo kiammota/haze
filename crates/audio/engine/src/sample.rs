@@ -896,7 +896,6 @@ fn decode(
 #[cfg(test)]
 mod window_tests;
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

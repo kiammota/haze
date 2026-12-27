@@ -218,7 +218,6 @@ pub fn live_edits(sent: &mut Project, new: &Project) -> Option<Vec<LiveEdit>> {
     (*sent == *new).then_some(edits)
 }
 
-
 impl Engine {
     /// Takes a project edit in place (see [`LiveEdit`]), as a new engine for the edited project would have it.
     pub fn apply_edit(&mut self, edit: LiveEdit) {
@@ -330,5 +329,4 @@ impl Engine {
             }
         }
     }
-
 }

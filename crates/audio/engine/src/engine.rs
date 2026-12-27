@@ -42,11 +42,16 @@ use channel::{stretched_frames, Adjust, ChannelState, CtlEvent, CtlTo};
 use track::{mix_level, Fx, FxSlot, MixTrack};
 pub use edits::{live_edits, LiveEdit};
 pub use schedule::{rendered_spans, scheduled_notes, swing_delay};
-use schedule::{click_bars, clip_audible, ctl_to, fallback_tone, param_points, point_level, schedule, schedule_controls, Sched};
+use schedule::{
+    click_bars, clip_audible, ctl_to, fallback_tone, param_points, point_level, schedule, schedule_controls, Sched,
+};
 use automation::AutoClip;
 pub use preparation::PluginPreparation;
 use preparation::{max_tick_frames, plugin_delay_capacity, PreparationRequest};
-use triggers::{phase_frame, ClipFx, ClipShape, InstClip, InstTuning, InstrumentOff, InstrumentRelease, KeyboardVoice, LayerAdds, Origin, ReleaseAction, Swung, Trigger, Via, Voice, VoiceSlide, KEYBOARD_PREVIEW_LIMIT_SECONDS, RELEASE_SECONDS};
+use triggers::{
+    phase_frame, ClipFx, ClipShape, InstClip, InstTuning, InstrumentOff, InstrumentRelease, KeyboardVoice, LayerAdds,
+    Origin, ReleaseAction, Swung, Trigger, Via, Voice, VoiceSlide, KEYBOARD_PREVIEW_LIMIT_SECONDS, RELEASE_SECONDS,
+};
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -834,13 +839,7 @@ impl Engine {
             let elapsed_us = elapsed.as_micros().min(u128::from(u64::MAX)) as u64;
             let budget_us = (self.out_len.saturating_mul(1_000_000)) / u64::from(rate);
             let missed_delta = self.missed.saturating_sub(missed_before);
-            self.diagnostics.record_tick(
-                elapsed_us,
-                budget_us,
-                missed_delta,
-                self.mixer_midi.len(),
-                self.voices.len(),
-            );
+            self.diagnostics.record_tick(elapsed_us, budget_us, missed_delta, self.mixer_midi.len(), self.voices.len());
         }
     }
 
@@ -1623,7 +1622,9 @@ impl Engine {
     pub fn render_ticks(&mut self, ticks: usize, out: &mut Vec<f32>) -> bool {
         self.set_plugins_offline(true);
         self.exporting = true;
-        if let Some(probe) = &self.signal_probe && self.out_pos < self.out.len() {
+        if let Some(probe) = &self.signal_probe
+            && self.out_pos < self.out.len()
+        {
             probe.record_engine_delivered(&self.out[self.out_pos..], 2);
         }
         out.extend_from_slice(&self.out[self.out_pos..]);
