@@ -284,7 +284,6 @@ impl SharedMemory {
                     0i32,
                 );
             }
-            return;
         }
         #[cfg(windows)]
         {

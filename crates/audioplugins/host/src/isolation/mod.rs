@@ -136,10 +136,8 @@ pub fn in_worker() -> bool {
 
 /// Whether external plugin isolation is enabled by default (set `HAZE_PLUGIN_ISOLATION=0` to disable).
 pub fn isolation_enabled() -> bool {
-    match std::env::var("HAZE_PLUGIN_ISOLATION") {
-        Ok(v) if v == "0" || v.eq_ignore_ascii_case("false") || v.eq_ignore_ascii_case("off") => false,
-        _ => true,
-    }
+    !matches!(std::env::var("HAZE_PLUGIN_ISOLATION"),
+        Ok(v) if v == "0" || v.eq_ignore_ascii_case("false") || v.eq_ignore_ascii_case("off"))
 }
 
 /// Whether a format crate's `load()` should isolate an external plugin by default.
@@ -2435,8 +2433,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
                             &audio,
                             &mut editor,
                             ipc_out,
-                            kind,
-                            &payload,
+                            (kind, &payload),
                             instance_id,
                             Duration::from_secs(5),
                         ) {
@@ -2479,8 +2476,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
                             &audio,
                             &mut editor,
                             ipc_out,
-                            kind,
-                            &payload,
+                            (kind, &payload),
                             instance_id,
                             Duration::from_secs(5),
                         ) {
@@ -2514,8 +2510,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
                         &audio,
                         &mut editor,
                         ipc_out,
-                        kind,
-                        &payload,
+                        (kind, &payload),
                         instance_id,
                         Duration::from_secs(5),
                     ) {
@@ -2834,11 +2829,11 @@ fn handle_command(
     audio: &SharedMemory,
     editor: &mut Option<Box<dyn WorkerEditor>>,
     ipc_out: &mut WorkerIpcOut,
-    kind: u16,
-    payload: &[u8],
+    command: (u16, &[u8]),
     instance_id: u64,
     audio_timeout: Duration,
 ) -> Result<bool, String> {
+    let (kind, payload) = command;
     match kind {
         CMD_ACTIVATE => {
             wait_audio_idle(audio, audio_timeout)?;
