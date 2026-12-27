@@ -18,7 +18,18 @@ concurrency:
 
 jobs:
   quick:
-    runs-on: ubuntu-24.04
+    name: Quick (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-24.04
+          - name: Windows
+            os: windows-latest
+          - name: macOS
+            os: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,6 +38,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install Linux packages
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev libwayland-dev libclang-dev libx11-dev pkg-config
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -38,6 +50,7 @@ jobs:
           cache-bin: "false"
           save-if: "false"
       - name: Validate affected packages
+        shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
