@@ -1,5 +1,11 @@
 {
-  "vendored": ["crates/ui/app/asiosdk/"],
+  "vendored": [
+    "crates/ui/app/asiosdk/",
+    "crates/audioplugins/vendor/",
+    "crates/ui/vendor/",
+    "crates/audio/dsp/csrc/signalsmith-linear/",
+    "crates/audio/dsp/csrc/signalsmith-stretch/"
+  ],
   "shared": {
     "crates/audioplugins/vst2/src/abi.rs": "GPL-3.0-or-later AND BSD-3-Clause",
     "crates/ui/kit/src/tabler.rs": "GPL-3.0-or-later AND MIT"

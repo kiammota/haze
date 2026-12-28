@@ -188,13 +188,9 @@ Pull requests are welcome. Regressions are not. But apparently, they also like s
 
 ## Origins and attribution
 
-Haze originated as a fork of [Lemon Studio](https://github.com/ItsAlphaNeon/Lemon-Studio) and is developed independently, with its own identity, architecture direction and roadmap.
+Haze is maintained by **Kiam Mota**. It originated as a fork of [Lemon Studio](https://github.com/ItsAlphaNeon/Lemon-Studio), created by **ItsAlphaNeon** and its contributors.
 
-The project acknowledges the work of its original authors and contributors.
-
-Original copyright notices and applicable third-party licenses are preserved.
-
-See [contributor history](https://github.com/kiammota/haze/graphs/contributors) and [third-party notices](THIRD-PARTY-NOTICES.txt).
+Original copyright notices and applicable third-party licenses are preserved. See [AUTHORS](AUTHORS), [contributor history](https://github.com/kiammota/haze/graphs/contributors) and [third-party notices](THIRD-PARTY-NOTICES.txt).
 
 ## License
 

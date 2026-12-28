@@ -1,7 +1,7 @@
 Haze: third-party notices
 =================================
 
-Haze is Copyright (C) 2026 ItsAlphaNeon and the Haze
+Haze is Copyright (C) 2026 ItsAlphaNeon, Kiam Mota and the Haze
 contributors. It is free software under the GNU General Public License, version
 3 or later, in LICENSE.
 
