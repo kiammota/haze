@@ -132,6 +132,10 @@ impl App {
     /// Finish inline edits when the pointer enters another window. Modal
     /// dialogs and menus keep their normal capture until dismissed.
     pub(crate) fn follow_pointer_focus(&mut self, x: f32, y: f32) {
+        // Inline edits retain keyboard capture until a key or an explicit click ends them.
+        if self.state.playlist.edit.is_some() {
+            return;
+        }
         let target = self.pointer_target(x, y);
         self.set_pointer_focus(target);
     }

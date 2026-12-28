@@ -186,6 +186,10 @@ const HEADER_TOP: f32 = 24.0;
 const HEADER_H: f32 = 22.0;
 // Leave a neutral band below the readouts before the fader and meter begin.
 const LEVEL_TOP: f32 = 156.0;
+const PAN_READOUT_TOP: f32 = 100.0;
+const DB_READOUT_TOP: f32 = 118.0;
+const PAN_READOUT_H: f32 = 16.0;
+const DB_READOUT_H: f32 = 18.0;
 const FOOTER_H: f32 = 80.0;
 const HANDLE_MARGIN: f32 = 11.0;
 
@@ -203,6 +207,14 @@ impl Ly {
         Rect::new(left, self.top + HEADER_TOP, width, HEADER_H)
     }
 
+    fn pan_readout(&self, left: f32, width: f32) -> Rect {
+        Rect::new(left + 2.0, self.top + PAN_READOUT_TOP, (width - 4.0).max(0.0), PAN_READOUT_H)
+    }
+
+    fn db_readout(&self, left: f32, width: f32) -> Rect {
+        Rect::new(left + 2.0, self.top + DB_READOUT_TOP, (width - 4.0).max(0.0), DB_READOUT_H)
+    }
+
     fn levels(&self) -> Rect {
         let top = self.top + LEVEL_TOP;
         Rect::new(0.0, top, 0.0, (self.bottom - FOOTER_H - top).max(0.0))
@@ -216,6 +228,19 @@ impl Ly {
     fn travel(&self) -> f32 {
         (self.levels().h - 2.0 * HANDLE_MARGIN).max(1.0)
     }
+}
+
+/// Include the entire readout and the control's painted edges in a partial repaint.
+pub fn control_damage(action: &Action, hit: Rect) -> Rect {
+    let readout = match action {
+        Action::Knob(KnobId::MixPan(_)) => Rect::new(hit.cx() - 41.0, hit.bottom() + 1.0, 82.0, PAN_READOUT_H),
+        Action::Fader(_) => {
+            // The fader sits 10 px off the strip centre in either layout.
+            Rect::new(hit.cx() - 52.0, hit.y - LEVEL_TOP + DB_READOUT_TOP, 104.0, DB_READOUT_H)
+        }
+        _ => return hit.outset(6.0),
+    };
+    hit.outset(5.0).union(&readout.outset(2.0))
 }
 
 /// The fader's handle-center travel in logical pixels, shared with drag interaction.

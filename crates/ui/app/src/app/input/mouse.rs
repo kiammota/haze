@@ -550,8 +550,7 @@ impl App {
                     let col = self.hits.iter().rev().find(|h| h.action == Action::Fader(track)).map(|h| h.rect);
                     match col {
                         _ if !others.is_empty() => self.damage_win(Win::Mixer),
-                        // The fixed dB readout sits just above the fader.
-                        Some(r) => self.damage_rect(r.outset(32.0)),
+                        Some(r) => self.damage_rect(views::mixer::control_damage(&Action::Fader(track), r)),
                         None => self.invalidate(),
                     }
                     self.damage_band(HINT_RECT);
@@ -578,7 +577,7 @@ impl App {
                     self.multilink_knob(id.target());
                     self.hint = Cow::Owned(self.state.knob_text(id));
                     match self.hits.iter().rev().find(|h| h.action == Action::Knob(id)).map(|h| h.rect) {
-                        Some(r) => self.damage_rect(r.outset(6.0)),
+                        Some(r) => self.damage_rect(views::mixer::control_damage(&Action::Knob(id), r)),
                         None => self.invalidate(),
                     }
                     if let crate::knobs::KnobId::Eq(..) = id {

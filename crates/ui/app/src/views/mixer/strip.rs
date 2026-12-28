@@ -29,6 +29,23 @@ impl ChannelStrip<'_> {
         })
     }
 
+    fn body_color(&self, t: &theme::Palette) -> Color {
+        let selected = self.s.selected_mixer == self.n || mx::is_selected(self.s, self.n);
+        let base = if selected { t.window_body.mix(t.button_hi, 0.65) } else { t.window_body };
+        self.channel_color().map_or(base, |c| base.mix(c, mx::view_opts::body_tint()))
+    }
+
+    fn readout(&self, ui: &mut Ui, rect: Rect, font: Font, label: Option<&str>) {
+        // Clear the whole slot even when the value disappears or becomes shorter.
+        ui.c.fill_rect(rect, self.body_color(ui.t));
+        if let Some(label) = label {
+            let font = ui.c.fit_font(font, label, (rect.w - 4.0).max(0.0));
+            ui.c.push_clip(rect);
+            ui.c.text_center(font, rect, ui.t.text, label);
+            ui.c.pop_clip();
+        }
+    }
+
     fn header(&self, ui: &mut Ui) {
         let r = self.ly.header(self.left, self.width);
         let color = self.channel_color().unwrap_or(ui.t.toolbar_edge);
@@ -70,17 +87,17 @@ impl ChannelStrip<'_> {
         crate::views::knob(ui, cx, y, 11.0, self.s.knob_at(pan, cx, y, 11.0), true);
         let bipolar = (self.s.knob(pan) - 0.5) * 2.0;
         let percent = (bipolar.abs() * 100.0).round() as u32;
-        if percent > 0 {
+        let pan_label = if percent > 0 {
             let side = if bipolar < 0.0 { "L" } else { "R" };
-            let label = format!("{percent}% {side}");
-            ui.c.text_center(Font::new(11), Rect::new(self.left, top + 100.0, self.width, 16.0), ui.t.text_dim, &label);
-        }
+            Some(format!("{percent}% {side}"))
+        } else {
+            None
+        };
+        self.readout(ui, self.ly.pan_readout(self.left, self.width), Font::new(11), pan_label.as_deref());
 
-        let db = Rect::new(self.left + 3.0, top + 118.0, self.width - 6.0, 18.0);
         let value = self.track.and_then(|m| m.volume).unwrap_or(0.8);
-        if let Some(label) = fader_readout(value, ui.held(&Action::Fader(self.n))) {
-            ui.c.text_center(Font::new(12), db, ui.t.text, &label);
-        }
+        let label = fader_readout(value, ui.held(&Action::Fader(self.n)));
+        self.readout(ui, self.ly.db_readout(self.left, self.width), Font::new(12), label.as_deref());
     }
 
     fn levels(&self, ui: &mut Ui) {
@@ -173,10 +190,7 @@ impl ChannelStrip<'_> {
         let also = mx::is_selected(self.s, self.n);
         let header = self.ly.header(self.left, self.width);
         let body = Rect::new(self.left, header.y, self.width, self.ly.bottom - header.y);
-        let base = if selected || also { ui.t.window_body.mix(ui.t.button_hi, 0.65) } else { ui.t.window_body };
-        let tint = self.channel_color();
-        let base = tint.map_or(base, |c| base.mix(c, mx::view_opts::body_tint()));
-        ui.c.fill_rect(body, base);
+        ui.c.fill_rect(body, self.body_color(ui.t));
         if selected || also {
             ui.c.fill_rect(Rect::new(body.x, body.y, 2.0, body.h - 18.0), ui.t.accent);
         }

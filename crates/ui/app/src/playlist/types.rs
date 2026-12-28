@@ -669,6 +669,13 @@ pub struct TextEdit {
     pub anchor: Option<usize>,
 }
 
+impl TextEdit {
+    /// Screen bounds of the inline name field (the value editor has its own layout).
+    pub fn field_rect(&self) -> ui::Rect {
+        ui::Rect::new(self.at.0, self.at.1, 150.0, 20.0)
+    }
+}
+
 /// The commands of a picker item's menu (§10a).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PickCmd {

@@ -42,3 +42,4 @@ mod rack_drop;
 mod kit_browser;
 mod modern_ux_manager;
 mod focus_fuzzy_anim;
+mod mixer_playlist_polish;

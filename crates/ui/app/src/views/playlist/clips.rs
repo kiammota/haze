@@ -251,10 +251,13 @@ pub(super) fn clip_paint(
     }
 
     ui.c.push_clip(inner.intersect(&g.grid));
-    // Type icon (✕ when muted) and name; a narrow clip shows only its strip.
-    let (ix, iy) = (inner.x + 3.0, inner.y + 2.0);
+    // Keep the title at the visible left edge while the clip scrolls beneath the viewport.
+    let title_left = inner.x.max(g.grid.x);
+    let title_right = inner.right();
+    let title_width = (title_right - title_left).max(0.0);
+    let (ix, iy) = (title_left + 3.0, inner.y + 2.0);
     let ic = dim(text);
-    if r.w >= 12.0 {
+    if title_width >= 12.0 {
         if c.muted {
             ui.c.line(ix, iy + 1.0, ix + 7.0, iy + 8.0, 1.2, ic);
             ui.c.line(ix + 7.0, iy + 1.0, ix, iy + 8.0, 1.2, ic);
@@ -268,7 +271,7 @@ pub(super) fn clip_paint(
             );
         }
     }
-    if r.w > 16.0 {
+    if title_width > 16.0 {
         // Level with the icon (its middle is iy + 5).
         let nf = Font::new(12);
         let ty = iy + 5.0 - ui.c.cap_mid(nf);
@@ -277,7 +280,7 @@ pub(super) fn clip_paint(
         if let Some(p) = crate::clip_props::pitch_label(c).filter(|_| kind == PickKind::Audio) {
             name = format!("{name} {p}");
         }
-        ui.c.text_clip(nf, inner.x + 14.0, ty, (inner.w - 16.0).max(0.0), ic, &name);
+        ui.c.text_clip(nf, title_left + 14.0, ty, (title_width - 16.0).max(0.0), ic, &name);
     }
     // Content.
     let content = if c.muted { dim(text).with_alpha(90) } else { dim(cc(t, NOTE)) };

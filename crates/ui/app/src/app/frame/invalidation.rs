@@ -320,6 +320,31 @@ impl App {
                 self.damage_rect(p);
             }
         }
+        if d.0 != 0.0 {
+            // Sticky clip titles do not move with the timeline pixels. Repaint the headers
+            // that touched the left viewport edge before or after the blit.
+            let geom = crate::playlist::PGeom::new(&self.state, grid);
+            let from = geom.tick_at64(grid.x - 5.0).floor().max(0.0) as u32;
+            let to = geom.tick_at64(grid.x + d.0.max(0.0) as f32 + 5.0).ceil().max(0.0) as u32;
+            let clips = crate::playlist::clips(&self.state.session);
+            self.state.playlist.render_index.borrow_mut().ensure(&self.state.session);
+            let candidates = self.state.playlist.render_index.borrow().candidates(clips, from, to);
+            let mut titles = Vec::new();
+            for i in candidates {
+                let clip = crate::playlist::display_clip(&self.state, i, &clips[i]);
+                if geom.rows.strip(clip.track) {
+                    continue;
+                }
+                let r = geom.clip_rect(clip);
+                if r.x < grid.x + d.0.max(0.0) as f32 + 2.0 {
+                    let title = Rect::new(r.x, r.y, r.w, crate::playlist::TITLE_H).intersect(&grid);
+                    titles.push(title);
+                }
+            }
+            for title in titles {
+                self.damage_rect(title);
+            }
+        }
         // The playhead uses a pixel-aligned glow. Repaint it after a scroll so the shifted
         // pixels match its position and opacity in the new view.
         let tick = if self.shown.playing && self.shown.song {

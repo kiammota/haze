@@ -180,6 +180,11 @@ impl App {
         self.hold = None;
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
+        if self.state.playlist.edit.as_ref().is_some_and(|e| {
+            !matches!(e.target, crate::playlist::EditTarget::TypeIn(..)) && e.field_rect().contains(x, y)
+        }) {
+            return;
+        }
         // A press stops the views easing where they are drawn; a scroll bar's arrow steps on from where its ease is
         // going (`crate::smooth`).
         if !matches!(action, Some(Action::ScrollStep(..))) {
@@ -454,6 +459,11 @@ impl App {
         self.smooth.stop();
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
+        if self.state.playlist.edit.as_ref().is_some_and(|e| {
+            !matches!(e.target, crate::playlist::EditTarget::TypeIn(..)) && e.field_rect().contains(x, y)
+        }) {
+            return;
+        }
         if let Some(Action::InlinePlugin(row)) = action {
             return self.inline_input(row, InlineInput::Down(haze_sampler::editor::Btn::Right, false));
         }

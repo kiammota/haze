@@ -34,7 +34,7 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
         crate::views::typein::paint(ui, s, e, t, norm);
     } else if let Some(e) = &s.playlist.edit {
         let t = ui.t;
-        let r = Rect::new(e.at.0, e.at.1, 150.0, 20.0);
+        let r = e.field_rect();
         let hint = match e.target {
             pl::EditTarget::MixerInsert(_) => {
                 "How many mixer tracks to insert: type a number, Enter inserts, Esc cancels"
