@@ -936,6 +936,8 @@ mod tests {
         p.channels[0].sound.fx.flags |= model::SampleFx::REVERSE;
         let mut ses = crate::session::Session::new(p, crate::transport::Transport::new(None), settings);
         ses.plugins = crate::plugins::Plugins::builtins();
+        // The test renders at 48 kHz regardless of the host's audio device rate.
+        ses.plugins.set_rate(48_000);
         crate::project_io::save(&mut ses, &hz).0.unwrap();
         crate::project_io::open_headless(&mut ses, &hz).unwrap();
         let start = std::time::Instant::now();
@@ -1078,6 +1080,8 @@ mod tests {
 
         let mut ses = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
         ses.plugins = crate::plugins::Plugins::builtins();
+        // Match the renderer's rate rather than the machine's device rate.
+        ses.plugins.set_rate(48_000);
         crate::project_io::save(&mut ses, &project_path).0.unwrap();
         crate::project_io::open_headless(&mut ses, &project_path).unwrap();
         let start = std::time::Instant::now();
