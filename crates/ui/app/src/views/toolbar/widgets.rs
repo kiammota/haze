@@ -410,31 +410,18 @@ pub(super) fn version(ui: &mut Ui, c: &Ctx) -> bool {
         font = Font::new(12);
     }
     let width = ui.c.text_width(font, label);
-    if width > r.w - 8.0 {
-        if let Some(split) = label.rfind(" (") {
-            let half = r.h / 2.0;
-            ui.c.text_center(font, Rect::new(r.x, r.y, r.w, half), ui.t.text_dim, &label[..split]);
-            ui.c.text_center(font, Rect::new(r.x, r.y + half, r.w, half), ui.t.text_dim, &label[split + 1..]);
-            return true;
-        }
+    if width > r.w - 8.0
+        && let Some(split) = label.rfind(" (")
+    {
+        let half = r.h / 2.0;
+        ui.c.text_center(font, Rect::new(r.x, r.y, r.w, half), ui.t.text_dim, &label[..split]);
+        ui.c.text_center(font, Rect::new(r.x, r.y + half, r.w, half), ui.t.text_dim, &label[split + 1..]);
+        return true;
     }
     let x = (r.cx() - width / 2.0).max(r.x + 4.0);
     let y = r.cy() - ui.c.line_height(font) / 2.0;
     ui.c.text_clip(font, x, y, (r.right() - 4.0 - x).max(0.0), ui.t.text_dim, label);
     true
-}
-
-#[cfg(test)]
-mod version_tests {
-    use super::*;
-
-    #[test]
-    fn labels_distinguish_source_and_release_builds() {
-        assert_eq!(version_label("0.1.0", None), "HAZE v0.1.0 (Source build)");
-        assert_eq!(version_label("0.1.0", Some("stable")), "HAZE v0.1.0 (Official build, Alpha)");
-        assert_eq!(version_label("1.0.0", Some("stable")), "HAZE v1.0.0 (Official build)");
-        assert_eq!(version_label("2026.12.28.1", Some("nightly")), "HAZE v2026.12.28.1 (Official build, Nightly)");
-    }
 }
 
 /// Menu bar: items are anchored symmetrically inside `mb` and centred within their button bounds.
@@ -491,5 +478,18 @@ pub(super) fn menu_bar(ui: &mut Ui, c: &Ctx) {
             t.menu_text
         };
         ui.c.text_center(font, r, fg, title);
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn labels_distinguish_source_and_release_builds() {
+        assert_eq!(version_label("0.1.0", None), "HAZE v0.1.0 (Source build)");
+        assert_eq!(version_label("0.1.0", Some("stable")), "HAZE v0.1.0 (Official build, Alpha)");
+        assert_eq!(version_label("1.0.0", Some("stable")), "HAZE v1.0.0 (Official build)");
+        assert_eq!(version_label("2026.12.28.1", Some("nightly")), "HAZE v2026.12.28.1 (Official build, Nightly)");
     }
 }

@@ -928,8 +928,7 @@ impl Transport {
         let Ok(mut next) = bins.next.lock() else { return (0, rate, Vec::new()) };
         let cursor = heard.unwrap_or_else(|| self.shared.wave_clock.load(Ordering::Acquire));
         let mut ready = Vec::new();
-        loop {
-            let Some(batch) = next.take().or_else(|| bins.pending.pop()) else { break };
+        while let Some(batch) = next.take().or_else(|| bins.pending.pop()) {
             if batch.0 > cursor {
                 *next = Some(batch);
                 break;

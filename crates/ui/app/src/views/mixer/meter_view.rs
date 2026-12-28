@@ -83,9 +83,9 @@ pub(super) fn wave_outline(
         let first = ends.partition_point(|&end| end as f64 <= older);
         let last = ends.partition_point(|&end| end as f64 - bin < newer);
         let mut peak = [f32::INFINITY, f32::NEG_INFINITY];
-        for i in first..last {
-            peak[0] = peak[0].min(wave[i][0]);
-            peak[1] = peak[1].max(wave[i][1]);
+        for sample in wave.iter().take(last).skip(first) {
+            peak[0] = peak[0].min(sample[0]);
+            peak[1] = peak[1].max(sample[1]);
         }
         if first == last {
             peak = [0.0; 2];

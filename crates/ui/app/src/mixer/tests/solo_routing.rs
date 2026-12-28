@@ -117,7 +117,7 @@ fn solo_reaches_the_master_without_the_other_bus_input() {
             2
         }
         fn read(&mut self, out: &mut [f32]) {
-            for frame in out.chunks_exact_mut(2) {
+            for frame in out.as_chunks_mut::<2>().0 {
                 frame.copy_from_slice(&[0.2, 0.5]);
             }
         }
