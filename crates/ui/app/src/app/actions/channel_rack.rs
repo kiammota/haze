@@ -199,7 +199,9 @@ impl App {
                 }
             }
             Action::RackOptions => {
-                let p = rk::options_menu(&self.state, self.state.rack_pos.0, self.state.rack_pos.1 + 28.0);
+                let r = views::rack::rect(&self.state);
+                let (title, _) = views::frame_rects(&self.state, Win::ChannelRack, r);
+                let p = rk::options_menu(&self.state, title.x + 98.0, title.y + TITLE_H);
                 self.state.playlist.popup = Some(p);
             }
             Action::RackFilter => {

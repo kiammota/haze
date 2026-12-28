@@ -16,7 +16,7 @@ fn piano_damage_matches_full() {
     app.state.z = vec![Win::PianoRoll, Win::ChannelRack];
     app.state.wins[2].maxed = true;
     app.state.selected_channel = 4;
-    app.state.rack_pos = (900.0, 300.0);
+    (app.state.wins[3].rect.x, app.state.wins[3].rect.y) = (900.0, 300.0);
     frame(&mut app, &mut a, None);
     let _ = app.take_damage();
     fn step(app: &mut App, c: &mut Canvas, f: impl FnOnce(&mut App)) {

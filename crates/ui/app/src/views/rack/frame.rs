@@ -11,14 +11,15 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let (x, y, w, h) = (win.x, win.y, win.w, win.h);
     let c = cols(s);
     let hv = crate::high_visibility::on();
-    ui.c.fill_rect(win, t.window_border);
-    let body = win.inset(1.0);
-    ui.c.fill_rect(body, t.window_body);
-    ui.c.fill_rect(Rect::new(body.x, body.y, body.w, 1.0), t.window_title_hi);
-    ui.hit(win, Action::RackArea, "Channel rack");
-    let bar = Rect::span(x + 1.0, x + w - 1.0, y + 1.0, y + 29.0);
-    ui.hit(bar, Action::WinDrag(Win::ChannelRack), "Channel rack - drag to move");
-    title_bar(ui, s, win, c, f);
+    super::super::window_body(ui, win);
+    let (title, client) = super::super::framed(ui, s, Win::ChannelRack, win, "Channel rack", 5.0, true);
+    if !s.wins[3].mini {
+        ui.c.fill_rect(client, t.window_body);
+    }
+    title_bar(ui, s, title, c, f);
+    if s.wins[3].mini {
+        return;
+    }
 
     // Rows panel (§1, §3).
     let inner = panel(win);
@@ -73,9 +74,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         let lr = Rect::new(x + 11.5, ry + 6.5, 12.0, 12.0);
         ui.hit(lr.outset(4.0), Action::ChannelEnable(i), "Mute / solo  (shift/ctrl+)0..9");
         if ch.rack.locked {
-            padlock(ui, x + 17.5, ry + 12.5, ch.enabled);
+            icons::draw(ui.c, Icon::Lock, lr, if ch.enabled { t.glyph } else { t.text_dim });
         } else {
-            rack_led(ui, x + 17.5, ry + 12.5, ch.enabled);
+            super::super::led(ui, x + 17.5, ry + 12.5, ch.enabled);
         }
         // Pan and volume knobs (§11).
         ui.hit(
@@ -83,13 +84,20 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             Action::Knob(KnobId::ChanPan(i)),
             s.knob_text(KnobId::ChanPan(i)),
         );
-        row_knob(ui, x + 34.5, ry + 13.0, s.knob_at(KnobId::ChanPan(i), x + 34.5, ry + 13.0, 8.5));
+        super::super::knob(ui, x + 34.5, ry + 13.0, 7.5, s.knob_at(KnobId::ChanPan(i), x + 34.5, ry + 13.0, 7.5), true);
         ui.hit(
             Rect::new(x + 44.0, ry + 5.0, 15.0, 16.0),
             Action::Knob(KnobId::ChanVol(i)),
             s.knob_text(KnobId::ChanVol(i)),
         );
-        row_knob(ui, x + 51.5, ry + 13.0, s.knob_at(KnobId::ChanVol(i), x + 51.5, ry + 13.0, 8.5));
+        super::super::knob(
+            ui,
+            x + 51.5,
+            ry + 13.0,
+            7.5,
+            s.knob_at(KnobId::ChanVol(i), x + 51.5, ry + 13.0, 7.5),
+            false,
+        );
         // Mixer track box (§12).
         if s.rack.show_mixer {
             let mb = Rect::span(x + 66.0, x + 99.0, ry + 1.0, ry + 25.0);
@@ -102,8 +110,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
                 (true, Some(col)) => rgb(col).mix(t.rack_row_box, 0.5),
                 _ => t.rack_row_box,
             };
-            ui.c.fill_rrect(mb, 3.0, t.rack_control_border);
-            ui.c.fill_rect_gradient(mb.inset(1.0), face.shade(-0.04), face, 2.5);
+            ui::kit::bordered(ui.c, mb, ui::kit::METRICS.radius, t.rack_control_border, face);
             // Brighter under High visibility.
             let num_c = if mhov { t.glyph } else { crate::high_visibility::rack_number(t, false, hv) };
             let label = if ch.mixer_track == 0 { "M".to_string() } else { ch.mixer_track.to_string() };
@@ -124,14 +131,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         // The name text is brighter under High visibility (`crate::high_visibility::rack_name`).
         let name_c = crate::high_visibility::rack_name(t, false, hv);
         let col = {
-            ui.c.fill_rrect(nb, 3.0, t.rack_control_border.shade(0.08));
-            ui.c.fill_rect(Rect::new(nb.x + 1.0, nb.y + 1.0, nb.w - 2.0, 1.0), face.shade(0.12));
-            ui.c.fill_rect_gradient(
-                Rect::new(nb.x + 1.0, nb.y + 2.0, nb.w - 2.0, nb.h - 4.0),
-                face.shade(0.03),
-                face.shade(-0.04),
-                1.5,
-            );
+            ui::kit::bordered(ui.c, nb, ui::kit::METRICS.radius, t.rack_control_border, face);
             let col = if ch.color.is_some() { name_c.shade(0.2) } else { name_c };
             if focused { col.shade(0.25) } else { col }
         };
@@ -245,8 +245,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             let lb = Rect::new(steps_right + 10.0, ry + 2.0, 24.0, 22.0);
             let has = notes.iter().any(|n| n.channel == ch.index);
             let lhov = ui.hit(lb, Action::RackLoopBox(i), "Set loop point");
-            ui.c.fill_rrect(lb, 3.0, t.rack_control_border);
-            ui.c.fill_rect_gradient(lb.inset(1.0), t.rack_row_box.shade(-0.04), t.rack_row_box, 2.5);
+            ui::kit::bordered(ui.c, lb, ui::kit::METRICS.radius, t.rack_control_border, t.rack_row_box);
             let tc = if !has {
                 t.text_dim.shade(-0.3)
             } else if lhov {
@@ -267,7 +266,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     }
 
     // Footer (§4, §16).
-    add_button(ui, x + c.name_x, c.name_w, y + h);
+    add_button(ui, x + c.name_x, c.name_w, y + h - 4.0);
     if let Some(k) = cur_step {
         let k = k % len.max(1);
         let px = step_x0 + STEP_W * k as f32 - sx;
@@ -275,36 +274,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             ui.c.fill_rect(Rect::new(px, y + h - 30.0, 13.0, 7.0), ui.t.s(0x5a6064));
         }
     }
-    let track = Rect::span(x + c.slot_x + 8.0, x + w - 2.0, y + h - 13.0, y + h - 6.0);
+    let track = Rect::span(x + c.slot_x + 8.0, x + w - 8.0, y + h - 16.0, y + h - 9.0);
     let view = steps_shown as f32 * STEP_W;
     super::super::scrollbar(ui, track, false, sx, view, total_steps as f32 * STEP_W, Scroll::RackX);
-    // Redraw the bar in the rack's own look: flat track, thin dark thumb, end chevrons.
-    {
-        ui.c.fill_rect(track, t.scrollbar);
-        ui.c.fill_rect(Rect::new(track.x, track.y, 1.0, track.h), ui.t.s(0x181c1e));
-        ui.c.fill_rect(Rect::new(track.right() - 1.0, track.y, 1.0, track.h), ui.t.s(0x181c1e));
-        let total_px = total_steps as f32 * STEP_W;
-        let tlen = (view / total_px * track.w).clamp(16.0f32.min(track.w), track.w.max(0.0));
-        let max = (total_px - view).max(0.0);
-        let off = if max > 0.0 { sx / max * (track.w - tlen) } else { 0.0 };
-        // Light thumb and chevrons under High visibility (`ui::kit::scroll_thumb`, `scroll_arrow`).
-        let thumb_c = if hv { ui::kit::scroll_thumb(t, ui::kit::State::NORMAL, true) } else { ui.t.s(0x14181a) };
-        ui.c.fill_rect(Rect::new(track.x + off + 6.0, track.y + 2.0, (tlen - 12.0).max(8.0), 3.0), thumb_c);
-        let chev = ui::kit::scroll_arrow(t, ui::kit::State::NORMAL, hv).unwrap_or(ui.t.s(0x3c4042));
-        let cy = track.cy();
-        ui.c.polyline(&[(track.x, cy - 3.0), (track.x - 3.0, cy), (track.x, cy + 3.0)], 1.3, chev);
-        ui.c.polyline(&[(x + w - 23.0, cy - 3.0), (x + w - 20.0, cy), (x + w - 23.0, cy + 3.0)], 1.3, chev);
-    }
-
-    // Resize zones: right edge, bottom edge, corner (§5).
-    let (r, b) = (win.right(), win.bottom());
-    ui.hit(Rect::span(r - 3.0, r + 4.0, y + 29.0, b - 8.0), Action::RackResize(EDGE_RIGHT), "Drag to resize");
-    ui.hit(Rect::span(x, r - 8.0, b - 3.0, b + 4.0), Action::RackResize(EDGE_BOTTOM), "Drag to resize");
-    ui.hit(
-        Rect::span(r - 10.0, r + 4.0, b - 10.0, b + 4.0),
-        Action::RackResize(EDGE_RIGHT | EDGE_BOTTOM),
-        "Drag to resize",
-    );
-
+    super::super::resize_zones(ui, s, Win::ChannelRack, win);
     graph_editor(ui, s, sx, first_step, steps_shown);
 }

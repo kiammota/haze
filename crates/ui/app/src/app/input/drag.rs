@@ -61,12 +61,6 @@ pub enum Drag {
         m0: (f32, f32),
         r0: Rect,
     },
-    /// Resize the channel rack from its right / bottom edges.
-    RackResize {
-        edges: u8,
-        m0: (f32, f32),
-        s0: (f32, f32),
-    },
     /// Change a channel's mixer track (spec: ui/channel-rack.md §5).
     RackMixer {
         ch: usize,

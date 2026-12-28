@@ -159,6 +159,9 @@ impl App {
 
     /// Area a floating window paints (for damage).
     pub(in crate::app) fn win_bounds(&self, w: Win) -> Rect {
+        if w == Win::ChannelRack {
+            return views::rack::bounds(&self.state);
+        }
         crate::floating::placed(w).map_or_else(|| self.state.win_rect(w).outset(5.0), |p| (p.bounds)(&self.state))
     }
 }

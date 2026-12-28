@@ -95,8 +95,6 @@ pub struct State {
     /// Browser options > Auto-hide put the browser away (spec: ui/browser.md §4): it comes back at the window's left
     /// edge (`crate::browser::autohide_move`).
     pub browser_tucked: bool,
-    pub rack_pos: (f32, f32),
-    pub rack_size: (f32, f32),
     /// Horizontal step scroll of the rack, pixels.
     pub rack_scroll_x: f32,
     /// Channel rack selection, filters, view options, graph editor, loops (spec: ui/channel-rack.md §7-22).
@@ -218,8 +216,8 @@ pub struct State {
     /// The main toolbar's snap, which the editors' Main follows (spec: ui/global-snap.md).
     pub global_snap: crate::snap::Global,
     pub pat_ui: crate::patterns::PatternUi,
-    /// Playlist, Mixer, Piano roll (see `Win::slot`).
-    pub wins: [WinState; 3],
+    /// Playlist, Mixer, Piano roll and Channel rack (see `Win::slot`).
+    pub wins: [WinState; 4],
     /// Latest platform-neutral snapshot of the main native window.
     pub viewport: crate::viewport::WindowMetrics,
     /// Size of the canvas in logical pixels (updated on native resize and confirmed at each paint).

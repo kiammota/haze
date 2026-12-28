@@ -542,6 +542,9 @@ mod pointer_border_tests {
 /// Where window `w` paints: its rect (and the channel rack's graph editor hanging below it). The resize zones past
 /// its edges are hits only. A repaint that misses this skips the window; a playlist scroll paints around it.
 pub fn paint_area(s: &State, w: Win) -> Rect {
+    if w == Win::ChannelRack {
+        return rack::paint_area(s);
+    }
     crate::floating::placed(w).map_or_else(|| s.win_rect(w), |p| (p.paint)(s))
 }
 

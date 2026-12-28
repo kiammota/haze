@@ -419,7 +419,6 @@ pub(in crate::app) fn hover_is_visible(a: &Action) -> bool {
             | Action::PlaylistArea
             | Action::MixerArea
             | Action::Mix(crate::mixer::MHit::Strip(_) | crate::mixer::MHit::Scale | crate::mixer::MHit::SlotsArea)
-            | Action::RackArea
             | Action::Swallow
             | Action::PianoGrid
             | Action::PianoNote(_)
@@ -430,7 +429,6 @@ pub(in crate::app) fn hover_is_visible(a: &Action) -> bool {
             | Action::PlMarkers
             | Action::PlHeader(_)
             | Action::Scrollbar(_)
-            | Action::RackResize(_)
             | Action::RackGraphArea
             | Action::WinDrag(_)
             | Action::WinResize(..)

@@ -24,7 +24,7 @@ pub(super) fn shorten(ui: &mut Ui, f: Font, text: &str, w: f32) -> String {
     "..".into()
 }
 
-/// One step button (§3): bordered, lighter at the top, a dark dash below the top edge (red at the play position).
+/// One step button (§3), with a red marker at the play position.
 /// `odd`: in an odd colour group (red; a group is a beat of the project's signature, §23).
 pub(super) fn step_button(ui: &mut Ui, r: Rect, odd: bool, on: bool, past_len: bool, hov: bool, playing: bool) {
     let t = ui.t;
@@ -36,31 +36,15 @@ pub(super) fn step_button(ui: &mut Ui, r: Rect, odd: bool, on: bool, past_len: b
     };
     let face = if on { t.step_on } else { face };
     let face = if hov { face.shade(0.1) } else { face };
-    ui.c.fill_rrect(r, 2.5, border);
-    let f = r.inset(1.0);
-    if past_len && !on {
-        ui.c.fill_rect(f, face);
-        ui.c.fill_rect(Rect::new(f.x + 2.0, f.y + 2.0, f.w - 4.0, 2.0), face.shade(-0.18));
-        return;
-    }
-    ui.c.fill_rect_gradient(f, face.shade(0.14), face.shade(-0.12), 1.5);
-    // Cap highlight and the dash.
-    ui.c.fill_rect(Rect::new(f.x, f.y, f.w, 1.0), face.shade(0.2));
-    let dash = if playing { Color::rgb(0xe03030) } else { face.shade(-0.55) };
-    ui.c.fill_rect(Rect::new(f.x + 2.0, f.y + 2.0, f.w - 4.0, 2.0), dash);
-    ui.c.fill_rect(Rect::new(f.x, f.bottom() - 2.0, f.w, 2.0), face.shade(-0.35));
-}
-
-/// Row knob (§3): dark ball, r 7, light pointer from the centre to the rim.
-pub(super) fn row_knob(ui: &mut Ui, cx: f32, cy: f32, value: f32) {
-    let hov = ui.hovering(Rect::new(cx - 7.5, cy - 7.5, 15.0, 15.0));
-    ui::kit::knob(ui.c, ui.t, cx, cy, 7.5, value, false, ui::kit::KnobLook::Row, ui::kit::State::hover(hov));
-}
-
-/// Enable LED (§3: ring r 5, green ball).
-pub(super) fn rack_led(ui: &mut Ui, cx: f32, cy: f32, on: bool) {
-    let hov = ui.hovering(Rect::new(cx - 6.0, cy - 6.0, 12.0, 12.0));
-    ui::kit::led(ui.c, ui.t, cx, cy, 5.0, ui::kit::State::hover(hov).with_on(on));
+    ui::kit::bordered(ui.c, r, ui::kit::METRICS.radius_small, border, face);
+    let dash = if playing {
+        ui.t.a(0xe03030)
+    } else if past_len && !on {
+        face.shade(-0.18)
+    } else {
+        face.shade(-0.55)
+    };
+    ui.c.fill_rect(Rect::new(r.x + 3.0, r.y + 3.0, r.w - 6.0, 2.0), dash);
 }
 
 /// A sample's waveform in `r` (Show waveform preview, §18): one column a pixel wide each, the peaks of its share of the
@@ -88,13 +72,6 @@ pub(super) fn name_wave(ui: &mut Ui, r: Rect, w: &crate::playlist::Wave, c: Colo
         None,
         |a, b| w.range(a, b),
     );
-}
-
-/// The small green padlock of a locked channel (§10); dimmed when the channel is muted.
-pub(super) fn padlock(ui: &mut Ui, cx: f32, cy: f32, on: bool) {
-    let c = if on { ui.t.a(0x97da3a) } else { ui.t.s(0x67696b) };
-    ui.c.stroke_rrect(Rect::new(cx - 2.5, cy - 6.0, 5.0, 6.0), 2.5, 1.3, c);
-    ui.c.fill_rrect(Rect::new(cx - 4.5, cy - 1.5, 9.0, 7.0), 1.0, c);
 }
 
 /// The small up/down spin mark beside a number (§3).

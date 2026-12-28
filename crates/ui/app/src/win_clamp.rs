@@ -168,14 +168,18 @@ impl App {
             }
         }
         // The rack's side that doesn't fit, in whole steps or rows (`snap_size` rounds to the nearest: half one less).
-        let r = views::rack::rect(s);
+        let r = s.wins[3].rect;
         let fit = views::rack::snap_size(s, work.w - views::rack::STEP_W / 2.0, work.h - views::rack::ROW_H / 2.0);
         if r.w > work.w {
-            s.rack_size.0 = fit.0;
+            s.wins[3].rect.w = fit.0;
         }
         if r.h > work.h {
-            s.rack_size.1 = fit.1;
+            s.wins[3].rect.h = fit.1;
         }
+        let r = s.wins[3].rect;
+        let to = inside(r, work, (r.w, r.h));
+        s.wins[3].rect.x = to.x;
+        s.wins[3].rect.y = to.y;
         for w in crate::floating::PLACED.iter().map(|p| p.win) {
             if let Some(r) = rect_of(s, w) {
                 let to = inside(r, work, (r.w, r.h));
@@ -206,10 +210,13 @@ mod tests {
         app.state.wins[i].maxed = false;
         app.state.wins[i].rect = Rect::new(230.0, 110.0, 820.0, 430.0);
         app.paint(&mut c, None);
-        app.mouse_move(500.0, 120.0);
+        // The title also contains the arrangement selector. Start on its empty right-hand side.
+        let start = (950.0, 120.0);
+        assert_eq!(app.top_hit(start.0, start.1).map(|h| &h.action), Some(&Action::WinDrag(Win::Playlist)));
+        app.mouse_move(start.0, start.1);
         app.mouse_down();
         for k in 1..30 {
-            app.mouse_move(500.0 + k as f32 * 0.8, 120.0 + k as f32 * 0.8);
+            app.mouse_move(start.0 + k as f32 * 0.8, start.1 + k as f32 * 0.8);
             let _ = app.take_damage();
             app.paint(&mut c, None);
             let r = app.state.wins[i].rect;
@@ -387,7 +394,7 @@ mod tests {
         let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
         // Title controls and resize edges may take a press instead of the move.
         let control = |a: &Action, r: Rect| {
-            matches!(a, Action::WinResize(..) | Action::RackResize(_) | Action::MixerSearch)
+            matches!(a, Action::WinResize(..) | Action::MixerSearch)
                 || (*a != Action::Swallow && r.w <= 100.0 && r.h <= 32.0)
         };
         for w in WINDOWS {
@@ -455,7 +462,7 @@ mod tests {
         assert_eq!(rect(&app, Win::PianoRoll), Rect::new(600.0, 200.0, 700.0, 400.0), "inside: left alone");
         // A channel rack bigger than a small workspace shrinks to it in whole steps and rows.
         let mut small = canvas(1000, 600);
-        app.state.rack_size = (1500.0, 900.0);
+        (app.state.wins[3].rect.w, app.state.wins[3].rect.h) = (1500.0, 900.0);
         app.paint(&mut small, None);
         app.menu_item(VIEW, i);
         let (work, r) = (app.state.work_rect(), rect(&app, Win::ChannelRack));
@@ -467,7 +474,10 @@ mod tests {
             r.w > work.w - crate::views::rack::STEP_W && r.h > work.h - crate::views::rack::ROW_H,
             "{r:?} fills {work:?}"
         );
-        assert_eq!(app.state.rack_size, crate::views::rack::snap_size(&app.state, r.w, r.h));
+        assert_eq!(
+            (app.state.wins[3].rect.w, app.state.wins[3].rect.h),
+            crate::views::rack::snap_size(&app.state, r.w, r.h)
+        );
     }
 
     /// Spec "Haze": the clamp holds whatever "Don't limit windows to screen" says; the check is declared, off

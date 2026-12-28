@@ -175,7 +175,7 @@ impl App {
                 .skip(1)
                 .filter(|&&w| !s.is_detached(w))
                 .filter(|&&w| match w {
-                    Win::Mixer | Win::PianoRoll => true,
+                    Win::Mixer | Win::PianoRoll | Win::ChannelRack => true,
                     Win::Hosted(row) => s.editor_host.inline(row).is_some(),
                     w => crate::floating::placed(w).is_some(),
                 })
@@ -380,6 +380,7 @@ impl App {
         }
         match w {
             Win::Playlist if self.damage_playlist_zoom() => {}
+            Win::ChannelRack => self.damage_rect(views::rack::bounds(&self.state)),
             Win::Playlist | Win::Mixer | Win::PianoRoll => self.damage_rect(self.state.win_area(w)),
             w => match crate::floating::placed(w) {
                 Some(p) => self.damage_rect((p.bounds)(&self.state)),

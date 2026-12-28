@@ -332,15 +332,6 @@ impl App {
                     let new = self.win_bounds(win);
                     self.damage_rect(old.union(&new));
                 }
-                Drag::RackResize { edges, m0, s0 } => {
-                    let old = views::rack::bounds(&self.state);
-                    let s = &mut self.state;
-                    let w = if edges & views::rack::EDGE_RIGHT != 0 { s0.0 + x - m0.0 } else { s0.0 };
-                    let h = if edges & views::rack::EDGE_BOTTOM != 0 { s0.1 + y - m0.1 } else { s0.1 };
-                    s.rack_size = views::rack::snap_size(s, w, h);
-                    let new = views::rack::bounds(&self.state);
-                    self.damage_rect(old.union(&new));
-                }
                 Drag::RackMixer { ch, y0, v0 } => {
                     // One insert per 10 px, up = higher (spec: ui/channel-rack.md §12).
                     let v = (i32::from(v0) + ((y0 - y) / crate::rack::MIXER_DRAG).round() as i32)

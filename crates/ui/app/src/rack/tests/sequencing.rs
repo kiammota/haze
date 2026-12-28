@@ -271,11 +271,11 @@ fn live_options_tick_and_always_show_loop_boxes() {
     assert_eq!(find(loop_menu(&app.state, 0.0, 0.0), ALWAYS_ADVANCED), (true, Mark::Check(false)));
 
     assert!(!loop_boxes(&app.state));
-    let w = app.state.rack_size.0;
+    let w = app.state.wins[3].rect.w;
     run(&mut app, RCmd::Opt(ALWAYS_ADVANCED));
     assert_eq!(find(loop_menu(&app.state, 0.0, 0.0), ALWAYS_ADVANCED).1, Mark::Check(true));
     assert!(loop_boxes(&app.state) && !loop_mode(&app.state.session));
-    assert_eq!(app.state.rack_size.0, w + LOOP_W, "room for the boxes");
+    assert_eq!(app.state.wins[3].rect.w, w + LOOP_W, "room for the boxes");
     put_loop(&mut app.state.session, 1, Some(5));
     assert_eq!(
         (loop_box_len(&app.state.session, 1), loop_box_len(&app.state.session, 0)),
@@ -288,7 +288,7 @@ fn live_options_tick_and_always_show_loop_boxes() {
     );
     run(&mut app, RCmd::Opt(ALWAYS_ADVANCED));
     assert!(!loop_boxes(&app.state));
-    assert_eq!(app.state.rack_size.0, w);
+    assert_eq!(app.state.wins[3].rect.w, w);
 }
 
 /// Mute removed steps: a step turned off keeps its note, muted (the step shows off and stays silent); turned on

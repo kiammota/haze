@@ -536,15 +536,6 @@ impl App {
                 s.lane_menu = false;
             }
             Action::Settings(_) => {}
-            // The rack's own edge mask (right, bottom) as a window's.
-            Action::RackResize(edges) if s.is_detached(Win::ChannelRack) => {
-                let r = if edges & views::rack::EDGE_RIGHT != 0 { EDGE_R } else { 0 };
-                let b = if edges & views::rack::EDGE_BOTTOM != 0 { EDGE_B } else { 0 };
-                self.native.push((Win::ChannelRack, Native::Resize(r | b)));
-            }
-            Action::RackResize(edges) => {
-                self.drag = Some(Drag::RackResize { edges, m0: self.mouse, s0: s.rack_size });
-            }
             Action::ChannelEnable(_)
             | Action::Step(..)
             | Action::RackOptions
@@ -728,7 +719,7 @@ impl App {
                     }
                 }
             }
-            Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::Swallow => {}
+            Action::PlaylistArea | Action::MixerArea | Action::Swallow => {}
             Action::PlToolMenu
             | Action::PlSnap
             | Action::PlOptions

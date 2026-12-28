@@ -7,9 +7,8 @@
 
 use crate::app::*;
 
-/// Child windows. Playlist, Mixer and Piano roll float by default and can be moved, resized,
-/// minimized (title bar only) and maximized (filling the workspace); the Channel rack and the
-/// channel plugin window float. All share one stacking order (`State::z`).
+/// Child windows. The main editors can float, move, resize, minimize and maximize.
+/// All windows share one stacking order (`State::z`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Win {
     Playlist,
@@ -48,7 +47,7 @@ pub enum Win {
 impl Win {
     /// Windows with a shell surface and a persistent floating rectangle.
     pub fn can_detach(self) -> bool {
-        self.slot().is_some() || self == Self::ChannelRack
+        self.slot().is_some()
     }
 
     /// Index into `State::wins` for the windows with a stored rect, move and resize.
@@ -57,6 +56,7 @@ impl Win {
             Win::Playlist => Some(0),
             Win::Mixer => Some(1),
             Win::PianoRoll => Some(2),
+            Win::ChannelRack => Some(3),
             _ => None,
         }
     }
@@ -84,7 +84,7 @@ pub enum CloseAll {
     Plugins,
 }
 
-/// Where a Playlist / Mixer / Piano roll window sits when floating, and its title-bar states.
+/// Where a window sits when floating, and its title-bar states.
 #[derive(Clone, Copy)]
 pub struct WinState {
     pub rect: Rect,
@@ -115,7 +115,6 @@ pub fn lift_windows(s: &mut State, dy: f32) {
         lift(&mut w.rect.y);
     }
     for pos in [
-        &mut s.rack_pos,
         &mut s.plugin_pos,
         &mut s.perf.pos,
         &mut s.tapper.pos,
@@ -186,6 +185,9 @@ impl State {
 
     /// Outer minimum derived from the editor's own content limits and the shared frame decorations.
     pub(crate) fn window_min_size(&self, w: Win) -> (f32, f32) {
+        if w == Win::ChannelRack {
+            return (views::rack::min_w(self), views::rack::MIN_H);
+        }
         if let Win::Hosted(row) = w
             && let Some(editor) = self.editor_host.inline(row)
         {
@@ -260,6 +262,9 @@ impl State {
 
     /// Apply declared content bounds and aspect ratio to a proposed outer frame size.
     pub(crate) fn constrain_window_size(&self, w: Win, outer: (f32, f32), edges: u8) -> (f32, f32) {
+        if w == Win::ChannelRack {
+            return views::rack::snap_size(self, outer.0, outer.1);
+        }
         let min = self.window_min_size(w);
         let max = self.window_max_size(w).unwrap_or((f32::INFINITY, f32::INFINITY));
         let clamp_outer = |v: f32, low: f32, high: f32| v.clamp(low, high.max(low));
@@ -323,8 +328,8 @@ impl State {
             Win::ChannelRack => {
                 let (_, (aw, ah)) = self.rack_area();
                 (
-                    views::rack::min_w(self) + (aw - self.rack_size.0).max(0.0),
-                    views::rack::MIN_H + (ah - self.rack_size.1).max(0.0),
+                    views::rack::min_w(self) + (aw - self.wins[3].rect.w).max(0.0),
+                    views::rack::MIN_H + (ah - self.wins[3].rect.h).max(0.0),
                 )
             }
             w => w.min_size(),

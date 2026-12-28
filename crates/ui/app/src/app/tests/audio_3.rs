@@ -73,7 +73,7 @@ fn channel_rack_window() {
         ap.mouse_move(r.right() + 318.0, r.bottom() + 58.0);
     });
     step(&mut app, &mut a, &|ap| ap.mouse_up());
-    assert_eq!(app.state.rack_size, (views::rack::DEFAULT_SIZE.0 + 320.0, 306.0));
+    assert_eq!((app.state.wins[3].rect.w, app.state.wins[3].rect.h), (views::rack::DEFAULT_SIZE.0 + 320.0, 306.0));
     assert_eq!(views::rack::visible_steps(&app.state), 36);
     frame(&mut app, &mut b, None);
     assert_same(&a, &b, "after mixer drag and resize");
@@ -89,10 +89,10 @@ fn channel_rack_window() {
     let d = crate::rack::NAME_W - crate::rack::FL_NAME_W;
     assert_eq!(views::rack::snap_size(&app.state, 822.0 + d, 300.0), (819.0 + d, 306.0));
     assert_eq!(views::rack::snap_size(&app.state, 10.0, 10.0), (499.0 + d, 126.0));
-    let keep = app.state.rack_size;
-    app.state.rack_size = (499.0 + d, 126.0);
+    let keep = (app.state.wins[3].rect.w, app.state.wins[3].rect.h);
+    (app.state.wins[3].rect.w, app.state.wins[3].rect.h) = (499.0 + d, 126.0);
     assert_eq!(views::rack::visible_steps(&app.state), 16);
-    app.state.rack_size = keep;
+    (app.state.wins[3].rect.w, app.state.wins[3].rect.h) = keep;
     let bar = app.state.session.project.bar;
     app.state.session.project.project_mut_for_test().bar = Some((2, 8));
     assert_eq!(views::rack::snap_size(&app.state, 10.0, 10.0), (499.0 + d + 16.0 * views::rack::STEP_W, 126.0));
@@ -135,7 +135,7 @@ fn channel_rack_window() {
     // Auto resize (minimum height, Â§7) grows the rack with its rows; with it off the rows overflow into a scroll bar.
     assert!(app.bar(Scroll::RackY).is_none_or(|b| b.max == 0.0), "auto resize fits the rows");
     app.state.rack.auto_resize = crate::rack::AutoResize::Off;
-    app.state.rack_size.1 = 200.0;
+    app.state.wins[3].rect.h = 200.0;
     frame(&mut app, &mut a, None);
     assert!(app.bar(Scroll::RackY).is_some_and(|b| b.max > 0.0));
 }
@@ -714,7 +714,7 @@ fn rack_preview_mute_button_and_preview_under_the_steps() {
     let mut app = App::new(None);
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     app.state.rack_roll_view = true;
-    app.state.rack_size.0 = views::rack::DEFAULT_SIZE.0 + 320.0;
+    app.state.wins[3].rect.w = views::rack::DEFAULT_SIZE.0 + 320.0;
     let ch = app.state.session.project.channels[1].index;
     let ps = crate::edit::rack::per_step(&app.state.session);
     let n = app.state.pattern().max(1);

@@ -186,7 +186,7 @@ fn the_channel_rack_detaches_too() {
     let _native = allow_native_windows();
     let mut app = App::new(None);
     app.state.raise(Win::ChannelRack);
-    let pos = app.state.rack_pos;
+    let pos = (app.state.wins[3].rect.x, app.state.wins[3].rect.y);
     app.set_detached(Win::ChannelRack, true);
     let (w, h) = app.state.detached_size(Win::ChannelRack).unwrap();
     let area = views::rack::paint_area(&app.state);
@@ -194,12 +194,11 @@ fn the_channel_rack_detaches_too() {
     assert_eq!(app.detached_origin(Win::ChannelRack).map(|r| (r.x, r.y)), Some((area.x, area.y)));
     let mut c = Canvas::new(w as u32, h as u32, 1.0).expect("create test canvas");
     app.paint_detached(Win::ChannelRack, &mut c);
-    assert_eq!(app.state.rack_pos, pos, "its place in the main window is kept");
+    assert_eq!((app.state.wins[3].rect.x, app.state.wins[3].rect.y), pos, "its place in the main window is kept");
     let sc = screen(&app, Win::ChannelRack);
     let title = hit_of(&sc.hits, &Action::WinDrag(Win::ChannelRack)).expect("the title bar");
     assert!(title.x < 40.0 && title.y < 30.0, "{title:?}");
-    let corner =
-        hit_of(&sc.hits, &Action::RackResize(views::rack::EDGE_RIGHT | views::rack::EDGE_BOTTOM)).expect("the corner");
+    let corner = hit_of(&sc.hits, &Action::WinResize(Win::ChannelRack, EDGE_R | EDGE_B)).expect("the corner");
     app.on_surface(Win::ChannelRack, |a| {
         a.mouse_move(corner.cx(), corner.cy());
         a.mouse_down();
@@ -217,7 +216,7 @@ fn the_channel_rack_detaches_too() {
         "the rack takes its window's size"
     );
     app.set_detached(Win::ChannelRack, false);
-    assert_eq!(app.state.rack_pos, pos);
+    assert_eq!((app.state.wins[3].rect.x, app.state.wins[3].rect.y), pos);
 }
 
 /// A shortcut pressed while the detached Mixer's window has the keyboard acts there, and the box it opens (F2's

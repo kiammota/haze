@@ -65,7 +65,7 @@ pub fn transpose_selected(s: &mut State, semis: i32) -> Option<String> {
 /// Window height for Auto resize (§17): Minimum = fit the shown rows; Maximum = down to the screen bottom.
 pub fn auto_height(s: &State) -> Option<f32> {
     let fit = 96.0 + crate::views::rack::rows_h(s).max(crate::views::rack::ROW_H);
-    let room = (s.screen.1 - s.rack_pos.1 - 4.0).max(crate::views::rack::MIN_H);
+    let room = (s.screen.1 - s.wins[3].rect.y - 4.0).max(crate::views::rack::MIN_H);
     match s.rack.auto_resize {
         AutoResize::Off => None,
         AutoResize::Min => Some(fit.min(room)),
@@ -76,7 +76,7 @@ pub fn auto_height(s: &State) -> Option<f32> {
 /// Apply Auto resize after the shown rows changed.
 pub fn autosize(s: &mut State) {
     if let Some(h) = auto_height(s) {
-        s.rack_size.1 = h.max(crate::views::rack::MIN_H);
+        s.wins[3].rect.h = h.max(crate::views::rack::MIN_H);
     }
 }
 
@@ -85,7 +85,7 @@ pub fn relayout(s: &mut State, f: impl FnOnce(&mut State)) {
     let before = crate::views::rack::base_w(s);
     f(s);
     let after = crate::views::rack::base_w(s);
-    s.rack_size.0 = (s.rack_size.0 + after - before).max(crate::views::rack::min_w(s));
+    s.wins[3].rect.w = (s.wins[3].rect.w + after - before).max(crate::views::rack::min_w(s));
 }
 
 // ---------------------------------------------------------------------------------------------------------

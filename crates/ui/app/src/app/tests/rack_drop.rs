@@ -9,8 +9,8 @@ use crate::views::rack::insertion::{self, Drop};
 fn rack_app() -> (App, Canvas) {
     let mut app = App::new(None);
     app.state.z = vec![Win::ChannelRack];
-    app.state.rack_pos = (250.0, 90.0);
-    app.state.rack_size = (800.0, 320.0);
+    (app.state.wins[3].rect.x, app.state.wins[3].rect.y) = (250.0, 90.0);
+    (app.state.wins[3].rect.w, app.state.wins[3].rect.h) = (800.0, 320.0);
     crate::control_ui::settle_ids(&mut app.state);
     let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
     frame(&mut app, &mut canvas, None);

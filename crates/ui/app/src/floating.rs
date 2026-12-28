@@ -8,7 +8,7 @@
 //! keeping them in the workspace, a playlist scroll keeping their pixels, repainting them, dragging them) asks here, so
 //! a new one is added once instead of in a dozen hand-kept lists, any of which could miss it.
 //!
-//! The Playlist, Mixer and Piano roll float too, but as windows with slots (`State::wins`), not here.
+//! The Playlist, Mixer, Piano roll and Channel rack use window slots (`State::wins`).
 
 use ui::Rect;
 
@@ -20,7 +20,7 @@ pub struct Placed {
     pub win: Win,
     /// Its frame.
     pub rect: fn(&State) -> Rect,
-    /// What it paints (the channel rack's graph editor hangs below its frame).
+    /// What it paints.
     pub paint: fn(&State) -> Rect,
     /// What a repaint of it covers (its paint area and what its frame casts around it).
     pub bounds: fn(&State) -> Rect,
@@ -29,16 +29,8 @@ pub struct Placed {
     pub set_pos: fn(&mut State, (f32, f32)),
 }
 
-/// The windows placed by position: the channel rack, the channel window and the tool windows.
-pub const PLACED: [Placed; 12] = [
-    Placed {
-        win: Win::ChannelRack,
-        rect: views::rack::rect,
-        paint: views::rack::paint_area,
-        bounds: views::rack::bounds,
-        pos: |s| s.rack_pos,
-        set_pos: |s, p| s.rack_pos = p,
-    },
+/// The windows placed by position: the channel window and the tool windows.
+pub const PLACED: [Placed; 11] = [
     Placed {
         win: Win::Plugin,
         rect: views::channel_win::rect,

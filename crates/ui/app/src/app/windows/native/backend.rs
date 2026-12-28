@@ -48,7 +48,7 @@ impl App {
         match w {
             Win::ChannelRack => {
                 let ((dx, dy), (aw, ah)) = s.rack_area();
-                Some(Rect::new(s.rack_pos.0 - dx, s.rack_pos.1 - dy, aw, ah))
+                Some(Rect::new(s.wins[3].rect.x - dx, s.wins[3].rect.y - dy, aw, ah))
             }
             w => w.slot().map(|i| s.wins[i].rect),
         }
@@ -66,10 +66,10 @@ impl App {
         let s = &mut self.state;
         if w == Win::ChannelRack && s.is_detached(w) {
             let (_, (aw, ah)) = s.rack_area();
-            let (ew, eh) = (aw - s.rack_size.0, ah - s.rack_size.1);
+            let (ew, eh) = (aw - s.wins[3].rect.w, ah - s.wins[3].rect.h);
             let to = ((size.0 - ew).max(views::rack::min_w(s)), (size.1 - eh).max(views::rack::MIN_H));
-            if to != s.rack_size {
-                s.rack_size = to;
+            if to != (s.wins[3].rect.w, s.wins[3].rect.h) {
+                (s.wins[3].rect.w, s.wins[3].rect.h) = to;
                 self.mark_detached(Some(w));
             }
             return;

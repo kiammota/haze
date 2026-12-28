@@ -81,11 +81,11 @@ fn custom_channel_button_width() {
         b.text = text.into();
         crate::patterns::accept(&mut app.state);
     };
-    let w = app.state.rack_size.0;
+    let w = app.state.wins[3].rect.w;
     typed(&mut app, "250%");
     assert_eq!(app.state.rack.name_pct, 250);
     assert_eq!(custom(&app), ("Custom (250%)".to_string(), true, Mark::Radio(true)));
-    assert!(app.state.rack_size.0 > w, "the window widens with the buttons");
+    assert!(app.state.wins[3].rect.w > w, "the window widens with the buttons");
     typed(&mut app, "abc");
     assert_eq!(app.state.rack.name_pct, 250);
     typed(&mut app, "1000");
@@ -133,7 +133,7 @@ fn focus_selected_channel_on_playback() {
     let s = &mut app.state;
     let last = s.session.project.channels.len() - 1;
     assert!(last >= 3);
-    s.rack_size.1 = crate::views::rack::MIN_H;
+    s.wins[3].rect.h = crate::views::rack::MIN_H;
     s.rack.sel = BTreeSet::from([last]);
     assert!(!focus_tick(s, true), "unticked");
     assert_eq!(s.rack_scroll, 0.0);

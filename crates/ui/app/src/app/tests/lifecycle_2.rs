@@ -439,7 +439,7 @@ fn playback_repaint_matches_full() {
         (vec![Win::Mixer, Win::PianoRoll, Win::ChannelRack], false),
     ] {
         app.state.z = z;
-        app.state.rack_pos = (1240.0, 100.0);
+        (app.state.wins[3].rect.x, app.state.wins[3].rect.y) = (1240.0, 100.0);
         frame(&mut app, &mut a, None);
         let grid = if song { app.pl_grid } else { app.piano_grid }.expect("grid shown");
         // Starting playback repaints everything; then each tick only damages.

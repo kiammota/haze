@@ -138,7 +138,7 @@ fn partial_repaint_matches_full() {
 
     // Move the rack and fade a fader, repainting only the damaged regions.
     let old = views::rack::bounds(&app.state);
-    app.state.rack_pos = (700.0, 400.0);
+    (app.state.wins[3].rect.x, app.state.wins[3].rect.y) = (700.0, 400.0);
     let new = views::rack::bounds(&app.state);
     if let Some(t) = app.state.session.project.project_mut_for_test().mixer.iter_mut().find(|t| t.index == 3) {
         t.volume = Some(0.35);
@@ -547,7 +547,7 @@ fn header_shot() {
     app.state.session.project.project_mut_for_test().patterns[0].markers = vec![sig];
     app.state.session.project.project_mut_for_test().patterns[0].length = None;
     crate::rack::run(&mut app, crate::rack::RCmd::SetFilter(crate::rack::Filter::All));
-    app.state.rack_size.0 = views::rack::DEFAULT_SIZE.0 + 320.0;
+    app.state.wins[3].rect.w = views::rack::DEFAULT_SIZE.0 + 320.0;
     app.state.raise(Win::ChannelRack);
     save(&mut app, &mut c, "15_rack_38");
     app.state.rack_roll_view = true;

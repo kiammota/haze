@@ -4,8 +4,8 @@
 // This file is part of Haze.
 
 //! Where the windows were when Haze last closed, put back at the next start: the main window (its restored
-//! frame and whether it was maximized) and, inside it, the Playlist, Mixer and Piano roll (their floating rects and
-//! whether each was maximized or collapsed to its title bar), the Channel rack (its place and size), the Plugin
+//! frame and whether it was maximized) and, inside it, the Playlist, Mixer, Piano roll and Channel rack (their floating
+//! rects and whether each was maximized or collapsed to its title bar), the Plugin
 //! performance monitor, the Tempo tapper and the Touch controller, and whether the Mixer and the Channel rack are
 //! detached (Options ▸ Detached) with their own native windows' frames. App-wide, kept in `settings.txt`
 //! (`settings_file`) as the app closes, never in the project. Which windows are open is not kept: a start shows its
@@ -13,7 +13,7 @@
 //!
 //! Keys: `window_main` (`x,y,w,h,maximized`: outer top-left and inner size in the units the window system places
 //! windows in, points on macOS and pixels elsewhere), `window_playlist`, `window_mixer`, `window_piano_roll`
-//! (`x,y,w,h,maximized,collapsed`), `window_channel_rack` (`x,y,w,h`), `window_plugin_performance`,
+//! (`x,y,w,h,maximized,collapsed`), `window_channel_rack` (same format), `window_plugin_performance`,
 //! `window_tempo_tapper`, `window_touch_controller` (`x,y`), `window_mixer_detached`, `window_channel_rack_detached`
 //! (`detached,x,y,w,h`: the native window's frame in `window_main`'s units, `0,0,0,0` before it had one); positions
 //! inside the main window are logical px, switches `1` / `0`. A value that cannot be read leaves that window as a first
@@ -26,10 +26,13 @@ use crate::app::{State, Win, WinState};
 use crate::settings_file::{get, write};
 use crate::views;
 
-/// The Playlist, Mixer and Piano roll (`State::wins`) and their keys.
-const WINS: [(Win, &str); 3] =
-    [(Win::Playlist, "window_playlist"), (Win::Mixer, "window_mixer"), (Win::PianoRoll, "window_piano_roll")];
-const RACK: &str = "window_channel_rack";
+/// Windows with stored geometry and their keys.
+const WINS: [(Win, &str); 4] = [
+    (Win::Playlist, "window_playlist"),
+    (Win::Mixer, "window_mixer"),
+    (Win::PianoRoll, "window_piano_roll"),
+    (Win::ChannelRack, "window_channel_rack"),
+];
 const PERF: &str = "window_plugin_performance";
 const TAPPER: &str = "window_tempo_tapper";
 const TOUCH: &str = "window_touch_controller";
@@ -72,15 +75,23 @@ fn switch(on: bool) -> f32 {
 /// The windows inside the main window back where `save` left them; one not kept (or unreadable) stays as it is.
 pub fn restore(s: &mut State) {
     for (w, key) in WINS {
-        let (Some(i), Some([x, y, rw, rh, max, mini])) = (w.slot(), numbers(key)) else { continue };
+        let Some(i) = w.slot() else { continue };
+        // Older installations stored only the rack's rectangle.
+        let values = numbers(key).or_else(|| {
+            if w == Win::ChannelRack {
+                numbers::<4>(key).map(|[x, y, width, height]| [x, y, width, height, 0.0, 0.0])
+            } else {
+                None
+            }
+        });
+        let Some([x, y, mut rw, mut rh, max, mini]) = values else { continue };
         if rw > 0.0 && rh > 0.0 {
+            if w == Win::ChannelRack {
+                rw = rw.max(views::rack::min_w(s));
+                rh = rh.max(views::rack::MIN_H);
+            }
             s.wins[i] = WinState { rect: Rect::new(x, y, rw, rh), maxed: max == 1.0, mini: mini == 1.0 };
         }
-    }
-    if let Some([x, y, w, h]) = numbers(RACK) {
-        s.rack_pos = (x, y);
-        // Not below the smallest size a resize leaves it (`views::rack::snap_size`).
-        s.rack_size = (w.max(views::rack::min_w(s)), h.max(views::rack::MIN_H));
     }
     for (w, key) in DETACHABLE {
         let Some([on, x, y, fw, fh]) = numbers(key) else { continue };
@@ -126,7 +137,6 @@ pub fn save(s: &State) {
             keep(key, &[ws.rect.x, ws.rect.y, ws.rect.w, ws.rect.h, switch(ws.maxed), switch(ws.mini)]);
         }
     }
-    keep(RACK, &[s.rack_pos.0, s.rack_pos.1, s.rack_size.0, s.rack_size.1]);
     for (w, key) in DETACHABLE {
         let f = s.detached_frames.iter().find(|d| d.0 == w).map_or([0; 4], |d| d.1);
         keep(key, &[switch(s.is_detached(w)), f[0] as f32, f[1] as f32, f[2] as f32, f[3] as f32]);
@@ -189,8 +199,9 @@ mod tests {
         s.wins[0] = WinState { rect: Rect::new(400.0, 150.5, 900.0, 500.0), maxed: false, mini: false };
         s.wins[1] = WinState { rect: Rect::new(-200.0, 600.0, 1400.0, 420.0), maxed: false, mini: true };
         s.wins[2] = WinState { rect: Rect::new(300.0, 200.0, 1100.0, 700.0), maxed: true, mini: false };
-        s.rack_pos = (820.0, 330.0);
-        s.rack_size = (900.0, 400.0);
+        (s.wins[3].rect.x, s.wins[3].rect.y) = (820.0, 330.0);
+        (s.wins[3].rect.w, s.wins[3].rect.h) = (900.0, 400.0);
+        s.wins[3].mini = true;
         s.perf.pos = (500.0, 300.0);
         s.perf.placed = true;
         s.tapper.pos = (700.0, 420.0);
@@ -198,7 +209,8 @@ mod tests {
         save(&app.state);
 
         let mut next = App::new(None);
-        assert!(next.state.wins.iter().all(|w| w.maxed), "a new App starts with the defaults");
+        assert!(next.state.wins[..3].iter().all(|w| w.maxed), "a new App starts with the defaults");
+        assert!(!next.state.wins[3].maxed);
         restore(&mut next.state);
         let (a, b) = (&app.state, &next.state);
         for i in 0..3 {
@@ -208,7 +220,11 @@ mod tests {
                 "window {i}"
             );
         }
-        assert_eq!((b.rack_pos, b.rack_size), ((820.0, 330.0), (900.0, 400.0)));
+        assert_eq!(
+            ((b.wins[3].rect.x, b.wins[3].rect.y), (b.wins[3].rect.w, b.wins[3].rect.h)),
+            ((820.0, 330.0), (900.0, 400.0))
+        );
+        assert!(b.wins[3].mini);
         assert_eq!(
             (b.perf.pos, b.perf.placed, b.tapper.pos, b.tapper.placed),
             ((500.0, 300.0), true, (700.0, 420.0), true)
@@ -249,13 +265,19 @@ mod tests {
         write("window_tempo_tapper", "NaN,5");
         write("window_channel_rack", "100,120,10,10");
         let mut app = App::new(None);
-        let before: Vec<_> = app.state.wins.iter().map(|w| (w.rect, w.maxed, w.mini)).collect();
+        let before: Vec<_> = app.state.wins[..3].iter().map(|w| (w.rect, w.maxed, w.mini)).collect();
         restore(&mut app.state);
-        let after: Vec<_> = app.state.wins.iter().map(|w| (w.rect, w.maxed, w.mini)).collect();
+        let after: Vec<_> = app.state.wins[..3].iter().map(|w| (w.rect, w.maxed, w.mini)).collect();
         assert_eq!(after, before);
         assert!(!app.state.tapper.placed);
         let min_w = views::rack::min_w(&app.state);
-        assert_eq!((app.state.rack_pos, app.state.rack_size), ((100.0, 120.0), (min_w, views::rack::MIN_H)));
+        assert_eq!(
+            (
+                (app.state.wins[3].rect.x, app.state.wins[3].rect.y),
+                (app.state.wins[3].rect.w, app.state.wins[3].rect.h)
+            ),
+            ((100.0, 120.0), (min_w, views::rack::MIN_H))
+        );
         assert_eq!(main_win(), None);
     }
 

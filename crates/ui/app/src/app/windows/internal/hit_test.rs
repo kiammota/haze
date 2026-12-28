@@ -41,7 +41,7 @@ pub fn resize_zones(ui: &mut Ui, s: &State, win: Win, r: Rect) {
 
 #[cfg(test)]
 mod tests {
-    use crate::app::{Action, App, Win};
+    use crate::app::{Action, App, Win, EDGE_B, EDGE_L, EDGE_R, EDGE_T};
 
     #[test]
     fn floating_windows_register_title_and_resize_hits() {
@@ -58,5 +58,64 @@ mod tests {
         app.state.wins[0].maxed = true;
         app.paint(&mut canvas, None);
         assert!(!app.hits.iter().any(|h| matches!(h.action, Action::WinResize(Win::Playlist, _))));
+    }
+
+    #[test]
+    fn channel_rack_uses_shared_window_controls_and_edges() {
+        let mut app = App::new(None);
+        let win = Win::ChannelRack;
+        app.state.z.clear();
+        app.state.raise(win);
+        let slot = win.slot().unwrap();
+        app.state.wins[slot].rect = ui::Rect::new(400.0, 180.0, 700.0, 350.0);
+        let mut canvas = ui::Canvas::new(1600, 900, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+
+        for action in [
+            Action::WinDrag(win),
+            Action::MinWin(win),
+            Action::MaxWin(win),
+            Action::CloseWin(win),
+            Action::WinResize(win, EDGE_L | EDGE_T),
+            Action::WinResize(win, EDGE_R | EDGE_T),
+            Action::WinResize(win, EDGE_L | EDGE_B),
+            Action::WinResize(win, EDGE_R | EDGE_B),
+        ] {
+            assert!(app.hits.iter().any(|h| h.action == action), "{action:?}");
+        }
+
+        app.act(Action::MinWin(win));
+        app.invalidate();
+        app.paint(&mut canvas, None);
+        assert_eq!(app.state.win_rect(win).h, crate::app::TITLE_H);
+        assert!(!app.hits.iter().any(|h| matches!(h.action, Action::WinResize(w, _) if w == win)));
+
+        app.act(Action::MinWin(win));
+        app.act(Action::MaxWin(win));
+        assert_eq!(app.state.win_rect(win), app.state.work_rect());
+        app.invalidate();
+        app.paint(&mut canvas, None);
+        assert!(!app.hits.iter().any(|h| matches!(h.action, Action::WinResize(w, _) if w == win)));
+        app.act(Action::MaxWin(win));
+        assert_eq!(app.state.win_rect(win), ui::Rect::new(400.0, 180.0, 700.0, 350.0));
+    }
+
+    #[test]
+    fn channel_rack_resize_keeps_the_opposite_corner_and_snaps() {
+        let mut app = App::new(None);
+        let win = Win::ChannelRack;
+        app.state.z.clear();
+        app.state.raise(win);
+        app.state.wins[win.slot().unwrap()].rect = ui::Rect::new(400.0, 180.0, 700.0, 350.0);
+        let mut canvas = ui::Canvas::new(1600, 900, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        let r = app.state.win_rect(win);
+        app.mouse_move(r.x + 1.0, r.y + 1.0);
+        app.mouse_down();
+        app.mouse_move(r.x - 35.0, r.y - 27.0);
+        app.mouse_up();
+        let resized = app.state.win_rect(win);
+        assert_eq!((resized.right(), resized.bottom()), (r.right(), r.bottom()));
+        assert_eq!((resized.w, resized.h), crate::views::rack::snap_size(&app.state, r.w + 36.0, r.h + 28.0));
     }
 }

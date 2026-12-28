@@ -37,7 +37,7 @@ fn scroll_repaint_in() {
         ws.rect = r;
     }
     app.state.z = vec![Win::PianoRoll, Win::Playlist, Win::ChannelRack];
-    app.state.rack_pos = (1240.0, 100.0);
+    (app.state.wins[3].rect.x, app.state.wins[3].rect.y) = (1240.0, 100.0);
     frame(&mut app, &mut a, None);
     let _ = app.take_damage();
     let pl = app.state.win_area(Win::Playlist);
@@ -395,7 +395,7 @@ fn scroll_moves_at(wav: &std::path::Path, scale: f32) {
     ws.maxed = false;
     ws.rect = Rect::new(g.x - 60.0, g.bottom() - 220.0, 700.0, 400.0);
     app.state.z = vec![Win::Playlist, Win::PianoRoll, Win::ChannelRack];
-    app.state.rack_pos = (g.right() - 380.0, g.y + 120.0);
+    (app.state.wins[3].rect.x, app.state.wins[3].rect.y) = (g.right() - 380.0, g.y + 120.0);
     full(&mut app, &mut a);
     assert_eq!(
         app.top_hit(over_grid.0, over_grid.1).map(|h| h.action.clone()),
@@ -434,7 +434,7 @@ fn scroll_moves_at(wav: &std::path::Path, scale: f32) {
     assert!(app.playlist_covers().len() > 1, "windows over the playlist");
     app.wheel(0.0, -1.0, false, false);
     let old = app.win_bounds(Win::ChannelRack);
-    app.state.rack_pos.1 += 90.0;
+    app.state.wins[3].rect.y += 90.0;
     app.damage_rect(old);
     app.damage_rect(app.win_bounds(Win::ChannelRack));
     check(&mut app, &mut a, &mut b, "covered: a window moved after a step", Some(true), false);

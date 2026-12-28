@@ -43,8 +43,6 @@ impl App {
                 show_browser: true,
                 chord_held: None,
                 browser_tucked: false,
-                rack_pos: crate::arrange::RACK_POS,
-                rack_size: crate::rack::DEFAULT_SIZE,
                 rack_scroll_x: 0.0,
                 rack: Default::default(),
                 rack_roll_view: false,

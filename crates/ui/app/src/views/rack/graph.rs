@@ -17,7 +17,7 @@ pub(super) fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u
     let ch = s.session.project.channels.get(s.selected_channel).map(|c| c.index);
     let notes = rk::row_notes(&s.session, s.selected_channel);
     ui.c.push_clip(bars);
-    let x0 = s.rack_pos.0 + cols(s).step_x;
+    let x0 = rect(s).x + cols(s).step_x;
     let group = rk::beat_steps(&s.session);
     for k in first..first + shown + 1 {
         let cx = x0 + STEP_W * k as f32 - sx;

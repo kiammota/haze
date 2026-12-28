@@ -79,7 +79,7 @@ fn piano_with_note(velocity: u8) -> (App, Canvas) {
     app.state.z = vec![Win::PianoRoll, Win::ChannelRack];
     app.state.wins[2].maxed = true;
     app.state.selected_channel = 4;
-    app.state.rack_pos = (900.0, 300.0);
+    (app.state.wins[3].rect.x, app.state.wins[3].rect.y) = (900.0, 300.0);
     frame(&mut app, &mut c, None);
     app.mouse_move(500.0, 500.0);
     app.mouse_down();

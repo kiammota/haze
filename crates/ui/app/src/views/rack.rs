@@ -25,10 +25,6 @@ const GRAPH_TABS_H: f32 = 20.0;
 pub const FILL_W: f32 = 285.0;
 pub const FILL_H: f32 = 446.0;
 
-/// Resize edges (bit set) for `Action::RackResize`.
-pub const EDGE_RIGHT: u8 = 1;
-pub const EDGE_BOTTOM: u8 = 2;
-
 /// Horizontal layout of a row (§3, §17): the name button width and the mixer column move everything right of them.
 #[derive(Debug, Clone, Copy)]
 pub struct Cols {
@@ -67,7 +63,10 @@ pub fn base_w(s: &State) -> f32 {
 /// default 16 steps, below which the title bar's right group runs into the speaker and the "Channel rack" title.
 pub fn min_w(s: &State) -> f32 {
     let steps = (4 * rk::beat_steps(&s.session)).max(16);
-    base_w(s) + STEP_W * (steps - 1) as f32
+    let step_min = base_w(s) + STEP_W * (steps - 1) as f32;
+    // Leave room for the shared window buttons and the rack's title controls.
+    let extra_steps = ((480.0 - step_min) / STEP_W).ceil().max(0.0);
+    step_min + extra_steps * STEP_W
 }
 
 /// Snap a dragged size so whole steps and rows appear (§5), at least [`min_w`] and one row.
@@ -86,7 +85,8 @@ fn plain_steps(notes: &[model::Note], ch: u16) -> bool {
 
 /// The window's outer rectangle (clamped on drag and resize through `win_clamp`, like the other floating windows).
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.rack_pos.0, s.rack_pos.1, s.rack_size.0, s.rack_size.1)
+    // A detached rack is positioned within its native surface by `on_surface`.
+    if s.is_detached(Win::ChannelRack) { s.wins[3].rect } else { s.win_rect(Win::ChannelRack) }
 }
 
 /// Where the window paints: its rect and the graph editor, which hangs below it (§14).
@@ -109,7 +109,7 @@ pub fn bounds(s: &State) -> Rect {
 
 /// Inside of the rows panel (§1: border at x 4 and W−6, y 29 and H−30).
 pub fn panel(win: Rect) -> Rect {
-    Rect::span(win.x + 5.0, win.right() - 6.0, win.y + 30.0, win.bottom() - 30.0)
+    Rect::span(win.x + 8.0, win.right() - 8.0, win.y + 30.0, win.bottom() - 30.0)
 }
 
 /// Steps that fit the visible window width (§3: 16 at the default width, 36 at 819 px).
@@ -161,7 +161,7 @@ fn scroll(s: &State) -> f32 {
 
 /// Screen y of a row's name button top.
 fn row_y(s: &State, p: &RowPos) -> f32 {
-    s.rack_pos.1 + 30.0 + p.top - scroll(s) - 2.0
+    rect(s).y + 30.0 + p.top - scroll(s) - 2.0
 }
 
 /// The channel row at screen y `y` (inside the rows panel), if any.
@@ -184,13 +184,13 @@ pub fn name_rect(s: &State, r: usize) -> Option<Rect> {
     let p = layout(s).into_iter().find(|p| p.row == r)?;
     let c = cols(s);
     let ry = row_y(s, &p);
-    Some(Rect::new(s.rack_pos.0 + c.name_x, ry, c.name_w, 26.0))
+    Some(Rect::new(rect(s).x + c.name_x, ry, c.name_w, 26.0))
 }
 
 /// The step column under screen x `x` (any row), if inside the step area.
 pub fn step_at(s: &State, x: f32) -> Option<u32> {
     let c = cols(s);
-    let f = (x - (s.rack_pos.0 + c.step_x) + sx(s)) / STEP_W;
+    let f = (x - (rect(s).x + c.step_x) + sx(s)) / STEP_W;
     (f >= 0.0).then_some(f as u32)
 }
 
@@ -216,12 +216,12 @@ pub fn fit_name_w(s: &State) -> f32 {
 
 /// Graph editor panel (§14) under the focused row: steps area wide, `GRAPH_H` tall.
 pub fn graph_rect(s: &State) -> Option<Rect> {
-    if !s.rack.graph_open || !s.shown(Win::ChannelRack) {
+    if !s.rack.graph_open || !s.shown(Win::ChannelRack) || s.wins[3].mini {
         return None;
     }
     let p = layout(s).into_iter().find(|p| p.row == s.selected_channel && !p.zipped)?;
     let c = cols(s);
-    let x = s.rack_pos.0 + c.step_x - 2.0;
+    let x = rect(s).x + c.step_x - 2.0;
     let w = visible_steps(s) as f32 * STEP_W + 3.0;
     Some(Rect::new(x, row_y(s, &p) + 27.0, w, GRAPH_H))
 }
@@ -258,7 +258,7 @@ mod frame;
 mod graph;
 mod title;
 
-use controls::{add_button, name_wave, padlock, rack_led, row_knob, shorten, spin_mark, step_button};
+use controls::{add_button, name_wave, shorten, spin_mark, step_button};
 pub use controls::insert_name;
 pub use fill::paint_fill;
 pub use frame::paint;

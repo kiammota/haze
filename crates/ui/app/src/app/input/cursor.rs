@@ -32,11 +32,6 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         | Drag::EqGraph { .. }
         | Drag::Pl(PlDrag::Move { .. } | PlDrag::Slip { .. } | PlDrag::Point { .. }) => Cursor::Grabbing,
         Drag::WinResize { edges, .. } | Drag::SettingsResize { edges, .. } => edge_cursor(*edges),
-        Drag::RackResize { edges, .. } => match *edges {
-            views::rack::EDGE_RIGHT => Cursor::ResizeHorizontal,
-            views::rack::EDGE_BOTTOM => Cursor::ResizeVertical,
-            _ => Cursor::ResizeDiagonalNW,
-        },
         Drag::NoteResize { .. }
         | Drag::BarEdge { .. }
         | Drag::SongPos { .. }
@@ -142,13 +137,6 @@ impl App {
                 return Cursor::ResizeVertical;
             }
             Some(Action::BrowserSplitter) => return Cursor::ResizeHorizontal,
-            Some(Action::RackResize(edges)) => {
-                return match edges {
-                    views::rack::EDGE_RIGHT => Cursor::ResizeHorizontal,
-                    views::rack::EDGE_BOTTOM => Cursor::ResizeVertical,
-                    _ => Cursor::ResizeDiagonalNW,
-                };
-            }
             _ => {}
         }
         if self.resize_cursor {
@@ -182,8 +170,9 @@ impl App {
                 }
                 playlist_tool_cursor(self.state.playlist.tool, self.state.playlist.cursor_clip.is_some())
             }
-            Some(Action::Swallow | Action::MixerArea | Action::RackArea | Action::BrowserList | Action::PlPickList)
-            | None => Cursor::Default,
+            Some(Action::Swallow | Action::MixerArea | Action::BrowserList | Action::PlPickList) | None => {
+                Cursor::Default
+            }
             Some(Action::Placeholder(_)) => Cursor::NotAllowed,
             // Buttons, menus, tabs and ordinary controls keep the arrow. A hand
             // must be requested explicitly for an interaction that benefits from it.

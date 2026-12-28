@@ -70,11 +70,14 @@ impl App {
         // The Channel rack is laid out from its place (`views::rack::rect`): at its window's top-left meanwhile.
         let rack_pos = (w == Win::ChannelRack).then(|| {
             let (off, _) = self.state.rack_area();
-            std::mem::replace(&mut self.state.rack_pos, off)
+            let r = &mut self.state.wins[3].rect;
+            let pos = (r.x, r.y);
+            (r.x, r.y) = off;
+            pos
         });
         let r = f(self);
         if let Some(p) = rack_pos {
-            self.state.rack_pos = p;
+            (self.state.wins[3].rect.x, self.state.wins[3].rect.y) = p;
         }
         self.state.surface = None;
         self.state.screen = main_screen;

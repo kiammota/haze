@@ -119,7 +119,6 @@ pub enum Action {
     /// Show a window maximized and in front (the playlist / piano roll buttons' right click, spec:
     /// ui/toolbar-buttons.md §2).
     ShowMax(Win),
-    RackResize(u8),
     /// Step / piano-roll view toggle, and a row's mini piano roll (spec: ui/channel-rack.md §6).
     RackRollView,
     RackRoll(usize),
@@ -156,7 +155,6 @@ pub enum Action {
     BrowserWavePlay,
     PlaylistArea,
     MixerArea,
-    RackArea,
     Swallow,
     /// Client area of a plugin editor composed into the workspace.
     InlinePlugin(usize),
