@@ -1,5 +1,6 @@
-// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
 
 pub fn read_u16_le(bytes: &[u8], offset: usize) -> Option<u16> {
     let value = bytes.get(offset..offset.checked_add(2)?)?;
