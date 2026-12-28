@@ -1,5 +1,7 @@
 // Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
 
 //! Exercises the real window backend without requiring a display for ordinary `cargo test` runs.
 //! Set HAZE_QA_BACKEND to x11, wayland, windows, or macos to opt in.

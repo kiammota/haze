@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Native cursor application and reusable custom cursor resources.
 
 use std::collections::{HashMap, HashSet};
