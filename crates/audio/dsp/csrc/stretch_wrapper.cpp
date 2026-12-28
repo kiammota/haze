@@ -1,6 +1,8 @@
-// Copyright (C) 2026 ItsAlphaNeon
-// SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Haze.
+/* Copyright (C) 2026 Kiam Mota
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * This file is part of Haze.
+ */
+
 //
 // Minimal C ABI wrapper around Signalsmith Stretch (MIT licence, Signalsmith Audio),
 // compiled directly via `cc` so `dsp` builds without `bindgen` or `libclang`.
