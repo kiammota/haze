@@ -245,6 +245,22 @@ pub struct Shared {
 
 type WaveBatch = (u64, Vec<[f32; 2]>);
 
+/// Translate the engine's stable track order to the current mixer order after a strip move.
+fn display_waveforms(bins: &mut [WaveBatch], order: &[usize]) {
+    if order.is_empty() || order.iter().copied().eq(0..order.len()) {
+        return;
+    }
+    let mut reordered = Vec::with_capacity(order.len());
+    for (_, peaks) in bins {
+        if peaks.len() != order.len() || order.iter().any(|&index| index >= peaks.len()) {
+            continue;
+        }
+        reordered.clear();
+        reordered.extend(order.iter().map(|&index| peaks[index]));
+        peaks.copy_from_slice(&reordered);
+    }
+}
+
 /// Bounded single-producer waveform history. The feeder never waits for the UI.
 struct WaveQueue {
     pending: crossbeam_queue::ArrayQueue<WaveBatch>,
@@ -892,9 +908,16 @@ impl Transport {
 
     /// Toggle mixer waveform capture. No samples are retained while it is off.
     pub fn set_waveforms(&self, enabled: bool) {
-        self.shared.wave_enabled.store(enabled, Ordering::Release);
+        if self.shared.wave_enabled.swap(enabled, Ordering::AcqRel) == enabled {
+            return;
+        }
         self.shared.wave_clock.store(0, Ordering::Release);
         self.shared.wave_bins.clear();
+    }
+
+    /// Whether the feeder is capturing mixer waveforms.
+    pub fn waveforms_enabled(&self) -> bool {
+        self.shared.wave_enabled.load(Ordering::Acquire)
     }
 
     /// Completed post-mute min/max bins up to the device's heard frame.
@@ -912,6 +935,10 @@ impl Transport {
                 break;
             }
             ready.push(batch);
+        }
+        drop(next);
+        if let Ok(order) = self.track_order.lock() {
+            display_waveforms(&mut ready, &order);
         }
         (cursor, rate, ready)
     }

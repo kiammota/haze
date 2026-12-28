@@ -1434,6 +1434,66 @@ fn track_peaks_wait_to_be_heard() {
 }
 
 #[test]
+fn waveforms_follow_display_track_order() {
+    let mut bins = vec![(48, vec![[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]]), (96, vec![[0.0, 0.1]])];
+    display_waveforms(&mut bins, &[0, 2, 1]);
+    assert_eq!(bins[0].1, [[0.1, 0.2], [0.5, 0.6], [0.3, 0.4]]);
+    assert_eq!(bins[1].1, [[0.0, 0.1]], "an old graph with a different size is left intact");
+}
+
+#[test]
+fn mixer_waveforms_follow_live_fader_on_simulated_output() {
+    let _sim = Sim::new();
+    let mut project = crate::projects::test_project();
+    let channel = &project.channels[4];
+    let (ch, track) = (channel.index, usize::from(channel.mixer_track));
+    project.patterns = vec![model::Pattern {
+        number: 1,
+        notes: vec![model::Note { length: 384, key: 60, ..model::Note::step(ch, 0) }],
+        ..Default::default()
+    }];
+    let t = Transport::new(None);
+    t.set_waveforms(true);
+    t.play(&project, PlayMode::Pattern(1), 0.0);
+    let read_peak = || {
+        let (_, _, bins) = t.take_waveforms();
+        let peak =
+            bins.iter().filter_map(|(_, p)| p.get(track)).fold(0.0_f32, |v, p| v.max(p[0].abs()).max(p[1].abs()));
+        t.recycle_waveforms(bins);
+        peak
+    };
+    let mut peak = 0.0_f32;
+    assert!(
+        wait_for_device(|| {
+            peak = peak.max(read_peak());
+            peak > 0.01
+        }),
+        "the routed track publishes waveform peaks"
+    );
+    project.mixer.iter_mut().find(|m| usize::from(m.index) == track).unwrap().volume = Some(0.0);
+    t.update(&project);
+    commands_applied(&t);
+    let at = t.seconds();
+    assert!(wait_for_device(|| t.seconds() >= at + 0.15), "the fader change reached the device");
+    read_peak();
+    let mut saw_silence = false;
+    assert!(
+        wait_for_device(|| {
+            if saw_silence {
+                return true;
+            }
+            let (_, _, bins) = t.take_waveforms();
+            saw_silence = !bins.is_empty()
+                && bins.iter().filter_map(|(_, p)| p.get(track)).all(|p| p[0].abs().max(p[1].abs()) < 1e-5);
+            t.recycle_waveforms(bins);
+            saw_silence
+        }),
+        "the post-fader waveform becomes silent"
+    );
+    t.stop();
+}
+
+#[test]
 fn channel_peaks_wait_for_the_device_and_keep_each_channel_separate() {
     let mut peaks = ChannelPeaks::default();
     peaks.tick(0, &[0.25, 0.0]);
