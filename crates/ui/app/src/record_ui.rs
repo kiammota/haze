@@ -1236,12 +1236,13 @@ mod tests {
         assert!(app.typing_key(KeyCode::KeyZ, false, false, false));
         assert!(app.state.session.rec.waiting, "Notes are off in the filter");
         Opt::Notes.toggle(&crate::settings_file::store());
+        let transport = app.state.session.transport.watch();
+        let generation = transport.generation();
         assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
-        assert!(
-            !app.state.session.rec.waiting
-                && app.state.session.transport.playing()
-                && app.state.session.transport.tick() == 0.0
-        );
+        assert!(!app.state.session.rec.waiting && app.state.session.transport.playing());
+        // The audio callback can advance the position before this test reads it.
+        // The recorded note below verifies that the take started at the beginning.
+        assert_eq!(transport.generation(), generation + 1, "the note requested playback");
         assert!(app.state.session.rec.recording(), "the note that started playback is recorded");
         key(&mut app, KeyCode::KeyZ, false, 48.0, false);
         stop(&mut app);
