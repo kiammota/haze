@@ -24,7 +24,7 @@ jobs:
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.conclusion != 'cancelled' &&
+       github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     name: Quick (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
@@ -37,7 +37,7 @@ jobs:
           - name: Windows
             os: windows-latest
           - name: macOS
-            os: macos-latest
+            os: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
