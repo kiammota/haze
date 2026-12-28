@@ -292,10 +292,10 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             break;
         }
         for k in 0..3 {
-            let (kx, ky) = (r.x + 162.0 + 22.0 * k as f32, ly + 20.0 + 20.0 * row as f32);
+            let (kx, ky) = (r.x + 160.0 + 24.0 * k as f32, ly + 20.0 + 24.0 * row as f32);
             let id = KnobId::Eq(n, k as u8, 1 + row as u8);
-            ui.hit(Rect::new(kx - 9.0, ky - 9.0, 18.0, 18.0), Action::Knob(id), s.knob_text(id));
-            crate::views::knob(ui, kx, ky, 7.0, s.knob_at(id, kx, ky, 9.0), false);
+            ui.hit(Rect::new(kx - 10.0, ky - 10.0, 20.0, 20.0), Action::Knob(id), s.knob_text(id));
+            crate::views::knob(ui, kx, ky, 8.0, s.knob_at(id, kx, ky, 10.0), false);
         }
     }
     let mut g = Glyph::new();
