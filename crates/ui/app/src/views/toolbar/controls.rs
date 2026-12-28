@@ -6,6 +6,13 @@
 
 use super::*;
 
+/// Match the dark input surface used by Settings search.
+pub(super) fn value_field(ui: &mut Ui, r: Rect, hovered: bool) {
+    let t = ui.t;
+    let border = if hovered { t.window_border } else { t.window_border.mix(t.window_body, 0.55) };
+    ui::kit::bordered(ui.c, r, ui::kit::METRICS.radius, border, t.sunken_dark);
+}
+
 /// What a knob on the band at (`cx`, `cy`) draws this frame (`State::knob_in`, which takes window px; the band has its
 /// own scale).
 pub(super) fn shown_on_band(ui: &Ui, s: &State, id: crate::knobs::KnobId, cx: f32, cy: f32) -> f32 {
@@ -28,16 +35,12 @@ pub(super) fn volume(ui: &mut Ui, c: &Ctx) {
 /// Main pitch (project value; spec: audio/voice-levels.md), anchored to its panel slot centre.
 pub(super) fn pitch(ui: &mut Ui, c: &Ctx) {
     use crate::knobs::KnobId;
-    let (t, a, s) = (ui.t, c.a, c.s);
+    let (a, s) = (c.a, c.s);
     let slot = a.span(339.0, 378.0, 41.0, 82.0);
     let (cx, cy) = (slot.cx().round(), slot.cy().round());
     ui.hit(slot.inset(2.0), Action::Knob(KnobId::MasterPitch), s.knob_text(KnobId::MasterPitch));
     let shown = shown_on_band(ui, s, KnobId::MasterPitch, cx, cy);
     super::super::knob(ui, cx, cy, 14.0, shown, true);
-    for k in 0..20 {
-        let ang = 0.75 * std::f32::consts::PI + 1.5 * std::f32::consts::PI * k as f32 / 19.0;
-        ui.c.fill_circle(cx + 17.5 * ang.cos(), cy + 17.5 * ang.sin(), 0.7, t.glyph_dim);
-    }
 }
 
 /// Song position slider (spec: ui/song-position-slider.md): the handle follows the playhead while playing.
@@ -115,7 +118,7 @@ pub(super) fn snap(ui: &mut Ui, c: &Ctx) {
     icons::draw(ui.c, Icon::Magnet, a.span(748.0, 766.0, 52.0, 70.0), magnet);
     let snap = a.span(768.0, 830.0, 50.0, 72.0);
     let hov = ui.hit(snap, Action::GlobalSnap, crate::snap::HINT);
-    ui.c.fill_rrect(snap, 2.0, t.sunken_dark);
+    value_field(ui, snap, hov);
     // The longest labels ("1/6 step") are narrowed to fit before the arrow.
     let label = global.label();
     let room = snap.w - 5.0 - 14.0;
@@ -131,11 +134,11 @@ pub(super) fn pattern(ui: &mut Ui, c: &Ctx) {
     let (t, a, s) = (ui.t, c.a, c.s);
     let prev = a.span(838.0, 851.0, 47.0, 76.0);
     ui.hit(prev, Action::PatternPrev, "Pattern options"); // spec: ui/pattern-menu.md §1
-    ui.c.fill_rrect(prev, 2.0, t.button);
-    icons::draw(ui.c, Icon::ArrowRight, prev.inset(2.0), t.glyph);
+    let ink = super::super::toolbar_face(ui, prev, super::super::Look::Off);
+    icons::draw(ui.c, Icon::ArrowRight, prev.inset(2.0), ink);
     let pb = a.span(855.0, 948.0, 47.0, 76.0);
     let hov = ui.hit(pb, Action::PatternNext, crate::patterns::name_of(&s.session, s.pattern().max(1)));
-    ui.c.fill_rrect(pb, 2.0, t.tempo_box.shade(if hov { 0.16 } else { 0.08 }));
+    value_field(ui, pb, hov);
     let name = s
         .session
         .project

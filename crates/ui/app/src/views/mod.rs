@@ -722,7 +722,7 @@ pub fn tool_face(ui: &mut Ui, r: Rect, look: Look) -> Color {
     }
 }
 
-/// A 30×33 toolbar button (§1). `on` draws the orange "on" state.
+/// A toolbar button (§1). `on` draws the active state.
 /// An `Action::Placeholder` button is not available yet: drawn greyed out, never lit (`Ui::off`).
 pub fn tool_button(ui: &mut Ui, r: Rect, icon: Icon, on: bool, action: Action, hint: &'static str) {
     if matches!(action, Action::Placeholder(_)) {
@@ -748,16 +748,38 @@ pub fn tool_button(ui: &mut Ui, r: Rect, icon: Icon, on: bool, action: Action, h
     lit_button(ui, r, icon, look, Look::Hover, hov && !on && !down);
 }
 
+/// Flat toolbar surface using the same border and face treatment as Settings controls.
+pub fn toolbar_face(ui: &mut Ui, r: Rect, look: Look) -> Color {
+    let t = ui.t;
+    let active = matches!(look, Look::On | Look::Hot);
+    let fill = if active {
+        t.button.mix(t.accent, 0.16)
+    } else if look == Look::Hover {
+        t.button_hi
+    } else {
+        t.button
+    };
+    let border = if active { t.toolbar_line.mix(t.accent, 0.45) } else { t.toolbar_line };
+    kit::bordered(ui.c, r, kit::METRICS.radius_small, border, fill);
+    if active {
+        t.accent
+    } else if look == Look::Hover {
+        t.text
+    } else {
+        t.glyph
+    }
+}
+
 /// A toolbar button in `look`; from rest, the look `hover` comes and goes over that as `lit` says.
 pub fn lit_button(ui: &mut Ui, r: Rect, icon: Icon, look: Look, hover: Look, lit: bool) {
     let sz = (r.w.min(r.h) - 10.0).clamp(14.0, 20.0);
     let place = Rect::new((r.cx() - sz * 0.5).round(), (r.cy() - sz * 0.5).round(), sz, sz);
-    let c = tool_face(ui, r, look);
+    let c = toolbar_face(ui, r, look);
     icons::draw(ui.c, icon, place, c);
     let glow = button_glow(ui, r, lit);
     if matches!(look, Look::Off) {
         button_hover_layer(ui, r, glow, |ui| {
-            let c = tool_face(ui, r, hover);
+            let c = toolbar_face(ui, r, hover);
             icons::draw(ui.c, icon, place, c);
         });
     }

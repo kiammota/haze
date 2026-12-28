@@ -59,8 +59,7 @@ pub(super) fn hint_panel(ui: &mut Ui, c: &Ctx) {
 pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
     let capsule = a.span(383.0, 483.0, 4.0, 36.0);
-    ui.c.fill_rrect(capsule, 15.0, t.toolbar_line.shade(-0.2));
-    ui.c.fill_rect_gradient(capsule.inset(1.0), t.sunken.shade(0.03), t.sunken.shade(-0.05), 14.0);
+    ui::kit::bordered(ui.c, capsule, ui::kit::METRICS.radius, t.toolbar_line, t.button);
     ui.c.fill_rect(a.r(Rect::new(418.0, 6.0, 1.0, 29.0)), t.toolbar_line);
     ui.c.fill_rect(a.r(Rect::new(449.0, 6.0, 1.0, 29.0)), t.toolbar_line);
     // PAT / SONG fill the whole top / bottom half of the capsule's left section.
@@ -71,10 +70,10 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     for (r, label, active) in [(pat, "PAT", !s.song_mode()), (song, "SONG", s.song_mode())] {
         if active {
             ui.c.push_clip(r);
-            ui.c.fill_rrect(capsule.inset(1.0), 14.0, t.pill);
+            super::super::toolbar_face(ui, capsule, super::super::Look::On);
             ui.c.pop_clip();
         }
-        ui.c.text_center(Font::condensed(10, 5), r, if active { t.pill_text } else { t.glyph_dim }, label);
+        ui.c.text_center(Font::condensed(10, 5), r, if active { t.accent } else { t.glyph_dim }, label);
     }
     // Lit while playing, with a pause glyph (Play pauses); unlit with the play glyph when paused.
     let play_on = f.playing && !f.paused;
@@ -88,18 +87,18 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
         let glow = super::super::button_glow(ui, r, hov && !on);
         if on {
             ui.c.push_clip(r);
-            ui.c.fill_rect_gradient(capsule.inset(1.0), t.on_top, t.on_bottom, 14.0);
+            super::super::toolbar_face(ui, capsule, super::super::Look::On);
             ui.c.pop_clip();
         } else if glow > 0.0 {
             let l = ui.c.begin_layer(r, false);
             ui.c.push_clip(r);
-            ui.c.fill_rrect(capsule.inset(1.0), 14.0, t.button_hi.with_alpha(110));
+            ui.c.fill_rrect(capsule.inset(1.0), ui::kit::METRICS.radius, t.button_hi);
             ui.c.pop_clip();
             ui.c.end_layer(l, glow);
         }
         let gs = (r.w.min(r.h) - 14.0).clamp(12.0, 16.0);
         let g = Rect::new((r.cx() - gs * 0.5).round(), (r.cy() - gs * 0.5).round(), gs, gs);
-        let c = if on { t.on_glyph } else { t.glyph };
+        let c = if on { t.accent } else { t.glyph };
         if icon == Icon::Play && s.session.rec.waiting {
             // Waiting for input (spec: ui/recording.md §3): three dots.
             for k in [-1.0, 0.0, 1.0] {
@@ -123,22 +122,14 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     let armed = s.session.rec.armed;
     let down = ui.down(rec, &Action::Record);
     let dot = crate::high_visibility::record_dot(t, crate::high_visibility::on());
-    let face = Rect::new(rec.cx() - 14.0, rec.cy() - 14.0, 28.0, 28.0);
     let paint = |ui: &mut Ui, hov: bool| {
-        ui.c.fill_circle(rec.cx(), rec.cy(), 14.0, t.toolbar_line.shade(-0.25));
-        let bg = if hov { t.button_hi } else { t.button.shade(-0.12) };
-        ui.c.fill_circle(rec.cx(), rec.cy(), 12.6, bg);
-        if armed {
-            let fill = if hov { dot.shade(0.12) } else { dot };
-            ui.c.fill_circle(rec.cx(), rec.cy(), 12.0, fill);
-            ui.c.stroke_circle(rec.cx(), rec.cy(), 11.4, 1.6, dot.shade(0.45));
-            ui.c.fill_circle(rec.cx(), rec.cy(), 4.6, dot.shade(-0.6));
-        } else {
-            let bg = t.button.shade(-0.12);
-            ui.c.fill_circle(rec.cx(), rec.cy(), 5.6, if hov { dot } else { dot.mix(bg, 0.35) });
-        }
+        let bg = if hov { t.button_hi } else { t.button };
+        ui.c.fill_circle(rec.cx(), rec.cy(), 14.0, t.toolbar_line);
+        ui.c.fill_circle(rec.cx(), rec.cy(), 13.0, if armed { bg.mix(dot, 0.18) } else { bg });
+        ui.c.fill_circle(rec.cx(), rec.cy(), 5.6, if armed || hov { dot } else { dot.mix(bg, 0.35) });
     };
     // Its hover look comes and goes over that.
+    let face = Rect::new(rec.cx() - 14.0, rec.cy() - 14.0, 28.0, 28.0);
     let glow = super::super::button_glow(ui, face, hov && !down);
     paint(ui, down);
     if glow > 0.0 && !down {
@@ -149,8 +140,7 @@ pub(super) fn transport(ui: &mut Ui, c: &Ctx) {
     // Tempo.
     let tb = a.span(517.0, 570.0, 6.0, 34.0);
     ui.hit(tb, Action::Tempo, "Tempo (drag up/down: the whole number, or the decimal place the drag starts on)");
-    ui.c.fill_rrect(tb, 5.0, ui.t.s(0x5b5f61));
-    ui.c.fill_rrect(tb.inset(1.0), 4.0, ui.t.s(0x5f6466));
+    value_field(ui, tb, false);
     let digits = t.glyph;
     // While playing, the tempo playback is at: tempo automation moves it (spec: audio/timing.md "Tempo that changes").
     let whole = format!("{}", f.tempo.trunc() as i64);
@@ -275,13 +265,12 @@ pub(super) fn time(ui: &mut Ui, c: &Ctx) {
 pub(super) fn monitor(ui: &mut Ui, c: &Ctx) {
     use crate::monitor::{Mode, COLS};
     let (a, s) = (c.a, c.s);
-    let (edge, fill, ink) = (ui.t.s(0x1d2022), ui.t.s(0x25282a), ui.t.tx(0xb9bfc3));
+    let (fill, ink) = (ui.t.sunken_dark, ui.t.glyph);
     let m = &s.monitor;
     // Left panel: border, then 84 x 31 px of picture, bottom edge at y 36. Pictures are drawn as cells, which tile at
     // any scale (spec ui/ui-scaling.md §4).
     let scope = a.r(Rect::new(880.0, 4.0, 86.0, 33.0));
-    ui.c.fill_rect(scope, edge);
-    ui.c.fill_rect(a.r(Rect::new(881.0, 5.0, 84.0, 31.0)), fill);
+    sunken(ui, scope, fill);
     let (x0, bottom) = (a.x(881.0), a.y(36.0));
     match m.mode {
         Mode::Spectrum => {
@@ -313,11 +302,10 @@ pub(super) fn monitor(ui: &mut Ui, c: &Ctx) {
     }
     ui.hit(scope, Action::Monitor, "Oscilloscope / spectrum analyzer (click to switch)");
 
-    // Right panel: two peak bars (meter range .. 0 dB), light grey fading to cream at the tip, plus the held peak.
+    // Right panel: two peak bars and their held peaks.
     let peaks = a.r(Rect::new(968.0, 4.0, 77.0, 23.0));
-    ui.c.fill_rect(peaks, edge);
-    ui.c.fill_rect(a.r(Rect::new(969.0, 5.0, 75.0, 21.0)), fill);
-    let (lo, hi) = (ui.t.h(0xc8ced1), ui.t.h(0xcdc7a8));
+    sunken(ui, peaks, fill);
+    let hi = ui.t.glyph;
     let x0 = a.x(969.0);
     for i in 0..2 {
         let y = a.y(5.0 + 11.0 * i as f32);
@@ -329,31 +317,12 @@ pub(super) fn monitor(ui: &mut Ui, c: &Ctx) {
         if len < 1.0 {
             continue;
         }
-        let mix = |k: f32, shade: f32| {
-            let l = |u: u8, v: u8| (((u as f32 + (v as f32 - u as f32) * k) * shade).round() as u32).min(255);
-            ui::Color::rgb((l(lo.r, hi.r) << 16) | (l(lo.g, hi.g) << 8) | l(lo.b, hi.b))
-        };
-        for x in 0..len as i32 {
-            let k = x as f32 / len.max(1.0);
-            // Tip column darker, left column slightly dark; top and bottom rows shaded like a raised bar.
-            let side = if x == len as i32 - 1 {
-                0.58
-            } else if x == 0 {
-                0.82
-            } else {
-                1.0
-            };
-            let px = x0 + x as f32;
-            ui.c.fill_cell(Rect::new(px, y, 1.0, 1.0), mix(k, 0.82 * side));
-            ui.c.fill_cell(Rect::new(px, y + 1.0, 1.0, 8.0), mix(k, side));
-            ui.c.fill_cell(Rect::new(px, y + 9.0, 1.0, 1.0), mix(k, 0.75 * side));
-        }
+        ui.c.fill_rect(Rect::new(x0, y + 1.0, len, 8.0), ui.t.glyph_dim);
         if m.clipped(i) {
-            ui.c.fill_rect(Rect::new(x0 + 72.0, y, 3.0, 10.0), ui.t.s(0xd94848));
+            ui.c.fill_rect(Rect::new(x0 + 72.0, y, 3.0, 10.0), ui.t.meter_clip);
         }
     }
     ui.hit(peaks, Action::Swallow, "Output level (peak L / R)");
-    ui.c.stroke_circle(a.x(1037.0), a.y(33.5), 4.0, 2.0, ui.t.s(0x66737d));
 }
 
 /// CPU panel (spec: ui/main-window.md §13): audio load (bar, percent, recent history or the Misc counts), memory,
@@ -374,7 +343,9 @@ pub(super) fn cpu(ui: &mut Ui, c: &Ctx) {
     if k > 0.0 {
         ui.c.fill_cell(a.r(Rect::new(1055.0, 6.0 + 12.0 * (1.0 - k), 1.5, 12.0 * k)), level(r.load));
     }
-    ui.c.text_right(Font::new(17), a.x(1136.0), a.y(3.0), level(r.load), &format!("{}%", r.load));
+    ui.c.text(Font::new(10), a.x(1060.0), a.y(6.0), t.text_dim, "CPU");
+    let load_ink = if r.load >= 75 { level(r.load) } else { t.glyph };
+    ui.c.text_right(Font::new(17), a.x(1134.0), a.y(3.0), load_ink, &format!("{}%", r.load));
     if let Some(m) = r.misc {
         // Misc: handles, threads, fonts in the history's place.
         ui.c.text(
@@ -395,19 +366,19 @@ pub(super) fn cpu(ui: &mut Ui, c: &Ctx) {
         ui.c.line(a.x(1055.0), a.y(32.0), a.x(1130.0), a.y(32.0), 1.0, t.glyph.with_alpha(160));
     }
     let mem = r.mem_mb.map_or("- MB".to_string(), |m| format!("{m} MB"));
-    ui.c.text_right(Font::condensed(18, 6), a.x(1199.0), a.y(3.0), t.glyph, &mem);
+    ui.c.text_right(Font::condensed(18, 6), a.x(1195.0), a.y(3.0), t.glyph, &mem);
     if s.cpu.fps_view {
         let unit = Font::new(13);
         let uw = ui.c.text_width(unit, "fps");
-        ui.c.text_right(unit, a.x(1166.0), a.y(21.0), t.glyph, "fps");
-        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0) - uw - 2.0, a.y(17.0), t.glyph, &r.fps.to_string());
+        ui.c.text_right(unit, a.x(1166.0), a.y(21.0), t.text_dim, "fps");
+        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0) - uw - 2.0, a.y(17.0), t.text_dim, &r.fps.to_string());
     } else {
-        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0), a.y(17.0), t.glyph, &r.voices.to_string());
+        ui.c.text_right(Font::condensed(18, 6), a.x(1166.0), a.y(17.0), t.text_dim, &r.voices.to_string());
     }
     if r.dropouts > 0 {
         ui.c.text_right(
             Font::condensed(18, 6),
-            a.x(1199.0),
+            a.x(1195.0),
             a.y(17.0),
             if r.lit { t.meter_clip } else { t.text_dim },
             &s.cpu.dropout_text(),
