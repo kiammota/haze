@@ -11,9 +11,10 @@ impl App {
     /// `playback_damage` for a given state (tests and the paint benchmark play without a device).
     pub fn show_playback(&mut self, now: Shown) {
         let old = std::mem::replace(&mut self.shown, now.clone());
+        let threshold = crate::activity::threshold_db();
         let channel_peaks = self.state.session.transport.take_channel_peaks();
         let channel_peaks = if now.playing && !now.paused { &channel_peaks[..] } else { &[] };
-        if self.state.rack_activity.update(channel_peaks, crate::anim::now()) {
+        if self.state.rack_activity.update(channel_peaks, crate::anim::now(), threshold) {
             self.damage_live(Live::ChannelMeter);
         }
         if (now.playing && !now.paused && now.song) || self.state.playlist.activity.fading() {
@@ -22,11 +23,15 @@ impl App {
             } else {
                 Vec::new()
             };
-            if self.state.playlist.activity.update(&peaks, crate::anim::now())
+            if self.state.playlist.activity.update(&peaks, crate::anim::now(), threshold)
                 && let Some(grid) = self.pl_grid
             {
                 self.damage_rect(views::playlist::scroll_parts(&self.state, grid).heads);
             }
+        }
+        if (old.playing && old.song && !old.paused) && (!now.playing || !now.song || now.paused) {
+            // Discard any peaks queued ahead of the device when playback stops or pauses.
+            let _ = self.state.session.transport.take_playlist_peaks();
         }
         // The song looped back to its start: the initial values again (spec: ui/settings-choices.md "Advanced:
         // Initialize controls automatically"). The engine sets them itself there; the project follows, so the controls

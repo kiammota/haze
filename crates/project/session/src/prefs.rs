@@ -180,6 +180,14 @@ pub const BACKUP_LOCATION: Combo = Combo {
 /// Studio's is 1 to 999. Spec: ui/settings-choices.md "Backup files".
 pub const BACKUP_MAXIMUM: Number = Number { key: "backup_maximum", label: "Maximum", min: 1, max: 999, default: 100 };
 
+/// Appearance ▸ Activity indicators: peak threshold in dBFS, stored as its nonnegative magnitude.
+pub const ACTIVATION_WINDOW: Number =
+    Number { key: "activity_activation_window", label: "Activation window", min: 0, max: 60, default: 30 };
+
+/// Apply the activation threshold to the shared activity indicators.
+pub const ACTIVITY_THRESHOLD: Check =
+    Check { key: "activity_threshold_enabled", label: "Enable activation window", default: true };
+
 /// General ▸ Miscellaneous: unsolo puts back the mute states from before the first solo (channel rack, playlist,
 /// mixer); off, unsolo turns everything on. Spec: ui/settings-choices.md "Miscellaneous: what four checks do".
 pub const RESTORE_AFTER_SOLO: Check =
@@ -671,6 +679,7 @@ pub const EXTERNAL_INPUT: Combo = Combo {
 
 /// The declared checks.
 pub const CHECKS: &[&Check] = &[
+    &ACTIVITY_THRESHOLD,
     &GPU_ACCELERATION,
     &RESTORE_AFTER_SOLO,
     &SELECT_FIRST_CHANNEL,
@@ -781,6 +790,7 @@ pub const COMBOS: &[&Combo] = &[
 ];
 /// The declared value boxes.
 pub const NUMBERS: &[&Number] = &[
+    &ACTIVATION_WINDOW,
     &MAX_UNDO_LEVELS,
     &BACKUP_MAXIMUM,
     &BROWSER_PREVIEW_TRACK,
@@ -841,6 +851,10 @@ impl SettingsStore {
 
     /// Value box `n` as its box shows it: its number, or "---" for 0 in a box whose range starts at 0 (none).
     pub fn number_text(&self, n: &Number) -> String {
+        if n.key == ACTIVATION_WINDOW.key {
+            let magnitude = self.number(n);
+            return if magnitude == 0 { "0".into() } else { format!("-{magnitude}") };
+        }
         match self.number(n) {
             0 if n.min == 0 => "---".into(),
             v => v.to_string(),
@@ -1023,5 +1037,18 @@ main_gui_scaling = 200%
         st.set_number(&BROWSER_PREVIEW_TRACK, 0);
         assert_eq!(st.number_text(&MAX_UNDO_LEVELS), "100", "a box from 1 shows its number");
         assert_eq!(find_number("Browser preview track"), Some(&BROWSER_PREVIEW_TRACK));
+    }
+
+    #[test]
+    fn activation_window_uses_signed_db_and_clamps_its_range() {
+        let st = SettingsStore::memory();
+        assert!(st.check(&ACTIVITY_THRESHOLD));
+        assert_eq!(st.number_text(&ACTIVATION_WINDOW), "-30");
+        st.set_number(&ACTIVATION_WINDOW, 100);
+        assert_eq!(st.number_text(&ACTIVATION_WINDOW), "-60");
+        st.set_number(&ACTIVATION_WINDOW, 0);
+        assert_eq!(st.number_text(&ACTIVATION_WINDOW), "0");
+        st.set_check(&ACTIVITY_THRESHOLD, false);
+        assert!(!st.check(&ACTIVITY_THRESHOLD));
     }
 }

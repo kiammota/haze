@@ -370,6 +370,9 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                         crate::activity::ActivityMode::ActivityLight => "Activity light",
                     }, 150.0, crate::editor_settings::METERS),
                     txt("Controls the activity display in both the Channel Rack and Playlist."),
+                    Check(crate::prefs::ACTIVITY_THRESHOLD.label, crate::prefs::check(&crate::prefs::ACTIVITY_THRESHOLD)),
+                    Value(crate::prefs::number_text(&crate::prefs::ACTIVATION_WINDOW), crate::prefs::ACTIVATION_WINDOW.label),
+                    txt("Peak threshold in dBFS, from -60 to 0. Use the mouse wheel to adjust."),
                 ]),
                 gf(crate::editor_settings::PIANO, false, vec![
                     Check(crate::editor_settings::GHOSTS, s.piano.ghosts),

@@ -506,6 +506,8 @@ impl App {
             // past them comes back in range (spec: ui/settings-choices.md "Mixer: Browser preview track").
             let track = n == &crate::prefs::BROWSER_PREVIEW_TRACK || n == &crate::prefs::METRONOME_TRACK;
             let max = if track { n.max.min(crate::edit::mixer::inserts(&self.state.session)) } else { n.max };
+            // The threshold is stored as a magnitude, so wheel-up raises its signed dBFS value.
+            let delta = if n == &crate::prefs::ACTIVATION_WINDOW { -delta } else { delta };
             let v =
                 (i32::from(crate::prefs::number(n)) + delta).clamp(i32::from(n.min), i32::from(max.max(n.min))) as u16;
             crate::prefs::set_number(n, v);
@@ -513,7 +515,9 @@ impl App {
                 // The playing engines hear it from their next tick.
                 crate::metronome::switch().set_track(v);
             }
-            crate::history::trim(&mut self.state.session);
+            if n != &crate::prefs::ACTIVATION_WINDOW {
+                crate::history::trim(&mut self.state.session);
+            }
             self.invalidate();
             return Some(format!("{}: {}", n.label, crate::prefs::number_text(n)));
         }
