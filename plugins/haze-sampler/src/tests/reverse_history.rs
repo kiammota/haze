@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Haze contributors
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 use super::*;
 
 // Compare both the samples shown by the editor and the sound rendered by real voices.
