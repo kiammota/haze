@@ -655,7 +655,7 @@ fn knobs_and_faders_glide() {
     let (frames, between) = jump(&mut app, &mut c, Level::Playful, 128, fader, set_fader, true, "a fader's glide");
     assert!((12..=22).contains(&frames) && between > 3, "the fader too: {frames} frames, {between} between");
     // Dragging, it keeps close.
-    app.drag = Some(Drag::Knob { id: pan, y0: 0.0, v0: 1.0 });
+    app.drag = Some(Drag::Knob { id: pan, y0: 0.0, v0: 1.0, fine: false });
     let (frames, _) = jump(&mut app, &mut c, Level::Polished, 128, knob, set_pan, true, "a dragged knob");
     assert!((3..=8).contains(&frames), "about 15 ms a time constant: {frames} frames");
     app.drag = None;

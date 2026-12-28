@@ -365,6 +365,26 @@ impl crate::app::App {
 mod tests {
     use super::*;
 
+    #[test]
+    fn mixer_pan_fine_drag_bypasses_detent_without_jumping() {
+        use crate::app::{App, Drag};
+
+        let mut app = App::new(None);
+        let pan = KnobId::MixPan(1);
+        app.state.set_knob(pan, 0.5);
+        app.mouse = (0.0, 100.0);
+        app.drag = Some(Drag::Knob { id: pan, y0: 100.0, v0: 0.5, fine: false });
+        app.mouse_move(0.0, 96.0);
+        assert_eq!(app.state.knob(pan), 0.5);
+        app.ctrl = true;
+        app.mouse_move(0.0, 95.0);
+        let fine = app.state.knob(pan);
+        assert!(fine > 0.5 && fine < 0.51);
+        app.ctrl = false;
+        app.mouse_move(0.0, 94.0);
+        assert!((app.state.knob(pan) - fine).abs() < 0.01);
+    }
+
     /// Every LFO control stores its position and reads it back exactly (an undo puts the knob's position back), and
     /// the defaults read as a new clip's LFO.
     #[test]

@@ -556,11 +556,19 @@ impl App {
                     }
                     self.damage_band(HINT_RECT);
                 }
-                Drag::Knob { id, y0, v0 } => {
-                    let delta = -(y - y0) * id.drag_rate();
+                Drag::Knob { id, mut y0, mut v0, fine } => {
+                    let was_fine = fine;
+                    let fine = self.ctrl && matches!(id, crate::knobs::KnobId::MixPan(_));
+                    if fine != was_fine {
+                        // Rebase at the last position so switching precision never jumps the value.
+                        y0 = previous_mouse.1;
+                        v0 = self.state.knob(id);
+                        self.drag = Some(Drag::Knob { id, y0, v0, fine });
+                    }
+                    let delta = -(y - y0) * id.drag_rate() * if fine { 0.25 } else { 1.0 };
                     let value = if id == crate::knobs::KnobId::MasterPitch {
                         0.5 + ui::magnetic_pitch((v0 - 0.5) * 2400.0, delta * 2400.0, 1200.0) / 2400.0
-                    } else if let Some((anchor, hold, edge)) = id.detent() {
+                    } else if let Some((anchor, hold, edge)) = id.detent().filter(|_| !fine) {
                         ui::magnetic_detent(v0, delta, anchor, hold, edge)
                     } else {
                         v0 + delta

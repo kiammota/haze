@@ -417,7 +417,8 @@ impl App {
             }
             Action::Knob(id) => {
                 crate::history::knob(&mut s.session, id, false);
-                self.drag = Some(Drag::Knob { id, y0: self.mouse.1, v0: s.knob(id) });
+                let fine = self.ctrl && matches!(id, crate::knobs::KnobId::MixPan(_));
+                self.drag = Some(Drag::Knob { id, y0: self.mouse.1, v0: s.knob(id), fine });
                 self.hint = Cow::Owned(s.knob_text(id));
             }
             Action::PianoLaneMenu => s.lane_menu = true,

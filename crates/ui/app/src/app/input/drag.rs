@@ -213,6 +213,7 @@ pub enum Drag {
         id: crate::knobs::KnobId,
         y0: f32,
         v0: f32,
+        fine: bool,
     },
     /// Left button held on the piano keyboard: each key entered is auditioned (§8).
     PianoKeys {
