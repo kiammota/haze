@@ -1,4 +1,5 @@
 // Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
 // SPDX-License-Identifier: GPL-3.0-or-later AND BSD-3-Clause
 // This file is part of Haze.
 // It also holds others' work, which keeps its authors' copyright and licence, named below.
