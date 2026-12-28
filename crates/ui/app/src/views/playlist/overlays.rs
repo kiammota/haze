@@ -173,7 +173,8 @@ fn popup_list(
             kw = kw.max(ui.c.text_width(font.italic(), it.key));
         }
     }
-    let cw = 20.0 + lw + if kw > 0.0 { kw + 24.0 } else { 12.0 } + 14.0;
+    let icon_space = if items.iter().any(|item| item.icon.is_some()) { 16.0 } else { 0.0 };
+    let cw = 20.0 + icon_space + lw + if kw > 0.0 { kw + 24.0 } else { 12.0 } + 14.0;
     let m = ui::kit::menu::metrics(ui.c.scale);
     // Text sits where it does at 100 %, moved by half of what the row lost.
     let dy = (m.row - ui::kit::menu::ROW) / 2.0;
@@ -287,10 +288,13 @@ fn popup_list(
             }
             _ => {}
         }
+        if let Some(icon) = it.icon {
+            crate::icons::draw(ui.c, icon, Rect::new(rr.x + 20.0, my - 6.0, 12.0, 12.0), color);
+        }
         // At Playful the captions enter one after another; the rest of a row is there at once.
         let (left, shows) = fx.s.motion.borrow().caption(fx.slot, i);
         let color = color.with_alpha((f32::from(color.a) * shows) as u8);
-        ui.c.text_clip(font, rr.x + 20.0 - left, rr.y + 2.0 + dy, lw + 4.0, color, &it.label);
+        ui.c.text_clip(font, rr.x + 20.0 + icon_space - left, rr.y + 2.0 + dy, lw + 4.0, color, &it.label);
         let right = rr.right() - if it.children.is_empty() { 8.0 } else { 16.0 };
         if !it.key.is_empty() {
             let sc = if live { t.menu_pop_shortcut } else { t.menu_pop_dim.mix(t.menu_pop, 0.35) };

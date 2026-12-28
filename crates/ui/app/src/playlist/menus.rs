@@ -6,6 +6,22 @@
 
 use super::*;
 
+/// The cursor tools exposed in the Playlist toolbar.
+pub fn tool_menu(s: &State, x: f32, y: f32) -> Popup {
+    let typing = s.toggles.contains(&"typing");
+    let items = PlTool::ALL
+        .into_iter()
+        .map(|tool| {
+            let (name, key, typing_key, icon) = tool.presentation();
+            PItem::new(name, Cmd::Tool(tool))
+                .icon(icon)
+                .key(if typing { typing_key } else { key })
+                .mark(Mark::Radio(s.playlist.tool == tool))
+        })
+        .collect();
+    Popup { x, y, items, sub: None, scroll: [0; 2] }
+}
+
 /// Add an audio clip channel for a sample file and place it at `tick` on `track` (§9). The channel's colour comes from
 /// `State::clip_colors`.
 pub fn add_audio_clip(s: &mut State, path: &str, track: u16, tick: u32) -> Option<usize> {

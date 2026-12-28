@@ -9,7 +9,7 @@ use super::*;
 /// in its group track's colour: the group track spans the width with a collapse arrow, its members are indented;
 /// a collapsed group's members are bare strips. `heads` is the header column: a row scrolled part way out of it takes
 /// clicks only inside it (issue #411: a tall track's header took the title bar's).
-/// Compact title-bar toolbar: Options | Snap | 9 editing tools | Stretch, with consistent 18x18 buttons.
+/// Compact title-bar toolbar: Options | Snap | Tool selector | Stretch.
 pub(super) fn paint_toolbar(ui: &mut Ui, s: &State, r: Rect) {
     let t = ui.t;
     let ty = r.y + 2.0;
@@ -30,18 +30,24 @@ pub(super) fn paint_toolbar(ui: &mut Ui, s: &State, r: Rect) {
 
     sep(ui, r.x + 48.0);
 
-    let tools_x = r.x + 54.0;
-    for (idx, (tool, icon)) in PlTool::ALL.into_iter().zip(TOOL_ICONS).enumerate() {
-        let b = Rect::new(tools_x + idx as f32 * 20.0, ty, 18.0, 18.0);
-        let on = s.playlist.tool == tool;
-        let hov = ui.hit(b, Action::PlTool(tool), tool.hint(s.toggles.contains(&"typing")));
-        let ink = tool_face(ui, b, on, hov);
-        icons::draw(ui.c, icon, b, ink);
-    }
+    let tool = s.playlist.tool;
+    let b = Rect::new(r.x + 54.0, ty, 36.0, 18.0);
+    let open = s.playlist.popup.as_ref().is_some_and(pl::Popup::is_tool_menu);
+    let hov = ui.hit(b, Action::PlToolMenu, "Playlist tools");
+    let ink = tool_face(ui, b, open, hov);
+    icons::draw(ui.c, tool.presentation().3, Rect::new(b.x, b.y, 18.0, b.h), ink);
+    ui::kit::chevron(
+        ui.c,
+        b.right() - 8.0,
+        b.cy(),
+        3.5,
+        if open { ui::kit::Dir::Down } else { ui::kit::Dir::Right },
+        ink,
+    );
 
-    sep(ui, tools_x + PlTool::ALL.len() as f32 * 20.0 + 3.0);
+    sep(ui, r.x + 94.0);
 
-    let sb = Rect::new(tools_x + PlTool::ALL.len() as f32 * 20.0 + 9.0, ty, 18.0, 18.0);
+    let sb = Rect::new(r.x + 100.0, ty, 18.0, 18.0);
     let hov = ui.hit(
         sb,
         Action::PlStretch,

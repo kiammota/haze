@@ -70,8 +70,12 @@ fn scroll_repaint_in() {
     check(&mut app, &mut a, &mut b, "automation clip hovered");
     app.mouse_move(ar.x + 20.0, ar.bottom() + 60.0);
     check(&mut app, &mut a, &mut b, "automation clip left");
-    // A plain click on a tool button: the press only shows it pressed, the release picks the tool.
-    let tool = hit_rect(&app, &Action::PlTool(crate::playlist::PlTool::Paint));
+    // The tool menu opens from the toolbar; picking a row changes the tool on release.
+    let trigger = hit_rect(&app, &Action::PlToolMenu);
+    click(&mut app, &mut a, trigger);
+    frame(&mut app, &mut b, None);
+    assert_same(&a, &b, "tool menu opened");
+    let tool = hit_rect(&app, &Action::PlPopup(1));
     app.mouse_move(tool.cx(), tool.cy());
     app.mouse_down();
     assert_eq!(app.state.playlist.tool, crate::playlist::PlTool::Draw, "the press doesn't pick the tool");

@@ -34,19 +34,24 @@ impl PlTool {
         PlTool::Playback,
     ];
 
+    /// The same names, shortcuts and icons are used by the toolbar and its menu.
+    pub fn presentation(self) -> (&'static str, &'static str, &'static str, crate::icons::Icon) {
+        use crate::icons::Icon;
+        match self {
+            Self::Draw => ("Draw", "P", "Alt+P", Icon::Pencil),
+            Self::Paint => ("Paint", "B", "Alt+B", Icon::Brush),
+            Self::Delete => ("Delete", "D", "Alt+D", Icon::Delete),
+            Self::Mute => ("Mute", "T", "Alt+T", Icon::Mute),
+            Self::Slip => ("Slip", "S", "Alt+S", Icon::Slip),
+            Self::Slice => ("Slice", "C", "Alt+C", Icon::Slice),
+            Self::Select => ("Select", "E", "Alt+E", Icon::Select),
+            Self::Zoom => ("Zoom", "Z", "Alt+Z", Icon::Zoom),
+            Self::Playback => ("Playback", "Y", "Alt+Y", Icon::Speaker),
+        }
+    }
+
     pub fn from_letter(c: &str) -> Option<PlTool> {
-        Some(match c.to_ascii_lowercase().as_str() {
-            "p" => PlTool::Draw,
-            "b" => PlTool::Paint,
-            "d" => PlTool::Delete,
-            "t" => PlTool::Mute,
-            "s" => PlTool::Slip,
-            "c" => PlTool::Slice,
-            "e" => PlTool::Select,
-            "z" => PlTool::Zoom,
-            "y" => PlTool::Playback,
-            _ => return None,
-        })
+        Self::ALL.into_iter().find(|tool| tool.presentation().1.eq_ignore_ascii_case(c))
     }
 
     pub fn hint(self, typing: bool) -> &'static str {
@@ -517,6 +522,8 @@ pub enum Cmd {
 pub struct PItem {
     pub label: Cow<'static, str>,
     pub key: &'static str,
+    /// An optional icon beside the menu's standard selection mark.
+    pub icon: Option<crate::icons::Icon>,
     pub cmd: Cmd,
     pub mark: Mark,
     pub enabled: bool,
@@ -535,6 +542,7 @@ impl PItem {
         PItem {
             label: label.into(),
             key: "",
+            icon: None,
             cmd,
             mark: Mark::None,
             enabled: true,
@@ -547,6 +555,10 @@ impl PItem {
     }
     pub fn key(mut self, k: &'static str) -> Self {
         self.key = k;
+        self
+    }
+    pub fn icon(mut self, icon: crate::icons::Icon) -> Self {
+        self.icon = Some(icon);
         self
     }
     pub fn mark(mut self, m: Mark) -> Self {
@@ -589,6 +601,13 @@ pub struct Popup {
     /// The first column shown of the list and of its open submenu, when they are wider than the window (spec:
     /// ui/menus.md "Menus wider than the window"; `views::playlist::popup_list`).
     pub scroll: [usize; 2],
+}
+
+impl Popup {
+    /// The Playlist cursor-tool selector uses the ordinary popup menu.
+    pub fn is_tool_menu(&self) -> bool {
+        matches!(self.items.first().map(|item| &item.cmd), Some(Cmd::Tool(_)))
+    }
 }
 
 /// A Themes tile's menu (Settings > Theme; `App::theme_cmd`): the tile's index in `SettingsUi::themes`.

@@ -207,7 +207,7 @@ pub enum Action {
     ScrollStep(Scroll, i32),
     /// Playlist (spec: ui/playlist.md): title-bar tools, snap magnet, ▸ options menu, time ruler, marker lane,
     /// track header name area and mute LED, picker tabs and items, popup menu items (top level, submenu).
-    PlTool(crate::playlist::PlTool),
+    PlToolMenu,
     PlSnap,
     PlOptions,
     PlRuler,

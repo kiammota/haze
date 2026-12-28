@@ -286,7 +286,7 @@ fn type_in_value_toolbar_and_mixer() {
 /// fractions of a notch.
 #[test]
 fn tall_tracks_leave_the_title_bar_clickable() {
-    use crate::playlist::{self as pl, PickKind, PlTool};
+    use crate::playlist::{self as pl, PickKind};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let mut app = App::new(None);
     app.state.session.project = crate::locked::Locked::new(test_project());
@@ -304,7 +304,7 @@ fn tall_tracks_leave_the_title_bar_clickable() {
     app.state.playlist.pick_scroll = pitch - 10.0;
     frame(&mut app, &mut c, None);
     let mut wanted = vec![Action::PlStretch, Action::PlOptions, Action::PlSnap, Action::PlRuler];
-    wanted.extend(PlTool::ALL.map(Action::PlTool));
+    wanted.push(Action::PlToolMenu);
     wanted.extend([PickKind::Pattern, PickKind::Audio, PickKind::Automation].map(Action::PlPickTab));
     for a in wanted {
         let r = hit_rect(&app, &a);

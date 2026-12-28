@@ -152,7 +152,6 @@ impl App {
                     | Action::PianoUndo
                     | Action::PianoTool(_)
                     | Action::PianoLanePick(_)
-                    | Action::PlTool(_)
                     | Action::PlLed(_)
                     | Action::PlGroupArrow(_)
                     | Action::PlStretch
@@ -250,6 +249,10 @@ impl App {
                     self.act(a);
                 }
             }
+            return;
+        }
+        if action == Some(Action::PlToolMenu) && self.state.playlist.popup.as_ref().is_some_and(|p| p.is_tool_menu()) {
+            self.state.playlist.popup = None;
             return;
         }
         // Playlist popup menus close on any click outside them (their scroll bars are in them); a click elsewhere

@@ -15,7 +15,7 @@ use super::{resize_zones, rgb, window_body, FrameInfo};
 use crate::app::{Action, Seg, State, Ui, Win};
 use crate::icons::{self, Icon};
 pub use crate::playlist::BAR_W;
-use crate::playlist::{self as pl, Mark, Overlay, PGeom, PickKind, PlTool, MARKER_H, TITLE_H, TRACKS};
+use crate::playlist::{self as pl, Mark, Overlay, PGeom, PickKind, MARKER_H, TITLE_H, TRACKS};
 
 // Clip colours (spec: ui/playlist.md §2).
 const CLIP_BORDER: u32 = 0x353c41;
@@ -50,18 +50,7 @@ const PICK_W: f32 = 160.0;
 const HEAD_X_OFF: f32 = PICK_W + 2.0;
 const HEAD_W: f32 = 122.0;
 const HEAD_GAP: f32 = 0.0;
-const TITLE_TOOLS_W: f32 = 290.0;
-const TOOL_ICONS: [Icon; 9] = [
-    Icon::Pencil,
-    Icon::Brush,
-    Icon::Delete,
-    Icon::Mute,
-    Icon::Slip,
-    Icon::Slice,
-    Icon::Select,
-    Icon::Zoom,
-    Icon::Speaker,
-];
+const TITLE_TOOLS_W: f32 = 130.0;
 /// Picker item pitch (§1): the measured 30 px rows; taller items show a title strip of this height over their
 /// preview.
 const PICK_ROW: f32 = pl::PICK_ROW;

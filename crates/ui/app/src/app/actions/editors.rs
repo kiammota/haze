@@ -17,6 +17,9 @@ impl App {
     /// or its text box is open.
     pub fn pl_focus(&self) -> bool {
         let s = &self.state;
+        if s.playlist.popup.as_ref().is_some_and(crate::playlist::Popup::is_tool_menu) && s.overlay_on == s.surface {
+            return true;
+        }
         if self.pointer_keyboard_target().is_some() {
             return self.keyboard_window() == Some(Win::Playlist);
         }
@@ -65,9 +68,14 @@ impl App {
                 pl::toggle_collapse(&mut self.state.session, t);
                 self.invalidate();
             }
-            Action::PlTool(t) if !right => {
-                self.state.playlist.tool = t;
-                self.state.playlist.overlay = None;
+            Action::PlToolMenu if !right => {
+                let r = self.top_hit(self.mouse.0, self.mouse.1).map(|h| h.rect).unwrap_or(Rect::new(
+                    self.mouse.0,
+                    self.mouse.1,
+                    1.0,
+                    18.0,
+                ));
+                self.state.playlist.popup = Some(pl::tool_menu(&self.state, r.x, r.bottom() + 2.0));
             }
             Action::PlSnap => {
                 let (x, y) = self.mouse;

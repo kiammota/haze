@@ -15,6 +15,9 @@ mod global;
 pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let grid = app.pl_grid();
     let was = app.state.playlist.popup.take();
+    if matches!(cmd, Cmd::Tool(_)) && was.as_ref().is_some_and(Popup::is_tool_menu) {
+        app.set_pointer_focus(crate::focus::PointerFocus::Window(crate::app::Win::Playlist));
+    }
     if let Cmd::InlinePlugin(row, index) = cmd {
         app.inline_pick(row, index);
         return None;
@@ -89,6 +92,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::NotYet(name) => Some(format!("{name}: not available yet")),
         Cmd::Tool(t) => {
             s.playlist.tool = t;
+            s.playlist.overlay = None;
             None
         }
         Cmd::Snap(p) => {

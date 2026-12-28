@@ -7,6 +7,70 @@
 
 use super::*;
 
+#[test]
+fn playlist_tool_selector_uses_the_existing_tools_and_shortcuts() {
+    use crate::keys::{Key, NamedKey};
+    use crate::playlist::{Cmd, Mark, PlTool};
+
+    let mut canvas = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Playlist];
+    if app.typing_on() {
+        app.toggle_typing();
+    }
+    frame(&mut app, &mut canvas, None);
+    let trigger = hit_rect(&app, &Action::PlToolMenu);
+    let snap = hit_rect(&app, &Action::PlSnap);
+    click(&mut app, &mut canvas, trigger);
+    let popup = app.state.playlist.popup.as_ref().expect("tool menu opens");
+    assert!(popup.is_tool_menu());
+    assert_eq!(popup.items.len(), PlTool::ALL.len());
+    for (item, tool) in popup.items.iter().zip(PlTool::ALL) {
+        let (name, key, _, icon) = tool.presentation();
+        assert_eq!((&*item.label, item.key, item.icon, &item.cmd), (name, key, Some(icon), &Cmd::Tool(tool)));
+        assert_eq!(item.mark, Mark::Radio(app.state.playlist.tool == tool));
+    }
+    let paint = hit_rect(&app, &Action::PlPopup(1));
+    click(&mut app, &mut canvas, paint);
+    assert_eq!(app.state.playlist.tool, PlTool::Paint);
+    assert!(app.state.playlist.popup.is_none());
+    assert_eq!(hit_rect(&app, &Action::PlToolMenu), trigger);
+    assert_eq!(hit_rect(&app, &Action::PlSnap), snap);
+
+    app.key(&Key::Character("z".into()), false, false);
+    frame(&mut app, &mut canvas, None);
+    assert_eq!(app.state.playlist.tool, PlTool::Zoom);
+    click(&mut app, &mut canvas, trigger);
+    assert_eq!(app.state.playlist.popup.as_ref().unwrap().items[7].mark, Mark::Radio(true));
+    app.key(&Key::Named(NamedKey::Escape), false, false);
+    frame(&mut app, &mut canvas, None);
+    assert!(app.state.playlist.popup.is_none());
+
+    click(&mut app, &mut canvas, trigger);
+    click(&mut app, &mut canvas, trigger);
+    assert!(app.state.playlist.popup.is_none(), "the trigger closes its menu");
+    click(&mut app, &mut canvas, trigger);
+    click(&mut app, &mut canvas, snap);
+    assert!(app.state.playlist.popup.is_none(), "an outside click closes the tool menu");
+
+    click(&mut app, &mut canvas, trigger);
+    let row = hit_rect(&app, &Action::PlPopup(2));
+    app.mouse_move(row.cx(), row.cy());
+    app.key(&Key::Character("s".into()), false, false);
+    frame(&mut app, &mut canvas, None);
+    assert_eq!(app.state.playlist.tool, PlTool::Slip);
+    assert!(app.state.playlist.popup.is_none(), "a tool shortcut also closes the menu");
+
+    app.toggle_typing();
+    click(&mut app, &mut canvas, trigger);
+    let popup = app.state.playlist.popup.as_ref().unwrap();
+    assert_eq!(popup.items[4].key, "Alt+S");
+    assert_eq!(popup.items[4].mark, Mark::Radio(true));
+    app.key(&Key::Character("p".into()), false, true);
+    frame(&mut app, &mut canvas, None);
+    assert_eq!(app.state.playlist.tool, PlTool::Draw);
+}
+
 /// Playlist (spec: ui/playlist.md): Draw places / moves / resizes clips, undo, Mute tool, right-click delete,
 /// Ctrl+B, time selection + Ctrl+Insert, track LED, automation clip + point, save and reload.
 #[test]
@@ -66,10 +130,10 @@ fn playlist_editing() {
     frame(&mut app, &mut c, None);
 
     // Mute tool toggles; right-click deletes.
-    app.act(Action::PlTool(PlTool::Mute));
+    pl::run(&mut app, pl::Cmd::Tool(PlTool::Mute));
     tap(&mut app, &mut c, at(2 * bar, 2), false);
     assert!(on_track(&app, 2)[0].muted);
-    app.act(Action::PlTool(PlTool::Draw));
+    pl::run(&mut app, pl::Cmd::Tool(PlTool::Draw));
     tap(&mut app, &mut c, at(2 * bar, 2), true);
     assert!(on_track(&app, 2).is_empty());
 

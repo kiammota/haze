@@ -83,7 +83,7 @@ pub use self::menus::{
     add_audio_clip, add_audio_clip_as, add_audio_clips, add_audio_clip_in, value_y, value_at_y, auto_tempo, value_text,
     options_menu, jump_unit, key_items, snap_menu, reveal_source, icon_items, clip_at, with_edges, point_x, beat_at,
     point_near, handle_near, curve_dist, clip_menu, pick_menu, perf_items, marker_menu, is_audio_clip, ms_px, fade_xs,
-    crossfade,
+    crossfade, tool_menu,
 };
 pub use self::plugin_menus::{plugin_window_menu, flip_plugin_cpu, fill_plugin_window_menu, fill_cpu};
 

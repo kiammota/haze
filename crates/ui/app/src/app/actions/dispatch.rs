@@ -721,7 +721,7 @@ impl App {
                 }
             }
             Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::Swallow => {}
-            Action::PlTool(_)
+            Action::PlToolMenu
             | Action::PlSnap
             | Action::PlOptions
             | Action::PlRuler
