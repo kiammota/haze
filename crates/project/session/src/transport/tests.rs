@@ -9,6 +9,15 @@ use super::*;
 use super::feeder::margin;
 
 #[test]
+fn inline_feeding_is_limited_to_requested_simulation() {
+    assert!(Stream::inline_feeder(true, crate::device::sim::HOST));
+    assert!(!Stream::inline_feeder(false, crate::device::sim::HOST));
+    for host in ["CoreAudio", "WASAPI", "ALSA", "ASIO"] {
+        assert!(!Stream::inline_feeder(true, host), "{host} must use the audio feeder thread");
+    }
+}
+
+#[test]
 fn repeating_the_same_instrument_list_does_not_rebuild_the_graph() {
     struct Silent;
     impl engine::Instrument for Silent {

@@ -328,6 +328,10 @@ fn diagnose_project_inner(
     let factory = crate::factory_folder::dir(&settings);
     let mut ses =
         crate::session::Session::new(model::Project::default(), crate::transport::Transport::new(factory), settings);
+    // The simulated device pulls the same queue and mixer as live playback,
+    // but renders ahead inline so OS scheduling cannot insert silent gaps
+    // into a signal-parity measurement.
+    ses.transport.use_inline_simulation();
     ses.plugins = if hosted_scan {
         #[cfg(any(test, feature = "test-util"))]
         {

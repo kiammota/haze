@@ -119,6 +119,9 @@ pub struct Shared {
     silent_blocks: AtomicU64,
     /// Stops the audio command loop without processing stale queued edits on exit.
     shutdown: AtomicBool,
+    /// A simulated diagnostic device can pull the feeder synchronously to
+    /// measure signal parity without scheduler-induced gaps.
+    inline_simulation: AtomicBool,
     #[cfg(test)]
     prepared_ready: AtomicU64,
     #[cfg(test)]
@@ -836,6 +839,12 @@ pub struct Transport {
 }
 
 impl Transport {
+    /// Use the deterministic feeder when the simulated device next opens.
+    /// This is for signal diagnostics, which must measure a continuous stream.
+    pub(crate) fn use_inline_simulation(&self) {
+        self.shared.inline_simulation.store(true, Ordering::Release);
+    }
+
     /// Attaches or detaches a stage-by-stage live playback diagnostic probe.
     pub fn set_live_probe(&self, probe: Option<Arc<crate::parity_diag::SessionSignalProbe>>) {
         if let Ok(mut slot) = self.shared.live_probe.lock() {
@@ -2218,7 +2227,7 @@ impl Audio {
                 Some(std::mem::replace(old, e))
             });
             drop(old); // freed after the feeder has the new engine
-            s.feed.wake();
+            s.wake();
         }
         if let Some((old, p)) = parked.as_mut() {
             let mut e = engine(&p.project, library, s.rate, p.mode, inst, true);
@@ -3239,7 +3248,7 @@ struct Slot {
 struct Stream {
     _detach: Detach,
     /// Renders ahead of the stream; stopped after the stream leaves the device (fields drop in order).
-    feed: FeedThread,
+    feed: Option<FeedThread>,
     /// Reprepares hosted plugins outside the feeder and without holding its engine lock.
     preparation: preparation::Worker,
     slot: Arc<SlotLock<Slot>>,
@@ -3251,6 +3260,11 @@ struct Stream {
 }
 
 impl Stream {
+    /// Inline rendering is only safe for the simulated device.
+    fn inline_feeder(requested: bool, host: &str) -> bool {
+        requested && host == crate::device::sim::HOST
+    }
+
     /// Starts a stream on the output device (opened with the audio settings if it is closed), playing nothing yet.
     /// All streams converge into the unified Master Bus tap on `Mix::block`; `preview` omits main-transport stats.
     fn open(
@@ -3273,17 +3287,30 @@ impl Stream {
         let preparation = preparation::Worker::new()?;
         let mut feeder = Feeder::new(slot.clone(), queue.clone(), shared.clone(), ctl.clone(), rate, inst.clone());
         feeder.meters = !preview;
-        let feed = FeedThread::spawn(feeder);
         let mut r = Renderer::new(queue, ctl.clone(), shared.clone(), rate);
         r.stats = !preview;
         r.preview = preview;
         r.tap = false;
-        r.wake = feed.thread();
+        let feed = if Self::inline_feeder(shared.inline_simulation.load(Ordering::Acquire), info.host) {
+            r.inline = Some(feeder);
+            None
+        } else {
+            let feed = FeedThread::spawn(feeder);
+            r.wake = feed.thread();
+            Some(feed)
+        };
         r.gain = 0.0;
         let detach = Detach(r.detach.clone());
         device.add(Box::new(r))?;
         publish(shared, &info);
         Ok(Stream { _detach: detach, feed, preparation, slot, ctl, rate, pairs: info.pairs(), settings })
+    }
+
+    /// Wake the feeder, unless the simulated device pulls it inline.
+    fn wake(&self) {
+        if let Some(feed) = &self.feed {
+            feed.wake();
+        }
     }
 
     /// Hands the feeder `engine` (`None`: nothing, the stream goes silent) and returns the one it rendered. The callback
@@ -3301,7 +3328,7 @@ impl Stream {
         if old.is_some() {
             self.preparation.set(preparation);
         }
-        self.feed.wake();
+        self.wake();
         old.flatten()
     }
 
@@ -3322,7 +3349,7 @@ impl Stream {
         if old.is_some() {
             self.preparation.set(Some(preparation));
         }
-        self.feed.wake();
+        self.wake();
         old.flatten()
     }
 
@@ -3338,14 +3365,14 @@ impl Stream {
         if old.is_some() {
             self.preparation.set(None);
         }
-        self.feed.wake();
+        self.wake();
         old.flatten()
     }
 
     /// `f` on the engine the feeder renders (none: `None`); the feeder renders again at once.
     fn with<R>(&self, f: impl FnOnce(&mut Engine) -> R) -> Option<R> {
         let r = self.slot.lock().ok().and_then(|mut s| s.engine.as_mut().map(f));
-        self.feed.wake();
+        self.wake();
         r
     }
 
