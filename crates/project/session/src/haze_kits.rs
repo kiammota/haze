@@ -106,13 +106,15 @@ fn kit_path(path: &str) -> Option<&Path> {
 
 // Old projects may contain an absolute path to a previous installation.
 // Only recognize the exact kit directory structure, then require an indexed path.
-fn historical_kit_relative(path: &Path) -> Option<&Path> {
+fn historical_kit_relative(path: &Path) -> Option<PathBuf> {
     let kit_dir = path.parent()?.parent()?;
     let kits_dir = kit_dir.parent()?;
     if kit_dir.file_name()? != "essentials" || kits_dir.file_name()? != "haze-kits" {
         return None;
     }
-    kit_path(path.strip_prefix(kit_dir).ok()?.to_str()?)
+    // Manifest paths use forward slashes even when the project was saved on Windows.
+    let relative = format!("{}/{}", path.parent()?.file_name()?.to_str()?, path.file_name()?.to_str()?);
+    kit_path(&relative).map(Path::to_owned)
 }
 
 impl Kit {
@@ -182,16 +184,17 @@ impl Kit {
         let path = normalized.as_deref().map_or(native, Path::new);
         let canonical = path.canonicalize().ok();
         let relative = if let Some(path) = canonical.as_ref() {
-            path.strip_prefix(&self.root).ok()?
+            path.strip_prefix(&self.root).ok()?.to_owned()
         } else if path.is_absolute() {
             path.strip_prefix(&self.root)
                 .ok()
                 .filter(|relative| self.paths.contains_key(*relative))
+                .map(Path::to_owned)
                 .or_else(|| historical_kit_relative(path))?
         } else {
-            if self.paths.contains_key(path) { path } else { historical_kit_relative(path)? }
+            if self.paths.contains_key(path) { path.to_owned() } else { historical_kit_relative(path)? }
         };
-        let sample = &self.samples[*self.paths.get(relative)?];
+        let sample = &self.samples[*self.paths.get(&relative)?];
         Some(format!("{PREFIX}{}", sample.id))
     }
 
