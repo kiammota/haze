@@ -46,36 +46,37 @@ impl ChannelStrip<'_> {
         let top = self.ly.top;
         let cx = self.center();
         let enabled = self.track.is_none_or(|m| m.enabled);
-        let switch = Rect::new(cx - 21.0, top + 48.0, 42.0, 26.0);
+        let switch = Rect::new(cx - 12.0, top + 50.0, 24.0, 20.0);
         ui.live(Live::Meter, switch);
         let action = Action::Mix(MHit::Led(self.n));
         let hov = ui.hit(switch, action.clone(), "Enable track (right-click to solo)");
-        let state = ui::kit::State::new(hov, ui.down(switch, &action), mx::solo_active(self.s, self.n));
-        ui::kit::button(ui.c, ui.t, switch, state);
-        if enabled {
+        let color = if !enabled {
+            ui.t.text_faint
+        } else if mx::solo_active(self.s, self.n) {
+            ui.t.pill
+        } else {
             let level = self.s.mixer.meters.get(usize::from(self.n)).map_or(0.0, |m| {
                 let db = m.db[0].max(m.db[1]);
                 if db <= meters::SILENT { 0.0 } else { 10.0_f32.powf(db / 20.0).clamp(0.0, 1.0) }
             });
-            ui::kit::led_level(ui.c, ui.t, cx, switch.cy(), 9.0, level);
-        } else {
-            ui::kit::led_switch(
-                ui.c,
-                ui.t,
-                cx,
-                switch.cy(),
-                9.0,
-                theme::design::LedPalette::SWITCH,
-                ui::kit::State::NORMAL,
-            );
-        }
+            ui.t.accent.mix(ui.t.button_hi, 0.45 * (1.0 - level))
+        };
+        let color = if hov { color.mix(ui.t.text, 0.12) } else { color };
+        ui.c.fill_circle(cx, switch.cy(), 5.0, color);
 
         let pan = KnobId::MixPan(self.n);
-        let y = top + 91.0;
-        ui.hit(Rect::new(cx - 14.0, y - 14.0, 28.0, 28.0), Action::Knob(pan), self.s.knob_text(pan));
-        crate::views::knob(ui, cx, y, 11.0, self.s.knob_at(pan, cx, y, 14.0), true);
+        let y = top + 88.0;
+        ui.hit(Rect::new(cx - 11.0, y - 11.0, 22.0, 22.0), Action::Knob(pan), self.s.knob_text(pan));
+        crate::views::knob(ui, cx, y, 11.0, self.s.knob_at(pan, cx, y, 11.0), true);
+        let bipolar = (self.s.knob(pan) - 0.5) * 2.0;
+        let percent = (bipolar.abs() * 100.0).round() as u32;
+        if percent > 0 {
+            let side = if bipolar < 0.0 { "L" } else { "R" };
+            let label = format!("{percent}% {side}");
+            ui.c.text_center(Font::new(11), Rect::new(self.left, top + 100.0, self.width, 16.0), ui.t.text_dim, &label);
+        }
 
-        let db = Rect::new(self.left + 3.0, top + 106.0, self.width - 6.0, 18.0);
+        let db = Rect::new(self.left + 3.0, top + 118.0, self.width - 6.0, 18.0);
         let value = self.track.and_then(|m| m.volume).unwrap_or(0.8);
         if let Some(label) = fader_readout(value, ui.held(&Action::Fader(self.n))) {
             ui.c.text_center(Font::new(12), db, ui.t.text, &label);
@@ -113,8 +114,9 @@ impl ChannelStrip<'_> {
             ui.c.fill_rect(Rect::new(fader_x - 9.0, y, 3.0, 1.0), ui.t.text_faint);
         }
         let value = self.track.and_then(|m| m.volume).unwrap_or(0.8) as f32;
-        let hit = Rect::new(fader_x - 12.0, area.y, 24.0, area.h);
-        let drawn = self.s.motion.borrow_mut().value(crate::motion::key(("fader", self.n)), value, hit);
+        let hit = Rect::new(fader_x - 10.0, area.y, 20.0, area.h);
+        // The cap's outline extends beyond the interactive track, including at its endpoints.
+        let drawn = self.s.motion.borrow_mut().value(crate::motion::key(("fader", self.n)), value, hit.outset(5.0));
         let y = self.ly.fader_y(drawn);
         ui.hit(hit, Action::Fader(self.n), mx::level_text("Volume", f64::from(value)));
         let cap = Rect::new(fader_x - 10.0, y - 14.0, 20.0, 28.0);

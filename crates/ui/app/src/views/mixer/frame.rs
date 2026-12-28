@@ -27,27 +27,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         slot_panel(ui, s, Rect::new(r.right() - panel_w, r.y, panel_w, r.h));
         return;
     }
-    let ly = Ly::for_state(r, s);
+    let ly = Ly::new(r);
 
     let strips = Rect::new(r.x, client.y, r.w - panel_w - 7.0, client.h);
     ui.c.fill_rect(Rect::new(r.x, client.y, r.w - panel_w, client.h), ui.t.s(0x232527));
     ui.hit(strips, Action::MixerArea, "Mixer");
-    if s.mixer.finding {
-        let search = Rect::new(r.x + 8.0, r.y + 25.0, (strips.w - 16.0).clamp(0.0, 320.0), 28.0);
-        crate::line_edit::SearchInput {
-            rect: search,
-            text: &s.mixer.find,
-            cursor: s.mixer.find_cursor,
-            anchor: s.mixer.find_anchor,
-            focused: true,
-            placeholder: "Search tracks...",
-            action: Action::MixerSearch,
-            clear_action: Action::MixerSearchClear,
-            hint: "Search mixer tracks (Enter or Esc to close)",
-            view: &s.mixer.find_view,
-        }
-        .paint(ui);
-    }
     let bottom = r.bottom();
 
     let header = ly.header(r.x, MASTER_X);
@@ -283,4 +267,23 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let hov = ui.hit(lb, Action::Mix(MHit::Layout), "Mixer layout");
     let ink = ui.hover_ink(hov, lb, ui.t.tx(0xb8c4cb), ui.t.tx(0xffffff));
     ui.c.text(Font::new(17), r.x + 134.0 + px, r.y + 2.0, ink, label);
+
+    // The search stays in the title bar; focusing it never changes strip geometry.
+    let x = lb.right() + 8.0;
+    let width = (r.right() - PANEL_W - 8.0 - x).clamp(0.0, 220.0);
+    if width >= 60.0 {
+        crate::line_edit::SearchInput {
+            rect: Rect::new(x, r.y + 2.0, width, 20.0),
+            text: &s.mixer.find,
+            cursor: s.mixer.find_cursor,
+            anchor: s.mixer.find_anchor,
+            focused: s.mixer.finding,
+            placeholder: "Search tracks...",
+            action: Action::MixerSearch,
+            clear_action: Action::MixerSearchClear,
+            hint: "Search mixer tracks (Ctrl+F)",
+            view: &s.mixer.find_view,
+        }
+        .paint(ui);
+    }
 }

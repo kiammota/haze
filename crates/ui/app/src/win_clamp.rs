@@ -385,10 +385,9 @@ mod tests {
         // Without the browser the workspace starts at the screen's left edge: only the strip is visible there.
         app.state.show_browser = false;
         let all = Rect::new(0.0, 0.0, 1920.0, 1080.0);
-        // What may take a press on a title bar instead of the move: its controls (buttons, menus, tools, knobs, boxes:
-        // all small) and the frame's resize edges.
+        // Title controls and resize edges may take a press instead of the move.
         let control = |a: &Action, r: Rect| {
-            matches!(a, Action::WinResize(..) | Action::RackResize(_))
+            matches!(a, Action::WinResize(..) | Action::RackResize(_) | Action::MixerSearch)
                 || (*a != Action::Swallow && r.w <= 100.0 && r.h <= 32.0)
         };
         for w in WINDOWS {

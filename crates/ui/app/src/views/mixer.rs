@@ -90,7 +90,7 @@ pub fn add_button_rect(s: &State, docks: &Docks) -> (Rect, f32) {
     let (r, _) = super::frame_rects(s, Win::Mixer, s.win_rect(Win::Mixer));
     let strips = strips_rect(r);
     let area = docks.area(strips);
-    let ly = Ly::for_state(r, s);
+    let ly = Ly::new(r);
     let px = area.x + docks.widths[1] - s.mixer_scroll + 14.0;
     let pb = Rect::new(px - 9.0, ly.fader_y(FADER_DETENT_POS as f32) - 9.0, 18.0, 18.0);
     (pb, area.right())
@@ -184,7 +184,8 @@ pub fn fader_detent(raw: f64, latched: &mut bool) -> f64 {
 // Fixed rows surround the shared fader and meter area.
 const HEADER_TOP: f32 = 24.0;
 const HEADER_H: f32 = 22.0;
-const LEVEL_TOP: f32 = 130.0;
+// Leave a neutral band below the readouts before the fader and meter begin.
+const LEVEL_TOP: f32 = 156.0;
 const FOOTER_H: f32 = 80.0;
 const HANDLE_MARGIN: f32 = 11.0;
 
@@ -196,14 +197,6 @@ struct Ly {
 impl Ly {
     fn new(r: Rect) -> Self {
         Self { top: r.y, bottom: r.bottom() }
-    }
-
-    fn for_state(r: Rect, s: &State) -> Self {
-        let mut ly = Self::new(r);
-        if s.mixer.finding {
-            ly.top += 34.0;
-        }
-        ly
     }
 
     fn header(&self, left: f32, width: f32) -> Rect {
@@ -228,7 +221,7 @@ impl Ly {
 /// The fader's handle-center travel in logical pixels, shared with drag interaction.
 pub fn fader_travel(s: &State) -> f32 {
     let (r, _) = super::frame_rects(s, Win::Mixer, s.win_rect(Win::Mixer));
-    Ly::for_state(r, s).travel()
+    Ly::new(r).travel()
 }
 
 pub fn fader_db_text(v: f64) -> String {
