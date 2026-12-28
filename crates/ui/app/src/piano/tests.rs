@@ -1,3 +1,9 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 /// What the grid shades from each tick on (spec: ui/piano-scale-highlighting.md §2, §6), and what it looks like:
 /// a scale's rows, a key marker's from its tick, every row light with Note grid highlights off.
 #[test]
