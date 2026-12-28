@@ -1,3 +1,9 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 /// Layout combo (spec: ui/mixer.md §6.4): Wide, Wide 2 and Wide 3 are selectable and give 44, 52 and 60 px strips
 /// (Haze's widths), the strip's controls centred; the other five stay greyed and cannot be taken.
 #[test]

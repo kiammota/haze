@@ -1,3 +1,9 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 /// Gradient color...: greyed with one track selected; with several, their colours run from the first one's to the
 /// last one's in track order (a hue sweep when either has none), one undo step.
 #[test]
