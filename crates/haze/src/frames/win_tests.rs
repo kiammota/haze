@@ -1487,6 +1487,9 @@ fn haze_sampler_state_without_a_sample_plays_nothing() {
     let tone: Vec<f32> = (0..9600).flat_map(|i| [((i as f32) * 0.0576).sin() * 0.5; 2]).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &tone).unwrap();
     pl.create_with(0, index, None).unwrap();
+    // Sample changes restart the sampler. Offline initialization waits for its
+    // processed sample, so the assertions do not race the live build thread.
+    pl.set_offline(true);
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
     let peak = |pl: &Plugins| {
         let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
