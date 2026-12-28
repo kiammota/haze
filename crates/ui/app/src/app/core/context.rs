@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 use crate::app::*;
 
 /// A detached window's part of the app's input and paint state (`App::on_surface`): swapped in while that window paints
