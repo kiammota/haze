@@ -1,5 +1,6 @@
-// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
 
 //! The app library is compiled as a dependency here, without its own cfg(test).
 
