@@ -137,13 +137,15 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
         let hint: std::borrow::Cow<'static, str> =
             if action == Action::PianoSnapMenu { crate::piano_snap::hint(s).into() } else { hint.into() };
         let menu = action == Action::PianoOptionsMenu;
-        let hov = ui.hit(b, action, hint);
+        let hov = ui.hit(b, action.clone(), hint);
+        let down = ui.down(b, &action);
+        let glow = super::super::button_glow(ui, b, hov && !on && !down);
         let c = if on {
             t.pill
-        } else if hov {
-            ui.t.tx(0xffffff)
+        } else if down {
+            t.on_glyph
         } else {
-            t.glyph
+            t.glyph.mix(t.tx(0xffffff), glow)
         };
         if menu {
             icons::draw_menu(ui.c, b, c);

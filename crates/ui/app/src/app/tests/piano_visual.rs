@@ -7,6 +7,49 @@
 
 //! Visual fixture for the piano keyboard at different scales, row heights and theme palettes.
 
+#[test]
+fn piano_toolbar_undo_fades_after_mouse_release() {
+    crate::anim::set_clock(true);
+    let mut app = App::new(None);
+    app.state.z = vec![Win::PianoRoll];
+    let slot = Win::PianoRoll.slot().unwrap();
+    app.state.wins[slot].maxed = false;
+    app.state.wins[slot].rect = Rect::new(230.0, 100.0, 1400.0, 700.0);
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    frame(&mut app, &mut canvas, None);
+    let button = hit_rect(&app, &Action::PianoUndo);
+    let brightness = |c: &Canvas| {
+        let mut sum = 0u32;
+        for y in button.y as u32..button.bottom() as u32 {
+            for x in button.x as u32..button.right() as u32 {
+                let p = c.pixmap.pixel(x, y).unwrap();
+                sum += u32::from(p.red()) + u32::from(p.green()) + u32::from(p.blue());
+            }
+        }
+        sum
+    };
+    let idle = brightness(&canvas);
+    app.mouse_move(button.cx(), button.cy());
+    frame(&mut app, &mut canvas, None);
+    crate::anim::advance(160);
+    frame(&mut app, &mut canvas, None);
+    let hovered = brightness(&canvas);
+    assert!(hovered > idle);
+    app.mouse_down();
+    frame(&mut app, &mut canvas, None);
+    app.mouse_up();
+    app.mouse_move(10.0, 10.0);
+    frame(&mut app, &mut canvas, None);
+    crate::anim::advance(100);
+    frame(&mut app, &mut canvas, None);
+    let fading = brightness(&canvas);
+    assert!(fading > idle && fading < hovered, "{idle} < {fading} < {hovered}");
+    crate::anim::advance(300);
+    frame(&mut app, &mut canvas, None);
+    assert_eq!(brightness(&canvas), idle);
+    crate::anim::set_clock(false);
+}
+
 use super::*;
 
 #[test]
