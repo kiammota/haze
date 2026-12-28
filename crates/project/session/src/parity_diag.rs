@@ -17,8 +17,10 @@ use engine::{PlayMode, SignalProbe, SignalStats, StageSnapshot};
 #[derive(Default)]
 pub struct SessionSignalProbe {
     pub engine: Arc<SignalProbe>,
-    pub device_pre_clamp: Mutex<SignalStats>,
-    pub device_post_clamp: Mutex<SignalStats>,
+    // Keep the device output for analysis off the audio callback. True-peak
+    // filtering both the original and clamped samples on that thread can
+    // itself cause a dropout while measuring playback.
+    device_samples: Mutex<Vec<f32>>,
     pub encoder_input: Mutex<SignalStats>,
     pub decoded_export: Mutex<BTreeMap<String, SignalStats>>,
     max_frames: AtomicU64,
@@ -32,15 +34,18 @@ impl SessionSignalProbe {
     pub fn set_max_frames(&self, limit: Option<u64>) {
         self.max_frames.store(limit.unwrap_or(0), Ordering::Relaxed);
         self.engine.set_max_frames(limit);
+        if let Some(frames) = limit.and_then(|n| usize::try_from(n).ok()).and_then(|n| n.checked_mul(2))
+            && let Ok(mut samples) = self.device_samples.lock()
+        {
+            let additional = frames.saturating_sub(samples.len());
+            let _ = samples.try_reserve(additional);
+        }
     }
 
     pub fn clear(&self) {
         self.engine.clear();
-        if let Ok(mut g) = self.device_pre_clamp.lock() {
-            *g = SignalStats::default();
-        }
-        if let Ok(mut g) = self.device_post_clamp.lock() {
-            *g = SignalStats::default();
+        if let Ok(mut samples) = self.device_samples.lock() {
+            samples.clear();
         }
         if let Ok(mut g) = self.encoder_input.lock() {
             *g = SignalStats::default();
@@ -54,19 +59,21 @@ impl SessionSignalProbe {
         if width == 0 || !self.engine.has_delivered() {
             return;
         }
+        let Ok(mut samples) = self.device_samples.lock() else { return };
+        let available = interleaved.len() / width;
         let limit = self.max_frames.load(Ordering::Relaxed);
-        if let Ok(mut g) = self.device_pre_clamp.lock() {
-            g.push_wide_limited(interleaved, width, limit);
-        }
-        if let Ok(mut g) = self.device_post_clamp.lock() {
-            let mut clamped = Vec::with_capacity(interleaved.len() / width * 2);
-            for f in interleaved.chunks_exact(width) {
-                let l = f[0].clamp(-1.0, 1.0);
-                let r = if width > 1 { f[1].clamp(-1.0, 1.0) } else { l };
-                clamped.push(l);
-                clamped.push(r);
+        let frames = if limit == 0 {
+            available
+        } else {
+            available.min(limit.saturating_sub((samples.len() / 2) as u64) as usize)
+        };
+        if width == 2 {
+            samples.extend_from_slice(&interleaved[..frames * 2]);
+        } else {
+            for frame in interleaved.chunks_exact(width).take(frames) {
+                samples.push(frame[0]);
+                samples.push(if width > 1 { frame[1] } else { frame[0] });
             }
-            g.push_interleaved_limited(&clamped, limit);
         }
     }
 
@@ -83,13 +90,52 @@ impl SessionSignalProbe {
     }
 
     pub fn snapshot(&self) -> ParitySnapshot {
+        let mut device_pre_clamp = SignalStats::default();
+        let mut device_post_clamp = SignalStats::default();
+        let samples = self.device_samples.lock().map_or_else(|_| Vec::new(), |samples| samples.clone());
+        device_pre_clamp.push_interleaved(&samples);
+        for block in samples.chunks(1024) {
+            let mut clamped = [0.0; 1024];
+            for (out, &sample) in clamped.iter_mut().zip(block) {
+                *out = sample.clamp(-1.0, 1.0);
+            }
+            device_post_clamp.push_interleaved(&clamped[..block.len()]);
+        }
         ParitySnapshot {
             stages: self.engine.snapshot(),
-            device_pre_clamp: self.device_pre_clamp.lock().map_or_else(|_| SignalStats::default(), |g| g.clone()),
-            device_post_clamp: self.device_post_clamp.lock().map_or_else(|_| SignalStats::default(), |g| g.clone()),
+            device_pre_clamp,
+            device_post_clamp,
             encoder_input: self.encoder_input.lock().map_or_else(|_| SignalStats::default(), |g| g.clone()),
             decoded_export: self.decoded_export.lock().map_or_else(|_| BTreeMap::new(), |g| g.clone()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn device_capture_preserves_frames_and_measures_clipping_afterward() {
+        let probe = SessionSignalProbe::new();
+        probe.set_max_frames(Some(3));
+        probe.engine.record_engine_delivered(&[0.0, 0.0], 2);
+        probe.record_device_block(&[2.0, -2.0, 9.0, 0.25, -0.5, 9.0], 3);
+        probe.record_device_block(&[0.75, 1.5], 1);
+
+        let snapshot = probe.snapshot();
+        let mut expected = SignalStats::default();
+        expected.push_interleaved(&[2.0, -2.0, 0.25, -0.5, 0.75, 0.75]);
+        let mut clamped = SignalStats::default();
+        clamped.push_interleaved(&[1.0, -1.0, 0.25, -0.5, 0.75, 0.75]);
+        assert_eq!(snapshot.device_pre_clamp.frames, 3);
+        assert_eq!(snapshot.device_pre_clamp.clipped, 2);
+        assert_eq!(snapshot.device_pre_clamp.delta_db(&expected), (0.0, 0.0, 0.0));
+        assert_eq!(snapshot.device_post_clamp.clipped, 0);
+        assert_eq!(snapshot.device_post_clamp.delta_db(&clamped), (0.0, 0.0, 0.0));
+
+        probe.clear();
+        assert_eq!(probe.snapshot().device_pre_clamp.frames, 0);
     }
 }
 
