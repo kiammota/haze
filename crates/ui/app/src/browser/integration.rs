@@ -26,6 +26,16 @@ impl App {
             }
             _ => {}
         }
+        if *a == Action::BrowserSearch {
+            self.search_press(crate::line_edit::SearchField::Browser, false);
+            return true;
+        }
+        if *a == Action::BrowserConfigure {
+            if let Some(message) = self.browser_cmd(BCmd::Configure) {
+                self.state.message = Some(message);
+            }
+            return true;
+        }
         let s = &mut self.state;
         match *a {
             Action::BrowserTab(i) => {
@@ -44,37 +54,6 @@ impl App {
                 let open = s.playlist.popup.as_ref().is_some_and(|p| p.x == x && p.y == y);
                 s.playlist.popup =
                     if open { None } else { Some(Popup { x, y, items: options_menu(s), sub: None, scroll: [0; 2] }) };
-            }
-            Action::BrowserSearch => {
-                let x = self.mouse.0;
-                let shift = self.shift;
-                let s = &mut self.state;
-                let now = crate::anim::now();
-                let ch = search_hit_char(s, x);
-                let double = s.browser_search_focus
-                    && s.browser_search_click
-                        .is_some_and(|(t, prev)| prev == ch && now.duration_since(t).as_millis() < 400);
-                s.browser_search_click = if double { None } else { Some((now, ch)) };
-                s.browser_search_focus = true;
-                if double && !s.browser_search.is_empty() {
-                    let (lo, hi) = word_bounds(&s.browser_search, ch);
-                    s.browser_search_anchor = (lo != hi).then_some(lo);
-                    s.browser_search_cursor = hi;
-                    self.drag = None;
-                } else {
-                    let anchor = if shift {
-                        s.browser_search_anchor
-                            .unwrap_or(s.browser_search_cursor.min(search_char_len(&s.browser_search)))
-                    } else {
-                        ch
-                    };
-                    s.browser_search_cursor = ch;
-                    s.browser_search_anchor = (ch != anchor).then_some(anchor);
-                    self.drag = Some(Drag::BrowserSearchSelect { anchor });
-                }
-                self.invalidate();
-                crate::focus::sync_focus_midi_guard(self);
-                return true;
             }
             // The cross that stands in for the magnifier while there is text (spec §5).
             Action::BrowserClear => {
@@ -299,9 +278,11 @@ impl App {
                 self.state.keyboard_follows_pointer = false;
                 let s = &mut self.state;
                 s.browser_search_focus = true;
-                let len = search_char_len(&s.browser_search);
-                s.browser_search_cursor = len;
-                s.browser_search_anchor = (len > 0).then_some(0);
+                crate::line_edit::select_all(
+                    &s.browser_search,
+                    &mut s.browser_search_cursor,
+                    &mut s.browser_search_anchor,
+                );
             }
             // ADD ▸ Browse all installed plugins, the mixer's Plugin database entry, ADD ▸ Browse presets (§2, §5): that
             // node of its tab opened and selected.

@@ -40,7 +40,6 @@ pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
         t("Show parent folders in search results", view::OPT_PARENTS),
         t("Expand folders", view::OPT_EXPAND),
         t("Search for folders", view::OPT_FOLDERS),
-        t("Search box on top", view::OPT_TOP),
         t("Type to filter", view::OPT_TYPE),
         dead("Load plugin tags", view::OPT_TAGS),
         t("Enable indexing", view::OPT_INDEX),
@@ -239,15 +238,10 @@ pub fn clear_search(s: &mut crate::app::State) {
     s.browser_search.clear();
     s.browser_search_cursor = 0;
     s.browser_search_anchor = None;
-    s.browser_search_scroll.set(0.0);
+    s.browser_search_view.reset_scroll();
 }
 
 /// Closest character boundary inside the painted search box for screen coordinate `x`.
 pub fn search_hit_char(s: &crate::app::State, x: f32) -> usize {
-    let len = search_char_len(&s.browser_search);
-    let Some(r) = s.browser_search_rect.get() else {
-        return len;
-    };
-    let xs = s.browser_search_xs.borrow();
-    crate::line_edit::hit_char(len, r.x + 5.0, s.browser_search_scroll.get(), &xs, x)
+    s.browser_search_view.hit_char(&s.browser_search, x)
 }

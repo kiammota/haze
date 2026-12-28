@@ -423,7 +423,7 @@ fn kept_width() {
 #[test]
 fn kept_options() {
     assert_eq!(parse_opts("width=300\n"), view::DEFAULT_OPTS.iter().copied().collect());
-    assert_eq!(parse_opts("options=top, expand,nonsense\n"), [view::OPT_TOP, view::OPT_EXPAND].into_iter().collect());
+    assert_eq!(parse_opts("options=top, expand,nonsense\n"), [view::OPT_EXPAND].into_iter().collect());
     assert!(parse_opts("options=\n").is_empty());
     let text = with_value("width=300\noptions=top\n", "options", "expand");
     assert_eq!(text, "width=300\noptions=expand\n");
@@ -534,10 +534,10 @@ fn search_editing_selection_clipboard_and_focus_priority() {
 fn search_hit_testing_and_word_bounds() {
     let mut app = App::new(None);
     app.state.browser_search = "kick_01 snare".into();
-    app.state.browser_search_rect.set(Some(Rect::new(10.0, 20.0, 120.0, 20.0)));
-    app.state.browser_search_scroll.set(0.0);
+    app.state.browser_search_view.rect.set(Some(Rect::new(15.0, 20.0, 120.0, 20.0)));
+    app.state.browser_search_view.scroll.set(0.0);
     // 13 chars -> 14 offsets, 10px each.
-    *app.state.browser_search_xs.borrow_mut() = (0..=13).map(|i| i as f32 * 10.0).collect();
+    *app.state.browser_search_view.xs.borrow_mut() = (0..=13).map(|i| i as f32 * 10.0).collect();
     assert_eq!(search_hit_char(&app.state, 15.0), 0);
     assert_eq!(search_hit_char(&app.state, 36.0), 2);
     assert_eq!(search_hit_char(&app.state, 200.0), 13);

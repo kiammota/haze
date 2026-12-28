@@ -16,6 +16,9 @@ use ui::{Color, Font, Rect};
 use crate::keys::{Key, NamedKey};
 use crate::app::Ui;
 
+mod search;
+pub use search::{select_all, SearchField, SearchView, SearchInput};
+
 /// Outcome of handling a key event inside a single-line text buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyOutcome {

@@ -92,7 +92,7 @@ fn drag_cursor(drag: &Drag) -> Option<Cursor> {
         Drag::ZoomBox { .. } | Drag::Pl(PlDrag::ZoomBox { .. }) => Cursor::Tool(EditCursor::Zoom),
         Drag::Scrub { .. } | Drag::Pl(PlDrag::Playback) => Cursor::Tool(EditCursor::Playback),
         Drag::PickSv(_) | Drag::ColorSv(_) | Drag::RackGraph => Cursor::Crosshair,
-        Drag::BrowserSearchSelect { .. } => Cursor::Text,
+        Drag::SearchSelect { .. } => Cursor::Text,
         _ => return None,
     })
 }
@@ -157,6 +157,7 @@ impl App {
         match &self.hover {
             Some(
                 Action::BrowserSearch
+                | Action::Settings(views::settings::SAct::Find)
                 | Action::TypeIn(crate::typein::TiAct::Field)
                 | Action::Dlg(crate::dialog::DHit::PathField | crate::dialog::DHit::NameField)
                 | Action::Dlg(crate::dialog::DHit::Form(crate::project_forms::FHit::Field(_))),
@@ -235,7 +236,7 @@ mod tests {
         }
         app.mouse_move(200.0, 20.0);
         assert_eq!(app.cursor(), Cursor::Text);
-        app.drag = Some(Drag::BrowserSearchSelect { anchor: 0 });
+        app.drag = Some(Drag::SearchSelect { field: crate::line_edit::SearchField::Browser, anchor: 0 });
         app.hover = None;
         assert_eq!(app.cursor(), Cursor::Text, "selection keeps its cursor outside the field");
         app.drag = None;

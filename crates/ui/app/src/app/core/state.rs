@@ -166,12 +166,8 @@ pub struct State {
     pub perf_find_anchor: Option<usize>,
     pub plugdb_find_cursor: usize,
     pub plugdb_find_anchor: Option<usize>,
-    /// Last painted search box geometry, horizontal scroll, and per-character x-offsets for hit-testing.
-    pub browser_search_rect: std::cell::Cell<Option<ui::Rect>>,
-    pub browser_search_scroll: std::cell::Cell<f32>,
-    pub browser_search_xs: std::cell::RefCell<Vec<f32>>,
-    /// Last click time and char offset in the search box for double-click word selection.
-    pub browser_search_click: Option<(std::time::Instant, usize)>,
+    /// Layout and pointer selection state for the shared search field.
+    pub browser_search_view: crate::line_edit::SearchView,
     /// Options-menu toggles that are on (`views::browser::OPT_*`).
     pub browser_opts: std::collections::HashSet<&'static str>,
     /// Navigation history of selected row keys and the position in it.

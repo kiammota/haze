@@ -141,7 +141,6 @@ pub struct Row {
 pub const OPT_PARENTS: &str = "parents";
 pub const OPT_EXPAND: &str = "expand";
 pub const OPT_FOLDERS: &str = "folders";
-pub const OPT_TOP: &str = "top";
 pub const OPT_TYPE: &str = "type";
 pub const OPT_TAGS: &str = "tags";
 pub const OPT_INDEX: &str = "index";
@@ -177,7 +176,6 @@ pub const ALL_OPTS: &[&str] = &[
     OPT_PARENTS,
     OPT_EXPAND,
     OPT_FOLDERS,
-    OPT_TOP,
     OPT_TYPE,
     OPT_TAGS,
     OPT_INDEX,

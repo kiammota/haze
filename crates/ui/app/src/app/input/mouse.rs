@@ -632,7 +632,7 @@ impl App {
                     }
                 }
                 Drag::BrowserSplit { dx } => self.browser_split_drag(x - dx),
-                Drag::BrowserSearchSelect { anchor } => self.browser_search_drag(anchor, x),
+                Drag::SearchSelect { field, anchor } => self.search_drag(field, anchor, x),
                 Drag::SongPosHold { .. } => {}
                 Drag::PrefSlider { label, x: x0, w } => self.pref_slider_drag(label, x0, w),
                 Drag::MotionSlider { idx, x: x0, w } => self.motion_slider_drag(idx, x0, w),

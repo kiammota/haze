@@ -130,6 +130,7 @@ pub struct SettingsUi {
     pub find_cursor: usize,
     pub find_anchor: Option<usize>,
     pub finding: bool,
+    pub find_view: crate::line_edit::SearchView,
     /// Active controlled inline input for a live smooth-tuning parameter:
     /// `(param_index, text_buffer, cursor_char_pos, selection_anchor)`.
     pub motion_edit: Option<(usize, String, usize, Option<usize>)>,

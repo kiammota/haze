@@ -65,56 +65,21 @@ pub fn paint(ui: &mut Ui, s: &State) {
 
     // Unified Settings search bar (Ctrl+F / click to filter across all categories), responsive to `r.w`.
     let search_h = 28.0;
-    let search_x = gx;
-    let search_w = (reset_left - search_x).clamp(110.0, 340.0);
-    let search = Rect::new(search_x, (hdr_cy - search_h * 0.5).round(), search_w, search_h);
-    let search_hov = ui.hit(search, Action::Settings(SAct::Find), "Search settings across all categories (Ctrl+F)");
-    ui.c.fill_rrect(search, 4.0, t.sunken_dark);
-    let search_edge = if st.finding {
-        t.accent
-    } else if search_hov {
-        t.window_border
-    } else {
-        divider
-    };
-    ui.c.stroke_rrect(search, 4.0, 1.0, search_edge);
-    crate::icons::draw(
-        ui.c,
-        crate::icons::Icon::Search,
-        Rect::new(search.x + 8.0, search.y + 7.0, 14.0, 14.0),
-        t.text_dim,
-    );
-    let sf = Font::new(13);
-    let slh = ui.c.line_height(sf);
-    let sy = (search.cy() - slh / 2.0).round();
-    let clear_w = if st.find.is_empty() { 0.0 } else { 24.0 };
-    let text_inner = Rect::new(search.x + 26.0, search.y + 3.0, (search.w - 30.0 - clear_w).max(0.0), search.h - 6.0);
-    if st.find.is_empty() && !st.finding {
-        let placeholder = if search.w >= 210.0 { "Search settings... (Ctrl+F)" } else { "Search..." };
-        ui.c.text_clip(sf, text_inner.x, sy, text_inner.w, t.text_dim, placeholder);
-    } else {
-        let style = crate::line_edit::Style {
-            font: sf,
-            text: t.text,
-            sel_bg: t.accent.with_alpha(90),
-            sel_text: Some(t.text),
-            caret: t.accent,
-            caret_w: 1.5,
-            sel_pad_x: 1.0,
-            sel_inset_y: 1.0,
-            caret_inset_y: 1.0,
-        };
-        let anchor = st.find_anchor.filter(|&a| a != st.find_cursor);
-        crate::line_edit::draw(ui, style, text_inner, sy, &st.find, st.find_cursor, anchor, st.finding, None);
+    let search_w = (reset_left - gx).clamp(110.0, 340.0);
+    let search = Rect::new(gx, (hdr_cy - search_h * 0.5).round(), search_w, search_h);
+    crate::line_edit::SearchInput {
+        rect: search,
+        text: &st.find,
+        cursor: st.find_cursor,
+        anchor: st.find_anchor,
+        focused: st.finding,
+        placeholder: if search.w >= 210.0 { "Search settings... (Ctrl+F)" } else { "Search..." },
+        action: Action::Settings(SAct::Find),
+        clear_action: Action::Settings(SAct::ClearFind),
+        hint: "Search settings across all categories (Ctrl+F)",
+        view: &st.find_view,
     }
-    if !st.find.is_empty() {
-        let clear = Rect::new(search.right() - 22.0, search.y + 5.0, 18.0, 18.0);
-        let chov = ui.hit(clear, Action::Settings(SAct::ClearFind), "Clear search (Esc)");
-        if chov {
-            ui.c.fill_rrect(clear, 3.0, t.window_border.with_alpha(70));
-        }
-        ui.c.icon(&ui::tabler::X, clear.inset(3.0), if chov { t.glyph } else { t.text_dim });
-    }
+    .paint(ui);
 
     // Left category sidebar (8 main categories + bottom About Haze).
     let side = Rect::new(r.x + 1.0, r.y + HEADER_H + 1.0, sw - 1.0, r.h - HEADER_H - 2.0);

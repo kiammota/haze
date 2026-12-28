@@ -690,6 +690,7 @@ impl App {
             | Action::BrowserReread
             | Action::BrowserMenu
             | Action::BrowserSearch
+            | Action::BrowserConfigure
             | Action::BrowserClear
             | Action::BrowserSplitter
             | Action::BrowserWave

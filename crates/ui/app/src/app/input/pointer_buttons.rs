@@ -19,6 +19,7 @@ impl App {
         use crate::project_forms::FHit;
         use crate::views::settings::{Plug, SAct};
         match a {
+            Action::BrowserConfigure => true,
             Action::Settings(sa) => matches!(
                 sa,
                 SAct::Close

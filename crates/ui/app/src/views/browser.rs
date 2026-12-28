@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ui::{Color, Rect};
+use ui::Rect;
 
 use crate::app::{Action, State, Ui};
 pub use crate::browser::{default_open, list_dir, Entry, Marquee};
@@ -19,12 +19,11 @@ pub const ROW_H: f32 = 23.0;
 const INDENT: f32 = 13.0;
 /// Top of the list area.
 pub const LIST_Y: f32 = 142.0;
-/// Footer height below the list.
-pub const FOOTER_H: f32 = 28.0;
+/// Bottom padding below the list or preview panel.
+pub const FOOTER_H: f32 = 4.0;
 
 pub use crate::browser::row_model::*;
 pub use crate::browser::tree::*;
-use crate::browser::{FILE, FOLDER};
 
 /// Height of the list viewport for a browser of height `h` (from `WORK_Y`).
 pub fn list_h(s: &State) -> f32 {
@@ -267,14 +266,12 @@ fn paint_info(ui: &mut Ui, s: &State, path: &Path, r: Rect) {
     ui.c.text(f, vx, y, t.text, &line);
 }
 
-/// Top of the rows: below the search box when "Search box on top" is on (spec §4).
+/// Top of the rows, below the category tabs and search field.
 pub fn list_top(s: &State) -> f32 {
-    let lift = super::work_y(s) - super::WORK_Y;
-    lift + if opt(s, OPT_TOP) { LIST_Y + SEARCH_ROW } else { LIST_Y }
+    super::work_y(s) - super::WORK_Y + LIST_Y + SEARCH_ROW
 }
 
-/// Height of the search row above the list ("Search box on top").
-const SEARCH_ROW: f32 = 27.0;
+const SEARCH_ROW: f32 = 38.0;
 
 /// Largest useful scroll offset.
 pub fn max_scroll(s: &State) -> f32 {
@@ -310,7 +307,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     ui.hit(r, Action::Swallow, "");
     // Title bar (anchored to the browser top rect, uniform non-overlapping action buttons).
     let title_bar = Rect::new(0.0, 83.0 + dy, (bw - 1.0).max(0.0), 22.0);
-    ui.c.fill_rect(title_bar, t.browser_title);
+    ui.c.fill_rect(title_bar, t.toolbar.mix(t.window_body, 0.35));
     let at = menu_at(s);
     let menu_open = s.playlist.popup.as_ref().is_some_and(|p| p.x == at.0 && p.y == at.1);
     let btn_size = 18.0;
@@ -340,7 +337,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
 
     // Tabs (spec ui/browser.md §1): evenly anchored across the browser strip width in both icon and label modes.
     let tabs_bar = Rect::new(0.0, 106.0 + dy, (bw - 1.0).max(0.0), 35.0);
-    ui.c.fill_rect(tabs_bar, t.browser_tabs);
+    ui.c.fill_rect(tabs_bar, t.sunken.mix(t.window_body, 0.45));
     const TIPS: [&str; 4] = ["All", "Current project", "Plugin library", "Favorites"];
     let tab_font = ui::Font::new(13);
     let tab_pad_x = 4.0;
@@ -362,10 +359,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         let hov = ui.hit(rr, Action::BrowserTab(i), TIPS[i]);
         let selected = i == s.browser_tab;
         if selected {
-            ui.c.fill_rrect(rr, 4.0, t.browser_tab_outline.with_alpha(30));
-            ui.c.stroke_rrect(rr, 4.0, 1.5, t.browser_tab_outline);
+            ui.c.fill_rrect(rr, 4.0, t.accent.with_alpha(34));
+            ui.c.stroke_rrect(rr, 4.0, 1.0, t.accent.with_alpha(95));
         } else if hov {
-            ui.c.fill_rrect(rr, 4.0, t.browser_row_hi.with_alpha(130));
+            ui.c.fill_rrect(rr, 4.0, t.window_border.with_alpha(46));
         }
         let c = if hov || selected { t.glyph } else { t.glyph.shade(-0.1) };
         if names {
@@ -379,27 +376,42 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     }
     // List.
     let top = list_top(s);
-    let search_on_top = opt(s, OPT_TOP);
-    if search_on_top {
-        ui.c.fill_rect(Rect::new(0.0, LIST_Y + dy, bw, SEARCH_ROW), t.browser_footer);
-        search_box(ui, s, Rect::new(13.0, LIST_Y + dy + 4.0, bw - 38.0, 20.0));
+    let search_y = LIST_Y + dy + 5.0;
+    ui.c.fill_rect(Rect::new(0.0, LIST_Y + dy, bw, SEARCH_ROW), t.window_body);
+    let search = Rect::new(13.0, search_y, (bw - 45.0).max(0.0), 28.0);
+    crate::line_edit::SearchInput {
+        rect: search,
+        text: &s.browser_search,
+        cursor: s.browser_search_cursor,
+        anchor: s.browser_search_anchor,
+        focused: s.browser_search_focus,
+        placeholder: "Search...",
+        action: Action::BrowserSearch,
+        clear_action: Action::BrowserClear,
+        hint: "Search the browser (Enter = find next, Esc = clear)",
+        view: &s.browser_search_view,
     }
+    .paint(ui);
+    let folders = Rect::new(search.right() + 4.0, search_y + 2.0, 24.0, 24.0);
+    let hov = ui.hit(folders, Action::BrowserConfigure, "Configure browser extra search folders");
+    ui::kit::button(ui.c, t, folders, ui::kit::State::hover(hov));
+    icons::draw(ui.c, Icon::FolderPlus, folders.inset(5.0), if hov { t.glyph } else { t.text_dim });
     let rows = rows_cached(s);
     let info = info_path(&rows, s);
     let wave = wave_of(&rows, s);
     let ih = info_h(&rows, s);
     let list = Rect::span(13.0, bw - 1.0, top, r.bottom() - FOOTER_H - ih);
-    ui.c.fill_rect(Rect::new(0.0, top, 13.0, list.h), t.browser_tabs.shade(0.02));
-    ui.c.fill_rect(list, t.browser_list);
+    ui.c.fill_rect(Rect::new(0.0, top, 13.0, list.h), t.window_body);
+    ui.c.fill_rect(list, t.window_body);
     ui.hit(Rect::new(0.0, top, bw, list.h), Action::BrowserList, "");
     ui.c.push_clip(Rect::new(0.0, top, bw, list.h));
-    let cats: [Color; 2] = [t.cat_project, t.cat_plugin_db];
     let scroll = s.browser_scroll.min((rows.len() as f32 * ROW_H - list.h).max(0.0)).max(0.0);
     let sel = s.browser_sel.as_deref();
     let mut marquee = None;
     let search_pq = (!s.browser_search.trim().is_empty()).then(|| crate::fuzzy::PreparedQuery::new(&s.browser_search));
     let start = ((scroll / ROW_H).floor().max(0.0) as usize).min(rows.len());
     let end = (((scroll + list.h) / ROW_H).ceil().max(0.0) as usize + 1).min(rows.len());
+    let mut root_group = rows[..start].iter().rev().find(|row| row.depth == 0).map(|row| row.cat);
     for (i, row) in rows[start..end].iter().enumerate().map(|(k, r)| (start + k, r)) {
         let y = top + ROW_H * i as f32 - scroll;
         if y + ROW_H < list.y || y > list.bottom() {
@@ -412,44 +424,26 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             Item::Param(key, index) if ui.hovering(rect) => crate::params_ui::row_hint(s, key, index),
             _ => row.label.clone(),
         };
-        let hov = ui.hit(rect, Action::BrowserRow(i), hint);
+        let hov = ui.hit(Rect::new(0.0, y, bw, ROW_H), Action::BrowserRow(i), hint);
         let is_selected = sel == Some(row.key.as_str());
-        if is_selected || hov || crate::browser_pick::selected(s, &row.key) {
-            ui.c.fill_rect(rect, t.browser_row_hi);
+        let selected = is_selected || crate::browser_pick::selected(s, &row.key);
+        if selected {
+            ui.c.fill_rrect(rect.inset(1.0), 4.0, t.accent.with_alpha(34));
+        } else if hov {
+            ui.c.fill_rrect(rect.inset(1.0), 4.0, t.window_border.with_alpha(46));
         }
-        if is_selected {
-            // FL Studio-style selection triangle in the left gutter, aligned with the selected row.
-            let cy = y + ROW_H / 2.0;
-            ui.c.fill_polygon(&[(4.0, cy - 4.0), (4.0, cy + 4.0), (9.0, cy)], t.browser_search);
-        }
-        let base = match row.cat {
-            FOLDER => t.browser_folder,
-            FILE => t.text.shade(-0.08),
-            c => cats[usize::from(c).min(1)],
-        };
-        let c = if row.bright {
-            base.shade(0.12)
-        } else if row.depth > 0 {
-            base.shade(-0.06)
-        } else {
-            base
-        };
-        let c = if matches!(row.item, Item::History(e) if s.session.history.undone(e)) { t.text_faint } else { c };
-        // Expander: only an opened node shows its ▾ in the gutter (FL screenshots, spec §2).
-        if row.open == Some(true) && s.browser_search.is_empty() {
-            let (ax, cy) = (x - 9.0, y + ROW_H / 2.0);
-            for k in 0..4 {
-                let k = k as f32;
-                ui.c.fill_rect(Rect::new(ax + k, cy - 2.0 + k, 7.0 - 2.0 * k, 1.0), t.text_dim);
+        if row.depth == 0 {
+            if root_group.is_some_and(|group| group != row.cat) && s.browser_search.trim().is_empty() {
+                ui.c.fill_rect(Rect::new(16.0, y, (bw - 24.0).max(0.0), 1.0), t.window_border.mix(t.window_body, 0.55));
             }
+            root_group = Some(row.cat);
         }
-        // File-type tints (spec §6): audio / project orange, MIDI blue.
-        let ic = match row.icon {
-            Icon::FileAudio | Icon::FileProject => t.browser_search,
-            Icon::PianoRoll if row.cat == FILE => t.cat_plugin_db,
-            _ => c,
-        };
-        icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0, 17.0, 17.0), ic);
+        let c = if matches!(row.item, Item::History(e) if s.session.history.undone(e)) { t.text_faint } else { t.text };
+        if let Some(open) = row.open {
+            let dir = if open { ui::kit::Dir::Down } else { ui::kit::Dir::Right };
+            ui::kit::chevron(ui.c, x - 6.0, y + ROW_H / 2.0, 3.0, dir, t.text_dim);
+        }
+        icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0, 17.0, 17.0), c);
         if let Item::Sample(path) = &row.item {
             let level = s
                 .browser_play
@@ -467,7 +461,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             icons::draw(ui.c, Icon::Star, Rect::new(bw - 19.0, y + 5.0, 13.0, 13.0), sc);
         }
         let indicator_w = if matches!(row.item, Item::Sample(_)) { 14.0 } else { 0.0 };
-        let (f, w) = (ui::Font::new(17), bw - 1.0 - x - 27.0 - if fav { 16.0 } else { 0.0 } - indicator_w);
+        let font = ui::Font::new(14);
+        let f = if row.bright { font.bold() } else { font };
+        let w = bw - 1.0 - x - 27.0 - if fav { 16.0 } else { 0.0 } - indicator_w;
         // The label level with the icon (both are centred on the row).
         let ty = y + ROW_H / 2.0 - ui.c.cap_mid(f);
         let over = ui.c.text_width(f, &row.label) - w;
@@ -520,41 +516,6 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     } else {
         s.browser_wave_rect.set(None);
     }
-    // Footer: the search field takes the width the splitter adds.
-    let fy = r.bottom() - 27.0;
-    ui.c.fill_rect(Rect::new(0.0, fy, bw, 27.0), t.browser_footer);
-    // Tags: not available yet, greyed out.
-    let tags = Rect::new(13.0, fy + 4.0, 41.0, 20.0);
-    ui.off(tags, "Tags");
-    ui.c.fill_rrect(tags, 3.0, t.sunken);
-    ui.c.text_center(ui::Font::condensed(11, 6).bold(), tags, ui.t.tx(0xc0c8cc), "TAGS");
-    ui.veil(tags, t.browser_footer);
-    let field = Rect::new(57.0, fy + 4.0, bw - 82.0, 20.0);
-    if !search_on_top {
-        search_box(ui, s, field);
-    } else {
-        ui.c.fill_rrect(field, 3.0, t.sunken);
-    }
-    icons::draw(ui.c, Icon::Folder, Rect::new(field.right() - 18.0, fy + 7.0, 14.0, 14.0), t.text_faint);
-    let glass = Rect::new(bw - 23.0, fy + 3.0, 21.0, 21.0);
-    // With text in the box the magnifier becomes a cross that clears it (§5).
-    if s.browser_search.is_empty() {
-        let hov = ui.hit(glass, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-        icons::draw(
-            ui.c,
-            Icon::Search,
-            Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0),
-            if hov { t.browser_search.shade(0.2) } else { t.browser_search },
-        );
-    } else {
-        let hov = ui.hit(glass, Action::BrowserClear, "Clear the search");
-        icons::draw(
-            ui.c,
-            Icon::Close,
-            Rect::new(glass.x + 3.0, fy + 6.0, 15.0, 15.0),
-            if hov { t.browser_search.shade(0.2) } else { t.browser_search },
-        );
-    }
     // Splitter: drags the browser's width (§9).
     ui.c.fill_rect(Rect::new(bw, r.y, 6.0, r.h), t.splitter);
     ui.c.fill_rect(Rect::new(bw + 6.0, r.y, 2.0, r.h), t.splitter_dark);
@@ -587,45 +548,6 @@ fn middle_cut(ui: &mut Ui, f: ui::Font, text: &str, w: f32) -> String {
 /// Where the options menu opens (just below the title bar's ▸, spec §4).
 pub fn menu_at(s: &State) -> (f32, f32) {
     (1.0, 105.0 + super::work_y(s) - super::WORK_Y)
-}
-
-/// The search field (spec §5): editable text with caret, selection highlight, and cursor-following scroll.
-fn search_box(ui: &mut Ui, s: &State, r: Rect) {
-    let t = ui.t;
-    ui.hit(r, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-    ui.c.fill_rrect(r, 3.0, t.sunken);
-    if s.browser_search_focus {
-        ui.c.stroke_rrect(r, 3.0, 1.0, t.browser_search);
-    }
-    let style = crate::line_edit::Style {
-        font: ui::Font::new(14),
-        text: t.glyph,
-        sel_bg: t.browser_search.with_alpha(96),
-        sel_text: None,
-        caret: t.glyph,
-        caret_w: 1.5,
-        sel_pad_x: 0.0,
-        sel_inset_y: 2.0,
-        caret_inset_y: 2.0,
-    };
-    let clip = Rect::new(r.x + 5.0, r.y + 1.0, (r.w - 26.0).max(0.0), r.h - 2.0);
-    let cache = crate::line_edit::ViewCache {
-        rect: &s.browser_search_rect,
-        scroll: &s.browser_search_scroll,
-        xs: &s.browser_search_xs,
-        hit_rect: r,
-    };
-    crate::line_edit::draw(
-        ui,
-        style,
-        clip,
-        r.y + 1.0,
-        &s.browser_search,
-        s.browser_search_cursor,
-        s.browser_search_anchor,
-        s.browser_search_focus,
-        Some(cache),
-    );
 }
 
 /// Conservative dirty rect for a drag card at `(x, y)` inside `screen`.

@@ -142,6 +142,8 @@ pub enum Action {
     BrowserMenu,
     /// The search field (focus it, §5).
     BrowserSearch,
+    /// Open the Browser extra search folders settings.
+    BrowserConfigure,
     /// The cross right of the search field while it has text: clears it (§5).
     BrowserClear,
     /// The splitter right of the browser: drag to resize it, double-click for the default width (§9).

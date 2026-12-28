@@ -145,8 +145,9 @@ pub enum Drag {
     BrowserSplit {
         dx: f32,
     },
-    /// Dragging inside the browser search field to select text from `anchor` (char index).
-    BrowserSearchSelect {
+    /// Dragging within a shared search field selects text from the anchor.
+    SearchSelect {
+        field: crate::line_edit::SearchField,
         anchor: usize,
     },
     /// Monitor debug panel slider.

@@ -616,6 +616,11 @@ impl App {
         if !matches!(a, SAct::NameBody | SAct::NameOk | SAct::NameCancel) {
             self.state.settings.name_edit = None;
         }
+        if a == SAct::Find {
+            self.commit_motion_edit();
+            self.search_press(crate::line_edit::SearchField::Settings, true);
+            return;
+        }
         let st = &mut self.state.settings;
         match a {
             SAct::Body | SAct::PickBody | SAct::PickClose | SAct::NameBody => {}
@@ -710,12 +715,7 @@ impl App {
                     self.midi_page_opened();
                 }
             }
-            SAct::Find => {
-                st.finding = true;
-                let len = crate::line_edit::char_len(&st.find);
-                st.find_cursor = len;
-                st.find_anchor = (len > 0).then_some(0);
-            }
+            SAct::Find => unreachable!(),
             SAct::ClearFind => {
                 st.find.clear();
                 st.find_cursor = 0;
@@ -1044,9 +1044,7 @@ impl App {
             && c.eq_ignore_ascii_case("f")
         {
             st.finding = true;
-            let len = crate::line_edit::char_len(&st.find);
-            st.find_cursor = len;
-            st.find_anchor = (len > 0).then_some(0);
+            crate::line_edit::select_all(&st.find, &mut st.find_cursor, &mut st.find_anchor);
             self.invalidate();
             return true;
         }

@@ -238,19 +238,6 @@ impl App {
             && self.over_browser()
     }
 
-    /// Dragging inside the search box updates the selection from `anchor` to the pointer's character offset.
-    pub fn browser_search_drag(&mut self, anchor: usize, x: f32) {
-        let s = &mut self.state;
-        let len = search_char_len(&s.browser_search);
-        let anchor = anchor.min(len);
-        let ch = search_hit_char(s, x);
-        if ch != s.browser_search_cursor || s.browser_search_anchor != (ch != anchor).then_some(anchor) {
-            s.browser_search_cursor = ch;
-            s.browser_search_anchor = (ch != anchor).then_some(anchor);
-            self.invalidate();
-        }
-    }
-
     /// A press on the browser's splitter: drags it; a double click gives the browser its default width (spec §9).
     pub(super) fn browser_split_press(&mut self) {
         let now = crate::anim::now();

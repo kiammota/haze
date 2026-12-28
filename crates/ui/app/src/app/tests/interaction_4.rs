@@ -595,8 +595,8 @@ fn browser_sample_shows_its_waveform_panel() {
             .is_some_and(|p| (p.file_secs - 1.0).abs() < 1e-3 && (p.secs - 1.0).abs() < 1e-3)
     );
     let wave = hit_rect(&app, &Action::BrowserWave);
-    // Inside a 1 px border: the list's width less 2, 99 px tall, 5 px above the footer (y 1053).
-    assert_eq!((wave.x, wave.h, wave.bottom()), (14.0, 99.0, 1048.0));
+    // Inside a 1 px border, with the search field at the top and bottom padding below the panel.
+    assert_eq!((wave.x, wave.h, wave.bottom()), (14.0, 99.0, 1072.0));
     let px = |c: &Canvas, x: f32, y: f32| {
         c.pixmap.pixel(x as u32, y as u32).map(|p| u32::from_be_bytes([0, p.red(), p.green(), p.blue()]))
     };
@@ -637,7 +637,7 @@ fn browser_sample_shows_its_waveform_panel() {
 }
 
 #[test]
-fn browser_selection_shows_left_gutter_arrow_on_single_row() {
+fn browser_selection_highlights_only_the_selected_row() {
     use crate::views::browser::{disk_key, rows};
     let mut c = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let dir = std::env::temp_dir().join(format!("haze-browser-arrow-{}", std::process::id()));
@@ -665,16 +665,16 @@ fn browser_selection_shows_left_gutter_arrow_on_single_row() {
     let first_rect = hit_rect(&app, &Action::BrowserRow(first));
     let second = index(&app, "Beta.mid");
     let second_rect = hit_rect(&app, &Action::BrowserRow(second));
-    let arrow_col = px(&c, 6.0, first_rect.cy());
-    let gutter_bg = px(&c, 6.0, second_rect.cy());
-    assert_ne!(arrow_col, gutter_bg, "selected row shows the left-gutter triangle");
+    let selected_bg = px(&c, first_rect.right() - 30.0, first_rect.cy());
+    let normal_bg = px(&c, second_rect.right() - 30.0, second_rect.cy());
+    assert_ne!(selected_bg, normal_bg, "selected row has a subtle background");
     assert_eq!(app.state.browser_sel.as_ref(), Some(&rows(&app.state)[first].key));
     app.act(Action::BrowserRow(second));
     frame(&mut app, &mut c, None);
     let first_rect = hit_rect(&app, &Action::BrowserRow(first));
     let second_rect = hit_rect(&app, &Action::BrowserRow(second));
-    assert_eq!(px(&c, 6.0, first_rect.cy()), gutter_bg, "previous row clears the triangle");
-    assert_eq!(px(&c, 6.0, second_rect.cy()), arrow_col, "newly selected row shows the triangle");
+    assert_eq!(px(&c, first_rect.right() - 30.0, first_rect.cy()), normal_bg, "previous row clears selection");
+    assert_eq!(px(&c, second_rect.right() - 30.0, second_rect.cy()), selected_bg, "new row shows selection");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -777,8 +777,8 @@ fn browser_menu_and_search() {
     app.key(&Key::Named(NamedKey::Escape), false, false);
     assert!(app.state.browser_search.is_empty() && !app.state.browser_search_focus);
     assert_eq!(rows(&app.state).len(), 6);
-    // Search box on top moves the list down.
-    app.browser_cmd(crate::browser::BCmd::Toggle("top"));
+    // The search field stays below the tabs.
+    assert!(crate::views::browser::list_top(&app.state) > 170.0);
     frame(&mut app, &mut c, None);
     assert!(app.hits.iter().any(|h| h.action == Action::BrowserSearch && h.rect.y < 200.0));
 }
