@@ -1915,6 +1915,32 @@ fn playlist_activity_measures_rendered_clip_gain() {
 }
 
 #[test]
+fn playlist_activity_follows_audio_inside_a_clip() {
+    use model::{Clip, ClipSource};
+    let wav = std::env::temp_dir().join(format!("engine-activity-silence-{}.wav", std::process::id()));
+    let samples: Vec<_> = (0..48000)
+        .flat_map(|frame| {
+            let value = if (12000..24000).contains(&frame) { 0.5 } else { 0.0 };
+            [value, value]
+        })
+        .collect();
+    crate::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &samples).unwrap();
+    let mut p = song(vec![], vec![Clip::new(0, 192, 0, ClipSource::Channel(0))]);
+    p.channels[0].kind = ChannelKind::AudioClip;
+    p.channels[0].sample_path = Some(wav.to_string_lossy().into_owned());
+    let mut lib = SampleLibrary::new(None);
+    let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
+    let mut out = Vec::new();
+    e.render_ticks(20, &mut out);
+    assert_eq!(e.playlist_peaks()[0], 0.0, "the clip starts with silence");
+    e.render_ticks(50, &mut out);
+    assert!((e.playlist_peaks()[0] - 0.5).abs() < 1e-4, "{:?}", e.playlist_peaks());
+    e.render_ticks(50, &mut out);
+    assert_eq!(e.playlist_peaks()[0], 0.0, "the clip returns to silence");
+    let _ = std::fs::remove_file(wav);
+}
+
+#[test]
 fn audio_clips_play_at_unity_through_a_default_channel() {
     use model::{Clip, ClipSource};
     /// Plays 0.5 on both sides while a note sounds, as a sampler plays a constant sample at velocity 100.

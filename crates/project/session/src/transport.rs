@@ -132,8 +132,8 @@ pub struct Shared {
     wave_enabled: AtomicBool,
     wave_clock: AtomicU64,
     wave_bins: WaveQueue,
-    /// Audio-clip peaks accumulated by the playback feeder for Playlist indicators.
-    playlist_peaks: Mutex<Vec<f32>>,
+    /// Playlist peaks released on the same device clock as the other meters.
+    playlist_peaks: Mutex<ChannelPeaks>,
     /// Channel output peaks queued on the device clock for the Channel Rack.
     channel_peaks: Mutex<ChannelPeaks>,
     /// Peak delivered by the preview stream since the browser last read it (f32 bits).
@@ -922,12 +922,10 @@ impl Transport {
             let _ = self.shared.wave_bins.spare.push(peaks);
         }
     }
-    /// Read and clear Playlist voice peaks without waiting for the feeder.
+    /// Read and clear Playlist peaks heard so far without waiting for the feeder.
     pub fn take_playlist_peaks(&self) -> Vec<f32> {
-        let Ok(mut peaks) = self.shared.playlist_peaks.try_lock() else { return Vec::new() };
-        let out = peaks.clone();
-        peaks.fill(0.0);
-        out
+        let heard = self.paced().map(|p| p.played(Instant::now()));
+        self.shared.playlist_peaks.try_lock().map(|mut peaks| peaks.take(heard)).unwrap_or_default()
     }
     /// Read and clear the Channel Rack's peaks without blocking the audio feeder.
     pub fn take_channel_peaks(&self) -> Vec<f32> {

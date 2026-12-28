@@ -1294,6 +1294,9 @@ impl Engine {
             auto_bypass: auto_bypass::enabled(),
             preparation: &self.preparation,
         };
+        if voices {
+            self.playlist_peaks.fill(0.0);
+        }
         let parts = multicore::GenParts {
             tuning: &mut self.inst_tuning,
             owed: &mut self.inst_owed,
@@ -1302,16 +1305,9 @@ impl Engine {
             voices: voices.then_some((&mut self.voices, self.sinc_w)),
             bus: &mut self.bus,
             channel_peaks: &mut self.channel_peaks,
+            playlist_peaks: &mut self.playlist_peaks,
         };
         self.multicore.generators(&cx, parts);
-        if voices {
-            self.playlist_peaks.fill(0.0);
-            for v in &self.voices {
-                if let Some(peak) = v.playlist_track.and_then(|t| self.playlist_peaks.get_mut(usize::from(t))) {
-                    *peak = peak.max(v.activity_peak);
-                }
-            }
-        }
     }
 
     /// Peaks of rendered Playlist audio-clip voices, before mixer effects, for the last tick.

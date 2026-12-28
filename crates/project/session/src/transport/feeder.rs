@@ -174,13 +174,7 @@ impl Feeder {
                             peaks.tick(at, e.channel_peaks());
                         }
                         if let Ok(mut peaks) = self.shared.playlist_peaks.try_lock() {
-                            let current = e.playlist_peaks();
-                            if peaks.len() != current.len() {
-                                peaks.resize(current.len(), 0.0);
-                            }
-                            for (p, &v) in peaks.iter_mut().zip(current) {
-                                *p = p.max(v);
-                            }
+                            peaks.tick(at, e.playlist_peaks());
                         }
                         // Meter readers must never delay rendering.
                         if let Ok(mut t) = self.shared.tracks.try_lock() {

@@ -531,12 +531,12 @@ impl Multicore {
     }
 
     fn generators_serial(&mut self, cx: &InstCx, p: GenParts) {
-        let GenParts { tuning, owed, pads, until, voices, bus, channel_peaks } = p;
+        let GenParts { tuning, owed, pads, until, voices, bus, channel_peaks, playlist_peaks } = p;
         if let Some((voices, w)) = voices {
             let (channels, len) = (cx.channels, cx.n);
             voices.retain_mut(|v| {
                 let keep = render_voice(v, channels, bus, 0, 0, len, Resampling::new(w, cx.export));
-                record_channel_peak(v, channel_peaks);
+                record_voice_peak(v, channel_peaks, playlist_peaks);
                 keep
             });
         }
@@ -591,7 +591,7 @@ impl Multicore {
         if let Some((v, _)) = p.voices {
             for (i, voice) in v.iter().enumerate() {
                 VoiceOutput::routed(p.bus, &cx.channels[voice.channel]).add_buffer(&self.voice_buf[i]);
-                record_channel_peak(voice, p.channel_peaks);
+                record_voice_peak(voice, p.channel_peaks, p.playlist_peaks);
             }
             let mut i = 0;
             v.retain(|_| {
@@ -845,11 +845,15 @@ pub(super) struct GenParts<'a> {
     pub voices: Option<(&'a mut Vec<Voice>, f64)>,
     pub bus: &'a mut [Vec<f32>],
     pub channel_peaks: &'a mut [f32],
+    pub playlist_peaks: &'a mut [f32],
 }
 
-/// Capture a voice's last rendered tick before an ended voice is removed.
-fn record_channel_peak(voice: &Voice, peaks: &mut [f32]) {
+/// Capture a voice's rendered peak before an ended voice is removed.
+fn record_voice_peak(voice: &Voice, peaks: &mut [f32], playlist_peaks: &mut [f32]) {
     if let Some(peak) = peaks.get_mut(voice.channel) {
+        *peak = peak.max(voice.activity_peak);
+    }
+    if let Some(peak) = voice.playlist_track.and_then(|t| playlist_peaks.get_mut(usize::from(t))) {
         *peak = peak.max(voice.activity_peak);
     }
 }
