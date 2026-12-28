@@ -1,3 +1,10 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Samrat Dutta
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 use super::*;
 
 /// Audio clips follow their channel (spec: ui/playlist.md Â§9c): the length is worked out from the trims and the

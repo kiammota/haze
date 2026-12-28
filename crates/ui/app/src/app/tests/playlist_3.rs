@@ -1,3 +1,10 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Samrat Dutta
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 use super::*;
 
 /// As FL 2024's arranger (measured on its GUI, 2026-11-12): the wheel with the right button held picks the next

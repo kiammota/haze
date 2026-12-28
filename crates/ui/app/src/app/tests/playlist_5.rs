@@ -1,3 +1,10 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Samrat Dutta
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 use super::*;
 
 /// ADD > Audio clip / Automation clip (spec: ui/add-clip-channels.md Â§3): the channel goes last, named and routed to
