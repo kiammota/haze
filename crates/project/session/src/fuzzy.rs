@@ -607,7 +607,7 @@ fn greedy_subsequence(needle: &[char], hay: &PreparedText) -> Option<(i32, Vec<u
     for (j, &hc) in hay.folded.iter().enumerate() {
         if hc == needle[qi] {
             score += 20;
-            if prev_pos == Some(j - 1) {
+            if prev_pos.is_some_and(|previous| previous + 1 == j) {
                 score += 24;
             }
             if matches!(hay.boundary[j], Boundary::Start | Boundary::Word) {
@@ -805,6 +805,13 @@ mod tests {
     fn acronym_highlights_word_starts() {
         let m = fuzzy_match("pm", "Plugin Manager", "").unwrap();
         assert_eq!(m.title_indices, vec![0, 7]);
+    }
+
+    #[test]
+    fn greedy_matching_can_start_at_the_first_character() {
+        let text = PreparedText::new("abc");
+        let (_, indices) = greedy_subsequence(&['a', 'c'], &text).unwrap();
+        assert_eq!(indices, [0, 2]);
     }
 
     #[test]
