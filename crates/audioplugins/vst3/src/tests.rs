@@ -57,6 +57,14 @@ fn module_in_process(name: &str) -> Option<Arc<Module>> {
     Some(Module::load_in_process(&p).expect("load in process"))
 }
 
+/// Directly loaded fixtures share the plug-in's module-level initialization
+/// and UI state. Keep each test's module and editor alive until its teardown
+/// completes before another test initializes the same DLL.
+fn native_fixture_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|error| error.into_inner())
+}
+
 #[test]
 fn metadata_only_bundles_are_incomplete_and_invalid_modules_do_not_load() {
     let root = std::env::temp_dir().join(format!("haze-vst3-bundle-check-{}", std::process::id()));
@@ -364,6 +372,7 @@ fn automation_is_sample_accurate() {
     use engine::HostedEffect;
     use ::host::Plugin as _;
     use vst3_sys::vst::{IParamValueQueue, IParameterChanges};
+    let _fixture = native_fixture_lock();
     let Some(m) = module_in_process("HazEQ") else { return };
     let mut p = Plugin::new(&m, &m.plugins()[0].id).unwrap();
     assert!(p.activate(48000));
@@ -536,6 +545,7 @@ fn mono_portamento_glides_through_the_tuning_expression() {
 #[test]
 fn rate_changes_reactivate_on_idle() {
     use engine::Instrument as _;
+    let _fixture = native_fixture_lock();
     let Some(m) = module_in_process("Haze Sampler") else { return };
     let mut p = Plugin::new(&m, &m.plugins()[0].id).unwrap();
     assert!(p.load_state(&sampler_state(&tone("vst3-rate.wav", 4800), "")));
@@ -1339,11 +1349,23 @@ mod window {
         std::fs::write(path, f).unwrap();
     }
 
+    #[test]
+    #[ignore]
+    fn temporary_lifetime_probe() {
+        for _ in 0..30 {
+            std::thread::scope(|scope| {
+                scope.spawn(editor_attaches_to_a_host_window);
+                scope.spawn(editor_shots);
+            });
+        }
+    }
+
     /// The editor attaches to a host window (never shown), reports its size, and detaches.
     #[test]
     fn editor_attaches_to_a_host_window() {
         // This test checks the VST3 view's synchronous HWND attachment. Isolated
         // editors open asynchronously and report their size on a later update.
+        let _fixture = native_fixture_lock();
         let Some(m) = module_in_process("Haze Sampler") else { return };
         let shared = m.clone().create(&m.plugins()[0].id).unwrap();
         let mut p = shared.lock().unwrap();
@@ -1368,6 +1390,7 @@ mod window {
     /// `OS_SHOT_DIR=<dir>` keeps them as BMP files.
     #[test]
     fn editor_shots() {
+        let _fixture = native_fixture_lock();
         for (name, setup) in [("Haze Sampler", true), ("HazEQ", false)] {
             let Some(m) = module_in_process(name) else { continue };
             let shared = m.clone().create(&m.plugins()[0].id).unwrap();
