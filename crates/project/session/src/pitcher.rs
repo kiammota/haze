@@ -1,5 +1,6 @@
-// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
 
 //! Import of the engine-hosted Pitcher state observed in Image-Line's FL Studio 2026 demo and render test.
 
