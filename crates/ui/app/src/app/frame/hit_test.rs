@@ -139,6 +139,25 @@ pub(in crate::app) struct Part {
 }
 
 impl Ui<'_> {
+    /// Paint a region with another palette while retaining its hit and animation state.
+    pub fn with_palette(&mut self, t: &Palette, paint: impl FnOnce(&mut Ui)) {
+        let mut ui = Ui {
+            c: self.c,
+            t,
+            hits: self.hits,
+            bars: self.bars,
+            hover: self.hover,
+            pressed: self.pressed,
+            mouse: self.mouse,
+            win: self.win,
+            keep: self.keep,
+            live: self.live,
+            flat: self.flat,
+            motion: self.motion,
+            k: self.k,
+        };
+        paint(&mut ui);
+    }
     // This code is a part of L e m o n S t u d i o.
     /// Paint one part of the frame, or, when it has painted before and `area` (where it paints now) and where it
     /// drew last time both miss the clip, keep last paint's hits for it instead.

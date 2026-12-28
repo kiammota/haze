@@ -29,6 +29,7 @@ pub enum TextFocus {
     PatternName,
     PlaylistEdit,
     BrowserSearch,
+    MixerSearch,
     HostedPlugin,
 }
 
@@ -141,6 +142,7 @@ impl App {
         let text = if crate::typein_ui::is_open(&self.state) { None } else { active_text_focus(self) };
         let belongs = match text {
             Some(TextFocus::BrowserSearch) => target == PointerFocus::Window(Win::Browser),
+            Some(TextFocus::MixerSearch) => target == PointerFocus::Window(Win::Mixer),
             Some(
                 TextFocus::Info
                 | TextFocus::SearchFolderCell
@@ -290,6 +292,9 @@ pub fn active_text_focus(app: &App) -> Option<TextFocus> {
     if s.browser_search_focus {
         return Some(TextFocus::BrowserSearch);
     }
+    if s.mixer.finding {
+        return Some(TextFocus::MixerSearch);
+    }
     None
 }
 
@@ -381,6 +386,9 @@ pub fn blur_inline_text_inputs_except(app: &mut App, action: Option<&Action>) {
         app.state.browser_search_focus = false;
         app.state.browser_search_anchor = None;
     }
+    if !matches!(action, Some(Action::MixerSearch | Action::MixerSearchClear)) {
+        app.state.mixer.finding = false;
+    }
     if action != Some(&Action::Perf(crate::perf::PerfAct::Find)) {
         app.state.perf.finding = false;
     }
@@ -418,7 +426,7 @@ pub fn text_repeat_allowed(app: &App, key: &Key, ctrl: bool, alt: bool) -> bool 
             | NamedKey::End
             | NamedKey::PageUp
             | NamedKey::PageDown,
-        ) => !alt || matches!(tf, TextFocus::BrowserSearch),
+        ) => !alt || matches!(tf, TextFocus::BrowserSearch | TextFocus::MixerSearch),
         Key::Named(NamedKey::Space) => !ctrl && !alt,
         Key::Character(c) => (!ctrl || alt) && !c.chars().any(char::is_control),
         _ => false,
@@ -471,6 +479,10 @@ pub fn dispatch_active_text_key(app: &mut App, key: &Key, ctrl: bool, alt: bool,
         }
         TextFocus::BrowserSearch => {
             let _ = app.browser_key(key, ctrl, alt);
+            true
+        }
+        TextFocus::MixerSearch => {
+            crate::mixer::find_key(app, key, ctrl, alt, shift);
             true
         }
     }
@@ -536,6 +548,15 @@ pub fn commit_ime_text(app: &mut App, text: &str) -> bool {
                 &clean,
             );
             s.browser_scroll = 0.0;
+        }
+        TextFocus::MixerSearch => {
+            crate::line_edit::insert_text(
+                &mut s.mixer.find,
+                &mut s.mixer.find_cursor,
+                &mut s.mixer.find_anchor,
+                &clean,
+            );
+            crate::mixer::select_find_match(s);
         }
         TextFocus::PlaylistEdit => {
             if let Some(e) = s.playlist.edit.as_mut() {

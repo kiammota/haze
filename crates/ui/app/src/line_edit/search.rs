@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! The Settings search field, shared with the Browser.
+//! The Settings search field, shared with the Browser and Mixer.
 
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
@@ -137,6 +137,7 @@ impl SearchInput<'_> {
 pub enum SearchField {
     Settings,
     Browser,
+    Mixer,
 }
 
 fn parts(s: &mut State, field: SearchField) -> (&str, &mut usize, &mut Option<usize>, &mut bool, &SearchView) {
@@ -154,6 +155,13 @@ fn parts(s: &mut State, field: SearchField) -> (&str, &mut usize, &mut Option<us
             &mut s.browser_search_anchor,
             &mut s.browser_search_focus,
             &s.browser_search_view,
+        ),
+        SearchField::Mixer => (
+            &s.mixer.find,
+            &mut s.mixer.find_cursor,
+            &mut s.mixer.find_anchor,
+            &mut s.mixer.finding,
+            &s.mixer.find_view,
         ),
     }
 }

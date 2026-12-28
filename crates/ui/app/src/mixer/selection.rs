@@ -213,11 +213,11 @@ pub fn led_click(s: &mut State, n: u16, ctrl: bool, shift: bool, alt: bool) -> O
 }
 
 /// Right click on track `n`'s LED (spec: ui/mixer.md §3, ui/mixer-selection.md §4.1): solo, or back to all on; on one of
-/// several selected tracks, the selected tracks are soloed together, and a second right click leaves them soloed.
+/// several selected tracks, right clicks toggle solo for the selection.
 pub fn led_right(s: &mut State, n: u16) {
     if in_group(s, n) {
         let tracks = selected(s);
-        solo_set(s, &tracks, false, false);
+        solo_set(s, &tracks, false, true);
     } else {
         solo(s, n);
     }
@@ -466,7 +466,7 @@ mod tests {
     }
 
     /// spec: ui/mixer-selection.md §4.1: on one of several selected tracks, a click mutes them all and keeps the
-    /// selection; a right click solos them together and a second one leaves them soloed.
+    /// selection; right clicks toggle solo for the selection.
     #[test]
     fn led_clicks_on_a_selection() {
         let mut a = app();
@@ -479,7 +479,7 @@ mod tests {
         right(&mut a, MHit::Led(14));
         assert!(on(&a, 13) && on(&a, 14) && on(&a, 15) && !on(&a, 12) && !on(&a, 1));
         right(&mut a, MHit::Led(14));
-        assert!(on(&a, 13) && !on(&a, 12), "no toggle back");
+        assert!(on(&a, 13) && on(&a, 12), "the selection is unsoloed");
         right(&mut a, MHit::Led(2));
         right(&mut a, MHit::Led(2));
         assert!((1..=16).all(|t| on(&a, t)), "a solo and unsolo elsewhere brings all back");

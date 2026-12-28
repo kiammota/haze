@@ -337,6 +337,12 @@ impl App {
                     self.drag = Some(Drag::MixSweep { from });
                 }
             }
+            Action::MixerSearch => self.search_press(crate::line_edit::SearchField::Mixer, false),
+            Action::MixerSearchClear => {
+                crate::mixer::clear_find(&mut self.state);
+                self.state.mixer.finding = true;
+                self.invalidate();
+            }
             // Alt+click: back to the default as one undo step, and no drag follows. A fader of a strip in a
             // multi-selection doesn't reset: the selection stays and that strip becomes current (spec: ui/mixer.md §4).
             Action::Fader(t) if self.alt => {

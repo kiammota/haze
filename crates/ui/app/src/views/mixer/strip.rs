@@ -19,9 +19,19 @@ impl ChannelStrip<'_> {
         self.left + self.width / 2.0
     }
 
+    fn channel_color(&self) -> Option<Color> {
+        self.track.and_then(|m| m.color).map(crate::views::rgb).map(|color| {
+            if self.track.is_some_and(|m| !m.enabled) {
+                color.adjust(theme::Adjust { saturation: -1.0, lightness: -0.12, ..Default::default() })
+            } else {
+                color
+            }
+        })
+    }
+
     fn header(&self, ui: &mut Ui) {
         let r = self.ly.header(self.left, self.width);
-        let color = self.track.and_then(|m| m.color).map(crate::views::rgb).unwrap_or(ui.t.toolbar_edge);
+        let color = self.channel_color().unwrap_or(ui.t.toolbar_edge);
         ui.c.fill_rect(r, ui.t.button);
         ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 2.0), color);
         let number = if self.n == 0 { "M".to_string() } else { self.n.to_string() };
@@ -36,28 +46,29 @@ impl ChannelStrip<'_> {
         let top = self.ly.top;
         let cx = self.center();
         let enabled = self.track.is_none_or(|m| m.enabled);
-        let mute = Rect::new(cx - 27.0, top + 51.0, 25.0, 19.0);
-        let solo = Rect::new(cx + 2.0, top + 51.0, 25.0, 19.0);
-        let locked = self.track.is_some_and(|m| m.mute_lock);
-        let face = if locked { Err(Icon::Lock) } else { Ok("M") };
-        crate::views::action_button(
-            ui,
-            true,
-            mute,
-            Action::Mix(MHit::Led(self.n)),
-            "Mute / enable",
-            face,
-            if locked { enabled } else { !enabled },
-        );
-        crate::views::action_button(
-            ui,
-            true,
-            solo,
-            Action::Mix(MHit::Solo(self.n)),
-            "Solo",
-            Ok("S"),
-            mx::solo_active(self.s, self.n),
-        );
+        let switch = Rect::new(cx - 21.0, top + 48.0, 42.0, 26.0);
+        ui.live(Live::Meter, switch);
+        let action = Action::Mix(MHit::Led(self.n));
+        let hov = ui.hit(switch, action.clone(), "Enable track (right-click to solo)");
+        let state = ui::kit::State::new(hov, ui.down(switch, &action), mx::solo_active(self.s, self.n));
+        ui::kit::button(ui.c, ui.t, switch, state);
+        if enabled {
+            let level = self.s.mixer.meters.get(usize::from(self.n)).map_or(0.0, |m| {
+                let db = m.db[0].max(m.db[1]);
+                if db <= meters::SILENT { 0.0 } else { 10.0_f32.powf(db / 20.0).clamp(0.0, 1.0) }
+            });
+            ui::kit::led_level(ui.c, ui.t, cx, switch.cy(), 9.0, level);
+        } else {
+            ui::kit::led_switch(
+                ui.c,
+                ui.t,
+                cx,
+                switch.cy(),
+                9.0,
+                theme::design::LedPalette::SWITCH,
+                ui::kit::State::NORMAL,
+            );
+        }
 
         let pan = KnobId::MixPan(self.n);
         let y = top + 91.0;
@@ -102,12 +113,13 @@ impl ChannelStrip<'_> {
             ui.c.fill_rect(Rect::new(fader_x - 9.0, y, 3.0, 1.0), ui.t.text_faint);
         }
         let value = self.track.and_then(|m| m.volume).unwrap_or(0.8) as f32;
-        let hit = Rect::new(fader_x - 11.0, area.y, 22.0, area.h);
+        let hit = Rect::new(fader_x - 12.0, area.y, 24.0, area.h);
         let drawn = self.s.motion.borrow_mut().value(crate::motion::key(("fader", self.n)), value, hit);
         let y = self.ly.fader_y(drawn);
         ui.hit(hit, Action::Fader(self.n), mx::level_text("Volume", f64::from(value)));
-        let cap = Rect::new(fader_x - 8.0, y - 12.0, 16.0, 24.0);
-        crate::views::hover_look(ui, cap, |c, t, st| ui::kit::fader_handle(c, t, fader_x, y, false, st));
+        let cap = Rect::new(fader_x - 10.0, y - 14.0, 20.0, 28.0);
+        let selected = self.s.selected_mixer == self.n || mx::is_selected(self.s, self.n);
+        crate::views::hover_look(ui, cap, |c, t, st| ui::kit::fader_handle_in(c, t, cap, selected, st));
     }
 
     fn footer(&self, ui: &mut Ui) {
@@ -160,9 +172,12 @@ impl ChannelStrip<'_> {
         let header = self.ly.header(self.left, self.width);
         let body = Rect::new(self.left, header.y, self.width, self.ly.bottom - header.y);
         let base = if selected || also { ui.t.window_body.mix(ui.t.button_hi, 0.65) } else { ui.t.window_body };
-        let tint = self.track.and_then(|m| m.color).map(crate::views::rgb);
+        let tint = self.channel_color();
         let base = tint.map_or(base, |c| base.mix(c, mx::view_opts::body_tint()));
         ui.c.fill_rect(body, base);
+        if selected || also {
+            ui.c.fill_rect(Rect::new(body.x, body.y, 2.0, body.h - 18.0), ui.t.accent);
+        }
         if mx::view_opts::lines() {
             ui.c.fill_rect(Rect::new(body.right() - 1.0, body.y, 1.0, body.h), ui.t.button_hi);
         }
@@ -175,8 +190,14 @@ impl ChannelStrip<'_> {
 }
 
 /// Draw the same strip for the master, buses and ordinary tracks.
-pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, width: f32, ly: &Ly) {
-    ChannelStrip { s, track: mx::track(&s.session, n), n, left, width, ly }.paint(ui);
+pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, width: f32, ly: &Ly, subdued: &theme::Palette) {
+    let track = mx::track(&s.session, n);
+    let strip = ChannelStrip { s, track, n, left: left + STRIP_INSET, width: width - 2.0 * STRIP_INSET, ly };
+    if track.is_some_and(|m| !m.enabled) {
+        ui.with_palette(subdued, |ui| strip.paint(ui));
+    } else {
+        strip.paint(ui);
+    }
 }
 
 /// Fit a horizontal header label without splitting a UTF-8 character.

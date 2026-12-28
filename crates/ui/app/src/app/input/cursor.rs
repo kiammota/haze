@@ -157,6 +157,7 @@ impl App {
         match &self.hover {
             Some(
                 Action::BrowserSearch
+                | Action::MixerSearch
                 | Action::Settings(views::settings::SAct::Find)
                 | Action::TypeIn(crate::typein::TiAct::Field)
                 | Action::Dlg(crate::dialog::DHit::PathField | crate::dialog::DHit::NameField)

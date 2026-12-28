@@ -94,6 +94,8 @@ pub enum Action {
     PatternNext,
     PatternAdd,
     Fader(u16),
+    MixerSearch,
+    MixerSearchClear,
     /// A mixer control (spec: ui/mixer.md).
     Mix(crate::mixer::MHit),
     ChannelSelect(usize),

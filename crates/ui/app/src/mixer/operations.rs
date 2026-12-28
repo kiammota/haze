@@ -340,6 +340,10 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     use crate::keys::{Key, NamedKey};
     let n = app.state.selected_mixer;
     let letter = |c: &str, l: &str| c.eq_ignore_ascii_case(l);
+    if ctrl && !alt && !app.shift && matches!(key, Key::Character(c) if letter(c, "f")) {
+        super::open_find(app);
+        return true;
+    }
     if ctrl {
         let msg = match key {
             Key::Character(c) if letter(c, "l") && alt => run(app, MCmd::SelectSources(n)),
@@ -411,7 +415,7 @@ pub fn feed_meters(s: &mut State, peaks: &[[f32; 2]]) -> bool {
     moving
 }
 
-/// Whether a visible waveform still has signal in its two-second window.
+/// Whether a visible waveform still has signal in its time window.
 pub fn waves_active(s: &State) -> bool {
     let m = &s.mixer;
     m.waveforms

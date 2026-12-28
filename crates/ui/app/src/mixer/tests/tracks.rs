@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-/// Layout combo: Wide, Wide 2 and Wide 3 give 72, 80 and 88 px strips
+/// Layout combo: Wide, Wide 2 and Wide 3 give 66, 74 and 82 px pitches
 /// (Haze's widths), the strip's controls centred; the other five stay greyed and cannot be taken.
 #[test]
 fn layout_menu_width_variants() {
@@ -39,12 +39,12 @@ fn layout_menu_width_variants() {
             a.hits.iter().rev().find(|x| x.action == crate::app::Action::Mix(h)).map(|x| x.rect).unwrap()
         };
         let (s1, s2, led) = (hit(&a, MHit::Strip(1)), hit(&a, MHit::Strip(2)), hit(&a, MHit::Led(1)));
-        assert_eq!((s1.w, s2.x - s1.x), (d.w, d.w), "{l}");
-        assert_eq!(led.x + led.w / 2.0 - s1.x, d.w / 2.0 - 14.5, "{l}");
-        assert_eq!(hit(&a, MHit::Strip(0)).w, STRIP_W, "the master keeps Wide's width");
+        assert_eq!((s1.w, s2.x - s1.x), (d.w - 6.0, d.w), "{l}");
+        assert_eq!(led.cx(), s1.cx(), "{l}");
+        assert_eq!(hit(&a, MHit::Strip(0)).w, STRIP_W - 6.0, "the master keeps Wide's width");
         seen.push(d.w);
     }
-    assert_eq!(seen, [STRIP_W, 80.0, 88.0, STRIP_W]);
+    assert_eq!(seen, [STRIP_W, 74.0, 82.0, STRIP_W]);
     let led_at = |a: &mut App, l: u8| {
         run(a, MCmd::Layout(l));
         let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -67,7 +67,7 @@ fn layout_menu_width_variants() {
 /// master (left) or at the right edge (right) and do not scroll; a separator's gap is 6 px (spec: ui/mixer.md §6.1).
 #[test]
 fn docking_and_threading_entries() {
-    use crate::views::mixer::{docks, SEP_W, STRIP_W};
+    use crate::views::mixer::{docks, SEP_W, STRIP_INSET, STRIP_W};
     let mut a = app();
     assert_eq!(track_entry(&a, 4, "Middle"), (true, Cmd::Mixer(MCmd::Dock(4, model::DOCK_MIDDLE)), Mark::Radio(true)));
     assert_eq!(track_entry(&a, 4, "Right").2, Mark::Radio(false));
@@ -100,8 +100,8 @@ fn docking_and_threading_entries() {
         a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Strip(n))).map(|h| h.rect).unwrap()
     };
     let (master, left, first, right) = (at(&a, 0), at(&a, 2), at(&a, 1), at(&a, 4));
-    assert_eq!(left.x, master.right(), "left-docked right after the master");
-    assert_eq!(first.x, left.right() + 9.0, "then the gap and the middle strips");
+    assert_eq!(left.x, master.right() + 2.0 * STRIP_INSET, "left-docked right after the master");
+    assert_eq!(first.x, left.right() + 9.0 + 2.0 * STRIP_INSET, "then the gap and the middle strips");
     assert!(right.x > at(&a, 3).x && right.right() > 700.0, "right-docked at the right end: {right:?}");
     // Scrolling moves the middle strips only.
     a.state.mixer_scroll = 2.0 * STRIP_W;
@@ -136,7 +136,7 @@ fn add_move_delete_tracks() {
 
 #[test]
 fn add_button_warps_cursor_and_scrolls_to_keep_plus_under_pointer() {
-    use crate::views::mixer::STRIP_W;
+    use crate::views::mixer::{STRIP_INSET, STRIP_W};
     let mut a = app();
     let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let ws = &mut a.state.wins[crate::app::Win::Mixer.slot().unwrap()];
@@ -151,7 +151,7 @@ fn add_button_warps_cursor_and_scrolls_to_keep_plus_under_pointer() {
         .find(|h| h.action == crate::app::Action::Mix(MHit::Strip(crate::mixer::inserts(&a.state.session))))
         .unwrap()
         .rect;
-    assert!((pb.x - (last_strip.right() + 5.0)).abs() < 0.01, "original spacing after last track preserved");
+    assert!((pb.x - (last_strip.right() + STRIP_INSET + 5.0)).abs() < 0.01, "spacing after last track");
     let start = (pb.cx() - 2.0, pb.cy() + 1.0);
     a.mouse_move(start.0, start.1);
     a.mouse_down();
@@ -171,7 +171,10 @@ fn add_button_warps_cursor_and_scrolls_to_keep_plus_under_pointer() {
     assert!((w2.0 - (w1.0 + STRIP_W)).abs() < 0.01);
 
     // Narrow the mixer window so '+' hits the right edge: scroll adjusts to keep '+' visible.
-    a.state.wins[crate::app::Win::Mixer.slot().unwrap()].rect = ui::Rect::new(40.0, 40.0, 1680.0, 500.0);
+    let docks = crate::views::mixer::docks(&a.state);
+    let (plus, right) = crate::views::mixer::add_button_rect(&a.state, &docks);
+    let width = 1800.0 - (right - plus.right()) + 2.0;
+    a.state.wins[crate::app::Win::Mixer.slot().unwrap()].rect = ui::Rect::new(40.0, 40.0, width, 500.0);
     a.paint(&mut c, None);
     let pb3 = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
     let scroll_before = a.state.mixer_scroll;
@@ -403,11 +406,11 @@ fn strip_mute_and_solo_buttons_control_the_track() {
     assert!(!enabled(&a, 1));
     click(&mut a, &mut c, MHit::Led(1));
     assert!(enabled(&a, 1));
-    click(&mut a, &mut c, MHit::Solo(1));
+    assert!(right(&mut a, MHit::Led(1)));
     assert!(solo_active(&a.state, 1));
     assert!(!solo_active(&a.state, 2));
     assert!(!enabled(&a, 2));
-    click(&mut a, &mut c, MHit::Solo(1));
+    assert!(right(&mut a, MHit::Led(1)));
     assert!(!solo_active(&a.state, 1));
     assert!(enabled(&a, 2));
 }

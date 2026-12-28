@@ -18,15 +18,17 @@ use crate::mixer::{self as mx, MHit};
 use crate::icons::{self, Icon};
 
 /// The Wide layout's strip pitch (and the master strip's in every layout).
-pub const STRIP_W: f32 = 72.0;
+pub const STRIP_W: f32 = 66.0;
+/// Neutral space on each side of a strip, inside its pitch.
+pub const STRIP_INSET: f32 = 3.0;
 
 /// An insert strip's pitch in mixer layout `layout` (an index into `mixer::LAYOUTS`; spec: ui/mixer.md §6.4), or
 /// `None` for a layout not drawn yet. Wider layouts keep the same controls centred in the extra room.
 pub fn layout_strip_w(layout: u8) -> Option<f32> {
     match layout {
         mx::WIDE => Some(STRIP_W),
-        mx::WIDE_2 => Some(80.0),
-        mx::WIDE_3 => Some(88.0),
+        mx::WIDE_2 => Some(74.0),
+        mx::WIDE_3 => Some(82.0),
         mx::WIDE_ALT => Some(STRIP_W),
         _ => None,
     }
@@ -88,7 +90,7 @@ pub fn add_button_rect(s: &State, docks: &Docks) -> (Rect, f32) {
     let (r, _) = super::frame_rects(s, Win::Mixer, s.win_rect(Win::Mixer));
     let strips = strips_rect(r);
     let area = docks.area(strips);
-    let ly = Ly::new(r);
+    let ly = Ly::for_state(r, s);
     let px = area.x + docks.widths[1] - s.mixer_scroll + 14.0;
     let pb = Rect::new(px - 9.0, ly.fader_y(FADER_DETENT_POS as f32) - 9.0, 18.0, 18.0);
     (pb, area.right())
@@ -196,6 +198,14 @@ impl Ly {
         Self { top: r.y, bottom: r.bottom() }
     }
 
+    fn for_state(r: Rect, s: &State) -> Self {
+        let mut ly = Self::new(r);
+        if s.mixer.finding {
+            ly.top += 34.0;
+        }
+        ly
+    }
+
     fn header(&self, left: f32, width: f32) -> Rect {
         Rect::new(left, self.top + HEADER_TOP, width, HEADER_H)
     }
@@ -218,7 +228,7 @@ impl Ly {
 /// The fader's handle-center travel in logical pixels, shared with drag interaction.
 pub fn fader_travel(s: &State) -> f32 {
     let (r, _) = super::frame_rects(s, Win::Mixer, s.win_rect(Win::Mixer));
-    Ly::new(r).travel()
+    Ly::for_state(r, s).travel()
 }
 
 pub fn fader_db_text(v: f64) -> String {

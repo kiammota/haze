@@ -204,6 +204,18 @@ macro_rules! tokens {
                 Palette { $($name: f(self.$name),)* xf, style, waves, wallpaper, pl_lines: self.pl_lines, pr_lines: self.pr_lines }
             }
 
+            /// A solid, desaturated palette for inactive controls.
+            pub fn subdued(&self) -> Palette {
+                let gray = |color: Color| color.adjust(Adjust { saturation: -1.0, lightness: -0.06, ..Adjust::default() });
+                let mut palette = self.map(gray);
+                // Literal role colours used by shared controls must follow the same inactive treatment.
+                palette.xf.accent = Some((Color::rgb(0x8fd236), gray(self.a(0x8fd236))));
+                palette.xf.highlight = Some((Color::rgb(0xffa040), gray(self.h(0xffa040))));
+                palette.xf.text = Some((Color::rgb(0xffffff), gray(self.tx(0xffffff))));
+                palette.xf.mute = Some((Color::rgb(0xa0dd48), gray(self.led(0xa0dd48))));
+                palette
+            }
+
             /// Playlist line colour `c` at the theme's line strength (`line_at` over `grid`; spec: ui/flstheme.md §3,
             /// §7).
             pub fn pl_line(&self, c: Color) -> Color {

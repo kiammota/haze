@@ -194,6 +194,11 @@ pub fn knob(
 /// Fader handle centred at (cx, cy): grey cap, accent green when selected.
 pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: bool, st: State) {
     let h = Rect::new(cx - 7.0, cy - 11.0, 14.0, 23.0);
+    fader_handle_in(c, t, h, selected, st);
+}
+
+/// Draw the shared fader cap in the supplied bounds.
+pub fn fader_handle_in(c: &mut Canvas, t: &Palette, h: Rect, selected: bool, st: State) {
     c.fill_rrect(h.outset(1.0), 3.0, t.s(0x121416));
     let (top, mid, low) = if selected {
         (t.a(0xc8f56e), t.a(0x8fd236), t.a(0x3f7a10))
@@ -202,10 +207,11 @@ pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: boo
     } else {
         (t.s(0x6a6e71), t.s(0x46494c), t.s(0x222528))
     };
-    c.fill_rect_gradient(Rect::new(h.x, h.y, h.w, 10.0), top, mid, 2.5);
-    c.fill_rect_gradient(Rect::new(h.x, h.y + 10.0, h.w, 13.0), mid.shade(-0.25), low, 2.5);
-    c.fill_rect(Rect::new(h.x, h.y + 8.0, h.w, 4.0), mid.shade(-0.1));
-    c.fill_rect(Rect::new(h.x + 2.0, h.y + 16.0, h.w - 4.0, 1.0), low.shade(-0.4));
+    let split = h.h * (10.0 / 23.0);
+    c.fill_rect_gradient(Rect::new(h.x, h.y, h.w, split), top, mid, 2.5);
+    c.fill_rect_gradient(Rect::new(h.x, h.y + split, h.w, h.h - split), mid.shade(-0.25), low, 2.5);
+    c.fill_rect(Rect::new(h.x, h.y + split - 2.0, h.w, 4.0), mid.shade(-0.1));
+    c.fill_rect(Rect::new(h.x + 2.0, h.y + h.h * (16.0 / 23.0), h.w - 4.0, 1.0), low.shade(-0.4));
 }
 
 /// Canonical round switch LED backed by [`theme::design::LedPalette`].

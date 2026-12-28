@@ -27,11 +27,27 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         slot_panel(ui, s, Rect::new(r.right() - panel_w, r.y, panel_w, r.h));
         return;
     }
-    let ly = Ly::new(r);
+    let ly = Ly::for_state(r, s);
 
     let strips = Rect::new(r.x, client.y, r.w - panel_w - 7.0, client.h);
     ui.c.fill_rect(Rect::new(r.x, client.y, r.w - panel_w, client.h), ui.t.s(0x232527));
     ui.hit(strips, Action::MixerArea, "Mixer");
+    if s.mixer.finding {
+        let search = Rect::new(r.x + 8.0, r.y + 25.0, (strips.w - 16.0).clamp(0.0, 320.0), 28.0);
+        crate::line_edit::SearchInput {
+            rect: search,
+            text: &s.mixer.find,
+            cursor: s.mixer.find_cursor,
+            anchor: s.mixer.find_anchor,
+            focused: true,
+            placeholder: "Search tracks...",
+            action: Action::MixerSearch,
+            clear_action: Action::MixerSearchClear,
+            hint: "Search mixer tracks (Enter or Esc to close)",
+            view: &s.mixer.find_view,
+        }
+        .paint(ui);
+    }
     let bottom = r.bottom();
 
     let header = ly.header(r.x, MASTER_X);
@@ -109,6 +125,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     // The middle inserts scroll; the master strip, the scale and the left- and right-docked strips stay put (spec:
     // ui/mixer.md §6.1 "Group, Layout and CPU entries").
     let docks = docks(s);
+    let subdued = ui.t.subdued();
     let area = docks.area(strips);
     let gap = area.x - MASTER_GAP;
     ui.c.fill_rect(Rect::new(gap, client.y, MASTER_GAP, client.h), ui.t.s(0x1a1e20));
@@ -125,7 +142,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         if gap {
             separator(ui, left, sep_top, sep_bottom);
         }
-        strip(ui, s, n, left, docks.w, &ly);
+        strip(ui, s, n, left, docks.w, &ly, &subdued);
     }
     // "+" after the last strip, at the fader handle's height (spec: ui/mixer.md §1).
     let (pb, area_right) = add_button_rect(s, &docks);
@@ -133,13 +150,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         crate::views::plus_button(ui, pb, Action::Mix(MHit::Add), "Add more tracks");
     }
     ui.c.pop_clip();
-    strip(ui, s, 0, r.x + MASTER_X, STRIP_W, &ly);
+    strip(ui, s, 0, r.x + MASTER_X, STRIP_W, &ly, &subdued);
     for (p, x0) in [(0, strips.x + MASTER_END), (2, area.right())] {
         for &(n, off, gap) in &docks.parts[p] {
             if gap {
                 separator(ui, x0 + off, sep_top, sep_bottom);
             }
-            strip(ui, s, n, x0 + off, docks.w, &ly);
+            strip(ui, s, n, x0 + off, docks.w, &ly, &subdued);
         }
     }
 

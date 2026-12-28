@@ -11,6 +11,11 @@ pub type SoloSnapshot = (Vec<u32>, Vec<(u32, bool)>);
 
 /// Mixer state that is not project data.
 pub struct MixerUi {
+    pub find: String,
+    pub find_cursor: usize,
+    pub find_anchor: Option<usize>,
+    pub finding: bool,
+    pub find_view: crate::line_edit::SearchView,
     /// Selected tracks besides the current one (Ctrl+click, §2).
     pub sel: Vec<u16>,
     pub layout: u8,
@@ -27,7 +32,7 @@ pub struct MixerUi {
     pub solo_targets: Vec<u32>,
     /// The track and effect slot the wheel last moved, and where the mouse was then (`slot_wheel`).
     pub wheel_grab: Option<(u16, u8, (f32, f32))>,
-    /// View ▸ Waveforms: post-fader peaks in 10 ms bins, newest last.
+    /// View ▸ Waveforms: signed post-fader, post-mute envelopes, newest last.
     pub waveforms: bool,
     pub waves: Vec<std::collections::VecDeque<[f32; 2]>>,
     pub wave_ends: std::collections::VecDeque<u64>,
@@ -110,6 +115,11 @@ impl FaderGroup {
 impl Default for MixerUi {
     fn default() -> Self {
         MixerUi {
+            find: String::new(),
+            find_cursor: 0,
+            find_anchor: None,
+            finding: false,
+            find_view: Default::default(),
             sel: Vec::new(),
             layout: saved_layout(),
             meters: Vec::new(),

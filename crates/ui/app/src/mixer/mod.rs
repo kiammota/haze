@@ -127,6 +127,9 @@ pub use self::commands::run;
 pub use self::commands::external_only;
 
 mod operations;
+mod search;
+pub use self::search::{clear_find, find_key, select_find_match};
+use self::search::open_find;
 use self::operations::*;
 pub use self::operations::key;
 pub use self::operations::feed_meters;
