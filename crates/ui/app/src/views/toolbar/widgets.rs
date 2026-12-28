@@ -418,10 +418,10 @@ pub(super) fn cpu(ui: &mut Ui, c: &Ctx) {
 /// The build's version and distribution channel, as shown in the toolbar.
 fn version_label(version: &str, channel: Option<&str>) -> String {
     let build = match channel {
-        Some("nightly") => "binário oficial, nightly",
-        Some("stable") if version.starts_with("0.") => "binário oficial, alpha",
-        Some("stable") => "binário oficial",
-        _ => "compilada",
+        Some("nightly") => "Official build, Nightly",
+        Some("stable") if version.starts_with("0.") => "Official build, Alpha",
+        Some("stable") => "Official build",
+        _ => "Source build",
     };
     format!("HAZE v{version} ({build})")
 }
@@ -459,10 +459,10 @@ mod version_tests {
 
     #[test]
     fn labels_distinguish_source_and_release_builds() {
-        assert_eq!(version_label("0.1.0", None), "HAZE v0.1.0 (compilada)");
-        assert_eq!(version_label("0.1.0", Some("stable")), "HAZE v0.1.0 (binário oficial, alpha)");
-        assert_eq!(version_label("1.0.0", Some("stable")), "HAZE v1.0.0 (binário oficial)");
-        assert_eq!(version_label("2026.12.28.1", Some("nightly")), "HAZE v2026.12.28.1 (binário oficial, nightly)");
+        assert_eq!(version_label("0.1.0", None), "HAZE v0.1.0 (Source build)");
+        assert_eq!(version_label("0.1.0", Some("stable")), "HAZE v0.1.0 (Official build, Alpha)");
+        assert_eq!(version_label("1.0.0", Some("stable")), "HAZE v1.0.0 (Official build)");
+        assert_eq!(version_label("2026.12.28.1", Some("nightly")), "HAZE v2026.12.28.1 (Official build, Nightly)");
     }
 }
 
