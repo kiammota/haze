@@ -67,33 +67,120 @@ pub fn pill(c: &mut Canvas, t: &Palette, r: Rect, label: &str, font: Font, st: S
 
 // ---------------------------------------------------------------- toggles and indicators
 
-/// Round LED (enable switches). `radius` 5 (rack) or 6 (mixer, playlist). Uses the Mute role (green).
-pub fn led(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, st: State) {
-    let k = radius / 6.0;
-    c.fill_circle(cx, cy, radius, if st.hover { t.s(0x6f7173) } else { t.s(0x595b5c) });
-    c.fill_circle(cx, cy, 5.0 * k, t.s(0x283028));
-    if st.on {
-        c.fill_circle(cx, cy, 4.2 * k, t.led(0x3d7803));
-        c.fill_circle(cx, cy, 3.4 * k, t.led(0xa0dd48));
-        c.fill_circle(cx - 0.6 * k, cy - 0.8 * k, 1.8 * k, t.led(0xe2f5b8));
-    } else {
-        c.fill_circle(cx, cy, 4.0 * k, t.s(0x1f2a14));
-    }
+/// State of a round activity indicator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LedStatus {
+    Muted,
+    Enabled,
+    Solo,
+    /// A signal-only light, dark at zero and continuously brighter as the level rises.
+    Signal,
 }
 
-/// The same LED geometry, with a dim idle light and brightness driven by a signal level in 0..=1.
+fn color_distance(a: Color, b: Color) -> u32 {
+    let dr = i32::from(a.r) - i32::from(b.r);
+    let dg = i32::from(a.g) - i32::from(b.g);
+    let db = i32::from(a.b) - i32::from(b.b);
+    (dr * dr + dg * dg + db * db) as u32
+}
+
+fn solo_led_color(normal: Color, preferred: Color) -> Color {
+    let warm = |c: Color| c.r > c.g && c.g >= c.b;
+    let chroma = preferred.r.max(preferred.g).max(preferred.b) - preferred.r.min(preferred.g).min(preferred.b);
+    if chroma >= 45 && color_distance(normal, preferred) >= 100 * 100 && !(warm(normal) && warm(preferred)) {
+        return preferred;
+    }
+    // Imported themes can map both semantic roles to the same color.
+    let cool = Color::rgb(0x55caff);
+    let amber = Color::rgb(0xffad45);
+    if color_distance(normal, cool) > color_distance(normal, amber) { cool } else { amber }
+}
+
+/// Flat, circular signal light. The short translucent halo stays outside the opaque core.
+pub fn led_status(
+    c: &mut Canvas,
+    t: &Palette,
+    (cx, cy): (f32, f32),
+    radius: f32,
+    status: LedStatus,
+    level: f32,
+    hover: bool,
+) {
+    if radius <= 0.0 {
+        return;
+    }
+    let rim = Color::rgb(0x24282a);
+    let dark = if hover { Color::rgb(0x62676a) } else { Color::rgb(0x505558) };
+    let level = if level.is_finite() { level.clamp(0.0, 1.0) } else { 0.0 };
+    if status == LedStatus::Muted || (status == LedStatus::Signal && level == 0.0) {
+        c.fill_circle(cx, cy, radius, rim);
+        c.fill_circle(cx, cy, radius * 0.82, dark);
+        return;
+    }
+    let normal = t.led(0xa0dd48);
+    let max = normal.r.max(normal.g).max(normal.b);
+    let min = normal.r.min(normal.g).min(normal.b);
+    let normal = if max < 120 || max - min < 45 { Color::rgb(0x8bdc52) } else { normal };
+    let color = if status == LedStatus::Solo { solo_led_color(normal, t.pill) } else { normal };
+    let strength = if status == LedStatus::Signal { level } else { 1.0 };
+    let halo = radius.min(6.0) / 6.0;
+    for (spread, alpha) in [(3.0, 8.0), (2.0, 12.0), (1.0, 18.0)] {
+        c.fill_circle(
+            cx,
+            cy,
+            radius + spread * halo,
+            color.with_alpha((alpha * (0.55 + 0.45 * level) * strength) as u8),
+        );
+    }
+    c.fill_circle(cx, cy, radius, rim);
+    c.fill_circle(cx, cy, radius * 0.82, dark.mix(color.mix(rim, 0.18), strength));
+    let core = dark.mix(color.mix(Color::rgb(0xffffff), 0.25 + 0.38 * level), strength);
+    c.fill_circle(cx, cy, radius * 0.52, core);
+}
+
+/// Round enable LED used by rack and other switches.
+pub fn led(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, st: State) {
+    let status = if st.on && !st.disabled { LedStatus::Enabled } else { LedStatus::Muted };
+    led_status(c, t, (cx, cy), radius, status, 0.0, st.hover);
+}
+
+/// Signal LED with continuous brightness from a level in 0..=1.
 pub fn led_level(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, level: f32) {
-    // Keep the same geometry and color interpolation at rest and during playback.
-    let level = 0.16 + 0.84 * level.clamp(0.0, 1.0);
-    let white = Color::rgb(0xffffff);
-    let k = radius / 6.0;
-    c.fill_circle(cx, cy, radius, t.s(0x595b5c));
-    c.fill_circle(cx, cy, 5.0 * k, t.s(0x283028));
-    let dark = t.s(0x1f2a14);
-    let light = |col: Color| dark.mix(col, level).mix(white, level.powi(4) * 0.8);
-    c.fill_circle(cx, cy, 4.2 * k, light(t.led(0x3d7803)));
-    c.fill_circle(cx, cy, 3.4 * k, light(t.led(0xa0dd48)));
-    c.fill_circle(cx - 0.6 * k, cy - 0.8 * k, 1.8 * k, light(t.led(0xe2f5b8)));
+    led_status(c, t, (cx, cy), radius, LedStatus::Signal, level, false);
+}
+
+#[cfg(test)]
+mod led_status_tests {
+    use super::*;
+
+    #[test]
+    fn solo_remains_distinct_when_theme_roles_overlap() {
+        let red = Color::rgb(0xe84a24);
+        let solo = solo_led_color(red, red);
+        assert!(color_distance(red, solo) >= 100 * 100);
+        let orange = Color::rgb(0xf09535);
+        assert!(color_distance(orange, solo_led_color(red, orange)) >= 100 * 100);
+    }
+
+    #[test]
+    fn muted_has_no_halo_and_audio_brightens_the_enabled_core() {
+        let palette = Palette::default();
+        let render = |status, level, background| {
+            let mut canvas = Canvas::new(24, 24, 1.0).unwrap();
+            canvas.fill_rect(Rect::new(0.0, 0.0, 24.0, 24.0), background);
+            led_status(&mut canvas, &palette, (12.0, 12.0), 5.0, status, level, false);
+            canvas.pixmap
+        };
+        for background in [Color::rgb(0x151719), Color::rgb(0xf0f0f0)] {
+            let muted = render(LedStatus::Muted, 1.0, background);
+            let idle = render(LedStatus::Enabled, 0.0, background);
+            let active = render(LedStatus::Enabled, 1.0, background);
+            assert_eq!(muted.pixel(17, 12).unwrap().red(), background.r);
+            assert_ne!(idle.pixel(17, 12), muted.pixel(17, 12));
+            assert_ne!(idle.pixel(12, 12), active.pixel(12, 12));
+            assert_ne!(muted.pixel(12, 12), idle.pixel(12, 12));
+        }
+    }
 }
 
 /// Square check mark / tick (menus).
