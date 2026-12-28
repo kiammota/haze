@@ -1,3 +1,9 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 /// Loop edits are undo steps with FL's names but no unsaved change (ui/undo-steps.md): the loop icon is "Set
 /// pattern loop mode", and its undo turns loop mode off again.
 #[test]

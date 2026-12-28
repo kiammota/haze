@@ -1,3 +1,9 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 /// What a save writes into the project from the interface (the tempo, the pattern shown) reaches playback: the
 /// engine holds the project as it is after the save (equivalence harness, I'll Be Your Madonna and Electro).
 #[test]
