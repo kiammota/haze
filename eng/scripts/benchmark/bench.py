@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 ItsAlphaNeon
+# Copyright (C) 2026 Kiam Mota
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of Haze.
+
 """Run Haze's offscreen benchmarks and compare reports from the same machine."""
 
 import argparse
