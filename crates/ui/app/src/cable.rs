@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-//! The mixer's routing cables (spec: ui/mixer.md §5: "a green cable is drawn from the current strip's ⬇ to the knob")
+//! The mixer's routing cables run from the current strip's source socket to each destination's send knob.
 //! as ropes plugged in at both ends: a light Verlet simulation, so they sag between their sockets and swing when the
 //! mixer window is dragged, resized or scrolled, and when the current track changes. Haze's own touch; the
 //! cables' ends and colours follow the spec.
@@ -162,7 +162,7 @@ impl Tuning {
 type Pt = (f32, f32);
 
 struct Rope {
-    /// The track whose send knob the cable plugs into (its other end is the current track's ⬇).
+    /// The track whose send knob the cable plugs into (its other end is the current track's source socket).
     key: u16,
     /// Plugged into the master strip (clipped with the master, which does not scroll, not with the inserts).
     master: bool,
@@ -303,7 +303,7 @@ impl Cables {
         }
     }
 
-    /// Plug cable `key` (the send into track `key`) from socket `a` (the current track's ⬇) into socket `b` (the
+    /// Plug cable `key` (the send into track `key`) from socket `a` (the current track's source) into socket `b` (the
     /// send knob). `master`: either end is on the master strip.
     pub fn connect(&mut self, key: u16, a: Pt, b: Pt, master: bool, color: Color) {
         let tu = &self.tuning;

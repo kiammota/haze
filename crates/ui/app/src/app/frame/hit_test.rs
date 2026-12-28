@@ -309,6 +309,14 @@ impl Ui<'_> {
         self.hits.len()
     }
 
+    /// Restrict newly registered controls to the same viewport used for painting.
+    pub fn clip_hits_since(&mut self, first: usize) {
+        let clip = self.c.clip_rect();
+        for hit in &mut self.hits[first..] {
+            hit.rect = hit.rect.intersect(&clip);
+        }
+    }
+
     /// Where the hits and live regions stand now, for `forget`.
     pub fn mark(&self) -> (usize, usize) {
         (self.hits.len(), self.live.len())

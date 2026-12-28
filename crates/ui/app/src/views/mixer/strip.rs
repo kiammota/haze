@@ -49,14 +49,21 @@ impl ChannelStrip<'_> {
     fn header(&self, ui: &mut Ui) {
         let r = self.ly.header(self.left, self.width);
         let color = self.channel_color().unwrap_or(ui.t.toolbar_edge);
+        let selected = self.s.selected_mixer == self.n || mx::is_selected(self.s, self.n);
         ui.c.fill_rect(r, ui.t.button);
-        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 2.0), color);
+        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 2.0), if selected { ui.t.accent } else { color });
+        if selected {
+            ui.c.fill_rect(Rect::new(r.x, r.bottom() - 1.0, r.w, 1.0), color);
+        }
         let number = if self.n == 0 { "M".to_string() } else { self.n.to_string() };
         let name = mx::name(&self.s.session, self.n);
         let font = Font::new(13);
         let label = format!("{number}  {name}");
-        let label = fit_label(ui, font, &label, r.w - 8.0);
-        ui.c.text_mid(font, r.x + 4.0, r.cy() + 1.0, ui.t.text, &label);
+        let visible = r.intersect(&ui.c.clip_rect());
+        if visible.w >= 18.0 {
+            let label = fit_label(ui, font, &label, visible.w - 8.0);
+            ui.c.text_mid(font, visible.x + 4.0, r.cy() + 1.0, ui.t.text, &label);
+        }
     }
 
     fn controls(&self, ui: &mut Ui) {
@@ -119,18 +126,31 @@ impl ChannelStrip<'_> {
                 meter_bar(ui, (inner.x + 5.0 * i as f32, 5.0, inner.bottom()), m.db[i], m.hold[i], cfg, 1.0, &ys);
             }
         }
+        if !self.s.mixer.waveforms {
+            let cfg = &self.s.mixer.meter_cfg;
+            let floor = cfg.v[meters::k::FLOOR_DB];
+            let alt = crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE);
+            meter_grid(ui, inner, &|db| level_y(inner, db, floor, alt), floor);
+        }
 
         let rail = Rect::new(fader_x - 3.0, area.y, 6.0, area.h);
         ui::kit::sunken(ui.c, ui.t, rail, ui.t.sunken_dark);
-        for value in [1.0, 0.8, 0.6, 0.4, 0.2, 0.0] {
-            let y = self.ly.fader_y(value);
+        let scale = FaderScale::new(self.s);
+        for &(_, db) in scale_marks(scale.alternate) {
+            if db <= scale.floor {
+                continue;
+            }
+            let y = level_y(area.inset(2.0), db, scale.floor, scale.alternate);
+            if y < area.y || y >= area.bottom() {
+                continue;
+            }
             ui.c.fill_rect(Rect::new(fader_x - 9.0, y, 3.0, 1.0), ui.t.text_faint);
         }
         let value = self.track.and_then(|m| m.volume).unwrap_or(0.8) as f32;
         let hit = Rect::new(fader_x - 10.0, area.y, 20.0, area.h);
         // The cap's outline extends beyond the interactive track, including at its endpoints.
         let drawn = self.s.motion.borrow_mut().value(crate::motion::key(("fader", self.n)), value, hit.outset(5.0));
-        let y = self.ly.fader_y(drawn);
+        let y = scale.y(self.ly, f64::from(drawn));
         ui.hit(hit, Action::Fader(self.n), mx::level_text("Volume", f64::from(value)));
         let cap = Rect::new(fader_x - 10.0, y - 14.0, 20.0, 28.0);
         let selected = self.s.selected_mixer == self.n || mx::is_selected(self.s, self.n);
@@ -161,11 +181,12 @@ impl ChannelStrip<'_> {
 
         let cur = self.s.selected_mixer;
         if self.n == cur {
-            down_arrow(ui, x, bottom - 38.0);
+            source_socket(ui, x, bottom - 38.0);
         } else if mx::send(&self.s.session, cur, self.n).is_some() {
             let id = KnobId::Send(cur, self.n);
             ui.hit(Rect::new(x - 13.0, bottom - 53.0, 26.0, 26.0), Action::Knob(id), self.s.knob_text(id));
             send_knob(ui, self.s, self.n, x, bottom - 40.0);
+            send_arrow(ui, x, bottom - 23.0);
             let remove = Rect::new(x - 7.0, bottom - 65.0, 14.0, 10.0);
             let hov = ui.hit(remove, Action::Mix(MHit::Unroute(self.n)), "Remove send");
             ui::kit::triangle(ui.c, x, remove.cy(), 4.0, ui::kit::Dir::Up, if hov { ui.t.glyph } else { ui.t.accent });
@@ -182,14 +203,9 @@ impl ChannelStrip<'_> {
     }
 
     fn paint(&self, ui: &mut Ui) {
-        let selected = self.s.selected_mixer == self.n;
-        let also = mx::is_selected(self.s, self.n);
         let header = self.ly.header(self.left, self.width);
         let body = Rect::new(self.left, header.y, self.width, self.ly.bottom - header.y);
         ui.c.fill_rect(body, self.body_color(ui.t));
-        if selected || also {
-            ui.c.fill_rect(Rect::new(body.x, body.y, 2.0, body.h - 18.0), ui.t.accent);
-        }
         if mx::view_opts::lines() {
             ui.c.fill_rect(Rect::new(body.right() - 1.0, body.y, 1.0, body.h), ui.t.button_hi);
         }
@@ -205,11 +221,13 @@ impl ChannelStrip<'_> {
 pub(super) fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, width: f32, ly: &Ly, subdued: &theme::Palette) {
     let track = mx::track(&s.session, n);
     let strip = ChannelStrip { s, track, n, left: left + STRIP_INSET, width: width - 2.0 * STRIP_INSET, ly };
+    let first_hit = ui.hit_count();
     if track.is_some_and(|m| !m.enabled) {
         ui.with_palette(subdued, |ui| strip.paint(ui));
     } else {
         strip.paint(ui);
     }
+    ui.clip_hits_since(first_hit);
 }
 
 /// Fit a horizontal header label without splitting a UTF-8 character.

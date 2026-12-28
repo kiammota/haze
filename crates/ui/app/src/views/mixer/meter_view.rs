@@ -103,6 +103,20 @@ pub(super) fn wave_outline(
 /// One meter bar. Colours follow the configured height thresholds, with a gradient in each zone.
 /// `ys` maps a level to y, and `bottom` is the bar's foot.
 #[allow(clippy::too_many_arguments)]
+/// Quiet divisions keep an idle meter readable and remain visible over its level bars.
+pub(super) fn meter_grid(ui: &mut Ui, r: Rect, ys: &dyn Fn(f32) -> f32, floor: f32) {
+    let ink = ui.t.sunken_dark.mix(ui.t.text_faint, 0.22);
+    for db in [0.0, -3.0, -6.0, -12.0, -18.0, -24.0, -30.0, -36.0, -42.0, -48.0] {
+        if db <= floor {
+            continue;
+        }
+        let y = ys(db).round();
+        if y >= r.y && y < r.bottom() {
+            ui.c.fill_rect(Rect::new(r.x, y, r.w, 1.0), ink);
+        }
+    }
+}
+
 pub(super) fn meter_bar(
     ui: &mut Ui,
     area: (f32, f32, f32),

@@ -77,6 +77,34 @@ fn waveform_colours_only_the_loud_portions() {
 use super::*;
 
 #[test]
+fn fader_and_scale_share_db_positions_and_drag_mapping() {
+    let ly = Ly::new(Rect::new(0.0, 0.0, 900.0, 760.0));
+    for alternate in [false, true] {
+        let scale = FaderScale { floor: -60.0, alternate };
+        for db in [0.0_f32, -3.0, -6.0, -12.0, -24.0, -36.0] {
+            let value = engine::laws::fader_of_gain(10.0_f64.powf(f64::from(db) / 20.0));
+            let expected = level_y(ly.levels().inset(2.0), db, scale.floor, alternate);
+            let y = scale.y(&ly, value);
+            assert!((y - expected).abs() < 0.01, "{db} dB, alternate {alternate}");
+            let moved = scale.dragged(&ly, value, 2.0);
+            assert!((scale.y(&ly, moved) - y - 2.0).abs() < 0.01);
+        }
+        assert!(scale.dragged(&ly, 0.8, -10000.0) > 1.0);
+        assert!(scale.dragged(&ly, 0.8, 10000.0) < 0.0);
+    }
+}
+
+#[test]
+fn routing_cable_fits_above_scrollbar_without_moving_sockets() {
+    let points = [(0.0, 60.0), (25.0, 95.0), (50.0, 140.0), (75.0, 95.0), (100.0, 62.0)];
+    let fitted = frame::fit_cable(&points, 80.0);
+    assert_eq!(fitted[0], points[0]);
+    assert_eq!(fitted[4], points[4]);
+    assert!(fitted.iter().all(|p| p.1 <= 80.0));
+    assert!(matches!(frame::fit_cable(&points, 150.0), std::borrow::Cow::Borrowed(_)));
+}
+
+#[test]
 fn waveform_reaches_meter_edges_at_full_scale_and_clamps() {
     let r = Rect::new(10.0, 20.0, 12.0, 4.0);
     let ends = [4000].into_iter().collect();
@@ -160,7 +188,8 @@ fn fader_and_meter_share_the_level_area() {
     use super::*;
     let ly = Ly::new(ui::Rect::new(0.0, 20.0, 800.0, 500.0));
     let area = ly.levels();
-    assert_eq!(ly.fader_y(1.0), area.y + HANDLE_MARGIN);
-    assert_eq!(ly.fader_y(0.0), area.bottom() - HANDLE_MARGIN);
-    assert_eq!(ly.travel(), area.h - 2.0 * HANDLE_MARGIN);
+    let scale = FaderScale { floor: -60.0, alternate: false };
+    assert!(scale.y(&ly, 1.0) >= area.y + HANDLE_MARGIN);
+    assert_eq!(scale.y(&ly, 0.0), area.bottom() - HANDLE_MARGIN);
+    assert_eq!(ly.travel(), area.h - 4.0);
 }

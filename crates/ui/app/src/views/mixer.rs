@@ -91,8 +91,8 @@ pub fn add_button_rect(s: &State, docks: &Docks) -> (Rect, f32) {
     let strips = strips_rect(r);
     let area = docks.area(strips);
     let ly = Ly::new(r);
-    let px = area.x + docks.widths[1] - s.mixer_scroll + 14.0;
-    let pb = Rect::new(px - 9.0, ly.fader_y(FADER_DETENT_POS as f32) - 9.0, 18.0, 18.0);
+    let px = area.x + docks.widths[1] - s.mixer_scroll + docks.w / 2.0;
+    let pb = Rect::new(px - 9.0, FaderScale::new(s).y(&ly, FADER_DETENT_POS) - 9.0, 18.0, 18.0);
     (pb, area.right())
 }
 
@@ -191,7 +191,46 @@ const DB_READOUT_TOP: f32 = 118.0;
 const PAN_READOUT_H: f32 = 16.0;
 const DB_READOUT_H: f32 = 18.0;
 const FOOTER_H: f32 = 80.0;
-const HANDLE_MARGIN: f32 = 11.0;
+const HANDLE_MARGIN: f32 = 14.0;
+
+/// Labelled ticks on the two supported meter scales.
+fn scale_marks(alternate: bool) -> &'static [(&'static str, f32)] {
+    if alternate {
+        &[
+            ("0", 0.0),
+            ("-3", -3.0),
+            ("-6", -6.0),
+            ("-9", -9.0),
+            ("-12", -12.0),
+            ("-15", -15.0),
+            ("-18", -18.0),
+            ("-21", -21.0),
+            ("-24", -24.0),
+            ("-27", -27.0),
+            ("-30", -30.0),
+        ]
+    } else {
+        &[
+            ("+3", 3.0),
+            ("0", 0.0),
+            ("-3", -3.0),
+            ("-6", -6.0),
+            ("-9", -9.0),
+            ("-12", -12.0),
+            ("-15", -15.0),
+            ("-18", -18.0),
+            ("-21", -21.0),
+            ("-24", -24.0),
+            ("-27", -27.0),
+            ("-30", -30.0),
+            ("-33", -33.0),
+            ("-36", -36.0),
+            ("-39", -39.0),
+            ("-42", -42.0),
+            ("-45", -45.0),
+        ]
+    }
+}
 
 struct Ly {
     top: f32,
@@ -220,14 +259,56 @@ impl Ly {
         Rect::new(0.0, top, 0.0, (self.bottom - FOOTER_H - top).max(0.0))
     }
 
-    fn fader_y(&self, value: f32) -> f32 {
-        let levels = self.levels();
-        levels.bottom() - HANDLE_MARGIN - value.clamp(0.0, 1.0) * self.travel()
+    fn travel(&self) -> f32 {
+        (self.levels().h - 4.0).max(1.0)
+    }
+}
+
+/// The fader follows the same dB scale as the meter, including the alternate scale setting.
+#[derive(Clone, Copy)]
+struct FaderScale {
+    floor: f32,
+    alternate: bool,
+}
+
+impl FaderScale {
+    fn new(s: &State) -> Self {
+        Self {
+            floor: s.mixer.meter_cfg.v[meters::k::FLOOR_DB],
+            alternate: crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE),
+        }
     }
 
-    fn travel(&self) -> f32 {
-        (self.levels().h - 2.0 * HANDLE_MARGIN).max(1.0)
+    fn y(self, ly: &Ly, value: f64) -> f32 {
+        let gain = engine::laws::fader_gain(value);
+        let db = if gain > 0.0 { (20.0 * gain.log10()) as f32 } else { self.floor };
+        let levels = ly.levels();
+        level_y(levels.inset(2.0), db, self.floor, self.alternate)
+            .clamp(levels.y + HANDLE_MARGIN, (levels.bottom() - HANDLE_MARGIN).max(levels.y + HANDLE_MARGIN))
     }
+
+    fn dragged(self, ly: &Ly, value: f64, delta_y: f32) -> f64 {
+        let levels = ly.levels().inset(2.0);
+        let y = self.y(ly, value) + delta_y;
+        let bottom = ly.levels().bottom() - HANDLE_MARGIN;
+        let top = ly.levels().y + HANDLE_MARGIN;
+        if y >= bottom {
+            return f64::from((bottom - y) / ly.travel());
+        }
+        if y <= top {
+            return 1.0 + f64::from((top - y) / ly.travel());
+        }
+        let max_db = (20.0 * engine::laws::fader_gain(1.0).log10()) as f32;
+        let db = meters::db_at((levels.bottom() - y) / levels.h.max(1.0), self.floor, self.alternate);
+        engine::laws::fader_of_gain(10.0_f64.powf(f64::from(db.min(max_db)) / 20.0))
+    }
+}
+
+/// Convert pointer movement through the displayed dB scale back to the audio fader law.
+pub fn fader_drag_value(s: &State, value: f64, delta_y: f32, rate: f64) -> f64 {
+    let (r, _) = super::frame_rects(s, Win::Mixer, s.win_rect(Win::Mixer));
+    let mapped = FaderScale::new(s).dragged(&Ly::new(r), value, delta_y);
+    (value + (mapped - value) * rate).clamp(0.0, 1.0)
 }
 
 /// Include the entire readout and the control's painted edges in a partial repaint.
@@ -280,8 +361,8 @@ mod strip;
 mod tests;
 
 pub use controls::chevron;
-use controls::{down_arrow, send_knob};
+use controls::{send_arrow, send_knob, source_socket};
 pub use frame::paint;
-use meter_view::{meter_bar, wave};
+use meter_view::{meter_bar, meter_grid, wave};
 use slots::slot_panel;
 use strip::{level_y, strip};

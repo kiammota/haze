@@ -108,6 +108,11 @@ fn docking_and_threading_entries() {
     a.paint(&mut c, None);
     assert_eq!((at(&a, 2), at(&a, 4)), (left, right));
     assert_eq!(at(&a, 5).x, first.x, "Bus 5 where Bus 1 was");
+    a.state.mixer_scroll = STRIP_W / 2.0;
+    a.paint(&mut c, None);
+    let clipped = at(&a, 1);
+    assert_eq!(clipped.x, first.x - STRIP_INSET, "scrolled strips stop at the viewport edge");
+    assert!(clipped.w < first.w, "the hidden part cannot receive pointer events");
 }
 
 #[test]
@@ -151,7 +156,10 @@ fn add_button_warps_cursor_and_scrolls_to_keep_plus_under_pointer() {
         .find(|h| h.action == crate::app::Action::Mix(MHit::Strip(crate::mixer::inserts(&a.state.session))))
         .unwrap()
         .rect;
-    assert!((pb.x - (last_strip.right() + STRIP_INSET + 5.0)).abs() < 0.01, "spacing after last track");
+    assert!(
+        (pb.cx() - (last_strip.right() + STRIP_INSET + STRIP_W / 2.0)).abs() < 0.01,
+        "add button is centred in the next strip"
+    );
     let start = (pb.cx() - 2.0, pb.cy() + 1.0);
     a.mouse_move(start.0, start.1);
     a.mouse_down();

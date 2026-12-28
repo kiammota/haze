@@ -5,9 +5,16 @@
 
 use super::*;
 
-/// The current track's routing marker.
-pub(super) fn down_arrow(ui: &mut Ui, x: f32, y: f32) {
-    ui::kit::triangle(ui.c, x, y, 6.0, ui::kit::Dir::Down, ui.t.accent);
+/// The current track is the source of each displayed send.
+pub(super) fn source_socket(ui: &mut Ui, x: f32, y: f32) {
+    let mut glyph = Glyph::new();
+    glyph.ring(x, y, 4.0, 1.5);
+    ui.c.glyph(ui.t.accent, &glyph);
+}
+
+/// Point into the destination knob from the cable below it.
+pub(super) fn send_arrow(ui: &mut Ui, x: f32, y: f32) {
+    ui::kit::triangle(ui.c, x, y, 3.5, ui::kit::Dir::Up, ui.t.accent);
 }
 
 /// The selected track's send level, using the shared ring knob.

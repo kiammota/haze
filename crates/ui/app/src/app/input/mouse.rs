@@ -501,8 +501,7 @@ impl App {
                     }
                 }
                 Drag::Fader { track, y0, v0, level, others, rate, same, detent } => {
-                    let per_px = rate / f64::from(views::mixer::fader_travel(&self.state));
-                    let raw = (v0 - f64::from(y - y0) * per_px).clamp(0.0, 1.0);
+                    let raw = views::mixer::fader_drag_value(&self.state, v0, y - y0, rate);
                     let mut latched = detent;
                     let v = if y == y0 { v0 } else { views::mixer::fader_detent(raw, &mut latched) };
                     self.drag =

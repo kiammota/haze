@@ -55,41 +55,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         ui::kit::sunken(ui.c, ui.t, col, ui.t.sunken_dark);
         let inner = col.inset(2.0);
         let mut last_y = f32::NEG_INFINITY;
-        let marks: &[(&str, f32)] = if alt {
-            &[
-                ("0", 0.0),
-                ("-3", -3.0),
-                ("-6", -6.0),
-                ("-9", -9.0),
-                ("-12", -12.0),
-                ("-15", -15.0),
-                ("-18", -18.0),
-                ("-21", -21.0),
-                ("-24", -24.0),
-                ("-27", -27.0),
-                ("-30", -30.0),
-            ]
-        } else {
-            &[
-                ("+3", 3.0),
-                ("0", 0.0),
-                ("-3", -3.0),
-                ("-6", -6.0),
-                ("-9", -9.0),
-                ("-12", -12.0),
-                ("-15", -15.0),
-                ("-18", -18.0),
-                ("-21", -21.0),
-                ("-24", -24.0),
-                ("-27", -27.0),
-                ("-30", -30.0),
-                ("-33", -33.0),
-                ("-36", -36.0),
-                ("-39", -39.0),
-                ("-42", -42.0),
-                ("-45", -45.0),
-            ]
-        };
+        let marks = scale_marks(alt);
         for &(label, db) in marks {
             let y = level_y(inner, db, floor, alt);
             if y - last_y >= 14.0 && y >= inner.y && y <= inner.bottom() {
@@ -128,9 +94,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         }
         strip(ui, s, n, left, docks.w, &ly, &subdued);
     }
-    // "+" after the last strip, at the fader handle's height (spec: ui/mixer.md §1).
+    // The add control occupies a quiet, strip-sized placeholder after the last insert.
     let (pb, area_right) = add_button_rect(s, &docks);
-    if pb.cx() < area_right + 10.0 {
+    if pb.cx() - docks.w / 2.0 < area_right {
+        let ghost = Rect::new(
+            pb.cx() - docks.w / 2.0 + STRIP_INSET,
+            ly.header(0.0, 0.0).y,
+            docks.w - 2.0 * STRIP_INSET,
+            (bottom - 18.0 - ly.header(0.0, 0.0).y).max(0.0),
+        );
+        ui.c.fill_rect(ghost, ui.t.window_body);
+        ui.c.fill_rect(Rect::new(ghost.right() - 1.0, ghost.y, 1.0, ghost.h), ui.t.button_hi);
+        ui.c.fill_rect(Rect::new(ghost.x, ghost.y, ghost.w, 1.0), ui.t.button_hi);
         crate::views::plus_button(ui, pb, Action::Mix(MHit::Add), "Add more tracks");
     }
     ui.c.pop_clip();
@@ -176,10 +151,14 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     };
     // Only the middle strips scroll: what is on the others is not clipped to the scrolling part.
     let fixed = |n: u16| !docks.scrolls(n);
-    // Each cable is plugged in under the middle of its ⬇ and its knob, which are drawn again over the cables' ends.
+    // Each cable runs from the source socket to a destination send knob.
     let (ay, ky) = (bottom - 38.0, bottom - 40.0);
     let cur = s.selected_mixer;
-    let from = (socket_x(cur), ay);
+    let cable_x = |n| {
+        let x = socket_x(n);
+        if fixed(n) { x } else { x.clamp(area.x, area.right()) }
+    };
+    let from = (cable_x(cur), ay);
     let sends: Vec<(u16, f64)> = (0..=mx::inserts(&s.session))
         .filter(|&n| n != cur)
         .filter_map(|n| Some((n, mx::send(&s.session, cur, n)?)))
@@ -189,13 +168,16 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     for &(n, level) in &sends {
         // A send at zero is dimmed, as its knob.
         let col = if level <= 0.0 { ui.t.accent.mix(ui.t.s(0x26292b), 0.65) } else { ui.t.accent };
-        cables.connect(n, from, (socket_x(n), ky), fixed(cur) || fixed(n), col);
+        cables.connect(n, from, (cable_x(n), ky), fixed(cur) || fixed(n), col);
     }
     cables.end();
     // Cables between middle strips are clipped where they scroll; those into the master or a docked strip are not.
     for (master, pts, col) in cables.each() {
-        ui.c.push_clip(if master { strips } else { area });
-        ui.c.polyline(pts, 2.0, col);
+        let mut clip = if master { strips } else { area };
+        clip.h = (bottom - 17.0 - clip.y).max(0.0);
+        ui.c.push_clip(clip);
+        let fitted = fit_cable(pts, bottom - 18.0);
+        ui.c.polyline(&fitted, 2.0, col);
         ui.c.pop_clip();
     }
     drop(cables);
@@ -204,13 +186,41 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     }
     let clip = |n: u16| if fixed(n) { strips } else { area };
     ui.c.push_clip(clip(cur));
-    down_arrow(ui, from.0, ay);
+    if fixed(cur) || area.contains(socket_x(cur), ay) {
+        source_socket(ui, socket_x(cur), ay);
+    }
     ui.c.pop_clip();
     for (n, _) in sends {
         ui.c.push_clip(clip(n));
-        send_knob(ui, s, n, socket_x(n), ky);
+        if fixed(n) || area.contains(socket_x(n), ky) {
+            send_knob(ui, s, n, socket_x(n), ky);
+            send_arrow(ui, socket_x(n), bottom - 23.0);
+        }
         ui.c.pop_clip();
     }
+}
+
+/// Keep the cable's sockets fixed while fitting its sag above the scrollbar.
+pub(super) fn fit_cable(points: &[(f32, f32)], bottom: f32) -> std::borrow::Cow<'_, [(f32, f32)]> {
+    if points.len() < 2 {
+        return std::borrow::Cow::Borrowed(points);
+    }
+    let start = points[0].1;
+    let end = points[points.len() - 1].1;
+    let baseline = |i: usize| start + (end - start) * i as f32 / (points.len() - 1) as f32;
+    let mut scale = 1.0f32;
+    for (i, &(_, y)) in points.iter().enumerate() {
+        let base = baseline(i);
+        if y > bottom && y > base {
+            scale = scale.min(((bottom - base) / (y - base)).clamp(0.0, 1.0));
+        }
+    }
+    if scale >= 1.0 {
+        return std::borrow::Cow::Borrowed(points);
+    }
+    std::borrow::Cow::Owned(
+        points.iter().enumerate().map(|(i, &(x, y))| (x, baseline(i) + (y - baseline(i)) * scale)).collect(),
+    )
 }
 
 fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
