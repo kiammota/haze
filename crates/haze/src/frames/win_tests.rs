@@ -20,6 +20,18 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Storage::Xps::PrintWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+/// Wait for the linked sampler's current processed audio without changing its
+/// render mode. The first process call picks up the completed buffer.
+fn wait_for_sampler_precompute(pl: &Plugins, row: usize) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    // A settings change can leave the buffer stale until the UI requests it.
+    assert!(pl.sampler_waveform_stamp(row).is_some(), "linked sampler {row} is missing");
+    while pl.has_pending_sampler_precompute() {
+        assert!(Instant::now() < deadline, "sampler {row} did not finish preprocessing");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 fn pump(host: &mut app::editor_host::EditorHost, plugins: &mut Plugins, ms: u64) {
     let end = Instant::now() + Duration::from_millis(ms);
     while Instant::now() < end {
@@ -1090,6 +1102,7 @@ fn swing_reaches_hosted_sampler() {
         p.swing = Some(swing);
         pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &p.channels[0]))).unwrap();
         assert!(pl.load_sample(0, &wav.to_string_lossy()));
+        wait_for_sampler_precompute(&pl, 0);
         let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
         let mut lib = engine::SampleLibrary::default();
         let mut e = engine::Engine::new(&p, &mut lib, 48000, engine::PlayMode::Pattern(1));
@@ -1144,6 +1157,7 @@ fn builtin_haze_sampler_takes_a_sample() {
     assert_eq!(pl.sampler_path(0).as_deref(), Some(""));
     let mp3 = fixture_mp3();
     assert!(pl.load_sample(0, &mp3));
+    wait_for_sampler_precompute(&pl, 0);
     assert_eq!(pl.sampler_path(0).as_deref(), Some(mp3.as_str()));
     let st = pl.state(0).unwrap();
     let v: serde_json::Value = serde_json::from_slice(&st[8..]).unwrap();
@@ -1269,6 +1283,7 @@ fn hosted_instrument_voices_follow_the_plugins() {
     let frames: Vec<f32> = (0..4800).flat_map(|_| [0.25f32; 2]).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
+    wait_for_sampler_precompute(&pl, 0);
     let osc = pl.index_of(app::osc3::LEMON_TRIO).unwrap();
     pl.create_with(1, osc, None).unwrap();
     let run = |pl: &Plugins, key: usize, blocks: usize| {
@@ -1334,6 +1349,7 @@ fn builtin_haze_sampler_takes_the_stretch_settings() {
     ch.sound.stretch = [0, 300, 10000, (-1i32) as u32];
     pl.create_with(0, index, Some(&sampler_state(&app::settings_file::store(), &ch))).unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
+    wait_for_sampler_precompute(&pl, 0);
     let params = |pl: &Plugins| {
         let st = pl.state(0).unwrap();
         serde_json::from_slice::<serde_json::Value>(&st[8..]).unwrap()["params"].clone()
@@ -1357,6 +1373,7 @@ fn builtin_haze_sampler_takes_the_stretch_settings() {
     let mid = &out[24000..72000];
     let ups: Vec<usize> =
         mid.windows(2).enumerate().filter(|(_, w)| w[0] < 0.0 && w[1] >= 0.0).map(|(i, _)| i).collect();
+    assert!(ups.len() > 2, "stretch output has {} rising zero crossings", ups.len());
     let hz = (ups.len() - 1) as f64 * 48000.0 / (ups[ups.len() - 1] - ups[0]) as f64;
     assert!((hz - 440.0 * 2f64.powf(0.25)).abs() < 4.0, "{hz} Hz");
     let late = &out[80000..92000];
@@ -1439,14 +1456,11 @@ fn builtin_haze_sampler_takes_the_sample_settings() {
     ch.sound.fx = SampleFx { flags: SampleFx::REVERSE | SampleFx::SWAP, ..SampleFx::default() };
     pl.create_with(1, index, Some(&sampler_state(&app::settings_file::store(), &ch))).unwrap();
     assert!(pl.load_sample(1, &wav.to_string_lossy()));
+    wait_for_sampler_precompute(&pl, 1);
     let inst = pl.hosted[&1].plugin.clone() as SharedInstrument;
     let mut i = inst.lock().unwrap();
     let (mut l, mut r) = (vec![0.0f32; 480], vec![0.0f32; 480]);
-    for _ in 0..20 {
-        // The processed sample is built in the background: wait for it.
-        i.process(48000, &mut l, &mut r);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    i.process(48000, &mut l, &mut r);
     i.note_on(0, 60, 100.0 / 128.0);
     let (mut l, mut r) = (vec![0.0f32; 480], vec![0.0f32; 480]);
     i.process(48000, &mut l, &mut r);
@@ -1607,6 +1621,7 @@ fn haze_sampler_starts_late_and_chokes() {
     let frames: Vec<f32> = (0..48000).flat_map(|i| if i < 24000 { [0.0; 2] } else { [0.5; 2] }).collect();
     engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
+    wait_for_sampler_precompute(&pl, 0);
     let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
     let mut i = inst.lock().unwrap();
     let block = |i: &mut dyn engine::Instrument| {
