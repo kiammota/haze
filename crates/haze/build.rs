@@ -1,4 +1,5 @@
 // Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
@@ -72,7 +73,7 @@ BEGIN
       VALUE "FileDescription", "{name}"
       VALUE "FileVersion", "{text}"
       VALUE "InternalName", "haze"
-      VALUE "LegalCopyright", "Copyright (C) 2026 ItsAlphaNeon and the Haze contributors. GPL-3.0-or-later."
+      VALUE "LegalCopyright", "Copyright (C) 2026 ItsAlphaNeon, Kiam Mota and the Haze contributors. GPL-3.0-or-later."
       VALUE "OriginalFilename", "haze.exe"
       VALUE "ProductName", "{name}"
       VALUE "ProductVersion", "{text}"
