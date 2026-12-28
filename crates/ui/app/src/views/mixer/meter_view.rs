@@ -6,14 +6,15 @@
 use super::*;
 
 /// Recent stereo peaks scroll down from the top.
-pub(super) fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
-    let Some(w) = s.mixer.waves.get(usize::from(n)) else { return };
+pub(super) fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) -> bool {
+    let Some(w) = s.mixer.waves.get(usize::from(n)) else { return false };
     let m = &s.mixer;
     use meters::k;
     let yellow = 10.0_f32.powf(m.meter_cfg.v[k::YELLOW_DB] / 20.0);
     let red = 10.0_f32.powf(m.meter_cfg.v[k::RED_DB].max(m.meter_cfg.v[k::YELLOW_DB]) / 20.0);
     let points = wave_outline(r, w, &m.wave_ends, m.wave_cursor, m.wave_rate);
-    if points.len() >= 4 {
+    let visible = points.len() >= 4 && points.iter().any(|&(x, _)| (x - r.cx()).abs() > 0.01);
+    if visible {
         paint_wave_zones(
             ui.c,
             r,
@@ -25,6 +26,7 @@ pub(super) fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
             ui.t.meter_clip,
         );
     }
+    visible
 }
 
 /// Map the peak amplitude from -48..0 dBFS to the full half-width of the meter.

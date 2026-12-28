@@ -76,6 +76,7 @@ pub use self::state::FaderGroup;
 
 mod interaction;
 use self::interaction::*;
+pub(crate) use self::interaction::set_waveforms;
 pub use self::interaction::sep_text;
 pub use self::interaction::slot_help;
 pub use self::interaction::SCALES;

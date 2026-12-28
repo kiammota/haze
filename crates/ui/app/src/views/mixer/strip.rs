@@ -115,9 +115,9 @@ impl ChannelStrip<'_> {
         ui::kit::sunken(ui.c, ui.t, meter, ui.t.sunken_dark);
         ui.live(Live::Meter, meter);
         let inner = meter.inset(2.0);
-        if self.s.mixer.waveforms {
-            wave(ui, self.s, self.n, inner);
-        } else if let Some(m) = self.s.mixer.meters.get(usize::from(self.n)) {
+        let showing_wave = self.s.mixer.waveforms && wave(ui, self.s, self.n, inner);
+        // Keep the level visible while capture starts or when no waveform data is available.
+        if !showing_wave && let Some(m) = self.s.mixer.meters.get(usize::from(self.n)) {
             let cfg = &self.s.mixer.meter_cfg;
             let floor = cfg.v[meters::k::FLOOR_DB];
             let alt = crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE);
@@ -126,7 +126,7 @@ impl ChannelStrip<'_> {
                 meter_bar(ui, (inner.x + 5.0 * i as f32, 5.0, inner.bottom()), m.db[i], m.hold[i], cfg, 1.0, &ys);
             }
         }
-        if !self.s.mixer.waveforms {
+        if !showing_wave {
             let cfg = &self.s.mixer.meter_cfg;
             let floor = cfg.v[meters::k::FLOOR_DB];
             let alt = crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE);

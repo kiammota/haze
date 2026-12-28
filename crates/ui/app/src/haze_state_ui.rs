@@ -60,7 +60,7 @@ pub fn apply(s: &mut State, file: &FlpFile) {
     }
     let read = |id| lemon::data(file, id).filter(|d| d.first() == Some(&LAYOUT));
     if let Some(&flags) = read(lemon::MIXER).as_deref().and_then(|d| d.get(1)) {
-        s.mixer.waveforms = flags & WAVEFORMS != 0;
+        crate::mixer::set_waveforms(s, flags & WAVEFORMS != 0);
         s.mixer.extra = flags & EXTRA_PROPS != 0;
     }
     if let Some(d) = read(lemon::CHANNEL_CHECKS) {
@@ -281,6 +281,7 @@ mod tests {
         assert!(!back.unsaved());
         let s = &back.state;
         assert!(s.session.project.pdc_off && s.mixer.waveforms && !s.mixer.extra);
+        assert!(s.session.transport.waveforms_enabled(), "capture follows the restored display option");
         assert_eq!(s.playlist.jump_quantize, 4);
         let ids: Vec<u32> = s.session.project.channels.iter().map(|c| c.id.0).collect();
         assert_eq!(s.rack.wave_preview.iter().copied().collect::<Vec<_>>(), [ids[1]]);
@@ -308,6 +309,7 @@ mod tests {
         back.open(flp_path);
         let s = &back.state;
         assert!(!s.session.project.pdc_off && !s.mixer.waveforms && s.mixer.extra);
+        assert!(!s.session.transport.waveforms_enabled(), "opening an FLP disables capture");
         assert!(
             s.rack.wave_preview.is_empty()
                 && s.rack.through_off.is_empty()

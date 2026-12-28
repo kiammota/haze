@@ -65,15 +65,22 @@ pub(super) fn scaling_menu(app: &App, slot: u8) -> PItem {
 
 /// View ▸ Waveforms on or off; the waveforms start empty.
 pub(super) fn view_waveforms(s: &mut State) {
-    s.mixer.waveforms = !s.mixer.waveforms;
-    s.mixer.waves.clear();
-    s.mixer.wave_ends.clear();
-    s.mixer.wave_cursor = 0.0;
-    s.mixer.wave_at = None;
-    s.mixer.wave_rate = 0;
-    s.mixer.wave_playing = false;
-    s.mixer.wave_last_signal = None;
-    s.session.transport.set_waveforms(s.mixer.waveforms);
+    set_waveforms(s, !s.mixer.waveforms);
+}
+
+/// Keep the display option and the transport's capture switch in sync when restoring a project too.
+pub(crate) fn set_waveforms(s: &mut State, enabled: bool) {
+    if s.mixer.waveforms != enabled {
+        s.mixer.waves.clear();
+        s.mixer.wave_ends.clear();
+        s.mixer.wave_cursor = 0.0;
+        s.mixer.wave_at = None;
+        s.mixer.wave_rate = 0;
+        s.mixer.wave_playing = false;
+        s.mixer.wave_last_signal = None;
+    }
+    s.mixer.waveforms = enabled;
+    s.session.transport.set_waveforms(enabled);
 }
 
 /// The label of Switch auto-bypass for all plugins (mixer Options, TOOLS, the instrument rack's options menu).

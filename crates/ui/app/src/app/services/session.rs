@@ -33,6 +33,7 @@ impl App {
         let s = &mut self.state;
         s.selected_channel = 0;
         s.selected_mixer = 1;
+        crate::mixer::set_waveforms(s, false);
         s.mixer = Default::default();
         s.playlist_scroll = (0.0, 0.0);
         s.rack_scroll = 0.0;
