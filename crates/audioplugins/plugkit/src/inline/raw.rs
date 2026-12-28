@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Hosted editors whose controls are stored in plugin state instead of host parameters.
 
 /// Adapt a state-based editor's native logic to the workspace editor interface.

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Reuses the platform-independent logic and menus of Haze's linked plugin editors.
 
 use std::collections::BTreeSet;

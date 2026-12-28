@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Host adapter for editors that own a serialized patch rather than individual parameters.
 
 /// Reuse a patch editor's platform-independent logic in a host-composed window.
