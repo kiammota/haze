@@ -14,6 +14,8 @@ use crate::app::{Action, App, Win};
 use crate::dialog::{Body, Modal};
 use crate::prefs::{self, Combo};
 
+pub mod bindings;
+
 /// The window's caption.
 pub const TITLE: &str = "Manage shortcuts";
 
@@ -97,7 +99,18 @@ pub struct Form {
 impl Form {
     /// The applied shortcuts (as the window opens).
     pub fn applied() -> Form {
-        Form { vals: ROWS.map(prefs::index), open: None }
+        let mut vals = ROWS.map(prefs::index);
+        for (row, id) in ["global_browser", "global_plugin_picker", "global_project_picker", "global_plugin_database"]
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(key) = crate::settings_file::get(&format!("shortcuts.bind_{id}_0"))
+                && let Some(index) = F8_KEYS.iter().position(|&choice| choice == key)
+            {
+                vals[row] = index;
+            }
+        }
+        Form { vals, open: None }
     }
 
     /// Row `row` takes choice `v`. Each value is used once per group, "(disabled)" included: the row of the group that
@@ -207,7 +220,23 @@ impl App {
     /// window comes back.
     pub fn shortcuts_closed(&mut self, form: &Form, apply: bool) {
         if apply {
-            form.apply();
+            let before = Form::applied();
+            let store = crate::settings_file::store();
+            for (row, id) in
+                ["global_browser", "global_plugin_picker", "global_project_picker", "global_plugin_database"]
+                    .into_iter()
+                    .enumerate()
+            {
+                if form.vals[row] != before.vals[row]
+                    && let Some(command) = bindings::COMMANDS.iter().position(|c| c.id == id)
+                {
+                    let slot = bindings::Slot { command, index: 0 };
+                    self.state.settings.bindings.set(&store, slot, bindings::Chord::parse(form.text(row)));
+                }
+            }
+            for (combo, &value) in ROWS[4..].iter().zip(&form.vals[4..]) {
+                prefs::set_choice(combo, value);
+            }
             self.state.message = Some("Shortcuts applied".into());
         }
         self.state.settings.open = true;
@@ -358,7 +387,7 @@ mod tests {
         let apply = hit_rect(&app, &Action::Dlg(DHit::Apply));
         click(&mut app, &mut c, apply);
         assert!(app.state.dialogs.is_empty() && app.state.settings.open);
-        assert_eq!((prefs::choice(&TOGGLE_BROWSER), prefs::choice(&TOGGLE_PLUGIN_PICKER)), ("F8", "Alt+F8"));
+        assert_eq!((Form::applied().text(0), Form::applied().text(1)), ("F8", "Alt+F8"));
         // Again: Reset all puts the defaults in the form only; the × drops it, the applied keys stay.
         app.paint(&mut c, None);
         let button = hit_rect(&app, &Action::Settings(SAct::Button(settings::MANAGE_SHORTCUTS)));
@@ -367,11 +396,11 @@ mod tests {
         let reset = hit_rect(&app, &Action::Dlg(DHit::ResetAll));
         click(&mut app, &mut c, reset);
         assert_eq!(texts(form(&app)), texts(&Form { vals: ROWS.map(|c| c.default), open: None }));
-        assert_eq!(prefs::choice(&TOGGLE_BROWSER), "F8", "Reset all applies nothing");
+        assert_eq!(Form::applied().text(0), "F8", "Reset all applies nothing");
         let x = hit_rect(&app, &Action::Dlg(DHit::Close));
         click(&mut app, &mut c, x);
         assert!(app.state.dialogs.is_empty() && app.state.settings.open);
-        assert_eq!((prefs::choice(&TOGGLE_BROWSER), prefs::choice(&TOGGLE_PLUGIN_PICKER)), ("F8", "Alt+F8"));
+        assert_eq!((Form::applied().text(0), Form::applied().text(1)), ("F8", "Alt+F8"));
         // Esc closes it without applying too; Reset all and Apply puts the defaults back.
         app.open_shortcuts();
         app.paint(&mut c, None);
@@ -385,7 +414,7 @@ mod tests {
         click(&mut app, &mut c, reset);
         let apply = hit_rect(&app, &Action::Dlg(DHit::Apply));
         click(&mut app, &mut c, apply);
-        assert_eq!((prefs::choice(&TOGGLE_BROWSER), prefs::choice(&TOGGLE_PLUGIN_PICKER)), ("Alt+F8", "F8"));
+        assert_eq!((Form::applied().text(0), Form::applied().text(1)), ("Alt+F8", "F8"));
         // MIDI import rows are kept (nothing reads them yet).
         app.open_shortcuts();
         app.paint(&mut c, None);

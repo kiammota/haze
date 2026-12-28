@@ -291,7 +291,7 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
             placeholder: "Search tracks...",
             action: Action::MixerSearch,
             clear_action: Action::MixerSearchClear,
-            hint: "Search mixer tracks (Ctrl+F)",
+            hint: s.settings.bindings.hint("mixer_find", "Search mixer tracks (Ctrl+F)").into(),
             view: &s.mixer.find_view,
         }
         .paint(ui);

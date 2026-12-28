@@ -30,7 +30,7 @@ fn tempo_tapper_window() {
         "156 x 294, centred over the main window"
     );
     let row = bar_model(&app.state)[VIEW].rows.iter().find(|r| r.label == "Tap tempo").cloned().unwrap();
-    assert_eq!((row.enabled, row.mark, row.shortcut), (true, Mark::Check(true), "Ctrl+F5"));
+    assert_eq!((row.enabled, row.mark, row.shortcut.as_str()), (true, Mark::Check(true), "Ctrl+F5"));
     // The hints; the controls that do nothing yet only say so.
     let hint =
         |app: &App, a: &Action| app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.hint.to_string()).unwrap();

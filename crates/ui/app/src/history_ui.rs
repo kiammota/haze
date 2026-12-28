@@ -95,8 +95,8 @@ mod tests {
         20.0 * engine::laws::fader_gain(v).log10()
     }
 
-    fn entry(label: &str, shortcut: &'static str, enabled: bool) -> (String, &'static str, bool) {
-        (label.into(), shortcut, enabled)
+    fn entry(label: &str, shortcut: &str, enabled: bool) -> (String, String, bool) {
+        (label.into(), shortcut.into(), enabled)
     }
 
     use crate::app::Action;
@@ -224,12 +224,12 @@ mod tests {
     }
 
     /// EDIT's Undo/Redo entries as shown now: (entry, shortcut, can be chosen).
-    fn edit_menu(app: &App) -> Vec<(String, &'static str, bool)> {
+    fn edit_menu(app: &App) -> Vec<(String, String, bool)> {
         bar_model(&app.state)[EDIT_MENU]
             .rows
             .iter()
             .take_while(|r| r.label.starts_with("Undo") || r.label.starts_with("Redo"))
-            .map(|r| (r.label.clone(), r.shortcut, r.enabled))
+            .map(|r| (r.label.clone(), r.shortcut.clone(), r.enabled))
             .collect()
     }
 

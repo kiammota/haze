@@ -263,7 +263,7 @@ pub fn repeats(key: &crate::keys::Key, ctrl: bool, alt: bool, shift: bool) -> bo
 
 /// The piano roll's keyboard shortcuts (spec: ui/piano-roll.md §3a, §9, §10a, §11; ui/piano-keys.md). Returns true
 /// when the key was taken. Called while the piano roll is shown and the playlist is not in front of it.
-pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
+pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool, bound: bool) -> bool {
     use crate::keys::{Key, NamedKey};
     let shift = app.shift;
     let is = |c: &str, l: &str| c.eq_ignore_ascii_case(l);
@@ -306,8 +306,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if shift && !ctrl && !alt && is(c, "g") => NCmd::Group,
         Key::Character(c) if alt && !ctrl && !shift && is(c, "g") => NCmd::Ungroup,
         Key::Character(c) if shift && !ctrl && !alt && is(c, "n") => NCmd::Stamp(crate::chord_stamp::Pick::None),
-        Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on() && is(c, "s") => NCmd::NewSlide,
-        Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on() && is(c, "o") => NCmd::NewPorta,
+        Key::Character(c) if !ctrl && !alt && !shift && (bound || !app.typing_on()) && is(c, "s") => NCmd::NewSlide,
+        Key::Character(c) if !ctrl && !alt && !shift && (bound || !app.typing_on()) && is(c, "o") => NCmd::NewPorta,
         Key::Character(c) if ctrl && !alt && is(c, "d") => {
             app.state.piano.clear_selection();
             app.invalidate();
@@ -347,7 +347,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
             if !ctrl
                 && !alt
                 && !shift
-                && !app.typing_on()
+                && (bound || !app.typing_on())
                 && matches!(c.to_ascii_lowercase().as_str(), "g" | "k" | "h" | "j") =>
         {
             let l = c.to_ascii_lowercase();
@@ -1026,7 +1026,7 @@ mod tests {
         run(&mut app, NCmd::Stamp(Pick::Scale(3)));
         assert!(app.state.piano.stamp.is_some_and(|s| s.on()));
         app.shift = true;
-        assert!(key(&mut app, &crate::keys::Key::Character("N".into()), false, false));
+        assert!(key(&mut app, &crate::keys::Key::Character("N".into()), false, false, false));
         assert_eq!(app.state.piano.stamp.map(|s| s.pick), Some(Pick::None), "Shift+N");
     }
 

@@ -66,6 +66,8 @@ pub struct InfoEdit {
 /// Session state of the window.
 #[derive(Debug, Default)]
 pub struct SettingsUi {
+    /// Live keyboard command overrides and the current capture, if any.
+    pub bindings: crate::shortcuts::bindings::Bindings,
     pub open: bool,
     pub tab: usize,
     /// Page scroll in pixels.

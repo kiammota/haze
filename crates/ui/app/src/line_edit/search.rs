@@ -38,11 +38,10 @@ impl SearchView {
         text: &str,
         cursor: &mut usize,
         anchor: &mut Option<usize>,
-        focused: bool,
-        select_on_focus: bool,
-        shift: bool,
+        focus: (bool, bool, bool),
         x: f32,
     ) -> Option<usize> {
+        let (focused, select_on_focus, shift) = focus;
         let ch = self.hit_char(text, x);
         let now = crate::anim::now();
         let double =
@@ -81,7 +80,7 @@ pub struct SearchInput<'a> {
     pub placeholder: &'a str,
     pub action: Action,
     pub clear_action: Action,
-    pub hint: &'static str,
+    pub hint: std::borrow::Cow<'static, str>,
     pub view: &'a SearchView,
 }
 
@@ -169,7 +168,7 @@ fn parts(s: &mut State, field: SearchField) -> (&str, &mut usize, &mut Option<us
 impl App {
     pub(crate) fn search_press(&mut self, field: SearchField, select_on_focus: bool) {
         let (text, cursor, anchor, focused, view) = parts(&mut self.state, field);
-        let start = view.press(text, cursor, anchor, *focused, select_on_focus, self.shift, self.mouse.0);
+        let start = view.press(text, cursor, anchor, (*focused, select_on_focus, self.shift), self.mouse.0);
         *focused = true;
         self.drag =
             if self.pressed.is_some() { start.map(|anchor| Drag::SearchSelect { field, anchor }) } else { None };
@@ -205,11 +204,11 @@ mod tests {
         let text = "café kick";
         let view = search_view(text);
         let (mut cursor, mut anchor) = (0, None);
-        assert_eq!(view.press(text, &mut cursor, &mut anchor, false, false, false, 40.0), Some(2));
+        assert_eq!(view.press(text, &mut cursor, &mut anchor, (false, false, false), 40.0), Some(2));
         assert_eq!((cursor, anchor), (2, None));
-        assert_eq!(view.press(text, &mut cursor, &mut anchor, true, false, false, 40.0), None);
+        assert_eq!(view.press(text, &mut cursor, &mut anchor, (true, false, false), 40.0), None);
         assert_eq!((cursor, anchor), (4, Some(0)));
-        assert_eq!(view.press(text, &mut cursor, &mut anchor, true, false, true, 90.0), Some(0));
+        assert_eq!(view.press(text, &mut cursor, &mut anchor, (true, false, true), 90.0), Some(0));
         assert_eq!((cursor, anchor), (7, Some(0)));
     }
 

@@ -739,6 +739,32 @@ impl App {
                 self.reset_shortcuts();
                 return;
             }
+            SAct::RecordBinding(slot) => {
+                st.bindings.pending = None;
+                st.bindings.recording = Some(slot);
+                st.finding = false;
+            }
+            SAct::ResetBinding(slot) => {
+                use crate::shortcuts::bindings::{Chord, COMMANDS};
+                let default = COMMANDS[slot.command].defaults.get(slot.index).and_then(|v| Chord::parse(v));
+                st.bindings.recording = None;
+                if let Some(chord) = default.as_ref()
+                    && let Some(other) = st.bindings.conflict(slot, chord)
+                {
+                    st.bindings.pending = Some((slot, chord.clone(), other));
+                } else {
+                    st.bindings.pending = None;
+                    st.bindings.set(&crate::settings_file::store(), slot, default);
+                }
+            }
+            SAct::ResolveBinding(accept) => {
+                if let Some((slot, chord, _)) = st.bindings.pending.take()
+                    && accept
+                {
+                    let store = crate::settings_file::store();
+                    st.bindings.replace(&store, slot, chord);
+                }
+            }
             // Opt in / out of the experimental native host and scan again so the effect lists follow (spec
             // plugins/fruity-abi.md). Its displayed state comes straight from `session::native::enabled()`.
             SAct::Check(k) if k == views::settings::NATIVE_HOST_CHECK => {
@@ -900,9 +926,12 @@ impl App {
 
     /// Resets all configurable shortcuts to defaults and persists them immediately.
     pub fn reset_shortcuts(&mut self) {
+        self.state.settings.bindings.reset_all(&crate::settings_file::store());
         let mut form = crate::shortcuts::Form::applied();
         form.reset();
-        form.apply();
+        for (combo, &value) in crate::shortcuts::ROWS[4..].iter().zip(&form.vals[4..]) {
+            crate::prefs::set_choice(combo, value);
+        }
         let msg = "Shortcuts reset to defaults".to_string();
         self.state.settings.feedback = Some(msg.clone());
         self.state.message = Some(msg);
@@ -1195,14 +1224,20 @@ impl App {
                 return;
             }
         };
+        let (text, warnings) = crate::shortcuts::bindings::Bindings::validate_import(&text);
         let count = crate::settings_file::import_toml(&text);
         if count == 0 {
-            let msg = format!("No valid settings found in {}", path.display());
+            let mut msg = format!("No valid settings found in {}", path.display());
+            if let Some(warning) = warnings.first() {
+                msg.push_str(&format!(" · {warning}"));
+            }
             self.state.settings.feedback = Some(msg.clone());
             self.state.message = Some(msg);
             return;
         }
         // Reload all live caches & UI state immediately without restart.
+        crate::shortcuts::bindings::Bindings::migrate_legacy(&crate::settings_file::store());
+        self.state.settings.bindings = crate::shortcuts::bindings::Bindings::load(&crate::settings_file::store());
         crate::motion::tuning_reload();
         crate::anim::set_level(crate::anim::load());
         let snap = crate::snap::load();
@@ -1215,7 +1250,10 @@ impl App {
         self.state.settings.motion_edit = None;
         let name =
             path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
-        let msg = format!("Imported {count} settings from {name} (applied live)");
+        let mut msg = format!("Imported {count} settings from {name} (applied live)");
+        if let Some(warning) = warnings.first() {
+            msg.push_str(&format!(" · {warning}"));
+        }
         self.state.settings.feedback = Some(msg.clone());
         self.state.message = Some(msg);
         self.invalidate();

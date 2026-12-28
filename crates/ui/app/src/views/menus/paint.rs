@@ -47,14 +47,15 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
         let f = Font::new(14);
         let mut need = *w;
         for it in items.iter().filter(|it| matches!(it.kind, Kind::Item) && in_menu(s, menu, it)) {
-            let key = if it.shortcut.is_empty() { 0.0 } else { ui.c.text_width(f.italic(), shortcut_now(it)) + 18.0 };
+            let key = ui.c.text_width(f.italic(), &shortcut_for(s, it));
+            let key = if key == 0.0 { 0.0 } else { key + 18.0 };
             need =
                 need.max(22.0 + ui.c.text_width(f, &label_now(s, menu, it)) + key + if it.sub { 20.0 } else { 10.0 });
         }
         if has_recent(items) {
             for r in recent.iter().filter(|r| **r != Recent::Head) {
-                let (label, key, sub) = recent_text(r);
-                let key = if key.is_empty() { 0.0 } else { ui.c.text_width(f.italic(), key) + 18.0 };
+                let (label, key, sub) = recent_text(s, r);
+                let key = if key.is_empty() { 0.0 } else { ui.c.text_width(f.italic(), &key) + 18.0 };
                 need = need.max(22.0 + ui.c.text_width(f, &label) + key + if sub { 20.0 } else { 10.0 });
             }
         }
@@ -165,9 +166,9 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
                             }
                             _ => {}
                         }
-                        let key = if item.shortcut.is_empty() { "" } else { shortcut_now(item) };
+                        let key = shortcut_for(s, item);
                         let caption = s.motion.borrow().caption(Slot::Dropdown, lit.next());
-                        row_text(ui, rr, &label_now(s, menu, item), key, item.sub, ok, caption);
+                        row_text(ui, rr, &label_now(s, menu, item), &key, item.sub, ok, caption);
                     }
                 }
                 flat += 1;
@@ -250,11 +251,11 @@ fn row_text(ui: &mut Ui, rr: Rect, label: &str, key: &str, sub: bool, ok: bool, 
 }
 
 /// A Recent projects row's label, key and whether it opens a submenu.
-fn recent_text(r: &Recent) -> (String, &'static str, bool) {
+fn recent_text(s: &State, r: &Recent) -> (String, String, bool) {
     match r {
-        Recent::Head => (crate::recent::HEADING.into(), "", false),
-        Recent::Project(n, p) => (crate::recent::hz_label(p), crate::recent::KEYS[*n], false),
-        Recent::More => (crate::recent::MORE.into(), "", true),
+        Recent::Head => (crate::recent::HEADING.into(), String::new(), false),
+        Recent::Project(n, p) => (crate::recent::hz_label(p), crate::recent::shortcut(&s.settings.bindings, *n), false),
+        Recent::More => (crate::recent::MORE.into(), String::new(), true),
     }
 }
 
@@ -264,7 +265,7 @@ fn paint_recent(ui: &mut Ui, s: &State, rows: &[Recent], at: Rect, open: Option<
     let mt = ui::kit::menu::metrics(ui.c.scale);
     let mut y = at.y;
     for r in rows {
-        let (label, key, sub) = recent_text(r);
+        let (label, key, sub) = recent_text(s, r);
         let (act, hint) = match r {
             Recent::Head => {
                 head_row(ui, Rect::new(at.x, y, at.w, mt.head), &label);
@@ -279,7 +280,7 @@ fn paint_recent(ui: &mut Ui, s: &State, rows: &[Recent], at: Rect, open: Option<
         ui.menu_row(crate::app::MENU_DROPDOWN);
         lit.row(ui, rr, hov, sub && open == Some(RECENT_MORE));
         let caption = s.motion.borrow().caption(crate::motion::Slot::Dropdown, lit.next());
-        row_text(ui, rr, &label, key, sub, true, caption);
+        row_text(ui, rr, &label, &key, sub, true, caption);
         if let Recent::Project(_, p) = r
             && crate::project_files::is_hz(p)
         {
@@ -443,7 +444,7 @@ mod tests {
             assert_eq!(named, want, "{}", m.title);
         }
         let save = bar[FILE_MENU].rows.iter().find(|r| r.label == "Save").unwrap();
-        assert_eq!((save.shortcut, save.pick), ("Ctrl+S", Some((FILE_MENU, FILE_SAVE))));
+        assert_eq!((save.shortcut.as_str(), save.pick), ("Ctrl+S", Some((FILE_MENU, FILE_SAVE))));
         let playlist = bar[VIEW].rows.iter().find(|r| r.label == "Arranger").unwrap();
         assert_eq!(pick(VIEW, playlist.pick.unwrap().1), Action::ToggleWin(Win::Playlist));
         assert_eq!(playlist.mark, Mark::Check(app.state.shown(Win::Playlist)));

@@ -103,7 +103,14 @@ pub(super) fn modes(ui: &mut Ui, c: &Ctx) -> bool {
             3 => (crate::enable_groups::on(), Action::EnableGroups),
             _ => (s.multilink.on, Action::Multilink),
         };
-        tool_button(ui, r, icon, on, action, hint);
+        let id = match i {
+            0 => "global_typing",
+            2 => "global_step_edit",
+            3 => "global_groups",
+            4 => "global_multilink",
+            _ => "",
+        };
+        tool_button(ui, r, icon, on, action, c.s.settings.bindings.hint(id, hint));
     }
     true
 }
@@ -185,7 +192,19 @@ pub(super) fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool 
         if r.right() > c.fit {
             return false;
         }
-        let hov = ui.hit(r, action.clone(), hint);
+        let id = [
+            "global_playlist",
+            "global_piano",
+            "global_rack",
+            "global_mixer",
+            "global_browser",
+            "global_project_picker",
+            "global_plugin_picker",
+            "global_tapper",
+            "global_touch",
+            "global_settings",
+        ][i];
+        let hov = ui.hit(r, action.clone(), c.s.settings.bindings.hint(id, hint));
         let active = (icon == Icon::Settings && c.s.settings.open) || ui.down(r, &action);
         super::super::lit_button(
             ui,

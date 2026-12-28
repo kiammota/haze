@@ -351,6 +351,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     }
     if ctrl {
         let msg = match key {
+            Key::Character(c) if !alt && !app.shift && letter(c, "e") => run(app, MCmd::AudioEditor(n)),
             Key::Character(c) if letter(c, "l") && alt => run(app, MCmd::SelectSources(n)),
             Key::Character(c) if letter(c, "l") => {
                 let spread = app.shift;
@@ -366,6 +367,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         return true;
     }
     let msg = match key {
+        Key::Character(c) if !alt && app.shift && letter(c, "e") => run(app, MCmd::AudioEditorRecord(n)),
         Key::Character(c) if alt && letter(c, "s") => run(app, MCmd::AltSolo(n)),
         Key::Character(c) if alt && letter(c, "l") => run(app, MCmd::SelectChannels(n)),
         Key::Character(c) if alt && letter(c, "w") => run(app, MCmd::ViewWaveforms),

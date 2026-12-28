@@ -399,6 +399,13 @@ impl Runtime {
         }
         // The typing keyboard plays notes by physical key (spec: ui/typing-keyboard.md).
         if let winit::keyboard::PhysicalKey::Code(code) = event.physical_key
+            && !(pressed
+                && self.app.shortcut_before_typing(
+                    &crate::winit_keys::key(&event.logical_key),
+                    ctrl(self.mods),
+                    self.mods.alt_key(),
+                    crate::winit_keys::code(code),
+                ))
             && self.app.typing_key(crate::winit_keys::code(code), pressed, ctrl(self.mods), self.mods.alt_key())
         {
             if self.app.has_damage() {

@@ -388,7 +388,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         placeholder: "Search...",
         action: Action::BrowserSearch,
         clear_action: Action::BrowserClear,
-        hint: "Search the browser (Enter = find next, Esc = clear)",
+        hint: "Search the browser (Enter = find next, Esc = clear)".into(),
         view: &s.browser_search_view,
     }
     .paint(ui);

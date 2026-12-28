@@ -112,7 +112,8 @@ pub use self::commands::{run, hsl_rgb};
 mod render_jobs;
 use self::render_jobs::*;
 pub use self::render_jobs::{
-    quantize_starts, Render, Part, export_tracks, file_safe, start_parts, consolidate, key, edit_key, rescale,
+    quantize_starts, Render, Part, export_tracks, file_safe, start_parts, consolidate, key, key_with_binding, edit_key,
+    rescale,
 };
 #[cfg(test)]
 pub(crate) use self::render_jobs::render_job;

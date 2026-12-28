@@ -558,6 +558,50 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             ui.c.text_center(Font::new(12), pill, t.text, chord);
             ui.c.text_clip(f, x0, ty, pill.x - 10.0 - x0, t.text_dim, action);
         }
+        Row::Binding(slot, chord) => {
+            use crate::shortcuts::bindings::COMMANDS;
+            let command = &COMMANDS[slot.command];
+            let recording = s.settings.bindings.recording == Some(*slot);
+            let conflict = s.settings.bindings.conflicting(*slot).is_some();
+            let reset = Rect::new(g.right() - 61.0, y + 4.0, 49.0, 21.0);
+            let key = Rect::new(reset.x - 132.0, y + 4.0, 124.0, 21.0);
+            let hov = ui.hit(key, Action::Settings(SAct::RecordBinding(*slot)), "Record shortcut");
+            kit::combo(
+                ui.c,
+                t,
+                key,
+                if recording {
+                    "Recording..."
+                } else if chord.is_empty() {
+                    "Add shortcut"
+                } else {
+                    chord
+                },
+                Font::new(12),
+                kit::State::hover(hov),
+            );
+            if conflict {
+                ui.c.stroke_rrect(key, 3.0, 1.0, t.h(0xd64b50));
+            }
+            let rh = ui.hit(reset, Action::Settings(SAct::ResetBinding(*slot)), "Restore default shortcut");
+            kit::button(ui.c, t, reset, kit::State::hover(rh));
+            ui.c.text_center(Font::new(12), reset, if rh { t.glyph } else { t.text }, "Reset");
+            let label = if slot.index == 0 { command.label } else { "Additional shortcut" };
+            ui.c.text_clip(f, x0, ty, key.x - x0 - 8.0, if conflict { t.h(0xe05b60) } else { t.text }, label);
+        }
+        Row::BindingConflict => {
+            if let Some((_, _, other)) = &s.settings.bindings.pending {
+                let label = crate::shortcuts::bindings::COMMANDS[other.command].label;
+                let cancel = Rect::new(g.right() - 70.0, y + 5.0, 58.0, 25.0);
+                let replace = Rect::new(cancel.x - 72.0, y + 5.0, 64.0, 25.0);
+                for (r, title, accept) in [(replace, "Replace", true), (cancel, "Cancel", false)] {
+                    let hov = ui.hit(r, Action::Settings(SAct::ResolveBinding(accept)), "");
+                    kit::button(ui.c, t, r, kit::State::hover(hov));
+                    ui.c.text_center(Font::new(12), r, t.text, title);
+                }
+                ui.c.text_clip(Font::new(12), x0, ty, replace.x - x0 - 8.0, t.h(0xe05b60), &format!("Used by {label}"));
+            }
+        }
         Row::MotionTuning => {
             let compact = g.w < 450.0;
             let per_row = if compact { 46.0 } else { 28.0 };

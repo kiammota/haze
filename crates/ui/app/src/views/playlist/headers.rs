@@ -51,7 +51,10 @@ pub(super) fn paint_toolbar(ui: &mut Ui, s: &State, r: Rect) {
     let hov = ui.hit(
         sb,
         Action::PlStretch,
-        if s.playlist.stretch { "Stretch mode: on (Shift+M)" } else { "Stretch mode: off (Shift+M)" },
+        s.settings.bindings.hint(
+            "playlist_stretch",
+            if s.playlist.stretch { "Stretch mode: on (Shift+M)" } else { "Stretch mode: off (Shift+M)" },
+        ),
     );
     let col = tool_face(ui, sb, s.playlist.stretch, hov);
     let (cx, cy) = (sb.cx(), sb.cy());

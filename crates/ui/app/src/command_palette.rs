@@ -127,6 +127,7 @@ fn row_searchable_labels(row: &settings::Row, out: &mut Vec<String>) {
             }
         }
         settings::Row::ShortcutRef(act, _) => out.push((*act).to_string()),
+        settings::Row::Binding(slot, _) => out.push(crate::shortcuts::bindings::COMMANDS[slot.command].label.into()),
         settings::Row::MotionTuning => {
             out.push("Smooth & animation tuning (debug)".to_string());
             for p in &crate::motion::TUNING_PARAMS {
@@ -171,9 +172,9 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
 
     // 1. Direct workspace actions & menu commands across the 6 unified menus.
     for (id, menu_title, shortcut, label, act) in [
-        ("act:play", "Project", "Space", "Play / Pause transport", Action::Play),
-        ("act:stop", "Project", "Ctrl+Space", "Stop transport", Action::Stop),
-        ("act:settings", "Settings", "Ctrl+,", "Open Settings...", Action::OpenSettings),
+        ("act:play", "Project", "global_play_pause", "Play / Pause transport", Action::Play),
+        ("act:stop", "Project", "", "Stop transport", Action::Stop),
+        ("act:settings", "Settings", "global_settings", "Open Settings...", Action::OpenSettings),
         (
             "act:install_plugin",
             "Plugins • VST2 VST3 CLAP",
@@ -188,7 +189,7 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
             EntryKind::Command,
             label.into(),
             menu_title.into(),
-            shortcut.into(),
+            s.settings.bindings.primary_label(shortcut),
             PaletteCmd::AppAction(act),
             80,
             false,
@@ -208,7 +209,7 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
                 EntryKind::Command,
                 row.label,
                 menu.title.clone(),
-                row.shortcut.into(),
+                row.shortcut,
                 PaletteCmd::MenuPick(mi, i),
                 50,
                 false,
@@ -225,7 +226,7 @@ fn build_catalog(s: &crate::app::State) -> Vec<CatalogEntry> {
             EntryKind::Setting,
             label,
             (*desc).into(),
-            if idx == settings::GENERAL { "Ctrl+," } else { "" }.into(),
+            if idx == settings::GENERAL { s.settings.bindings.primary_label("global_settings") } else { String::new() },
             PaletteCmd::OpenSettingsTab { tab: idx, find: None },
             30,
             false,

@@ -180,6 +180,10 @@ impl App {
         self.hold = None;
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
+        if !matches!(action, Some(Action::Settings(views::settings::SAct::ResolveBinding(_)))) {
+            self.state.settings.bindings.pending = None;
+        }
+        self.state.settings.bindings.recording = None;
         if self.state.playlist.edit.as_ref().is_some_and(|e| {
             !matches!(e.target, crate::playlist::EditTarget::TypeIn(..)) && e.field_rect().contains(x, y)
         }) {
@@ -400,6 +404,8 @@ impl App {
     /// Middle button: grab-scroll the Piano roll and Playlist (FL manual: middle-drag scrolls
     /// both directions).
     pub fn mouse_down_middle(&mut self) {
+        self.state.settings.bindings.recording = None;
+        self.state.settings.bindings.pending = None;
         // The popups and boxes this press opens go on the surface it was made on (a detached window's, `on_surface`).
         self.state.overlay_on = self.state.surface;
         self.close_song_info();
@@ -449,6 +455,8 @@ impl App {
     /// Right button: delete notes in the piano roll (spec: ui/piano-roll.md §8); right-drag on
     /// a scroll bar scrolls.
     pub fn mouse_down_right(&mut self) {
+        self.state.settings.bindings.recording = None;
+        self.state.settings.bindings.pending = None;
         self.right_down = true;
         // The popups and boxes this press opens go on the surface it was made on (a detached window's, `on_surface`).
         self.state.overlay_on = self.state.surface;

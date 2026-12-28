@@ -23,6 +23,13 @@ pub const SHOWN: usize = 10;
 /// The keys of FILE's rows as the menu writes them: Alt+1 .. Alt+9, then Alt+0.
 pub const KEYS: [&str; SHOWN] =
     ["Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7", "Alt+8", "Alt+9", "Alt+0"];
+
+pub fn shortcut(bindings: &crate::shortcuts::bindings::Bindings, index: usize) -> String {
+    if bindings.recording.is_some() || bindings.pending.is_some() {
+        return String::new();
+    }
+    bindings.primary_label(&format!("global_recent_{}", index + 1))
+}
 /// FILE's heading over the rows.
 pub const HEADING: &str = "Recent projects";
 /// The ▸ row with the older ones.
@@ -289,9 +296,12 @@ mod tests {
         let at = bar.rows.iter().position(|r| r.label == HEADING).expect("the heading");
         assert_eq!((bar.rows[at].kind, bar.rows[at - 1].label.as_str()), (Kind::Head, menus::EXPORT_ZIP_LABEL));
         let first = &bar.rows[at + 1];
-        assert_eq!((first.label.as_str(), first.shortcut, first.pick), ("r11.flp", "Alt+1", Some((0, RECENT_PICK))));
         assert_eq!(
-            (bar.rows[at + 10].shortcut, bar.rows[at + 11].label.as_str(), bar.rows[at + 11].enabled),
+            (first.label.as_str(), first.shortcut.as_str(), first.pick),
+            ("r11.flp", "Alt+1", Some((0, RECENT_PICK)))
+        );
+        assert_eq!(
+            (bar.rows[at + 10].shortcut.as_str(), bar.rows[at + 11].label.as_str(), bar.rows[at + 11].enabled),
             ("Alt+0", MORE, false)
         );
         assert_eq!(bar.rows[at + 12].kind, Kind::Sep);

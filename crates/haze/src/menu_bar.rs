@@ -193,7 +193,7 @@ fn fill(target: &Target, menu: &NSMenu) {
             Kind::Item => {
                 let item = NSMenuItem::new(mtm);
                 item.setTitle(&title);
-                if let Some((key, mods)) = key_equivalent(row.shortcut) {
+                if let Some((key, mods)) = key_equivalent(&row.shortcut) {
                     item.setKeyEquivalent(&NSString::from_str(&key));
                     item.setKeyEquivalentModifierMask(mods);
                 }
@@ -232,7 +232,7 @@ fn key_equivalent(shortcut: &str) -> Option<(String, NSEventModifierFlags)> {
     let mut mods = NSEventModifierFlags::empty();
     for p in parts {
         mods |= match p {
-            "Ctrl" => NSEventModifierFlags::Command,
+            "Ctrl" | "Cmd" => NSEventModifierFlags::Command,
             "Shift" => NSEventModifierFlags::Shift,
             "Alt" => NSEventModifierFlags::Option,
             _ => return None,
@@ -245,8 +245,17 @@ fn key_equivalent(shortcut: &str) -> Option<(String, NSEventModifierFlags)> {
         "Down" => function(0xF701)?,
         "Left" => function(0xF702)?,
         "Right" => function(0xF703)?,
-        "Ins" => function(0xF727)?,
-        "Del" => function(0xF728)?,
+        "Ins" | "Insert" => function(0xF727)?,
+        "Del" | "Delete" => function(0xF728)?,
+        "Home" => function(0xF729)?,
+        "End" => function(0xF72B)?,
+        "PageUp" => function(0xF72C)?,
+        "PageDown" => function(0xF72D)?,
+        "Enter" => "\r".into(),
+        "Tab" => "\t".into(),
+        "Space" => " ".into(),
+        "Backspace" => "\u{7f}".into(),
+        "Plus" => "+".into(),
         f if f.len() > 1 && f.starts_with('F') => {
             function(0xF703 + f[1..].parse::<u32>().ok().filter(|n| (1..=24).contains(n))?)?
         }

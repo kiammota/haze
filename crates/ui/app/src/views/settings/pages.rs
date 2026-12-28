@@ -33,40 +33,6 @@ fn dim(name: &'static str, r: Row) -> Row {
     Row::Dim(name, Box::new(r))
 }
 
-/// Built-in reference list shown under `Shortcuts`.
-const SHORTCUT_REFERENCE: &[(&str, &str)] = &[
-    ("Command palette", "Ctrl+Shift+P"),
-    ("Open / toggle settings", "Ctrl+,"),
-    ("MIDI settings", "F10"),
-    ("Project info", "F11"),
-    ("Play / pause playback", "Ctrl+Space"),
-    ("Play / stop playback", "Space"),
-    ("Toggle record", "R"),
-    ("Switch Pattern / Song mode", "L"),
-    ("Save project", "Ctrl+S"),
-    ("Save project as...", "Ctrl+Shift+S"),
-    ("Save new version", "Ctrl+N"),
-    ("Open project...", "Ctrl+O"),
-    ("Export audio...", "Ctrl+R"),
-    ("Export MP3...", "Ctrl+Shift+R"),
-    ("Export MIDI...", "Ctrl+Shift+M"),
-    ("Undo", "Ctrl+Z"),
-    ("Redo (alternate mode)", "Ctrl+Alt+Z"),
-    ("Redo (standard step)", "Ctrl+Y / Ctrl+Shift+Z"),
-    ("Toggle Arranger", "F5"),
-    ("Toggle Channel rack", "F6"),
-    ("Toggle Piano roll", "F7"),
-    ("Toggle Mixer", "F9"),
-    ("Next / new empty pattern", "F4 / Shift+F4"),
-    ("Open pattern in browser", "Shift+Alt+P"),
-    ("Piano roll octave up / down", "Alt+Up / Alt+Down"),
-    ("Browser find...", "Ctrl+F"),
-    ("Close all windows", "F12"),
-    ("Close all plugin windows", "Alt+F12"),
-    ("Close all unfocused windows", "Ctrl+F12"),
-    ("Stop sound", "Ctrl+H"),
-];
-
 /// Returns groups for category `tab` across the main categories + `ABOUT`.
 pub fn page(tab: usize, s: &State) -> Vec<Group> {
     use Row::*;
@@ -478,10 +444,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
         }
         SHORTCUTS => {
             let mut input_rows = vec![
-                Buttons(vec![
-                    (MANAGE_SHORTCUTS, 190.0),
-                    ("Reset shortcuts to defaults", 190.0),
-                ]),
+                Buttons(vec![(MANAGE_SHORTCUTS, 190.0), ("Reset shortcuts to defaults", 190.0)]),
                 combo("Multi-button mouse", 136.0, "Optimize for"),
                 Check("Click-and-hold gestures", false),
                 Check("Right button clears steps", false),
@@ -489,12 +452,23 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 Slider("Horizontal scrolling speed", 0.5),
                 Check("Swap mouse buttons for drawing", false),
             ];
-            input_rows.extend((0..crate::shortcuts::ROWS.len()).map(Row::ShortcutItem));
-            let refs = SHORTCUT_REFERENCE.iter().map(|&(act, keys)| ShortcutRef(act, keys)).collect();
-            vec![
-                g("Input & customizable shortcuts", input_rows),
-                g("Global & editor keyboard shortcuts", refs),
-            ]
+            input_rows.extend((4..crate::shortcuts::ROWS.len()).map(Row::ShortcutItem));
+            let mut groups = vec![g("Input", input_rows)];
+            use crate::shortcuts::bindings::{COMMANDS, Scope};
+            for scope in [Scope::Global, Scope::Playlist, Scope::Piano, Scope::Mixer, Scope::Rack, Scope::Events, Scope::Browser, Scope::Settings] {
+                let mut rows = Vec::new();
+                for (index, _) in COMMANDS.iter().enumerate().filter(|(_, c)| c.scope == scope) {
+                    for slot in st.bindings.slots(index) {
+                        let chord = st.bindings.chord(slot).map_or_else(String::new, |c| c.display());
+                        rows.push(Binding(slot, chord));
+                        if st.bindings.pending.as_ref().is_some_and(|(s, _, _)| *s == slot) {
+                            rows.push(BindingConflict);
+                        }
+                    }
+                }
+                groups.push(g(scope.name(), rows));
+            }
+            groups
         }
         _ => vec![
             g("", [
@@ -572,6 +546,11 @@ fn row_fuzzy_score(row: &Row, pq: &crate::fuzzy::PreparedQuery, ctx: &str) -> Op
             crate::shortcuts::ROWS.get(*i).and_then(|c| score(&format!("{} {}", c.label, crate::prefs::choice(c))))
         }
         Row::ShortcutRef(act, key) => score(&format!("{act} {key}")),
+        Row::Binding(slot, chord) => {
+            let c = &crate::shortcuts::bindings::COMMANDS[slot.command];
+            score(&format!("{} {} {} {}", c.label, c.scope.name(), chord, c.defaults.join(" ")))
+        }
+        Row::BindingConflict => None,
         Row::Edit(f, _) => score(f.hint()),
         Row::Folders(..) => score("Plugin search folders VST2 VST3 CLAP"),
         Row::SearchFolders(_) => score("Browser extra search folders"),

@@ -320,6 +320,7 @@ pub(in crate::app) fn pattern_shortcut(
         Key::Character(c) if alt && shift && !ctrl && c.eq_ignore_ascii_case("p") => {
             return Some(Cmd::OpenInBrowser);
         }
+        Key::Character(c) if ctrl && shift && !alt && c.eq_ignore_ascii_case("c") => return Some(Cmd::Clone),
         Key::Named(k) => k,
         _ => return None,
     };

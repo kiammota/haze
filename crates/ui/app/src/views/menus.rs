@@ -337,6 +337,14 @@ pub fn shortcut_now(item: &Item) -> &'static str {
     crate::shortcuts::menu_key(item.label, item.shortcut)
 }
 
+/// The current binding shown in both the drawn and native menus.
+pub fn shortcut_for(s: &State, item: &Item) -> String {
+    if item.shortcut.is_empty() || s.settings.bindings.recording.is_some() || s.settings.bindings.pending.is_some() {
+        return String::new();
+    }
+    s.settings.bindings.menu_key(item.label, item.shortcut)
+}
+
 /// `label_of` for the project as it is now: EDIT's Undo/Redo entries name the step they act on,
 /// and PROJECT's audio logger header shows memory usage.
 pub fn label_now(s: &State, menu: usize, item: &Item) -> std::borrow::Cow<'static, str> {
@@ -570,7 +578,7 @@ pub struct BarRow {
     pub kind: Kind,
     pub label: String,
     /// As written in `MENUS` ("Shift+Ctrl+S").
-    pub shortcut: &'static str,
+    pub shortcut: String,
     pub enabled: bool,
     pub mark: Mark,
     /// What choosing it does (`pick`): menu and flat item index (`PATTERN_PICK + n` for pattern `n`).
@@ -597,7 +605,7 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                     rows.push(BarRow {
                         kind: Kind::Sep,
                         label: String::new(),
-                        shortcut: "",
+                        shortcut: String::new(),
                         enabled: false,
                         mark: Mark::None,
                         pick: None,
@@ -609,7 +617,7 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                         rows.push(BarRow {
                             kind: Kind::Item,
                             label: crate::patterns::name_of(&s.session, n),
-                            shortcut: "",
+                            shortcut: String::new(),
                             enabled: true,
                             mark,
                             pick: Some((mi, PATTERN_PICK + n as usize)),
@@ -622,7 +630,7 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                             Recent::Head => BarRow {
                                 kind: Kind::Head,
                                 label: crate::recent::HEADING.into(),
-                                shortcut: "",
+                                shortcut: String::new(),
                                 enabled: false,
                                 mark: Mark::None,
                                 pick: None,
@@ -632,7 +640,7 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                                 BarRow {
                                     kind: Kind::Item,
                                     label: crate::recent::hz_label(&p),
-                                    shortcut: crate::recent::KEYS[n],
+                                    shortcut: crate::recent::shortcut(&s.settings.bindings, n),
                                     enabled: true,
                                     mark: Mark::None,
                                     pick,
@@ -642,7 +650,7 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                             Recent::More => BarRow {
                                 kind: Kind::Item,
                                 label: crate::recent::MORE.into(),
-                                shortcut: "",
+                                shortcut: String::new(),
                                 enabled: false,
                                 mark: Mark::None,
                                 pick: None,
@@ -659,7 +667,7 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                     rows.push(BarRow {
                         kind: item.kind,
                         label: label_now(s, mi, item).into_owned(),
-                        shortcut: shortcut_now(item),
+                        shortcut: shortcut_for(s, item),
                         enabled,
                         mark: mark_of(s, mi, item),
                         pick,

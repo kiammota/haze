@@ -21,6 +21,9 @@ impl App {
         let mut piano = PianoState::default();
         let playlist = crate::playlist::PlaylistState::default();
         crate::editor_settings::restore(&mut piano);
+        crate::shortcuts::bindings::Bindings::migrate_legacy(&crate::settings_file::store());
+        let bindings = crate::shortcuts::bindings::Bindings::load(&crate::settings_file::store());
+        let binding_warning = bindings.warnings.first().cloned();
         let mut app = App {
             #[cfg(target_os = "linux")]
             audio_watch: Default::default(),
@@ -59,6 +62,8 @@ impl App {
                 lane_menu: false,
                 settings: crate::settings_window::SettingsUi {
                     native: session::native::settings_shown(),
+                    bindings,
+                    feedback: binding_warning,
                     ..Default::default()
                 },
                 fl_text: saved_fl_text(),

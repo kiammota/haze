@@ -67,16 +67,18 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let search_h = 28.0;
     let search_w = (reset_left - gx).clamp(110.0, 340.0);
     let search = Rect::new(gx, (hdr_cy - search_h * 0.5).round(), search_w, search_h);
+    let search_hint = st.bindings.hint("settings_find", "Search settings across all categories (Ctrl+F)");
+    let search_label = st.bindings.hint("settings_find", "Search settings... (Ctrl+F)");
     crate::line_edit::SearchInput {
         rect: search,
         text: &st.find,
         cursor: st.find_cursor,
         anchor: st.find_anchor,
         focused: st.finding,
-        placeholder: if search.w >= 210.0 { "Search settings... (Ctrl+F)" } else { "Search..." },
+        placeholder: if search.w >= 210.0 { &search_label } else { "Search..." },
         action: Action::Settings(SAct::Find),
         clear_action: Action::Settings(SAct::ClearFind),
-        hint: "Search settings across all categories (Ctrl+F)",
+        hint: search_hint.into(),
         view: &st.find_view,
     }
     .paint(ui);

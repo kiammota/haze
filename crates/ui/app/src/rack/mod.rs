@@ -163,6 +163,7 @@ use self::interaction::*;
 pub use self::interaction::open_fill;
 pub use self::interaction::play_project;
 pub use self::interaction::key;
+pub use self::interaction::key_with_binding;
 pub use self::interaction::fill_accept;
 pub use self::interaction::fill_hit;
 pub use self::interaction::LOOP_MODE_STEP;

@@ -323,6 +323,11 @@ pub fn edit_key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) ->
 
 /// Keys while the playlist is focused. Returns true when handled.
 pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
+    key_with_binding(app, key, ctrl, alt, false)
+}
+
+/// A bound command may use a plain-key action even with the typing keyboard on.
+pub fn key_with_binding(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool, bound: bool) -> bool {
     use crate::keys::{Key, NamedKey};
     let shift = app.shift;
     // Inline text box first.
@@ -374,7 +379,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         // ui/playlist-clip-properties.md §1).
         // By the key's place (the digit row), whatever the layout types there. Alt+7 / Alt+8 move by a cent.
         Key::Character(_)
-            if !ctrl && !shift && !app.typing_on() && [7, 8, 9].iter().any(|&d| app.digit_key(key, d)) =>
+            if !ctrl && !shift && (bound || !app.typing_on()) && [7, 8, 9].iter().any(|&d| app.digit_key(key, d)) =>
         {
             match ([7, 8].into_iter().find(|&d| app.digit_key(key, d)), alt) {
                 (Some(7), false) => Cmd::PitchSelected(-1),
@@ -393,7 +398,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
             return true;
         }
         // The typing keyboard owns plain letters. Alt selects tools while it is enabled.
-        Key::Character(c) if !ctrl && !alt && !app.typing_on() && PlTool::from_letter(c).is_some() => {
+        Key::Character(c) if !ctrl && !alt && (bound || !app.typing_on()) && PlTool::from_letter(c).is_some() => {
             Cmd::Tool(PlTool::from_letter(c).expect("checked"))
         }
         Key::Named(NamedKey::Delete) if ctrl => Cmd::DeleteSpace,

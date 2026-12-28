@@ -90,6 +90,9 @@ pub enum SAct {
     ShortcutCombo(usize, f32, f32),
     /// Reset all configurable shortcuts to defaults.
     ResetShortcuts,
+    RecordBinding(crate::shortcuts::bindings::Slot),
+    ResetBinding(crate::shortcuts::bindings::Slot),
+    ResolveBinding(bool),
     /// Live smooth/animation tuning slider `(param_index, track_x, track_w)`.
     MotionSlider(usize, f32, f32),
     /// Step a live smooth/animation tuning parameter `(param_index, dir: -1 or +1)`.
@@ -510,6 +513,8 @@ pub enum Row {
     ShortcutItem(usize),
     /// Read-only keyboard shortcut reference row: `(action description, key chord)`.
     ShortcutRef(&'static str, &'static str),
+    Binding(crate::shortcuts::bindings::Slot, String),
+    BindingConflict,
     /// Responsive live-editable debug table for smooth & animation parameters (`crate::motion::TUNING_PARAMS`).
     MotionTuning,
 }

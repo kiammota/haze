@@ -195,6 +195,16 @@ impl Store {
         self.entries.get(key).map(String::as_str)
     }
 
+    /// Entries in the store, including unknown settings preserved on export.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.entries.iter().map(|(key, value)| (key.as_str(), value.as_str()))
+    }
+
+    /// Remove an entry from a parsed settings snapshot.
+    pub fn remove(&mut self, key: &str) {
+        self.entries.remove(key);
+    }
+
     /// Sets `key` to `value`.
     fn set(&mut self, key: &str, value: &str) {
         self.entries.insert(key.to_string(), value.to_string());
@@ -210,6 +220,18 @@ pub struct SettingsStore {
 }
 
 impl SettingsStore {
+    /// Remove settings that have returned to their defaults, saving once.
+    pub fn remove(&self, keys: &[String]) {
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        let mut changed = false;
+        for key in keys {
+            changed |= store.entries.remove(key).is_some();
+        }
+        if changed {
+            self.keep(&store);
+        }
+    }
+
     /// `settings.toml` in `dir`: read now (falling back to legacy `settings.txt` with auto-migration),
     /// written whole whenever a value changes.
     pub fn at(dir: impl Into<std::path::PathBuf>) -> SettingsStore {

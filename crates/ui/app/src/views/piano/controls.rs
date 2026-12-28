@@ -134,8 +134,25 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
             || (action == Action::PianoScaleSnap && s.piano.scale_snap.notes)
             || (action == Action::PianoStampMenu && s.piano.stamp.is_some_and(|st| st.on()));
         // The magnet's hint names the current snap (spec: ui/piano-snap.md §8).
-        let hint: std::borrow::Cow<'static, str> =
-            if action == Action::PianoSnapMenu { crate::piano_snap::hint(s).into() } else { hint.into() };
+        let hint: std::borrow::Cow<'static, str> = if action == Action::PianoSnapMenu {
+            crate::piano_snap::hint(s).into()
+        } else if let Action::PianoTool(tool) = &action {
+            let key = match tool {
+                Tool::Draw => "P",
+                Tool::Paint => "B",
+                Tool::Delete => "D",
+                Tool::Mute => "T",
+                Tool::Slice => "C",
+                Tool::Select => "E",
+                Tool::Zoom => "Z",
+                Tool::Playback => "Y",
+            };
+            s.settings.bindings.scoped_hint(crate::shortcuts::bindings::Scope::Piano, key, hint).into()
+        } else if action == Action::PianoUndo {
+            s.settings.bindings.hint("global_undo", hint).into()
+        } else {
+            hint.into()
+        };
         let menu = action == Action::PianoOptionsMenu;
         let hov = ui.hit(b, action.clone(), hint);
         let down = ui.down(b, &action);

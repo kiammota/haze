@@ -74,14 +74,134 @@ impl App {
     }
 
     pub fn key(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) {
+        self.key_with_binding(key, ctrl, alt, None);
+    }
+
+    /// A reassigned command takes precedence over a typing-keyboard note.
+    /// Releases still go through the typing keyboard so held notes can end.
+    pub fn shortcut_before_typing(
+        &self,
+        key: &crate::keys::Key,
+        ctrl: bool,
+        alt: bool,
+        code: crate::keys::KeyCode,
+    ) -> bool {
+        use crate::shortcuts::bindings::{Chord, Resolution};
+        self.state.settings.bindings.recording.is_some()
+            || self.state.settings.bindings.pending.is_some()
+            || Chord::from_event(key, ctrl, alt, self.shift, Some(code)).is_some_and(|chord| {
+                matches!(self.state.settings.bindings.resolve(&chord, self.shortcut_scopes()), Resolution::Invoke(..))
+            })
+    }
+
+    fn shortcut_scopes(&self) -> [Option<crate::shortcuts::bindings::Scope>; 2] {
+        use crate::shortcuts::bindings::Scope;
+        if self.settings_has_keyboard() {
+            return [None, None];
+        }
+        let editor = if self.piano_keys() {
+            Some(Scope::Piano)
+        } else {
+            match self.keyboard_window() {
+                Some(Win::Mixer) => Some(Scope::Mixer),
+                Some(Win::ChannelRack) => Some(Scope::Rack),
+                Some(Win::Events) => Some(Scope::Events),
+                _ if self.pl_focus() => Some(Scope::Playlist),
+                _ => None,
+            }
+        };
+        [self.over_browser().then_some(Scope::Browser), editor]
+    }
+
+    fn capture_shortcut(&mut self, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool {
         use crate::keys::{Key, NamedKey};
+        use crate::shortcuts::bindings::Chord;
+        let bindings = &mut self.state.settings.bindings;
+        if bindings.pending.is_some() {
+            if matches!(key, Key::Named(NamedKey::Escape)) {
+                bindings.pending = None;
+            }
+            self.invalidate();
+            return true;
+        }
+        let Some(slot) = bindings.recording else { return false };
+        if matches!(key, Key::Named(NamedKey::Escape)) {
+            bindings.recording = None;
+        } else if matches!(key, Key::Named(NamedKey::Backspace)) {
+            bindings.set(&crate::settings_file::store(), slot, None);
+            bindings.recording = None;
+        } else if let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code) {
+            if chord.reserved() {
+                self.state.settings.feedback = Some("This shortcut is reserved by the system".into());
+            } else if let Some(other) = bindings.conflict(slot, &chord) {
+                bindings.recording = None;
+                bindings.pending = Some((slot, chord, other));
+            } else {
+                bindings.set(&crate::settings_file::store(), slot, Some(chord));
+                bindings.recording = None;
+            }
+        }
         self.invalidate();
+        true
+    }
+
+    fn invoke_shortcut(&mut self, index: usize, chord: crate::shortcuts::bindings::Chord) {
+        use crate::shortcuts::bindings::{COMMANDS, Scope};
+        let command = &COMMANDS[index];
+        match command.id {
+            "mixer_find" => return crate::mixer::open_find(self),
+            "settings_find" => {
+                let _ = self.settings_find_key(&crate::keys::Key::Character("f".into()), true, false, false);
+                crate::focus::sync_focus_midi_guard(self);
+                return;
+            }
+            "global_browser" => return self.act(Action::ToggleWin(Win::Browser)),
+            "global_plugin_picker" => return self.toggle_plugin_palette(),
+            "global_project_picker" => return self.toggle_project_picker(),
+            "global_plugin_database" => return self.show_plugin_database(),
+            _ => {}
+        }
+        if command.id.contains("_tool_") {
+            let letter = command.defaults[0];
+            if command.scope == Scope::Playlist {
+                if let Some(tool) = crate::playlist::PlTool::from_letter(letter) {
+                    if let Some(message) = crate::playlist::run(self, crate::playlist::Cmd::Tool(tool)) {
+                        self.state.message = Some(message);
+                    }
+                    self.invalidate();
+                    return;
+                }
+            } else if command.scope == Scope::Piano
+                && let Some(tool) = piano::Tool::from_letter(letter)
+            {
+                return self.act(Action::PianoTool(tool));
+            }
+        }
+        let (key, ctrl, alt, shift) = chord.event();
+        let previous = (self.ctrl, self.alt, self.shift, self.code);
+        (self.ctrl, self.alt, self.shift, self.code) = (ctrl, alt, shift, None);
+        self.key_with_binding(&key, ctrl, alt, Some(command.scope));
+        (self.ctrl, self.alt, self.shift, self.code) = previous;
+    }
+
+    fn key_with_binding(
+        &mut self,
+        key: &crate::keys::Key,
+        ctrl: bool,
+        alt: bool,
+        target: Option<crate::shortcuts::bindings::Scope>,
+    ) {
+        use crate::keys::{Key, NamedKey};
+        use crate::shortcuts::bindings::{Chord, Resolution, Scope};
+        self.invalidate();
+        if target.is_none() && self.capture_shortcut(key, ctrl, alt) {
+            return;
+        }
         // Tier 1: Modal dialogs & blocking modal boxes capture all keyboard input.
         if self.modal_open() {
-            if let Key::Character(c) = key
-                && ctrl
-                && !self.shift
-                && c.eq_ignore_ascii_case("s")
+            if (ctrl || alt || !matches!(key, Key::Character(_) | Key::Named(NamedKey::Space)))
+                && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
+                && self.state.settings.bindings.matches("global_save", &chord)
                 && self.state.dialogs.last().is_some_and(|dialog| {
                     !matches!(&dialog.body, crate::dialog::Body::File(_) | crate::dialog::Body::Project(_))
                 })
@@ -121,22 +241,69 @@ impl App {
             return;
         }
 
-        // Explicitly permitted global overlay toggles (outside modals).
+        let typing_in_field = !ctrl
+            && !alt
+            && matches!(key, Key::Character(_) | Key::Named(NamedKey::Space))
+            && crate::focus::active_text_focus(self).is_some();
+        // Global overlays remain available in text fields without intercepting typed text.
+        if target.is_none()
+            && !typing_in_field
+            && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
+        {
+            if self.state.settings.bindings.matches("global_command_palette", &chord) {
+                return self.act(Action::CommandPalette);
+            }
+            if self.state.settings.bindings.matches("global_settings", &chord) {
+                return self.act(Action::OpenSettings);
+            }
+        }
+
+        if target.is_none()
+            && !typing_in_field
+            && self.settings_has_keyboard()
+            && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
+        {
+            match self.state.settings.bindings.resolve_local(&chord, Scope::Settings) {
+                Resolution::Pass => {}
+                Resolution::Suppress => return,
+                Resolution::Invoke(index, canonical) => return self.invoke_shortcut(index, canonical),
+            }
+        }
+
+        if target.is_none()
+            && !typing_in_field
+            && crate::focus::active_text_focus(self) == Some(crate::focus::TextFocus::BrowserSearch)
+            && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
+        {
+            match self.state.settings.bindings.resolve_local(&chord, Scope::Browser) {
+                Resolution::Pass => {}
+                Resolution::Suppress => return,
+                Resolution::Invoke(index, canonical) => return self.invoke_shortcut(index, canonical),
+            }
+        }
+        if target.is_none()
+            && !typing_in_field
+            && crate::focus::active_text_focus(self) == Some(crate::focus::TextFocus::MixerSearch)
+            && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
+        {
+            match self.state.settings.bindings.resolve_local(&chord, Scope::Mixer) {
+                Resolution::Pass => {}
+                Resolution::Suppress => return,
+                Resolution::Invoke(index, canonical) => return self.invoke_shortcut(index, canonical),
+            }
+        }
+
+        // Settings search owns its local shortcut.
         if let Key::Character(c) = key
             && ctrl
             && !alt
+            && !self.shift
+            && c.eq_ignore_ascii_case("f")
+            && self.settings_has_keyboard()
         {
-            if self.shift && c.eq_ignore_ascii_case("p") {
-                return self.act(Action::CommandPalette);
-            }
-            if !self.shift && c == "," {
-                return self.act(Action::OpenSettings);
-            }
-            if !self.shift && c.eq_ignore_ascii_case("f") && self.settings_has_keyboard() {
-                let _ = self.settings_find_key(key, ctrl, alt, self.shift);
-                crate::focus::sync_focus_midi_guard(self);
-                return;
-            }
+            let _ = self.settings_find_key(key, ctrl, alt, self.shift);
+            crate::focus::sync_focus_midi_guard(self);
+            return;
         }
 
         // Held-key repeat filter: allow repeats for active text inputs, piano roll motion, and browser navigation.
@@ -149,7 +316,7 @@ impl App {
         }
 
         // Tier 2a: Focused text inputs own characters, arrows, Space, Backspace, Delete, and editing shortcuts.
-        if crate::focus::dispatch_active_text_key(self, key, ctrl, alt, self.shift) {
+        if target.is_none() && crate::focus::dispatch_active_text_key(self, key, ctrl, alt, self.shift) {
             crate::focus::sync_focus_midi_guard(self);
             return;
         }
@@ -196,6 +363,29 @@ impl App {
             return;
         }
 
+        if target.is_none()
+            && let Some(chord) = Chord::from_event(key, ctrl, alt, self.shift, self.code)
+        {
+            match self.state.settings.bindings.resolve(&chord, self.shortcut_scopes()) {
+                Resolution::Pass => {}
+                Resolution::Suppress => return,
+                Resolution::Invoke(index, canonical) => return self.invoke_shortcut(index, canonical),
+            }
+        }
+
+        // Explicitly permitted global overlay toggles (outside modals).
+        if let Key::Character(c) = key
+            && ctrl
+            && !alt
+        {
+            if self.shift && c.eq_ignore_ascii_case("p") {
+                return self.act(Action::CommandPalette);
+            }
+            if !self.shift && c == "," {
+                return self.act(Action::OpenSettings);
+            }
+        }
+
         // Ctrl+J: Multilink to controllers (spec: ui/remote-control.md §4).
         if let Key::Character(c) = key
             && ctrl
@@ -225,7 +415,7 @@ impl App {
         }
 
         // Tier 4: Hovered/unfocused browser type-to-filter & navigation, plus global/theme undo shortcuts.
-        if self.browser_key(key, ctrl, alt) {
+        if target.is_none_or(|s| s == Scope::Browser) && self.browser_key(key, ctrl, alt) {
             crate::focus::sync_focus_midi_guard(self);
             return;
         }
@@ -262,7 +452,8 @@ impl App {
         let detached_piano = self.state.surface == Some(Win::PianoRoll);
         // The event editor's keys while it is in front (spec: ui/event-editor.md §4).
         let s = &self.state;
-        if !detached_piano
+        if target.is_none_or(|s| s == Scope::Events)
+            && !detached_piano
             && keyboard_window == Some(Win::Events)
             && s.menu_open.is_none()
             && !settings_focused
@@ -274,19 +465,21 @@ impl App {
         }
         // The channel rack's keys while it is in front (spec: ui/channel-rack.md §20).
         let s = &self.state;
-        if !detached_piano
+        if target.is_none_or(|s| s == Scope::Rack)
+            && !detached_piano
             && (keyboard_window == Some(Win::ChannelRack) || s.rack.fill.is_some())
             && s.menu_open.is_none()
             && !settings_focused
             && s.playlist.edit.is_none()
-            && crate::rack::key(self, key, ctrl, alt)
+            && crate::rack::key_with_binding(self, key, ctrl, alt, target == Some(Scope::Rack))
         {
             self.rack_pending();
             return;
         }
         // The mixer's keys while it is in front (spec: ui/mixer.md §2).
         let s = &self.state;
-        if !detached_piano
+        if target.is_none_or(|s| s == Scope::Mixer)
+            && !detached_piano
             && keyboard_window == Some(Win::Mixer)
             && s.menu_open.is_none()
             && !settings_focused
@@ -297,10 +490,18 @@ impl App {
             return;
         }
         // The playlist's editing keys when it is in front (spec: ui/playlist.md §5).
-        if !detached_piano && !settings_focused && self.pl_focus() && crate::playlist::key(self, key, ctrl, alt) {
+        if target.is_none_or(|s| s == Scope::Playlist)
+            && !detached_piano
+            && !settings_focused
+            && self.pl_focus()
+            && crate::playlist::key_with_binding(self, key, ctrl, alt, target == Some(Scope::Playlist))
+        {
             return;
         }
-        if !settings_focused && let Some(cmd) = pattern_shortcut(key, ctrl, alt, self.shift) {
+        if target.is_none_or(|s| s == Scope::Global)
+            && !settings_focused
+            && let Some(cmd) = pattern_shortcut(key, ctrl, alt, self.shift)
+        {
             if let Some(m) = self.pattern_cmd(cmd) {
                 self.state.message = Some(m);
             }
@@ -308,11 +509,12 @@ impl App {
         }
         // The piano roll's editing and tool keys (spec: ui/piano-roll.md §11, ui/piano-keys.md).
         let s = &self.state;
-        if self.piano_keys()
+        if target.is_none_or(|s| s == Scope::Piano)
+            && self.piano_keys()
             && s.menu_open.is_none()
             && !settings_focused
             && s.playlist.edit.is_none()
-            && crate::piano_tools::key(self, key, ctrl, alt)
+            && crate::piano_tools::key(self, key, ctrl, alt, target == Some(Scope::Piano))
         {
             return;
         }

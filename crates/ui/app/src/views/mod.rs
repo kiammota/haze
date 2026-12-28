@@ -727,9 +727,23 @@ pub fn tool_face(ui: &mut Ui, r: Rect, look: Look) -> Color {
 
 /// A toolbar button (§1). `on` draws the active state.
 /// An `Action::Placeholder` button is not available yet: drawn greyed out, never lit (`Ui::off`).
-pub fn tool_button(ui: &mut Ui, r: Rect, icon: Icon, on: bool, action: Action, hint: &'static str) {
+pub fn tool_button(
+    ui: &mut Ui,
+    r: Rect,
+    icon: Icon,
+    on: bool,
+    action: Action,
+    hint: impl Into<std::borrow::Cow<'static, str>>,
+) {
+    let hint = hint.into();
     if matches!(action, Action::Placeholder(_)) {
-        ui.off(r, hint);
+        ui.off(
+            r,
+            match hint {
+                std::borrow::Cow::Borrowed(name) => name,
+                _ => "This control",
+            },
+        );
         let st = kit::State::NORMAL.with_disabled(true);
         if !ui.flat {
             kit::button(ui.c, ui.t, r, st);

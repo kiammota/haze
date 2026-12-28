@@ -7,7 +7,7 @@
 use super::*;
 use crate::keys::{Key, NamedKey};
 
-pub(super) fn open_find(app: &mut App) {
+pub(crate) fn open_find(app: &mut App) {
     let m = &mut app.state.mixer;
     m.finding = true;
     crate::line_edit::select_all(&m.find, &mut m.find_cursor, &mut m.find_anchor);

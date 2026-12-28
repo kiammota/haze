@@ -5,6 +5,22 @@
 
 use super::*;
 
+fn popup_key(s: &State, item: &pl::PItem) -> String {
+    use crate::shortcuts::bindings::Scope;
+    if item.key.is_empty() {
+        return String::new();
+    }
+    let scope = match &item.cmd {
+        pl::Cmd::Mixer(_) => Scope::Mixer,
+        pl::Cmd::Rack(_) => Scope::Rack,
+        pl::Cmd::Piano(_) => Scope::Piano,
+        pl::Cmd::Events(_) => Scope::Events,
+        pl::Cmd::Browser(_) => Scope::Browser,
+        _ => Scope::Playlist,
+    };
+    s.settings.bindings.scoped_key(scope, item.key)
+}
+
 /// The open playlist popup menu and its submenu, and the inline text box (drawn above everything).
 pub fn paint_overlays(ui: &mut Ui, s: &State) {
     if let Some(p) = &s.playlist.popup {
@@ -169,8 +185,9 @@ fn popup_list(
     let mut kw: f32 = 0.0;
     for it in items {
         lw = lw.max(ui.c.text_width(font, &it.label));
-        if !it.key.is_empty() {
-            kw = kw.max(ui.c.text_width(font.italic(), it.key));
+        let key = popup_key(fx.s, it);
+        if !key.is_empty() {
+            kw = kw.max(ui.c.text_width(font.italic(), &key));
         }
     }
     let icon_space = if items.iter().any(|item| item.icon.is_some()) { 16.0 } else { 0.0 };
@@ -297,9 +314,10 @@ fn popup_list(
         let color = color.with_alpha((f32::from(color.a) * shows) as u8);
         ui.c.text_clip(font, rr.x + 20.0 + icon_space - left, rr.y + 2.0 + dy, lw + 4.0, color, &it.label);
         let right = rr.right() - if it.children.is_empty() { 8.0 } else { 16.0 };
-        if !it.key.is_empty() {
+        let key = popup_key(fx.s, it);
+        if !key.is_empty() {
             let sc = if live { t.menu_pop_shortcut } else { t.menu_pop_dim.mix(t.menu_pop, 0.35) };
-            ui.c.text_right(font.italic(), right, rr.y + 3.0 + dy, sc, it.key);
+            ui.c.text_right(font.italic(), right, rr.y + 3.0 + dy, sc, &key);
         }
         if !it.children.is_empty() {
             let ax = rr.right() - 11.0;
