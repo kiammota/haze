@@ -226,6 +226,11 @@ pub(super) fn open(
                 if let Err(e) = crate::rt::promote(crate::rt::tid()) {
                     eprintln!("Audio: the simulated device runs at normal priority ({e})");
                 }
+                // Native audio callbacks already run at elevated priority on
+                // these platforms. Match that scheduling for the simulated
+                // callback, which has no audio driver to raise it.
+                #[cfg(any(windows, target_os = "macos"))]
+                crate::transport::raise_priority();
                 let (mut t0, mut k) = (Instant::now(), 0u64);
                 let mut last = [0.0f32; 2];
                 while !stop.load(Ordering::Acquire) {
