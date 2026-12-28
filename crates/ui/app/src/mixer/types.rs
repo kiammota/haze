@@ -13,8 +13,8 @@ pub enum MHit {
     /// Anywhere on a strip that is not a control.
     Strip(u16),
     Led(u16),
-    Polarity(u16),
-    Swap(u16),
+    /// The solo button for a track.
+    Solo(u16),
     /// The ▲ "route to this track" button.
     Route(u16),
     /// The small green "^" above a send knob (removes that route).
@@ -55,6 +55,8 @@ pub enum MHit {
 /// Menu commands (`Cmd::Mixer`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum MCmd {
+    Polarity(u16),
+    Swap(u16),
     Rename(u16),
     Color(u16, Option<Rgb>),
     RandomColor(u16),

@@ -688,14 +688,7 @@ impl App {
             let track = match area {
                 Some(
                     Action::Fader(t)
-                    | Action::Mix(
-                        MHit::Strip(t)
-                        | MHit::Led(t)
-                        | MHit::Polarity(t)
-                        | MHit::Swap(t)
-                        | MHit::Arm(t)
-                        | MHit::Latency(t),
-                    ),
+                    | Action::Mix(MHit::Strip(t) | MHit::Led(t) | MHit::Solo(t) | MHit::Arm(t) | MHit::Latency(t)),
                 ) => Some(t),
                 _ => None,
             };

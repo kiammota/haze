@@ -510,22 +510,30 @@ impl App {
                     }
                 }
                 Drag::Fader { track, y0, v0, level, others, rate, same, detent } => {
-                    let per_px = rate * views::mixer::FADER_PER_PX
-                        / f64::from(views::mixer::scale(self.state.win_rect(Win::Mixer)));
+                    let per_px = rate / f64::from(views::mixer::fader_travel(&self.state));
                     let raw = (v0 - f64::from(y - y0) * per_px).clamp(0.0, 1.0);
                     let mut latched = detent;
-                    let v = views::mixer::fader_detent(raw, &mut latched);
+                    let v = if y == y0 { v0 } else { views::mixer::fader_detent(raw, &mut latched) };
                     self.drag =
                         Some(Drag::Fader { track, y0, v0, level, others: others.clone(), rate, same, detent: latched });
-                    let levels = std::iter::once((track, v)).chain(
-                        others
-                            .iter()
-                            .map(|&(t, other)| (t, if same { v } else { crate::mixer::group_fader(other, level, v) })),
-                    );
+                    let levels = std::iter::once((track, v)).chain(others.iter().map(|&(t, other)| {
+                        (
+                            t,
+                            if y == y0 {
+                                other
+                            } else if same {
+                                v
+                            } else {
+                                crate::mixer::group_fader(other, level, v)
+                            },
+                        )
+                    }));
                     for (t, value) in levels {
-                        let Some(id) = crate::edit::mixer::track(&self.state.session, t).map(|m| m.id.0) else {
+                        let Some(m) = crate::edit::mixer::track(&self.state.session, t) else { continue };
+                        if m.volume.unwrap_or(0.8) == value {
                             continue;
-                        };
+                        }
+                        let id = m.id.0;
                         match crate::control::command::set_track_volume_live(&mut self.state.session, id, value) {
                             Ok(()) => self.state.session.dirty = true,
                             Err(error) => self.state.message = Some(error),
@@ -542,7 +550,8 @@ impl App {
                     let col = self.hits.iter().rev().find(|h| h.action == Action::Fader(track)).map(|h| h.rect);
                     match col {
                         _ if !others.is_empty() => self.damage_win(Win::Mixer),
-                        Some(r) => self.damage_rect(r.outset(10.0)),
+                        // The fixed dB readout sits just above the fader.
+                        Some(r) => self.damage_rect(r.outset(32.0)),
                         None => self.invalidate(),
                     }
                     self.damage_band(HINT_RECT);

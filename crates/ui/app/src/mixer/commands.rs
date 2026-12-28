@@ -111,6 +111,14 @@ pub(super) fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Comm
     let each = |n: u16, f: &dyn Fn(u16) -> Option<Command>| targets(s, n).into_iter().filter_map(f).collect::<Vec<_>>();
     let color = |t: u16, c: Option<Rgb>| set_track!(s, t, color: color_text(c).unwrap_or_default());
     Some(match *c {
+        MCmd::Polarity(n) => {
+            let on = !track(&s.session, n)?.polarity;
+            ("Mixer track polarity", vec![set_track!(s, n, polarity: on)?])
+        }
+        MCmd::Swap(n) => {
+            let on = !track(&s.session, n)?.swap;
+            ("Mixer track swap", vec![set_track!(s, n, swap: on)?])
+        }
         MCmd::Color(n, col) => ("Mixer track color", each(n, &|t| color(t, col))),
         MCmd::RandomColor(n) => (
             "Mixer track color",

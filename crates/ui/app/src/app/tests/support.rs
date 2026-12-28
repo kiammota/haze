@@ -246,10 +246,6 @@ fn window_move_resize_in() {
     step(&mut app, &mut a, &|ap| ap.mouse_up());
     assert!(!app.state.shown(Win::Mixer), "released over the button: closed");
 
-    // The mixer layout scales with its height only (1 at the measured size).
-    assert_eq!(views::mixer::scale(Rect::new(209.0, 83.0, 1711.0, 997.0)), 1.0);
-    assert!(views::mixer::scale(Rect::new(0.0, 0.0, 600.0, 435.0)) < 0.3);
-
     // Dragging a fader works at a squished size: 0 dB stays under the handle's start.
     let mut app = App::new(None);
     app.state.z = vec![Win::Mixer];
@@ -257,9 +253,8 @@ fn window_move_resize_in() {
     let f = hit_rect(&app, &Action::Fader(1));
     app.mouse_move(f.cx(), f.cy());
     app.mouse_down();
-    let scale = views::mixer::scale(app.state.win_rect(Win::Mixer));
     // The 0 dB detent holds until FADER_DETENT_EXIT; move one physical pixel past its breakaway.
-    let breakaway = ((views::mixer::FADER_DETENT_EXIT * 440.0 * f64::from(scale)).ceil() + 1.0) as f32;
+    let breakaway = ((views::mixer::FADER_DETENT_EXIT * f64::from(views::mixer::fader_travel(&app.state))).ceil() + 1.0) as f32;
     app.mouse_move(f.cx(), f.cy() - breakaway);
     app.mouse_up();
     let v = app.state.session.project.mixer.iter().find(|m| m.index == 1).and_then(|m| m.volume).unwrap();

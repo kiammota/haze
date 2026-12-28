@@ -51,8 +51,7 @@ impl App {
             Action::Mix(h) => matches!(
                 h,
                 MHit::Led(_)
-                    | MHit::Polarity(_)
-                    | MHit::Swap(_)
+                    | MHit::Solo(_)
                     | MHit::Route(_)
                     | MHit::Unroute(_)
                     | MHit::Add

@@ -109,3 +109,23 @@ fn fader_detent_approaches_latches_and_releases_smoothly() {
     assert!(!latched);
     assert!((released_down - (FADER_DETENT_POS - 0.004)).abs() < 1e-12);
 }
+
+#[test]
+fn fader_readout_only_shows_unity_while_held() {
+    use super::*;
+    assert_eq!(fader_readout(FADER_DETENT_POS, false), None);
+    assert_eq!(fader_readout(FADER_DETENT_POS, true).as_deref(), Some("0.0 dB"));
+    assert!(fader_readout(0.5, false).unwrap().starts_with('-'));
+    assert!(fader_readout(1.0, false).unwrap().starts_with('+'));
+    assert_eq!(fader_readout(0.0, false).as_deref(), Some("-inf dB"));
+}
+
+#[test]
+fn fader_and_meter_share_the_level_area() {
+    use super::*;
+    let ly = Ly::new(ui::Rect::new(0.0, 20.0, 800.0, 500.0));
+    let area = ly.levels();
+    assert_eq!(ly.fader_y(1.0), area.y + HANDLE_MARGIN);
+    assert_eq!(ly.fader_y(0.0), area.bottom() - HANDLE_MARGIN);
+    assert_eq!(ly.travel(), area.h - 2.0 * HANDLE_MARGIN);
+}

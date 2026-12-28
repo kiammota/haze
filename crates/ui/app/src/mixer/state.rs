@@ -23,6 +23,8 @@ pub struct MixerUi {
     /// The last solo: the tracks it kept on and the states (track, enabled) from before the first solo, put back by
     /// unsolo when "Restore previous state after solo" is on. By track id: a track keeps them when it moves.
     pub solo: Option<SoloSnapshot>,
+    /// Track IDs explicitly soloed, excluding their routing destinations.
+    pub solo_targets: Vec<u32>,
     /// The track and effect slot the wheel last moved, and where the mouse was then (`slot_wheel`).
     pub wheel_grab: Option<(u16, u8, (f32, f32))>,
     /// View ▸ Waveforms: post-fader peaks in 10 ms bins, newest last.
@@ -114,6 +116,7 @@ impl Default for MixerUi {
             meter_cfg: Default::default(),
             meter_at: None,
             solo: None,
+            solo_targets: Vec::new(),
             wheel_grab: None,
             waveforms: false,
             waves: Vec::new(),

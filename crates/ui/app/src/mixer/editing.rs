@@ -56,7 +56,7 @@ pub const WIDE: u8 = 3;
 /// Indices of "Wide 2" and "Wide 3": Wide's strip, wider (`views::mixer::layout_strip_w`).
 pub const WIDE_2: u8 = 4;
 pub const WIDE_3: u8 = 5;
-/// Index of "Wide alt": Wide with the names under the peak meters (`views::mixer::names_under`).
+/// Index of "Wide alt": Wide with the meter to the left of the fader.
 pub const WIDE_ALT: u8 = 6;
 
 /// The setting that keeps the layout combo's choice for the next start, by its name (Haze's own).

@@ -418,22 +418,21 @@ fn mixer_knob_alt_press_resets() {
     app.state.wins.iter_mut().for_each(|w| w.maxed = false);
     app.state.z = vec![Win::Mixer];
     frame(&mut app, &mut c, None);
-    for (id, text) in [(KnobId::MixPan(1), "Panning: Centered"), (KnobId::MixSep(1), "Stereo separation: Original")] {
-        app.state.set_knob(id, 0.25);
-        let r = hit_rect(&app, &Action::Knob(id));
-        app.mouse_move(r.cx(), r.cy());
-        frame(&mut app, &mut c, None);
-        app.alt = true;
-        app.mouse_down();
-        assert_eq!(app.state.knob(id), id.default_value(), "{id:?}");
-        assert_eq!(app.hint, text);
-        assert!(!app.cursor_locked(), "no drag follows {id:?}");
-        app.mouse_move(r.cx(), r.cy() - 60.0);
-        assert_eq!(app.state.knob(id), id.default_value(), "{id:?} after the mouse moved");
-        app.mouse_up();
-        app.alt = false;
-        frame(&mut app, &mut c, None);
-    }
+    let (id, text) = (KnobId::MixPan(1), "Panning: Centered");
+    app.state.set_knob(id, 0.25);
+    let r = hit_rect(&app, &Action::Knob(id));
+    app.mouse_move(r.cx(), r.cy());
+    frame(&mut app, &mut c, None);
+    app.alt = true;
+    app.mouse_down();
+    assert_eq!(app.state.knob(id), id.default_value(), "{id:?}");
+    assert_eq!(app.hint, text);
+    assert!(!app.cursor_locked(), "no drag follows {id:?}");
+    app.mouse_move(r.cx(), r.cy() - 60.0);
+    assert_eq!(app.state.knob(id), id.default_value(), "{id:?} after the mouse moved");
+    app.mouse_up();
+    app.alt = false;
+    frame(&mut app, &mut c, None);
 }
 
 /// The wheel over a mixer fader moves it instead of scrolling the mixer: three notches up from unity read

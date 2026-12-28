@@ -88,8 +88,7 @@ pub fn is_check(label: &str) -> bool {
             | PLUS_SCENE
             | VELOCITY
             | PDC
-    ) || [view_opts::NAMES_TOP.label, view_opts::CABLES.label, view_opts::COMPACT.label, view_opts::LINES.label]
-        .contains(&label)
+    ) || [view_opts::CABLES.label, view_opts::COMPACT.label, view_opts::LINES.label].contains(&label)
 }
 
 pub fn check(s: &State, label: &str) -> Option<bool> {
@@ -107,7 +106,6 @@ pub fn check(s: &State, label: &str) -> Option<bool> {
         PLUS_SCENE => s.playlist.perf_plus_scene,
         VELOCITY => s.playlist.perf_velocity_subclips,
         PDC => !s.session.project.pdc_off,
-        _ if label == view_opts::NAMES_TOP.label => crate::prefs::check(&view_opts::NAMES_TOP),
         _ if label == view_opts::CABLES.label => crate::prefs::check(&view_opts::CABLES),
         _ if label == view_opts::COMPACT.label => crate::prefs::check(&view_opts::COMPACT),
         _ if label == view_opts::LINES.label => crate::prefs::check(&view_opts::LINES),
@@ -130,7 +128,6 @@ pub fn toggle(app: &mut App, label: &str) -> bool {
         PLUS_SCENE => Cmd::PerfPlusScene,
         VELOCITY => Cmd::PerfVelocitySubclips,
         PDC => Cmd::Mixer(MCmd::PdcAuto),
-        _ if label == view_opts::NAMES_TOP.label => Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::NamesTop)),
         _ if label == view_opts::CABLES.label => Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::Cables)),
         _ if label == view_opts::COMPACT.label => Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::Compact)),
         _ if label == view_opts::LINES.label => Cmd::Mixer(MCmd::ViewOpt(view_opts::Opt::Lines)),
@@ -176,7 +173,7 @@ pub fn reset_global_appearance(app: &mut App) {
         }
     }
     crate::playlist::run(app, Cmd::ActivityMode(ActivityMode::PeakMeter));
-    for pref in [view_opts::NAMES_TOP, view_opts::CABLES, view_opts::COMPACT, view_opts::LINES] {
+    for pref in [view_opts::CABLES, view_opts::COMPACT, view_opts::LINES] {
         crate::prefs::set_check(&pref, pref.default);
     }
     crate::prefs::set_choice(&view_opts::COLORFUL, view_opts::COLORFUL.default);
@@ -263,7 +260,6 @@ mod tests {
             RESIZE,
             WAVEFORMS,
             EXTRA,
-            view_opts::NAMES_TOP.label,
             view_opts::CABLES.label,
             view_opts::COMPACT.label,
             view_opts::LINES.label,

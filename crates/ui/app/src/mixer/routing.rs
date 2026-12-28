@@ -64,8 +64,17 @@ pub fn solo_set(s: &mut State, tracks: &[u16], alt: bool, toggle: bool) {
     apply_quietly(s, cmds);
     if !soloed {
         s.mixer.solo = Some((keep, before));
+        s.mixer.solo_targets = tracks.iter().filter_map(|&n| id_of(s, n)).collect();
+    } else {
+        s.mixer.solo_targets.clear();
     }
     changed(&mut s.session);
+}
+
+/// Whether this track was explicitly soloed and the solo is still in effect.
+pub fn solo_active(s: &State, n: u16) -> bool {
+    s.mixer.solo_targets.contains(&id_of(s, n).unwrap_or(u32::MAX))
+        && s.mixer.solo.as_ref().is_some_and(|(keep, _)| audible_ids(&s.session, keep))
 }
 
 /// Whether exactly the tracks `keep` (by id) are on, the master and the mute-locked tracks aside.
@@ -480,6 +489,22 @@ pub(super) fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::new("Open audio editor and record", mx(MCmd::AudioEditorRecord(n))).key("Shift+E"),
         PItem::sep(),
         PItem::new("Reset selected track(s) to default", mx(MCmd::Reset(n))),
+        if s.mixer.extra {
+            PItem::sub(
+                "Stereo properties",
+                vec![
+                    PItem::new("Reverse polarity", mx(MCmd::Polarity(n)))
+                        .mark(Mark::Check(t.is_some_and(|m| m.polarity))),
+                    PItem::new("Swap left and right", mx(MCmd::Swap(n))).mark(Mark::Check(t.is_some_and(|m| m.swap))),
+                    PItem::new(
+                        "Stereo separation...",
+                        Cmd::TypeIn(crate::typein::Target::Knob(crate::knobs::KnobId::MixSep(n))),
+                    ),
+                ],
+            )
+        } else {
+            PItem::sep()
+        },
         PItem::head("Routing"),
         PItem::sub(
             "Channel routing",

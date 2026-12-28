@@ -10,8 +10,6 @@
 use super::*;
 use crate::prefs::{Check, Combo};
 
-/// Names at top: the track names read from the top of their column instead of from above the LED.
-pub const NAMES_TOP: Check = Check { key: "mixer_names_top", label: "Names at top", default: false };
 /// Routing cables: the current track's cables into its sends are drawn (the default template shows them).
 pub const CABLES: Check = Check { key: "mixer_routing_cables", label: "Routing cables", default: true };
 /// Compact plugin list: hide empty slots except the first available one.
@@ -25,7 +23,6 @@ pub const COLORFUL: Combo =
 /// A View ▸ entry (`MCmd::ViewOpt`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Opt {
-    NamesTop,
     Cables,
     Compact,
     Lines,
@@ -36,16 +33,11 @@ pub enum Opt {
 /// Runs a View ▸ entry: the switch flips, or the colour level is chosen.
 pub fn run(o: Opt) {
     match o {
-        Opt::NamesTop => _ = crate::prefs::toggle(&NAMES_TOP),
         Opt::Cables => _ = crate::prefs::toggle(&CABLES),
         Opt::Compact => _ = crate::prefs::toggle(&COMPACT),
         Opt::Lines => _ = crate::prefs::toggle(&LINES),
         Opt::Colorful(i) => crate::prefs::set_choice(&COLORFUL, usize::from(i)),
     }
-}
-
-pub fn names_top() -> bool {
-    crate::prefs::check(&NAMES_TOP)
 }
 
 pub fn cables() -> bool {
@@ -61,14 +53,10 @@ pub fn colorful() -> u8 {
     crate::prefs::index(&COLORFUL) as u8
 }
 
-/// How much of a coloured track's colour goes into its strip's body at the current level (0 at Off: only the header
-/// band is coloured then, `HEADER_TINT`).
+/// How much of a coloured track's colour goes into its strip's body.
 pub fn body_tint() -> f32 {
     [0.0, 0.12, 0.22, 0.34][usize::from(colorful().min(3))]
 }
-
-/// How much of a coloured track's colour goes into its header band, at every level.
-pub const HEADER_TINT: f32 = 0.45;
 
 #[cfg(test)]
 mod tests {
@@ -116,7 +104,7 @@ mod tests {
             .collect()
     }
 
-    /// spec: ui/mixer.md §6.2.1: the entries in the manual's order, with their defaults (names at the bottom, cables
+    /// spec: ui/mixer.md §6.2.1: the entries in the manual's order, with their defaults (cables
     /// on, plain strips, no lines); each one flips and is kept in the settings, not in the project or the undo history.
     #[test]
     fn view_entries_flip_and_are_kept() {
@@ -126,7 +114,6 @@ mod tests {
             labels,
             [
                 "Waveforms",
-                "Names at top",
                 "Routing cables",
                 "Compact plugin list",
                 "Colorful mixer",
@@ -136,28 +123,17 @@ mod tests {
         );
         let mark = |a: &App, l: &str| view(a).into_iter().find(|e| e.0 == l).unwrap().1;
         assert_eq!(
-            [
-                mark(&a, "Names at top"),
-                mark(&a, "Routing cables"),
-                mark(&a, "Compact plugin list"),
-                mark(&a, "Lines between tracks")
-            ],
-            [Mark::Check(false), Mark::Check(true), Mark::Check(false), Mark::Check(false)]
+            [mark(&a, "Routing cables"), mark(&a, "Compact plugin list"), mark(&a, "Lines between tracks")],
+            [Mark::Check(true), Mark::Check(false), Mark::Check(false)]
         );
         let steps = a.state.session.history.at();
-        for o in [Opt::NamesTop, Opt::Cables, Opt::Compact, Opt::Lines] {
+        for o in [Opt::Cables, Opt::Compact, Opt::Lines] {
             super::super::run(&mut a, MCmd::ViewOpt(o));
         }
         assert_eq!(
-            [
-                mark(&a, "Names at top"),
-                mark(&a, "Routing cables"),
-                mark(&a, "Compact plugin list"),
-                mark(&a, "Lines between tracks")
-            ],
-            [Mark::Check(true), Mark::Check(false), Mark::Check(true), Mark::Check(true)]
+            [mark(&a, "Routing cables"), mark(&a, "Compact plugin list"), mark(&a, "Lines between tracks")],
+            [Mark::Check(false), Mark::Check(true), Mark::Check(true)]
         );
-        assert_eq!(crate::settings_file::read(|s| s.get("mixer_names_top").map(str::to_string)), Some("1".into()));
         let colors = |a: &mut App| {
             crate::editor_settings::combo_menu(a, COLORFUL.label, 0.0, 0.0);
             let popup = a.state.playlist.popup.take().unwrap();
@@ -168,7 +144,7 @@ mod tests {
         assert_eq!(colors(&mut a)[1], ("Low".into(), Mark::Radio(true)));
         assert_eq!(colorful(), 1);
         assert_eq!(a.state.session.history.at(), steps, "no undo step");
-        for o in [Opt::NamesTop, Opt::Cables, Opt::Compact, Opt::Lines, Opt::Colorful(2)] {
+        for o in [Opt::Cables, Opt::Compact, Opt::Lines, Opt::Colorful(2)] {
             run(o);
         }
     }
@@ -233,9 +209,9 @@ mod tests {
     }
 
     /// Colorful mixer: a coloured track's strip body takes more of its colour at each level; Off leaves the body
-    /// plain and colours only the header band. Names at top: the name moves up its column.
+    /// plain and colours only the header band.
     #[test]
-    fn colorful_mixer_and_names_at_top_paint() {
+    fn colorful_mixer_paints_header_and_body() {
         let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
         let mut a = app();
         a.state.selected_mixer = 1;
@@ -252,7 +228,7 @@ mod tests {
         let mut last = red(&pixels(&c, body(&a)));
         assert!(last < 6, "Off: the body stays plain ({last})");
         let s = strip(&a, 4);
-        let header = pixels(&c, ui::Rect::new(s.x + 3.0, s.y + 2.0, 6.0, 6.0));
+        let header = pixels(&c, ui::Rect::new(s.x + 3.0, s.y, 6.0, 2.0));
         assert!(red(&header) > 20, "Off: the header band is coloured ({})", red(&header));
         for level in 1..=3 {
             run(Opt::Colorful(level));
@@ -262,24 +238,5 @@ mod tests {
             last = now;
         }
         run(Opt::Colorful(2));
-
-        // The name: where its first lit pixels are in the name column.
-        let column = |a: &App| {
-            let s = strip(a, 4);
-            ui::Rect::new(s.x + 3.0, s.y + 30.0, 14.0, 330.0)
-        };
-        let top_ink = |c: &ui::Canvas, r: ui::Rect| {
-            (r.y as u32..r.bottom() as u32).find(|&y| {
-                (r.x as u32..r.right() as u32)
-                    .any(|x| c.pixmap.pixel(x, y).is_some_and(|p| p.red() > 90 && p.red() > p.green() + 30))
-            })
-        };
-        frame(&mut a, &mut c);
-        let low = top_ink(&c, column(&a)).expect("the name is drawn");
-        run(Opt::NamesTop);
-        frame(&mut a, &mut c);
-        let high = top_ink(&c, column(&a)).expect("the name is drawn");
-        assert!(high + 100 < low, "the name moves to the top ({high} vs {low})");
-        run(Opt::NamesTop);
     }
 }

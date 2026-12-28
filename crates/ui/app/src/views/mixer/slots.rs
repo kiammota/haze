@@ -178,16 +178,14 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         ui.c.text_clip(f, row.x + 19.0 + lead + shift, ty, (row.w - 66.0 - lead).max(0.0), ink, &name);
         let mix = KnobId::SlotMix(n, k);
         hit_clip(ui, Rect::new(row.right() - 46.0, row.y, 26.0, row.h), Action::Knob(mix), s.knob_text(mix));
-        mixer_knob(
+        crate::views::knob(
             ui,
             row.right() - 33.0,
             row.cy(),
             10.5 * q,
-            12.0 * q,
             s.knob_at(mix, row.right() - 33.0, row.cy(), 13.0 * q),
-            Some(false),
+            false,
         );
-        ui.c.stroke_circle(row.right() - 33.0, row.cy(), 11.8 * q, 1.5, ui.t.s(0x55595c));
         hit_clip(
             ui,
             Rect::new(row.right() - 20.0, row.y, 20.0, row.h),
@@ -297,7 +295,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             let (kx, ky) = (r.x + 162.0 + 22.0 * k as f32, ly + 20.0 + 20.0 * row as f32);
             let id = KnobId::Eq(n, k as u8, 1 + row as u8);
             ui.hit(Rect::new(kx - 9.0, ky - 9.0, 18.0, 18.0), Action::Knob(id), s.knob_text(id));
-            mixer_knob(ui, kx, ky, 7.0, 8.0, s.knob_at(id, kx, ky, 9.0), Some(false));
+            crate::views::knob(ui, kx, ky, 7.0, s.knob_at(id, kx, ky, 9.0), false);
         }
     }
     let mut g = Glyph::new();

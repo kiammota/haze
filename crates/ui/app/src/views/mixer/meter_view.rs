@@ -5,16 +5,6 @@
 
 use super::*;
 
-fn mix(a: Color, b: Color, t: f32) -> Color {
-    let t = t.clamp(0.0, 1.0);
-    let ch = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round().clamp(0.0, 255.0) as u32;
-    Color::rgb(ch(a.r, b.r) << 16 | ch(a.g, b.g) << 8 | ch(a.b, b.b))
-}
-
-fn shade(c: Color, k: f32) -> Color {
-    mix(Color::rgb(0), c, k)
-}
-
 /// Recent stereo peaks scroll down from the top.
 pub(super) fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     let Some(w) = s.mixer.waves.get(usize::from(n)) else { return };
@@ -26,7 +16,7 @@ pub(super) fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     let limit = 1.25 * red.max(1.0);
     let points = wave_outline(r, w, &m.wave_ends, m.wave_cursor, m.wave_rate, limit);
     if points.len() >= 4 {
-        paint_wave_zones(ui.c, r, &points, limit, yellow, red, ui.t.a(0xa0db40), ui.t.h(0xeec757), ui.t.meter_clip);
+        paint_wave_zones(ui.c, r, &points, limit, yellow, red, ui.t.meter_low, ui.t.meter_high, ui.t.meter_clip);
     }
 }
 
@@ -137,9 +127,9 @@ pub(super) fn meter_bar(
     let full_top = ys(12.0);
     let grad = cfg.v[k::GRADIENT];
     let edge = cfg.v[k::EDGE];
-    // Zone colours at the zone's top and bottom (measured 0xa0db40 / 0xb6db4d, 0xeec757 / 0xfac050).
-    let green = (ui.t.a(0xa0db40), ui.t.a(0xb6db4d));
-    let yellow = (ui.t.h(0xeec757), ui.t.h(0xfac050));
+    // The shared meter colours form each zone's gradient.
+    let green = (t.meter_low, t.meter_low.shade(0.1));
+    let yellow = (t.meter_high, t.meter_high.shade(0.1));
     let red = (t.meter_clip, t.meter_clip);
     let y_yel = ys(cfg.v[k::YELLOW_DB]);
     let y_red = ys(cfg.v[k::RED_DB].max(cfg.v[k::YELLOW_DB]));
@@ -151,29 +141,34 @@ pub(super) fn meter_bar(
                 continue;
             }
             // Colours at a and b along the zone's gradient (scaled by the gradient setting).
-            let at = |y: f32| mix(ct, mix(ct, cb, grad), (y - z0) / (z1 - z0).max(1.0));
+            let at = |y: f32| ct.mix(ct.mix(cb, grad), (y - z0) / (z1 - z0).max(1.0));
             let (ca, cb2) = (at(a), at(b));
             let r = Rect::new(x, a, w, b - a);
             ui.c.fill_rect_gradient(r, ca, cb2, 0.0);
             if w >= 4.0 {
-                let hl = |c: Color| mix(c, Color::rgb(0xffffff), 0.04);
+                let hl = |c: Color| c.shade(0.04);
                 ui.c.fill_rect_gradient(Rect::new(x + 1.0, a, 1.0, b - a), hl(ca), hl(cb2), 0.0);
                 ui.c.fill_rect_gradient(Rect::new(x + w - 2.0, a, 1.0, b - a), hl(ca), hl(cb2), 0.0);
-                ui.c.fill_rect_gradient(Rect::new(x, a, 1.0, b - a), shade(ca, edge), shade(cb2, edge), 0.0);
-                ui.c.fill_rect_gradient(Rect::new(x + w - 1.0, a, 1.0, b - a), shade(ca, edge), shade(cb2, edge), 0.0);
+                ui.c.fill_rect_gradient(Rect::new(x, a, 1.0, b - a), ca.shade(edge - 1.0), cb2.shade(edge - 1.0), 0.0);
+                ui.c.fill_rect_gradient(
+                    Rect::new(x + w - 1.0, a, 1.0, b - a),
+                    ca.shade(edge - 1.0),
+                    cb2.shade(edge - 1.0),
+                    0.0,
+                );
             }
         }
         if cfg.v[k::CAP] >= 0.5 && top - 1.0 > full_top {
-            ui.c.fill_rect(Rect::new(x, top - 1.0, w, 1.0), ui.t.s(0x181c1e));
+            ui.c.fill_rect(Rect::new(x, top - 1.0, w, 1.0), ui.t.sunken_dark);
         }
     }
     if cfg.v[k::HOLD_ON] >= 0.5 && hold > meters::SILENT {
         let y = ys(hold).min(bottom - hold_h);
-        let c = if hold > 0.0 { t.meter_clip } else { ui.t.h(0xe16e2f) };
+        let c = if hold > 0.0 { t.meter_clip } else { t.meter_high };
         ui.c.fill_rect(Rect::new(x, y, w, hold_h), c);
         if w >= 4.0 {
-            ui.c.fill_rect(Rect::new(x, y, 1.0, hold_h), shade(c, edge));
-            ui.c.fill_rect(Rect::new(x + w - 1.0, y, 1.0, hold_h), shade(c, edge));
+            ui.c.fill_rect(Rect::new(x, y, 1.0, hold_h), c.shade(edge - 1.0));
+            ui.c.fill_rect(Rect::new(x + w - 1.0, y, 1.0, hold_h), c.shade(edge - 1.0));
         }
     }
     // Persistent clipping indicator driven by real engine peak hold (> 0 dBFS).

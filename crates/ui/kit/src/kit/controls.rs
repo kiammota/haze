@@ -126,8 +126,6 @@ pub enum KnobLook {
     Ball,
     /// Small row knob (channel rack rows, spec ui/channel-rack.md §3): flat dark ball, light pointer.
     Row,
-    /// Mixer knob: halo, gradient ball, optional value arc in the record red.
-    Mixer { halo: f32, arc: bool },
 }
 
 #[expect(
@@ -189,16 +187,6 @@ pub fn knob(
             c.fill_circle(cx, cy + 0.3, r - 1.7, lift(t.s(0x232527)));
             let pc = if st.hover { t.tx(0xffffff) } else { t.tx(0xadb2b6) };
             c.line(cx + 1.2 * a.cos(), cy + 1.2 * a.sin(), cx + (r - 1.9) * a.cos(), cy + (r - 1.9) * a.sin(), 2.0, pc);
-        }
-        KnobLook::Mixer { halo, arc } => {
-            c.fill_circle(cx, cy, halo, t.s(0x1b1d20));
-            c.stroke_circle(cx, cy, halo - 0.5, 1.0, t.s(0x16181a));
-            c.fill_circle(cx, cy, r + 0.6, t.s(0x16181b));
-            c.fill_rect_gradient(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r), lift(t.s(0x3c3e41)), t.s(0x17191c), r);
-            c.arc(cx, cy, r - 0.6, 1.15 * PI, 0.7 * PI, 1.2, t.s(0x55575a));
-            if arc && (a1 - a0).abs() > 0.02 {
-                c.arc(cx, cy, halo - 2.0, a0.min(a1), (a1 - a0).abs(), (halo * 0.22).max(2.0), t.h(0xce2900));
-            }
         }
     }
 }

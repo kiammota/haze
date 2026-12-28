@@ -1017,7 +1017,7 @@ fn the_mixer_s_edits_are_undoable() {
     use crate::mixer::{hit, run, MCmd, MHit};
     let mut a = app();
     ui_round_trip(&mut a, "Mixer track polarity", |a| {
-        hit(a, MHit::Polarity(3));
+        run(a, MCmd::Polarity(3));
     });
     ui_round_trip(&mut a, "Effect slot", |a| {
         a.state.selected_mixer = 1;

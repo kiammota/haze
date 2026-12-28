@@ -116,7 +116,7 @@ mod tests {
         for st in [State::NORMAL, State::hover(true), State::new(false, true, false), State::new(false, false, true)] {
             button(&mut c, &t, Rect::new(2.0, 2.0, 30.0, 33.0), st);
             led(&mut c, &t, 50.0, 20.0, 6.0, st);
-            for look in [KnobLook::Ring, KnobLook::Ball, KnobLook::Row, KnobLook::Mixer { halo: 15.0, arc: true }] {
+            for look in [KnobLook::Ring, KnobLook::Ball, KnobLook::Row] {
                 knob(&mut c, &t, 80.0, 30.0, 10.0, 0.3, true, look, st);
             }
             combo(&mut c, &t, Rect::new(2.0, 60.0, 100.0, 23.0), "All", Font::new(15), st);

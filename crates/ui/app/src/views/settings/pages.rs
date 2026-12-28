@@ -379,7 +379,6 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 ]),
                 gf(crate::editor_settings::MIXER, false, vec![
                     Check(crate::editor_settings::WAVEFORMS, s.mixer.waveforms),
-                    Check(crate::mixer::view_opts::NAMES_TOP.label, crate::mixer::view_opts::names_top()),
                     Check(crate::mixer::view_opts::CABLES.label, crate::mixer::view_opts::cables()),
                     Check(crate::mixer::view_opts::COMPACT.label, crate::prefs::check(&crate::mixer::view_opts::COMPACT)),
                     combo(crate::prefs::choice(&crate::mixer::view_opts::COLORFUL), 136.0, crate::mixer::view_opts::COLORFUL.label),

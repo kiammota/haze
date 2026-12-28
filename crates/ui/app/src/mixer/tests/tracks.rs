@@ -4,11 +4,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
-/// Layout combo (spec: ui/mixer.md §6.4): Wide, Wide 2 and Wide 3 are selectable and give 44, 52 and 60 px strips
+/// Layout combo: Wide, Wide 2 and Wide 3 give 72, 80 and 88 px strips
 /// (Haze's widths), the strip's controls centred; the other five stay greyed and cannot be taken.
 #[test]
 fn layout_menu_width_variants() {
-    use crate::views::mixer::{docks, inset, STRIP_W};
+    use crate::views::mixer::{docks, meter_left, STRIP_W};
     let mut a = app();
     let mut seen = Vec::new();
     for (i, &l) in LAYOUTS.iter().enumerate() {
@@ -16,7 +16,7 @@ fn layout_menu_width_variants() {
         let items = layout_menu(&a.state, 0.0, 0.0).items;
         let it = items.iter().find(|it| it.label == l).unwrap();
         let drawn = [WIDE, WIDE_2, WIDE_3, WIDE_ALT].contains(&i);
-        assert_eq!(crate::views::mixer::names_under(i), i == WIDE_ALT, "{l}: names under the meters");
+        assert_eq!(meter_left(i), i == WIDE_ALT, "{l}: alternate meter position");
         assert_eq!(it.enabled, drawn, "{l}");
         let before = a.state.mixer.layout;
         run(&mut a, MCmd::Layout(i));
@@ -40,16 +40,11 @@ fn layout_menu_width_variants() {
         };
         let (s1, s2, led) = (hit(&a, MHit::Strip(1)), hit(&a, MHit::Strip(2)), hit(&a, MHit::Led(1)));
         assert_eq!((s1.w, s2.x - s1.x), (d.w, d.w), "{l}");
-        assert_eq!(led.x + led.w / 2.0 - s1.x, 22.0 + inset(d.w), "{l}");
+        assert_eq!(led.x + led.w / 2.0 - s1.x, d.w / 2.0 - 14.5, "{l}");
         assert_eq!(hit(&a, MHit::Strip(0)).w, STRIP_W, "the master keeps Wide's width");
         seen.push(d.w);
     }
-    assert_eq!(seen, [STRIP_W, 52.0, 60.0, STRIP_W]);
-    // Wide alt: the name's row spans the strip (less 2 px a side) right under the shortened meter, ending where
-    // Wide's meter ends.
-    use crate::views::mixer::{name_row, NAME_ROW};
-    let row = name_row(10.0, STRIP_W, 400.0, 400.0 + NAME_ROW);
-    assert_eq!((row.x, row.w, row.y, row.bottom()), (12.0, STRIP_W - 4.0, 402.0, 400.0 + NAME_ROW));
+    assert_eq!(seen, [STRIP_W, 80.0, 88.0, STRIP_W]);
     let led_at = |a: &mut App, l: u8| {
         run(a, MCmd::Layout(l));
         let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -58,7 +53,7 @@ fn layout_menu_width_variants() {
             a.hits.iter().rev().find(|x| x.action == crate::app::Action::Mix(MHit::Led(1))).map(|x| x.rect).unwrap();
         Some(led)
     };
-    // The controls under the name row stay put (the meter shrinks instead).
+    // The mute and solo controls stay put when the meter changes sides.
     assert_eq!(led_at(&mut a, WIDE), led_at(&mut a, WIDE_ALT));
     assert_eq!(
         layout_menu(&a.state, 0.0, 0.0).items.iter().find(|it| it.label == "Wide alt").unwrap().mark,
@@ -145,7 +140,7 @@ fn add_button_warps_cursor_and_scrolls_to_keep_plus_under_pointer() {
     let mut a = app();
     let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let ws = &mut a.state.wins[crate::app::Win::Mixer.slot().unwrap()];
-    (ws.maxed, ws.rect) = (false, ui::Rect::new(40.0, 40.0, 1200.0, 500.0));
+    (ws.maxed, ws.rect) = (false, ui::Rect::new(40.0, 40.0, 1800.0, 500.0));
     a.state.z = vec![crate::app::Win::Mixer];
     a.paint(&mut c, None);
     let pb = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
@@ -176,7 +171,7 @@ fn add_button_warps_cursor_and_scrolls_to_keep_plus_under_pointer() {
     assert!((w2.0 - (w1.0 + STRIP_W)).abs() < 0.01);
 
     // Narrow the mixer window so '+' hits the right edge: scroll adjusts to keep '+' visible.
-    a.state.wins[crate::app::Win::Mixer.slot().unwrap()].rect = ui::Rect::new(40.0, 40.0, 1145.0, 500.0);
+    a.state.wins[crate::app::Win::Mixer.slot().unwrap()].rect = ui::Rect::new(40.0, 40.0, 1680.0, 500.0);
     a.paint(&mut c, None);
     let pb3 = a.hits.iter().rev().find(|h| h.action == crate::app::Action::Mix(MHit::Add)).unwrap().rect;
     let scroll_before = a.state.mixer_scroll;
@@ -197,10 +192,10 @@ fn add_button_warps_cursor_across_layouts_without_hardcoded_width() {
     let mut a = app();
     let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
     let ws = &mut a.state.wins[crate::app::Win::Mixer.slot().unwrap()];
-    (ws.maxed, ws.rect) = (false, ui::Rect::new(40.0, 40.0, 1500.0, 500.0));
+    (ws.maxed, ws.rect) = (false, ui::Rect::new(40.0, 40.0, 1900.0, 500.0));
     a.state.z = vec![crate::app::Win::Mixer];
 
-    // Switch to Wide 3 (60 px strips instead of 44 px) and verify the cursor warp follows the layout width.
+    // Switch to Wide 3 (88 px strips instead of 72 px) and verify the cursor warp follows the layout width.
     run(&mut a, MCmd::Layout(crate::mixer::WIDE_3));
     let expected_w = crate::views::mixer::strip_w(&a.state);
     assert!(expected_w > crate::views::mixer::STRIP_W);
@@ -386,4 +381,33 @@ fn mixer_track_states_save_open_and_insert() {
     crate::history_ui::undo(&mut a.state);
     assert_eq!(name(&a.state.session, 5), "Old five");
     let _ = std::fs::remove_dir_all(crate::mixer_state::dir().unwrap());
+}
+
+#[test]
+fn strip_mute_and_solo_buttons_control_the_track() {
+    use crate::app::{Action, Win};
+    let mut a = app();
+    let mut c = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    a.state.z = vec![Win::Mixer];
+    let click = |a: &mut App, c: &mut ui::Canvas, hit: MHit| {
+        a.invalidate();
+        a.paint(c, None);
+        let r = a.hits.iter().rev().find(|h| h.action == Action::Mix(hit)).expect("strip control").rect;
+        a.mouse_move(r.cx(), r.cy());
+        a.mouse_down();
+        a.mouse_up();
+    };
+    let enabled = |a: &App, n| track(&a.state.session, n).unwrap().enabled;
+    assert!(enabled(&a, 1));
+    click(&mut a, &mut c, MHit::Led(1));
+    assert!(!enabled(&a, 1));
+    click(&mut a, &mut c, MHit::Led(1));
+    assert!(enabled(&a, 1));
+    click(&mut a, &mut c, MHit::Solo(1));
+    assert!(solo_active(&a.state, 1));
+    assert!(!solo_active(&a.state, 2));
+    assert!(!enabled(&a, 2));
+    click(&mut a, &mut c, MHit::Solo(1));
+    assert!(!solo_active(&a.state, 1));
+    assert!(enabled(&a, 2));
 }

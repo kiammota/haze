@@ -111,17 +111,15 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             None
         }
         MHit::Led(n) => selection::led_click(s, n, ctrl, shift, app.alt),
-        MHit::Polarity(n) => {
-            select(s, n, ctrl);
-            track_ids(s);
-            let on = !track(&s.session, n)?.polarity;
-            apply(s, "Mixer track polarity", vec![set_track!(s, n, polarity: on)?])
-        }
-        MHit::Swap(n) => {
-            select(s, n, ctrl);
-            track_ids(s);
-            let on = !track(&s.session, n)?.swap;
-            apply(s, "Mixer track swap", vec![set_track!(s, n, swap: on)?])
+        MHit::Solo(n) => {
+            if in_group(s, n) {
+                let tracks = selected(s);
+                solo_set(s, &tracks, false, true);
+            } else {
+                select(s, n, false);
+                solo_with(s, n, false);
+            }
+            None
         }
         MHit::Route(dst) => route(s, dst, ctrl, shift),
         MHit::Unroute(dst) => {
@@ -474,7 +472,10 @@ pub fn right(app: &mut App, h: MHit) -> bool {
                 }
             }
         }
-        MHit::Polarity(n) | MHit::Swap(n) => select(s, n, false),
+        MHit::Solo(n) => {
+            select(s, n, false);
+            s.playlist.popup = Some(track_menu(s, n, at.0, at.1));
+        }
         MHit::Latency(n) => {
             select(s, n, false);
             s.playlist.popup = Some(latency_menu(&s.session, n, false, at.0, at.1));

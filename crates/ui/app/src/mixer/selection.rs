@@ -683,11 +683,10 @@ mod tests {
         let plain = shot(&mut a);
         led(&mut a, 7, false, true, false);
         let locked = shot(&mut a);
-        assert_ne!(plain, locked, "the padlock replaces the LED");
-        assert!(locked.iter().any(|&(r, g, b)| g > r + 30 && g > b + 30), "green while on");
+        assert_ne!(plain, locked, "the lock icon replaces the mute label");
         led(&mut a, 7, false, false, false);
         let muted = shot(&mut a);
-        assert!(!muted.iter().any(|&(r, g, b)| g > r + 30 && g > b + 30), "grey while muted");
+        assert_ne!(locked, muted, "the locked button reflects its mute state");
         assert_ne!(muted, plain);
     }
 }

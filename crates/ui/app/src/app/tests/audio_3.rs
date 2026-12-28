@@ -271,7 +271,14 @@ fn type_in_value_toolbar_and_mixer() {
     typ(&mut app, "40 left");
     assert_eq!(app.state.knob_text(KnobId::MixPan(2)), "Panning: 40% left");
     frame(&mut app, &mut c, None);
-    open(&mut app, &mut c, Action::Knob(KnobId::MixSep(2)), true);
+    let r = hit_rect(&app, &Action::Mix(crate::mixer::MHit::Strip(2)));
+    app.mouse_move(r.cx(), r.y + 2.0);
+    app.mouse_down_right();
+    app.mouse_up();
+    let menu = app.state.playlist.popup.take().expect("track menu");
+    let stereo = menu.items.iter().find(|item| item.label == "Stereo properties").expect("stereo menu");
+    let separation = stereo.children.iter().find(|item| item.label == "Stereo separation...").expect("separation");
+    crate::playlist::run(&mut app, separation.cmd.clone());
     typ(&mut app, "50");
     assert!(
         app.state.knob_text(KnobId::MixSep(2)).ends_with("50% merged"),

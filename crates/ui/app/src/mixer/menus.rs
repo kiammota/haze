@@ -37,9 +37,8 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     Popup { x, y, items, sub: None, scroll: [0; 2] }
 }
 
-/// Layout combo menu (§6.4): Wide, Wide 2 and Wide 3 are drawn (the same strip at 44, 52 and 60 px; only 44 was
-/// measured, the wider two are Haze's choice), and Wide alt (Wide with the names in a row under the peak
-/// meters, the meters shortened for it). Compact, Compact 2 and Compact alt (narrower strips need the strip's controls
+/// Layout combo menu (§6.4): Wide, Wide 2 and Wide 3 are drawn (the same strip at 72, 80 and 88 px), and Wide alt
+/// (Wide with the meter to the left of the fader). Compact, Compact 2 and Compact alt (narrower strips need the controls
 /// re-laid out) and Extra large (each track's effects listed under it) are not drawn yet and stay greyed out.
 pub fn layout_menu(s: &State, x: f32, y: f32) -> Popup {
     let mut items = Vec::new();

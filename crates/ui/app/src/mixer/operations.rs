@@ -92,7 +92,7 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         // Answered in `run`.
-        MCmd::SlotHelp(_) | MCmd::SlotScale(..) | MCmd::SaveState(_) => None,
+        MCmd::SlotHelp(_) | MCmd::SlotScale(..) | MCmd::SaveState(_) | MCmd::Polarity(_) | MCmd::Swap(_) => None,
         MCmd::AddEffect(..)
         | MCmd::RemoveTeslasNow
         | MCmd::SlotDelete(_)

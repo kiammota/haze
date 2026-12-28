@@ -242,20 +242,16 @@ fn project_settings_timebase_rescales() {
 }
 
 // spec: ui/settings-choices.md "Miscellaneous: seven more checks, Default template and Startup project"
-/// The mixer's "C" column: the default scale's +3, 0, 3 â€¦ 45; the alternate scale's 0, 3 â€¦ 30 with no +3, 0 at
-/// the same height, each mark where the default scale has the level the measured table gives (30 where 45 is).
+/// Alternate meter marks share the default scale's zero and map to its measured levels.
 #[test]
 fn alternate_meter_scale_marks() {
-    use crate::views::mixer::scale_marks;
     let floor = crate::meters::Settings::default().v[crate::meters::k::FLOOR_DB];
-    let off = scale_marks(false, floor);
-    assert_eq!((off.len(), off[0], off[1], off[16]), (17, ("3", 181.0), ("0", 241.0), ("45", 880.0)));
-    let on = scale_marks(true, floor);
-    let labels: Vec<&str> = on.iter().map(|m| m.0).collect();
-    assert_eq!(labels, ["0", "3", "6", "9", "12", "15", "18", "21", "24", "27", "30"]);
-    assert_eq!((on[0].1, on[10].1), (241.0, 880.0), "0 stays, 30 where 45 is");
-    // "3" where the default scale has âˆ’6.6 dB: a fifth of the way from its "6" (360) to its "9" (419).
-    assert!((on[1].1 - 371.8).abs() < 1e-3, "{}", on[1].1);
+    for (alternate, standard) in crate::meters::ALTERNATE {
+        assert!(
+            (crate::meters::frac(alternate, floor, true) - crate::meters::frac(standard, floor, false)).abs() < 1e-5
+        );
+    }
+    assert_eq!(crate::meters::frac(0.0, floor, true), crate::meters::frac(0.0, floor, false));
 }
 
 /// Show detected MIDI chords near the status bar (spec: ui/toolbar-menu.md Â§8): the chord of the keys held on the

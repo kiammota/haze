@@ -5,7 +5,7 @@
 
 use super::*;
 
-pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
+pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     let panel_w = PANEL_W;
     window_body(ui, r);
     let outer = r;
@@ -34,69 +34,75 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     ui.hit(strips, Action::MixerArea, "Mixer");
     let bottom = r.bottom();
 
-    // Header row: "C" (scale) and "M" (master) with a distinct neutral top accent for the master strip.
-    ui.c.fill_rect(Rect::new(r.x + 1.0, ly.y(HEAD_Y0), 92.0, HEAD_Y1 - HEAD_Y0 + 1.0), ui.t.s(0x2b2e30));
-    ui.c.fill_rect(Rect::new(r.x + 44.0, ly.y(HEAD_Y0), STRIP_W, HEAD_Y1 - HEAD_Y0 + 1.0), ui.t.s(0x323639));
-    ui.c.fill_rect(Rect::new(r.x + 44.0, ly.y(HEAD_Y0), STRIP_W, 2.0), ui.t.s(0x8d9aa3));
-    ui.c.text_center(Font::new(17), Rect::new(r.x + 12.0, ly.y(HEAD_Y0), 20.0, 21.0), ui.t.s(0x6d7275), "C");
-    ui.c.text_center(Font::new(17), Rect::new(r.x + 50.0, ly.y(HEAD_Y0), 22.0, 21.0), ui.t.tx(0xc6cfd4), "M");
+    let header = ly.header(r.x, MASTER_X);
+    ui.c.fill_rect(header, ui.t.button);
+    ui.c.text_center(Font::new(13), header, ui.t.text_dim, "C");
 
-    // "C" column: the level scale with the current track's meter (spec: ui/mixer.md §9).
-    let col = Rect::new(r.x + 9.0, ly.y(METER_Y0), 28.0, bottom - 156.0 - ly.y(METER_Y0));
+    // The scale and the channel meters share the same vertical range and level law.
+    let levels = ly.levels();
+    let col = Rect::new(r.x + 8.0, levels.y, 28.0, levels.h);
     let cfg = &s.mixer.meter_cfg;
     let floor = cfg.v[meters::k::FLOOR_DB];
-    // The column is the law's whole range (130-924 at the measured size) squeezed evenly into its height, so marks and
-    // bars keep their proportions at any mixer height (the strips' fixed-size controls do not apply here).
-    let law_h = meters::LAW_BOTTOM - meters::LAW_TOP;
-    let cy = |abs: f32| col.y + (abs - meters::LAW_TOP) / law_h * col.h;
     let alt = crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE);
     let hint = if col.contains(ui.mouse.0, ui.mouse.1) {
-        // The level at the mouse (the scale is not linear in y: invert it through the law).
         let db = meters::db_at((col.bottom() - ui.mouse.1) / col.h.max(1.0), floor, alt);
         format!("Current  {db:.2}dB  {:.2}", 10f32.powf(db / 20.0))
     } else {
         "Level scale".to_string()
     };
     ui.hit(col, Action::Mix(MHit::Scale), hint);
-    ui.c.fill_rrect(col, 3.0, ui.t.s(0x191d1e));
-    ui.c.fill_rrect(col.inset(1.0), 2.5, ui.t.s(0x222527));
-    // Marks closer than a label height are skipped when the window is squished: "0" always shows, "+3" only with room
-    // above it, the rest downward from "0". The alternate scale has no "+3".
-    let scale = scale_marks(alt, floor);
-    let (plus, below) = if alt { (None, &scale[..]) } else { (Some(scale[0]), &scale[1..]) };
-    let zero = cy(below[0].1);
-    let mut marks: Vec<(&str, f32)> = Vec::new();
-    if let Some((m, y)) = plus.map(|(m, y)| (m, cy(y))).filter(|&(_, y)| zero - y >= 14.0) {
-        marks.push((m, y));
-    }
-    marks.push((below[0].0, zero));
-    let mut last = zero;
-    for &(m, y) in &below[1..] {
-        let y = cy(y);
-        if y - last >= 14.0 {
-            marks.push((m, y));
-            last = y;
+    if col.h >= 24.0 {
+        ui::kit::sunken(ui.c, ui.t, col, ui.t.sunken_dark);
+        let inner = col.inset(2.0);
+        let mut last_y = f32::NEG_INFINITY;
+        let marks: &[(&str, f32)] = if alt {
+            &[
+                ("0", 0.0),
+                ("-3", -3.0),
+                ("-6", -6.0),
+                ("-9", -9.0),
+                ("-12", -12.0),
+                ("-15", -15.0),
+                ("-18", -18.0),
+                ("-21", -21.0),
+                ("-24", -24.0),
+                ("-27", -27.0),
+                ("-30", -30.0),
+            ]
+        } else {
+            &[
+                ("+3", 3.0),
+                ("0", 0.0),
+                ("-3", -3.0),
+                ("-6", -6.0),
+                ("-9", -9.0),
+                ("-12", -12.0),
+                ("-15", -15.0),
+                ("-18", -18.0),
+                ("-21", -21.0),
+                ("-24", -24.0),
+                ("-27", -27.0),
+                ("-30", -30.0),
+                ("-33", -33.0),
+                ("-36", -36.0),
+                ("-39", -39.0),
+                ("-42", -42.0),
+                ("-45", -45.0),
+            ]
+        };
+        for &(label, db) in marks {
+            let y = level_y(inner, db, floor, alt);
+            if y - last_y >= 14.0 && y >= inner.y && y <= inner.bottom() {
+                ui.c.text_center(Font::new(10), Rect::new(inner.x, y - 7.0, inner.w, 14.0), ui.t.text_dim, label);
+                last_y = y;
+            }
         }
-    }
-    for (m, y) in marks {
-        ui.c.text_center(Font::new(12), Rect::new(col.x, y - 8.0, col.w, 15.0), ui.t.s(0x7f8a90), m);
-        ui.c.fill_rect(Rect::new(col.x + 4.0, y + 7.0, col.w - 8.0, 1.0), ui.t.s(0x111315));
-    }
-    // Four unlabelled ticks below 45 (the alternate scale has none below its 30).
-    for k in (0..4).filter(|_| !alt) {
-        let y = cy(893.0 + 7.5 * k as f32);
-        if y - last >= 10.0 {
-            ui.c.fill_rect(Rect::new(col.x + 4.0, y, col.w - 8.0, 1.0), ui.t.s(0x111315));
-        }
-    }
-    // The bars cover the labels (measured: two 13 px bars filling the column inside its 1 px border).
-    ui.live(Live::Meter, col);
-    if let Some(m) = s.mixer.meters.get(usize::from(s.selected_mixer)) {
-        let ys = |db: f32| cy(meters::law_y(db, floor, alt)).min(col.bottom() - 1.0);
-        let y0 = ys(0.0);
-        ui.c.fill_rect(Rect::new(col.x + 1.0, y0, col.w - 2.0, 1.0), ui.t.s(0x4f565b));
-        for i in 0..2 {
-            meter_bar(ui, (col.x + 1.0 + 13.0 * i as f32, 13.0, col.bottom() - 1.0), m.db[i], m.hold[i], cfg, 2.0, &ys);
+        ui.live(Live::Meter, col);
+        if let Some(m) = s.mixer.meters.get(usize::from(s.selected_mixer)) {
+            let ys = |db| level_y(inner, db, floor, alt);
+            for i in 0..2 {
+                meter_bar(ui, (inner.x + 12.0 * i as f32, 12.0, inner.bottom()), m.db[i], m.hold[i], cfg, 1.0, &ys);
+            }
         }
     }
 
@@ -107,9 +113,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let gap = area.x - MASTER_GAP;
     ui.c.fill_rect(Rect::new(gap, client.y, MASTER_GAP, client.h), ui.t.s(0x1a1e20));
     for k in 0..3 {
-        ui.c.fill_rect(Rect::new(gap + 4.0, ly.y(497.0 + 3.0 * k as f32), 1.0, 1.0), ui.t.s(0x3a3e41));
+        ui.c.fill_rect(Rect::new(gap + 4.0, r.y + r.h / 2.0 + 3.0 * k as f32, 1.0, 1.0), ui.t.s(0x3a3e41));
     }
-    let (sep_top, sep_bottom) = (ly.y(HEAD_Y0), bottom - 18.0);
+    let (sep_top, sep_bottom) = (ly.header(r.x, MASTER_X).y, bottom - 18.0);
     ui.c.push_clip(area);
     for &(n, off, gap) in &docks.parts[1] {
         let left = area.x + off - s.mixer_scroll;
@@ -119,7 +125,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         if gap {
             separator(ui, left, sep_top, sep_bottom);
         }
-        strip(ui, s, n, left, docks.w, bottom, f, &ly);
+        strip(ui, s, n, left, docks.w, &ly);
     }
     // "+" after the last strip, at the fader handle's height (spec: ui/mixer.md §1).
     let (pb, area_right) = add_button_rect(s, &docks);
@@ -127,13 +133,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         crate::views::plus_button(ui, pb, Action::Mix(MHit::Add), "Add more tracks");
     }
     ui.c.pop_clip();
-    strip(ui, s, 0, r.x + 44.0, STRIP_W, bottom, f, &ly);
+    strip(ui, s, 0, r.x + MASTER_X, STRIP_W, &ly);
     for (p, x0) in [(0, strips.x + MASTER_END), (2, area.right())] {
         for &(n, off, gap) in &docks.parts[p] {
             if gap {
                 separator(ui, x0 + off, sep_top, sep_bottom);
             }
-            strip(ui, s, n, x0 + off, docks.w, bottom, f, &ly);
+            strip(ui, s, n, x0 + off, docks.w, &ly);
         }
     }
 
@@ -165,7 +171,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     let area = docks.area(strips);
     let socket_x = |n: u16| {
-        docks.x(n, strips, s.mixer_scroll).unwrap_or(area.x) + 22.0 + if n == 0 { 0.0 } else { inset(docks.w) }
+        docks.x(n, strips, s.mixer_scroll).unwrap_or(area.x) + if n == 0 { STRIP_W / 2.0 } else { docks.w / 2.0 }
     };
     // Only the middle strips scroll: what is on the others is not clipped to the scrolling part.
     let fixed = |n: u16| !docks.scrolls(n);
@@ -199,9 +205,9 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     ui.c.push_clip(clip(cur));
     down_arrow(ui, from.0, ay);
     ui.c.pop_clip();
-    for (n, level) in sends {
+    for (n, _) in sends {
         ui.c.push_clip(clip(n));
-        send_knob(ui, s, n, socket_x(n), ky, level);
+        send_knob(ui, s, n, socket_x(n), ky);
         ui.c.pop_clip();
     }
 }
@@ -233,7 +239,7 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     icons::draw(ui.c, Icon::Plug, b.inset(1.0), ink);
     let (ix, px) = (0.0, 0.0);
     let extra = Rect::new(r.x + 76.0, y - 9.0, 16.0, 18.0);
-    let hov = ui.hit(extra, Action::Mix(MHit::Extra), "View extra volume / stereo properties");
+    let hov = ui.hit(extra, Action::Mix(MHit::Extra), "Show stereo properties in track menu");
     ui.off(Rect::new(r.x + 92.0 + ix, y - 9.0, 15.0, 18.0), "Track inspector");
     // Bow-tie (stereo) in blue, layout square in orange, then "+" and the view combo.
     let mut g = Glyph::new();
