@@ -163,6 +163,7 @@ pub(crate) fn run(args: &[String]) {
     }
 
     let mut app = App::new(path);
+    let rack_slot = ::app::app::Win::ChannelRack.slot().expect("the channel rack has a window slot");
     if let Some(i) = insert {
         app.state.selected_mixer = i;
         app.state.mixer_scroll = (f32::from(i.saturating_sub(18)) * views::mixer::STRIP_W).max(0.0);
@@ -219,7 +220,8 @@ pub(crate) fn run(args: &[String]) {
         }
     }
     if let Some(p) = rack_pos {
-        app.state.rack_pos = p;
+        let rect = &mut app.state.wins[rack_slot].rect;
+        (rect.x, rect.y) = p;
     }
     if rack {
         app.state.z.push(::app::app::Win::ChannelRack);
@@ -251,10 +253,10 @@ pub(crate) fn run(args: &[String]) {
         app.alt = false;
     }
     if let Some(w) = rack_w {
-        app.state.rack_size.0 = w;
+        app.state.wins[rack_slot].rect.w = w;
     }
     if let Some(h) = rack_h {
-        app.state.rack_size.1 = h;
+        app.state.wins[rack_slot].rect.h = h;
     }
     if rack_all {
         rack::set_filter(&mut app.state.session, rack::Filter::All);
@@ -262,7 +264,7 @@ pub(crate) fn run(args: &[String]) {
     if let Some(r) = rack_scroll {
         app.state.rack_scroll = r * views::rack::ROW_H;
     }
-    if let Some(w) = app.state.z.first().copied().filter(|w| w.slot().is_some()) {
+    if let Some(w) = app.state.z.first().copied().filter(|w| w.slot().is_some() && *w != ::app::app::Win::ChannelRack) {
         let ws = &mut app.state.wins[w.slot().unwrap_or(0)];
         match win_rect {
             Some(r) => {
