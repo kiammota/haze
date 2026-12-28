@@ -1,3 +1,9 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 use super::*;
 
 /// Ruler press: left moves the song position (playback follows), right starts a time selection (§7).
