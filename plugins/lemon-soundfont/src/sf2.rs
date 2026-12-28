@@ -1,6 +1,9 @@
 // Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
 // SPDX-License-Identifier: GPL-3.0-or-later
-// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+// This file is part of Haze.
+
+// Originally part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! SoundFont 2 files: the RIFF reader, the preset → instrument → sample hierarchy, and what one note plays (each
 //! matching zone pair resolved to its final generator values and modulators, by the SoundFont 2.01 rules).
