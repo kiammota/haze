@@ -1,5 +1,6 @@
-// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
 
 //! Cross-feature undo/redo checks through the public command plane. Ids are checked explicitly because
 //! model::Id compares equal regardless of its numeric value.

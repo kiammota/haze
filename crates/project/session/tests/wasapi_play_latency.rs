@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Haze contributors
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Opt-in measurement of Play through the Windows shared output and WASAPI loopback.
 //! Run with `cargo test -p session --test wasapi_play_latency --features test-util -- --ignored --nocapture`.
 #![cfg(all(windows, feature = "device", feature = "test-util"))]
