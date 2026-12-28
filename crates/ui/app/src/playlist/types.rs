@@ -520,6 +520,8 @@ pub enum Cmd {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PItem {
+    /// Optional status-bar tooltip for this item.
+    pub hint: &'static str,
     pub label: Cow<'static, str>,
     pub key: &'static str,
     /// An optional icon beside the menu's standard selection mark.
@@ -540,6 +542,7 @@ pub struct PItem {
 impl PItem {
     pub fn new(label: impl Into<Cow<'static, str>>, cmd: Cmd) -> Self {
         PItem {
+            hint: "",
             label: label.into(),
             key: "",
             icon: None,
@@ -555,6 +558,10 @@ impl PItem {
     }
     pub fn key(mut self, k: &'static str) -> Self {
         self.key = k;
+        self
+    }
+    pub fn hint(mut self, hint: &'static str) -> Self {
+        self.hint = hint;
         self
     }
     pub fn icon(mut self, icon: crate::icons::Icon) -> Self {

@@ -193,6 +193,11 @@ pub const ACTIVITY_THRESHOLD: Check =
 pub const RESTORE_AFTER_SOLO: Check =
     Check { key: "restore_after_solo", label: "Restore previous state after solo", default: false };
 
+/// Keep the signal path and its sources audible while a mixer track is soloed.
+pub const SOLO_KEEPS_ROUTING: Check =
+    Check { key: "solo_keeps_routing", label: "Solo keeps routing active", default: true };
+pub const SOLO_KEEPS_ROUTING_HINT: &str = "Buses and sends connected to the soloed track stay audible.";
+
 /// General ▸ Miscellaneous: switching pattern selects the first channel with notes in it (`App::pattern_tick`).
 pub const SELECT_FIRST_CHANNEL: Check = Check {
     key: "select_first_channel",
@@ -682,6 +687,7 @@ pub const CHECKS: &[&Check] = &[
     &ACTIVITY_THRESHOLD,
     &GPU_ACCELERATION,
     &RESTORE_AFTER_SOLO,
+    &SOLO_KEEPS_ROUTING,
     &SELECT_FIRST_CHANNEL,
     &AUTO_ZOOM_PIANO,
     &SMALL_SCROLLBARS,

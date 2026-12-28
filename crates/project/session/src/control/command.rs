@@ -3097,6 +3097,7 @@ impl Command {
                 }
                 let place = track_place(&s.project, from)?;
                 let m = &mut s.project.for_command(&COMMAND_WRITE).mixer[place];
+                s.touched.routing |= m.routes.contains(&b) != level.is_some();
                 m.send_levels.retain(|(d, _)| *d != b);
                 match level {
                     Some(l) => {
@@ -4075,6 +4076,7 @@ fn put(s: &mut crate::session::Session, t: Taken) {
                 // Undo leaves its light, its mute lock and its arming as they are (arming is no part of the track,
                 // track-io.md §2.3; the lock is no step, ui/mixer-selection.md §4).
                 let cur = &s.project.mixer[place];
+                s.touched.routing |= cur.routes != m.routes;
                 let (on, locked, armed) = (cur.enabled, cur.mute_lock, cur.armed);
                 let t = &mut s.project.for_command(&COMMAND_WRITE).mixer[place];
                 *t = *m;
@@ -4208,9 +4210,10 @@ fn put(s: &mut crate::session::Session, t: Taken) {
             }
         }
         Taken::TracksOn(on) => {
-            for (id, v) in on {
-                if let Some(m) = s.project.for_command(&COMMAND_WRITE).mixer.iter_mut().find(|m| m.id.0 == id) {
-                    m.enabled = v;
+            let on: std::collections::HashMap<_, _> = on.into_iter().collect();
+            for m in &mut s.project.for_command(&COMMAND_WRITE).mixer {
+                if let Some(&enabled) = on.get(&m.id.0) {
+                    m.enabled = enabled;
                 }
             }
             s.dirty = true;
@@ -4328,6 +4331,7 @@ impl Command {
 /// The whole project back (an undo of adding or deleting channels, tracks or patterns): the rack's own state with it,
 /// the selections kept where their things still are.
 fn restore(s: &mut crate::session::Session, side: Side) {
+    s.touched.routing = true;
     let old: Vec<u32> = s.project.channels.iter().map(|c| c.id.0).collect();
     let new_row: std::collections::HashMap<u32, usize> =
         side.project.channels.iter().enumerate().map(|(r, c)| (c.id.0, r)).collect();

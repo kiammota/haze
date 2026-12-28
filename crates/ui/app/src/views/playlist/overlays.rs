@@ -255,7 +255,8 @@ fn popup_list(
         // planned). Disabled entries never light up.
         let live = it.enabled && (it.children.is_empty() || any_enabled(&it.children));
         if it.enabled {
-            ui.hit(rr, action, it.label.to_string());
+            let hint = if it.hint.is_empty() { &it.label } else { it.hint };
+            ui.hit(rr, action, hint.to_string());
             ui.menu_row(menu);
             // The row whose submenu is open stays lit (the bar is on the row under the mouse).
             if open == Some(i) && hot != Some(i) {

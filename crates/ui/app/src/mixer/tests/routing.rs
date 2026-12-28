@@ -249,7 +249,7 @@ fn solo_and_alt_solo() {
     track_mut(&mut a.state.session, 5).unwrap().routes = vec![3];
     let on = |a: &App| a.state.session.project.mixer.iter().filter(|m| m.enabled).map(|m| m.index).collect::<Vec<_>>();
     run(&mut a, MCmd::Solo(3));
-    assert_eq!(on(&a), vec![0, 3], "Solo mutes the track sending into 3");
+    assert_eq!(on(&a), vec![0, 3, 5], "Solo keeps the track sending into 3");
     run(&mut a, MCmd::Solo(3));
     assert_eq!(on(&a).len(), a.state.session.project.mixer.len());
     run(&mut a, MCmd::AltSolo(3));

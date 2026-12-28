@@ -32,6 +32,10 @@ pub struct MixerUi {
     pub solo: Option<SoloSnapshot>,
     /// Track IDs explicitly soloed, excluding their routing destinations.
     pub solo_targets: Vec<u32>,
+    /// Whether the current solo was invoked with Alt.
+    pub solo_alt: bool,
+    /// Whether the current solo temporarily controls locked tracks as well.
+    pub solo_routing: bool,
     /// The track and effect slot the wheel last moved, and where the mouse was then (`slot_wheel`).
     pub wheel_grab: Option<(u16, u8, (f32, f32))>,
     /// View ▸ Waveforms: signed post-fader, post-mute envelopes, newest last.
@@ -130,6 +134,8 @@ impl Default for MixerUi {
             meter_at: None,
             solo: None,
             solo_targets: Vec::new(),
+            solo_alt: false,
+            solo_routing: false,
             wheel_grab: None,
             waveforms: false,
             waves: Vec::new(),

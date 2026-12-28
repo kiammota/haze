@@ -24,6 +24,9 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkTrack(s.selected_mixer))),
         PItem::sub("Trim unused tracks", trim_items(&s.session)),
         PItem::new(AUTO_BYPASS_ALL_LABEL, Cmd::Mixer(MCmd::AutoBypassAll)),
+        PItem::new(crate::prefs::SOLO_KEEPS_ROUTING.label, Cmd::Mixer(MCmd::SoloRouting))
+            .mark(Mark::Check(crate::prefs::check(&crate::prefs::SOLO_KEEPS_ROUTING)))
+            .hint(crate::prefs::SOLO_KEEPS_ROUTING_HINT),
         PItem::new("Remove all audio editor instances", Cmd::Mixer(MCmd::RemoveTeslas)),
         PItem::sep(),
         PItem::new("Detached", Cmd::Detach(crate::app::Win::Mixer, !s.is_detached(crate::app::Win::Mixer)))

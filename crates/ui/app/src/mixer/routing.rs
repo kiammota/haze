@@ -5,68 +5,157 @@
 // This file is part of Haze.
 
 use super::*;
+use std::collections::{HashMap, HashSet};
 
-/// Solo `n` with the tracks it sends to (down to the master) and, for `alt`, the tracks sending into it; back to
-/// all on when exactly that set is already the audible one (spec: ui/mixer-track-commands.md §5), or, with "Restore
-/// previous state after solo" on, to the states from before the first solo (a solo moved to another track keeps them;
-/// spec: ui/settings-choices.md "Miscellaneous").
-pub fn solo_with(s: &mut State, n: u16, alt: bool) {
-    solo_set(s, &[n], alt, true);
-}
-
-/// Solo `tracks` together (`solo_with` for each, one set kept on); `toggle`: back to all on when that set is already
-/// the audible one. Tracks with the mute lock stay as they are (spec: ui/mixer-selection.md §4).
-pub fn solo_set(s: &mut State, tracks: &[u16], alt: bool, toggle: bool) {
-    let mut keep = Vec::new();
-    for &n in tracks {
-        keep.extend(reach(&s.session, n, true));
-        if alt {
-            keep.extend(reach(&s.session, n, false));
+/// Walk each direction independently so other sources of a shared destination stay muted.
+fn solo_routes(project: &model::Project, tracks: &[u16], include_sources: bool) -> Vec<u32> {
+    let positions: HashMap<_, _> = project.mixer.iter().enumerate().map(|(i, m)| (m.index, i)).collect();
+    let mut outputs = vec![Vec::new(); project.mixer.len()];
+    let mut inputs = vec![Vec::new(); project.mixer.len()];
+    for (i, track) in project.mixer.iter().enumerate() {
+        for dest in &track.routes {
+            if let Some(&j) = positions.get(dest) {
+                outputs[i].push(j);
+                inputs[j].push(i);
+            }
         }
     }
-    keep.push(0);
-    // By track id: the solo's memory stays with its tracks when they move.
-    track_ids(s);
-    let keep: Vec<u32> =
-        keep.iter().filter_map(|&t| s.session.project.mixer.iter().find(|m| m.index == t)).map(|m| m.id.0).collect();
-    let soloed = toggle && audible_ids(&s.session, &keep);
-    // A solo still in effect (the last solo's set, untouched since) keeps the states saved when it started.
-    let in_solo = s.mixer.solo.as_ref().is_some_and(|(k, _)| audible_ids(&s.session, k));
-    let before = match s.mixer.solo.take() {
-        Some((_, b)) if in_solo => b,
-        _ => s.session.project.mixer.iter().map(|m| (m.id.0, m.enabled)).collect(),
-    };
-    let back = soloed && in_solo && crate::prefs::check(&crate::prefs::RESTORE_AFTER_SOLO);
-    // Every track's mute state, the hidden last one's too, as a click on a light sets it (no undo step).
-    let lights: Vec<(u16, bool, bool)> = s
+    let roots: Vec<_> = tracks.iter().filter_map(|t| positions.get(t).copied()).collect();
+    let mut keep = vec![false; project.mixer.len()];
+    for edges in [&outputs, &inputs].into_iter().take(if include_sources { 2 } else { 1 }) {
+        let mut visited = vec![false; project.mixer.len()];
+        let mut pending = roots.clone();
+        while let Some(i) = pending.pop() {
+            if std::mem::replace(&mut visited[i], true) {
+                continue;
+            }
+            keep[i] = true;
+            pending.extend(edges[i].iter().copied());
+        }
+    }
+    if let Some(&master) = positions.get(&0) {
+        keep[master] = true;
+    }
+    let mut ids: Vec<_> = project.mixer.iter().zip(keep).filter(|(_, on)| *on).map(|(m, _)| m.id.0).collect();
+    ids.sort_unstable();
+    ids
+}
+
+/// Apply mute changes without creating undo steps or rebuilding the routing graph in the audio thread.
+fn set_solo_lights(s: &mut State, include_locked: bool, enabled: impl Fn(&model::MixerTrack) -> bool) {
+    let lights: Vec<_> = s
         .session
         .project
         .mixer
         .iter()
-        .filter(|m| !m.mute_lock)
-        .map(|m| {
-            (
-                m.index,
-                m.enabled,
-                if back {
-                    before.iter().find(|b| b.0 == m.id.0).is_none_or(|b| b.1)
-                } else {
-                    soloed || keep.contains(&m.id.0)
-                },
-            )
+        .map(|m| (m.id.0, if m.mute_lock && !include_locked { m.enabled } else { enabled(m) }))
+        .collect();
+    if s.session.project.mixer.iter().zip(&lights).any(|(m, &(_, on))| m.enabled != on) {
+        let lights = crate::control::command::Taken::TracksOn(lights);
+        apply_quietly(s, vec![Command::Put(Box::new(lights))]);
+        changed(&mut s.session);
+    }
+}
+
+/// Re-evaluate a live solo after a routing or preference change, preserving its original mute snapshot.
+pub fn refresh_solo(s: &mut State, preference_changed: bool) {
+    let routing = crate::prefs::check(&crate::prefs::SOLO_KEEPS_ROUTING);
+    if !routing && !preference_changed {
+        return;
+    }
+    refresh_solo_with_routing(s, routing);
+}
+
+pub(super) fn refresh_solo_with_routing(s: &mut State, routing: bool) {
+    let Some((old_keep, before)) = &s.mixer.solo else { return };
+    let known: HashSet<_> = before.iter().map(|&(id, _)| id).collect();
+    if !s.mixer.solo_routing
+        && s.session.project.mixer.iter().any(|m| {
+            m.index != 0
+                && !m.mute_lock
+                && known.contains(&m.id.0)
+                && old_keep.binary_search(&m.id.0).is_ok() != m.enabled
         })
-        .collect();
-    let cmds = lights
-        .into_iter()
-        .filter(|&(_, now, on)| now != on)
-        .filter_map(|(t, _, on)| set_track!(s, t, enabled: on))
-        .collect();
-    apply_quietly(s, cmds);
+    {
+        return;
+    }
+    let targets: HashSet<_> = s.mixer.solo_targets.iter().copied().collect();
+    let tracks: Vec<_> =
+        s.session.project.mixer.iter().filter(|m| targets.contains(&m.id.0)).map(|m| m.index).collect();
+    let keep = solo_routes(&s.session.project, &tracks, routing || s.mixer.solo_alt);
+    if tracks.is_empty() {
+        let (_, before) = s.mixer.solo.take().unwrap();
+        let previous: HashMap<_, _> = before.into_iter().collect();
+        s.mixer.solo_targets.clear();
+        let include_locked = s.mixer.solo_routing;
+        s.mixer.solo_routing = false;
+        set_solo_lights(s, include_locked, |m| previous.get(&m.id.0).copied().unwrap_or(m.enabled));
+        return;
+    }
+    let previous: HashMap<_, _> = before.iter().copied().collect();
+    if let Some((_, before)) = &mut s.mixer.solo {
+        before.extend(s.session.project.mixer.iter().filter(|m| !known.contains(&m.id.0)).map(|m| (m.id.0, m.enabled)));
+    }
+    set_solo_lights(s, routing || s.mixer.solo_routing, |m| {
+        if m.mute_lock && !routing {
+            previous.get(&m.id.0).copied().unwrap_or(m.enabled)
+        } else {
+            keep.binary_search(&m.id.0).is_ok()
+        }
+    });
+    if let Some((current, _)) = &mut s.mixer.solo {
+        *current = keep;
+    }
+    s.mixer.solo_routing = routing;
+}
+
+/// Solo `n`, following the routing according to the solo preferences.
+pub fn solo_with(s: &mut State, n: u16, alt: bool) {
+    solo_set(s, &[n], alt, true);
+}
+
+/// Solo `tracks` together. Routing-aware solo restores the original mute states, including locked tracks.
+/// Legacy solo respects mute locks and the restore-after-solo preference.
+pub fn solo_set(s: &mut State, tracks: &[u16], alt: bool, toggle: bool) {
+    let routing = crate::prefs::check(&crate::prefs::SOLO_KEEPS_ROUTING);
+    solo_set_with_routing(s, tracks, alt, toggle, routing);
+}
+
+pub(super) fn solo_set_with_routing(s: &mut State, tracks: &[u16], alt: bool, toggle: bool, routing: bool) {
+    // By track id: the solo's memory stays with its tracks when they move.
+    track_ids(s);
+    let keep = solo_routes(&s.session.project, tracks, routing || alt);
+    let targets: Vec<_> = tracks.iter().filter_map(|&n| id_of(s, n)).collect();
+    // A solo still in effect (the last solo's set, untouched since) keeps the states saved when it started.
+    let in_solo = s.mixer.solo.as_ref().is_some_and(|(k, _)| solo_is_active(s, k));
+    let same_targets =
+        targets.len() == s.mixer.solo_targets.len() && targets.iter().all(|t| s.mixer.solo_targets.contains(t));
+    let soloed = toggle && if routing { in_solo && same_targets } else { audible_ids(&s.session, &keep) };
+    let before = match s.mixer.solo.take() {
+        Some((_, b)) if in_solo => b,
+        _ => s.session.project.mixer.iter().map(|m| (m.id.0, m.enabled)).collect(),
+    };
+    let back = soloed && in_solo && (routing || crate::prefs::check(&crate::prefs::RESTORE_AFTER_SOLO));
+    let previous: HashMap<_, _> = before.iter().copied().collect();
+    let include_locked = routing || s.mixer.solo_routing;
+    set_solo_lights(s, include_locked, |m| {
+        if m.mute_lock && !routing && include_locked {
+            return previous.get(&m.id.0).copied().unwrap_or(m.enabled);
+        }
+        if back {
+            previous.get(&m.id.0).copied().unwrap_or(true)
+        } else {
+            soloed || keep.binary_search(&m.id.0).is_ok()
+        }
+    });
     if !soloed {
         s.mixer.solo = Some((keep, before));
-        s.mixer.solo_targets = tracks.iter().filter_map(|&n| id_of(s, n)).collect();
+        s.mixer.solo_targets = targets;
+        s.mixer.solo_alt = alt;
+        s.mixer.solo_routing = routing;
     } else {
         s.mixer.solo_targets.clear();
+        s.mixer.solo_routing = false;
     }
     changed(&mut s.session);
 }
@@ -74,12 +163,17 @@ pub fn solo_set(s: &mut State, tracks: &[u16], alt: bool, toggle: bool) {
 /// Whether this track was explicitly soloed and the solo is still in effect.
 pub fn solo_active(s: &State, n: u16) -> bool {
     s.mixer.solo_targets.contains(&id_of(s, n).unwrap_or(u32::MAX))
-        && s.mixer.solo.as_ref().is_some_and(|(keep, _)| audible_ids(&s.session, keep))
+        && s.mixer.solo.as_ref().is_some_and(|(keep, _)| solo_is_active(s, keep))
+}
+
+fn solo_is_active(s: &State, keep: &[u32]) -> bool {
+    // A routing-aware solo retains its original mute snapshot even if a light is edited during solo.
+    s.mixer.solo_routing || audible_ids(&s.session, keep)
 }
 
 /// Whether exactly the tracks `keep` (by id) are on, the master and the mute-locked tracks aside.
 pub(super) fn audible_ids(s: &crate::session::Session, keep: &[u32]) -> bool {
-    s.project.mixer.iter().all(|m| m.index == 0 || m.mute_lock || keep.contains(&m.id.0) == m.enabled)
+    s.project.mixer.iter().all(|m| m.index == 0 || m.mute_lock || keep.binary_search(&m.id.0).is_ok() == m.enabled)
 }
 
 /// The rack's selected channels (the piano roll's channel when none is selected), in rack order.

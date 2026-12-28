@@ -431,7 +431,7 @@ mod tests {
     }
 
     /// spec: ui/mixer-selection.md §4: Ctrl+click solos (again: all on), Alt+click keeps the tracks routed in, Shift+click
-    /// locks: a locked track keeps its state through solo and unsolo, a plain click still toggles it.
+    /// locks: routing-aware solo restores the locked track on unsolo, and a plain click still toggles it.
     #[test]
     fn led_modifier_clicks_and_the_mute_lock() {
         let mut a = app();
@@ -449,14 +449,14 @@ mod tests {
         led(&mut a, 6, false, false, true);
         assert!((1..=8).all(|t| on(&a, t)));
 
-        // Shift: the lock, saved in the track; locked on stays on under a solo, locked muted stays muted after it.
+        // Shift: the lock is saved in the track. Routing-aware solo silences unrelated locked tracks temporarily.
         led(&mut a, 7, false, true, false);
         assert!(track(&a.state.session, 7).unwrap().mute_lock && on(&a, 7));
         led(&mut a, 8, false, false, false);
         led(&mut a, 8, false, true, false);
         assert!(track(&a.state.session, 8).unwrap().mute_lock && !on(&a, 8));
         right(&mut a, MHit::Led(1));
-        assert!(on(&a, 1) && !on(&a, 2) && on(&a, 7) && !on(&a, 8), "7 stays on, 8 stays muted");
+        assert!(on(&a, 1) && !on(&a, 2) && !on(&a, 7) && !on(&a, 8), "unrelated tracks are muted");
         right(&mut a, MHit::Led(1));
         assert!(on(&a, 2) && on(&a, 7) && !on(&a, 8), "unsolo: 8 still muted");
         led(&mut a, 8, false, false, false);

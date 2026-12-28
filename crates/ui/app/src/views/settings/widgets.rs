@@ -13,7 +13,8 @@ pub(super) fn check(ui: &mut Ui, key: &'static str, on: bool, x: f32, cy: f32, e
     let t = ui.t;
     let tw = ui.c.text_width(Font::new(13), key);
     let hr = Rect::new(x - 8.0, cy - 9.0, tw + 26.0, 18.0);
-    let hov = enabled && ui.hit(hr, Action::Settings(SAct::Check(key)), "");
+    let hint = if key == crate::prefs::SOLO_KEEPS_ROUTING.label { crate::prefs::SOLO_KEEPS_ROUTING_HINT } else { "" };
+    let hov = enabled && ui.hit(hr, Action::Settings(SAct::Check(key)), hint);
     if !enabled {
         ui.off(hr, key);
     }

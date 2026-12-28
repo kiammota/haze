@@ -4,6 +4,7 @@
 
 include!("tests/support.rs");
 include!("tests/routing.rs");
+include!("tests/solo_routing.rs");
 include!("tests/tracks.rs");
 include!("tests/plugins.rs");
 include!("tests/devices.rs");

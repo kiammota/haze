@@ -472,8 +472,8 @@ fn graph_values_round_trip() {
 }
 
 /// "Restore previous state after solo" (spec: ui/settings-choices.md "Miscellaneous"), as measured in the channel
-/// rack, the playlist and the mixer: mute B, solo A (the second time moving the solo on to C), unsolo. Off:
-/// everything on; on: the states from before the first solo (B muted). A locked channel keeps its state.
+/// Rack and playlist restore B only with the preference on. Mixer routing-aware solo always restores B.
+/// Move the solo to C before unsoloing in the second case. A locked channel keeps its state.
 #[test]
 fn restore_previous_state_after_solo() {
     use crate::prefs::{set_check, RESTORE_AFTER_SOLO};
@@ -532,7 +532,7 @@ fn restore_previous_state_after_solo() {
                 );
             }
             crate::mixer::solo(s, if moved { 3 } else { 1 });
-            assert!(s.session.project.mixer.iter().all(|m| m.enabled == (!on || m.index != 2)), "mixer, {what}");
+            assert!(s.session.project.mixer.iter().all(|m| m.enabled == (m.index != 2)), "mixer, {what}");
         }
     }
     set_check(&RESTORE_AFTER_SOLO, false);

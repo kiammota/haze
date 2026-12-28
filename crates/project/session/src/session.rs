@@ -127,6 +127,8 @@ pub struct Touched {
     pub clips: bool,
     /// Mixer tracks may have gone.
     pub tracks: bool,
+    /// The mixer routing topology may have changed.
+    pub routing: bool,
     /// A pattern's notes were put back.
     pub notes: bool,
     /// Undo step `.0`, which holds the rack's side of adding a channel, was undone or redone.

@@ -332,6 +332,7 @@ pub fn trim_list(s: &crate::session::Session, non_empty: bool) -> Vec<u16> {
 
 /// `add_track` in the session; the views select the new track.
 pub fn add_track_in(s: &mut crate::session::Session, at: Option<u16>) -> u16 {
+    s.touched.routing = true;
     let last = inserts(s) + 1;
     let n = at.unwrap_or(last).clamp(1, last);
     // The new track takes number n; n.. move one up (the hidden last track stays last).
@@ -455,6 +456,7 @@ pub fn delete_track_in(s: &mut crate::session::Session, n: u16) -> Option<String
 /// Deletes the tracks in `gone` (Trim unused tracks): the others close up in order, channels and sends follow them, the
 /// mixer gets shorter (spec: ui/mixer-track-commands.md §4). Returns the map of old track numbers to new ones.
 pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::collections::HashMap<u16, u16> {
+    s.touched.routing = true;
     let mut new_of = std::collections::HashMap::new();
     let mut k = 0u16;
     for m in &s.project.mixer {
@@ -501,6 +503,7 @@ pub fn remove_tracks_in(s: &mut crate::session::Session, gone: &[u16]) -> std::c
 
 /// Back to a fresh track (name, colour, icon, levels, slots kept out), routed to the master (§6.1 Reset).
 pub fn reset_track(s: &mut crate::session::Session, n: u16) {
+    s.touched.routing = true;
     if let Some(m) = track_mut(s, n) {
         let (id, slots, origin) = (m.id, m.slots.clone(), m.origin);
         *m = MixerTrack { id, slots, origin, ..MixerTrack::new(n) };
@@ -523,6 +526,7 @@ pub fn open_state(s: &mut crate::session::Session, n: u16, path: &std::path::Pat
     if let Some(m) = track_mut(s, n) {
         st.apply(m, named);
     }
+    s.touched.routing = true;
     changed(s);
     let file = path.file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
     Some(format!("{} takes the mixer track state \"{file}\"", name(s, n)))

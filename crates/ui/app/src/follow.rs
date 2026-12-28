@@ -62,6 +62,9 @@ pub fn after(s: &mut State, b: Before) -> bool {
         s.selected_mixer = s.selected_mixer.min(tracks);
         s.mixer.sel.retain(|&t| t <= tracks);
     }
+    if t.routing || t.tracks {
+        crate::mixer::refresh_solo(s, false);
+    }
     if t.clips {
         let clips = crate::edit::playlist::clips(&s.session);
         s.playlist.sel = clips.iter().enumerate().filter(|(_, c)| b.clips.contains(&c.id.0)).map(|(i, _)| i).collect();

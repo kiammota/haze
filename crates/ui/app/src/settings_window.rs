@@ -48,6 +48,9 @@ impl App {
     pub fn pref_toggle(&mut self, label: &str) {
         let Some(c) = find_check(label) else { return };
         let on = toggle(c);
+        if c.key == SOLO_KEEPS_ROUTING.key {
+            crate::mixer::refresh_solo(&mut self.state, true);
+        }
         if c.key == GPU_ACCELERATION.key {
             self.ask_graphics_restart();
         }

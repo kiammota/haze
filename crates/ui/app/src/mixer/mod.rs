@@ -105,6 +105,7 @@ use self::routing::*;
 pub use self::routing::solo_with;
 pub use self::routing::solo_set;
 pub use self::routing::solo_active;
+pub use self::routing::refresh_solo;
 pub use self::routing::route_channels;
 pub use self::routing::route_free;
 pub use self::routing::route;

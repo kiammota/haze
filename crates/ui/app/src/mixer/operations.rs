@@ -130,6 +130,11 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             view_opts::run(o);
             None
         }
+        MCmd::SoloRouting => {
+            crate::prefs::toggle(&crate::prefs::SOLO_KEEPS_ROUTING);
+            refresh_solo(s, true);
+            None
+        }
         MCmd::AutoClips => {
             let on = crate::prefs::toggle(&crate::prefs::AUTO_AUDIO_CLIPS);
             Some(format!("Auto-create audio clips {}", if on { "on" } else { "off" }))

@@ -109,6 +109,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 Check("Alternate meter scale", false),
                 Check("Show startup splash screen", true),
                 Check("Restore previous state after solo", false),
+                Check(crate::prefs::SOLO_KEEPS_ROUTING.label, true),
                 Check("Hide plugin window strip by default", true),
                 Check("Silent startup", false),
                 Check("Monophonic painting in piano roll", false),

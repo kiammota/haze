@@ -208,6 +208,8 @@ pub enum MCmd {
     /// Options ▸ View ▸ Names at top, Routing cables, Compact plugin list, Colorful mixer ▸, Lines between tracks
     /// (spec: ui/mixer.md §6.2.1; `view_opts`).
     ViewOpt(view_opts::Opt),
+    /// Toggle whether solo follows both sides of the routing graph.
+    SoloRouting,
     /// File ▸ Save mixer track state, File ▸ Open mixer track state ▸ and Insert from state ▸ (Haze's design,
     /// `crate::mixer_state`): save track `n`'s state under its name; put a saved one on track `n` (its name and colour
     /// stay); insert a new track in front of `n` from one (with the state's name and colour).

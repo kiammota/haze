@@ -364,6 +364,9 @@ pub fn settle_in(s: &mut crate::session::Session) {
 
 /// These operations only change existing values. They cannot add, remove or move an identified object.
 fn preserves_ids(command: &Command) -> bool {
+    if matches!(command, Command::Put(t) if matches!(**t, command::Taken::TracksOn(_))) {
+        return true;
+    }
     matches!(
         command,
         Command::SetTempo { .. }
