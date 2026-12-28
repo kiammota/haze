@@ -67,19 +67,15 @@ impl ChannelStrip<'_> {
         ui.live(Live::Meter, switch);
         let action = Action::Mix(MHit::Led(self.n));
         let hov = ui.hit(switch, action.clone(), "Enable track (right-click to solo)");
-        let color = if !enabled {
-            ui.t.text_faint
+        let status = if !enabled {
+            ui::kit::LedStatus::Muted
         } else if mx::solo_active(self.s, self.n) {
-            ui.t.pill
+            ui::kit::LedStatus::Solo
         } else {
-            let level = self.s.mixer.meters.get(usize::from(self.n)).map_or(0.0, |m| {
-                let db = m.db[0].max(m.db[1]);
-                if db <= meters::SILENT { 0.0 } else { 10.0_f32.powf(db / 20.0).clamp(0.0, 1.0) }
-            });
-            ui.t.accent.mix(ui.t.button_hi, 0.45 * (1.0 - level))
+            ui::kit::LedStatus::Enabled
         };
-        let color = if hov { color.mix(ui.t.text, 0.12) } else { color };
-        ui.c.fill_circle(cx, switch.cy(), 5.0, color);
+        let level = self.s.mixer.activity.get(usize::from(self.n)).0.clamp(0.0, 1.0).sqrt();
+        ui::kit::led_status(ui.c, ui.t, (cx, switch.cy()), 5.0, status, level, hov);
 
         let pan = KnobId::MixPan(self.n);
         let y = top + 88.0;

@@ -335,6 +335,7 @@ impl App {
         if events.contains(crate::ui_events::UiEvent::Mixer)
             || self.state.session.transport.playing()
             || self.state.mixer.meters.iter().any(|m| m.active())
+            || self.state.mixer.activity.fading()
             || crate::mixer::waves_active(&self.state)
         {
             let peaks = self.state.session.transport.take_track_peaks();

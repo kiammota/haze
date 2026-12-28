@@ -21,6 +21,8 @@ pub struct MixerUi {
     pub layout: u8,
     /// Meter state per track (`meters::Meter`), fed by `feed_meters`.
     pub meters: Vec<crate::meters::Meter>,
+    /// Activity lights follow raw post-fader peaks independently of meter ballistics.
+    pub activity: crate::activity::Levels,
     /// Meter ballistics and look.
     pub meter_cfg: crate::meters::Settings,
     /// When the meters last advanced.
@@ -123,6 +125,7 @@ impl Default for MixerUi {
             sel: Vec::new(),
             layout: saved_layout(),
             meters: Vec::new(),
+            activity: Default::default(),
             meter_cfg: Default::default(),
             meter_at: None,
             solo: None,

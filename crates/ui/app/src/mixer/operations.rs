@@ -412,7 +412,7 @@ pub fn feed_meters(s: &mut State, peaks: &[[f32; 2]]) -> bool {
     if !moving {
         s.mixer.meter_at = None;
     }
-    moving
+    moving | s.mixer.activity.update_stereo(peaks, now, crate::activity::threshold_db())
 }
 
 /// Whether a visible waveform still has signal in its time window.

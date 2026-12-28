@@ -46,6 +46,20 @@ impl Levels {
     /// Advance the visual envelope using rendered audio peaks. `threshold_db` is a dBFS
     /// opening threshold, or `None` to respond to every nonzero sample.
     pub fn update(&mut self, peaks: &[f32], now: std::time::Instant, threshold_db: Option<f32>) -> bool {
+        self.update_peaks(peaks.iter().copied(), now, threshold_db)
+    }
+
+    /// Advance from stereo track peaks without allocating a mono buffer.
+    pub fn update_stereo(&mut self, peaks: &[[f32; 2]], now: std::time::Instant, threshold_db: Option<f32>) -> bool {
+        self.update_peaks(peaks.iter().map(|p| p[0].abs().max(p[1].abs())), now, threshold_db)
+    }
+
+    fn update_peaks(
+        &mut self,
+        mut peaks: impl ExactSizeIterator<Item = f32>,
+        now: std::time::Instant,
+        threshold_db: Option<f32>,
+    ) -> bool {
         const ATTACK_SECS: f32 = 0.025;
         const RELEASE_SECS: f32 = 0.240;
         const HYSTERESIS_DB: f32 = 3.0;
@@ -68,7 +82,7 @@ impl Levels {
         let release = (-SETTLE * dt / RELEASE_SECS).exp();
         let mut changed = false;
         for i in 0..len {
-            let input = peaks.get(i).copied().unwrap_or(0.0);
+            let input = peaks.next().unwrap_or(0.0);
             let input = if input.is_finite() { input.clamp(0.0, 2.0) } else { 0.0 };
             let limit = threshold.map_or(0.0, |t| if self.open[i] { t * hysteresis } else { t });
             self.open[i] = input > 0.0 && input >= limit;
@@ -154,5 +168,14 @@ mod tests {
         levels.update(&[0.5], now + Duration::from_secs(10), Some(-30.0));
         let level = levels.get(0).0;
         assert!(level > 0.0 && level < 0.5);
+    }
+
+    #[test]
+    fn stereo_activity_uses_the_loudest_channel_and_the_threshold() {
+        let mut levels = Levels::default();
+        let now = Instant::now();
+        levels.update_stereo(&[[0.001, 0.0], [0.0, -0.5]], now, Some(-30.0));
+        assert_eq!(levels.get(0), (0.0, 0.0));
+        assert!(levels.get(1).0 > 0.0);
     }
 }

@@ -113,6 +113,7 @@ fn view_waveforms_and_extra_properties() {
     assert_eq!(a.state.mixer.waves[0].len(), WAVE_LEN);
     assert!(!a.state.mixer.waves[0].iter().any(|p| p[0] > 0.0), "scrolled out");
     a.state.mixer.meters.clear();
+    a.state.mixer.activity = Default::default();
     assert!(!feed_meters(&mut a.state, &[[0.0, 0.0], [0.0, 0.0]]), "quiet: still");
     run(&mut a, MCmd::ViewWaveforms);
     assert!(!a.state.mixer.waveforms && a.state.mixer.waves.is_empty());

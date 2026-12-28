@@ -83,6 +83,7 @@ impl App {
             || matches!(self.drag, Some(Drag::SongPosHold { .. }))
             || self.state.monitor.active()
             || self.state.mixer.meters.iter().any(|m| m.active())
+            || self.state.mixer.activity.fading()
             || crate::mixer::waves_active(&self.state)
             || self.state.playlist.activity.fading()
             || self.state.rack_activity.fading()
