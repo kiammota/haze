@@ -1231,10 +1231,14 @@ mod tests {
         let play = crate::rack::play_project_in(&app.state.session);
         app.state.session.transport.play(&play, engine::PlayMode::Pattern(1), 0.0);
         let deadline = Instant::now() + Duration::from_secs(5);
-        while app.state.session.transport.peaks().0 <= 0.01 && Instant::now() < deadline {
+        let mut peak = 0.0f32;
+        while peak <= 0.01 && Instant::now() < deadline {
+            // Retain peaks from every block since the last poll, including
+            // blocks rendered between two test-thread wakeups.
+            peak = peak.max(app.state.session.transport.take_peaks().0);
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert!(app.state.session.transport.peaks().0 > 0.01, "Hazeum is sounding");
+        assert!(peak > 0.01, "Hazeum is sounding, peak={peak}, error={:?}", app.state.session.transport.take_error());
         let updates = app.state.session.transport.updates_for_tests();
         let drops_before = app.state.session.transport.drops().plugin;
         let mut canvas = Canvas::new(960, 540, 1.0).unwrap();
