@@ -89,6 +89,7 @@ impl App {
             || self.loading()
             || self.plugin_windows_busy()
             || self.state.editor_host.inline_animating()
+            || self.state.editor_host.border_animating()
             || self.state.tapper.flash_at.is_some()
             || self.song_info_fading()
             || self.state.cables.borrow().moving()

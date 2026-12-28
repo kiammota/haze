@@ -541,6 +541,10 @@ impl FrameWindow {
         }
     }
 
+    pub fn redraw(&self) {
+        self.f.dirty.set(true);
+    }
+
     /// A Lemon plugin joined the strip (host link): its page tabs replace the plug tab.
     pub fn set_pages(&self, pages: Vec<PageIcon>, active: usize) {
         let mut st = self.f.state.borrow_mut();

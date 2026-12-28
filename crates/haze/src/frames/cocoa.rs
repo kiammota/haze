@@ -578,6 +578,10 @@ impl FrameWindow {
         }
     }
 
+    pub fn redraw(&self) {
+        self.f.view.setNeedsDisplay(true);
+    }
+
     /// The plugin's own page tabs (a Lemon plugin joined through the host link), replacing the plug tab.
     pub fn set_pages(&self, pages: Vec<PageIcon>, active: usize) {
         let mut st = self.f.state.borrow_mut();

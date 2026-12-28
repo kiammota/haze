@@ -320,6 +320,8 @@ pub struct EditorHost {
     /// Plugin windows opened so far (stamps `Editor::opened`).
     #[cfg(plugin_windows)]
     opens: u64,
+    #[cfg(plugin_windows)]
+    border_fades: BTreeMap<usize, std::time::Instant>,
 }
 
 impl Default for EditorHost {
@@ -333,11 +335,21 @@ impl Default for EditorHost {
             frames: Box::new(crate::plugin_window::NoFrames),
             #[cfg(plugin_windows)]
             opens: 0,
+            #[cfg(plugin_windows)]
+            border_fades: Default::default(),
         }
     }
 }
 
 impl EditorHost {
+    /// Native frames need ticks only while their pointer outlines are fading.
+    pub(crate) fn border_animating(&self) -> bool {
+        #[cfg(plugin_windows)]
+        return !self.border_fades.is_empty();
+        #[cfg(not(plugin_windows))]
+        false
+    }
+
     /// Composed editors request frames only while a finite animation is running.
     pub(crate) fn inline_animating(&self) -> bool {
         self.editors.values().filter_map(|e| e.inline.as_ref()).any(|e| {
@@ -985,6 +997,10 @@ impl EditorHost {
                     w.set_resizable(l.resizable().map(|(mw, mh)| (mw as f32, mh as f32)));
                 }
                 for e in w.take_events() {
+                    if matches!(e, FrameEvent::PointerEntered | FrameEvent::PointerLeft) && !crate::anim::instant() {
+                        let duration = std::time::Duration::from_secs_f64(crate::motion::SLOT_HOVER.1);
+                        self.border_fades.insert(row, crate::anim::now() + duration);
+                    }
                     match (&e, &mut *link) {
                         (FrameEvent::Page(n), Some(l)) => {
                             l.set_page(*n);
@@ -1052,6 +1068,17 @@ impl EditorHost {
         #[cfg(plugin_windows)]
         for row in close {
             self.close_window(pl, row);
+        }
+        #[cfg(plugin_windows)]
+        {
+            let now = crate::anim::now();
+            self.border_fades.retain(|row, until| {
+                let Some(window) = self.editors.get(row).and_then(|editor| editor.window.as_ref()) else {
+                    return false;
+                };
+                window.redraw();
+                now < *until && !crate::anim::instant()
+            });
         }
         #[cfg(plugin_windows)]
         for (row, reason) in fallbacks {

@@ -57,6 +57,8 @@ pub trait Frame {
     fn set_editor_size(&self, editor: (f32, f32));
     fn set_strip(&self, on: bool);
     fn take_events(&self) -> Vec<FrameEvent>;
+    /// Repaint the frame for a running hover fade.
+    fn redraw(&self) {}
     /// Windows and macOS: the frame follows the main window's scale.
     fn set_scale(&self, _scale: f32) {}
     /// Windows: back onto the visible desktop, and moved to a screen position.
@@ -415,6 +417,7 @@ pub const RANGE_MAX: i32 = 48;
 pub struct State {
     /// Whether the pointer is anywhere in this window, including the editor.
     pub pointer_over: bool,
+    border_motion: std::cell::RefCell<crate::motion::Motion>,
     pub info: ChannelInfo,
     pub strip: bool,
     /// The plugin's page tabs, left to right (a plain plugin: the plug).
@@ -472,6 +475,7 @@ impl State {
     pub fn new(info: ChannelInfo, editor: (f32, f32), detached: bool) -> State {
         State {
             pointer_over: false,
+            border_motion: Default::default(),
             info,
             strip: true,
             pages: vec![PageIcon::Plugin],
@@ -505,6 +509,7 @@ impl State {
             return false;
         }
         self.pointer_over = true;
+        self.border_opacity();
         self.events.push(FrameEvent::PointerEntered);
         clap::wake();
         true
@@ -514,10 +519,21 @@ impl State {
     pub fn pointer_leave(&mut self) -> bool {
         let changed = std::mem::replace(&mut self.pointer_over, false);
         if changed {
+            self.border_opacity();
             self.events.push(FrameEvent::PointerLeft);
             clap::wake();
         }
         changed
+    }
+
+    /// The same hover fade used by the workspace, stepped when the native frame paints.
+    fn border_opacity(&self) -> f32 {
+        self.border_motion.borrow_mut().hover_timed(
+            crate::motion::key("plugin pointer border"),
+            self.pointer_over && self.maxed.is_none(),
+            Rect::default(),
+            crate::motion::SLOT_HOVER,
+        )
     }
 
     pub fn knob_value(&self, k: Knob) -> f32 {
@@ -1200,6 +1216,30 @@ mod tests {
             icon: None,
         };
         State { strip, ..State::new(info, (480.0, 270.0), false) }
+    }
+
+    #[test]
+    fn plugin_pointer_border_fades_and_excludes_maximized_frames() {
+        crate::anim::set_clock(true);
+        let mut s = state(false, "Master");
+        assert_eq!(s.border_opacity(), 0.0);
+        s.pointer_enter();
+        crate::anim::advance(60);
+        let entering = s.border_opacity();
+        assert!(entering > 0.0 && entering < 1.0);
+        crate::anim::advance(80);
+        assert_eq!(s.border_opacity(), 1.0);
+        s.pointer_leave();
+        crate::anim::advance(100);
+        let leaving = s.border_opacity();
+        assert!(leaving > 0.0 && leaving < 1.0);
+        crate::anim::advance(120);
+        assert_eq!(s.border_opacity(), 0.0);
+        s.pointer_enter();
+        s.maxed = Some(((0, 0), s.editor));
+        crate::anim::advance(250);
+        assert_eq!(s.border_opacity(), 0.0);
+        crate::anim::set_clock(false);
     }
 
     /// "Open detached plugins with the main window": a detached window opening for the first time keeps its place

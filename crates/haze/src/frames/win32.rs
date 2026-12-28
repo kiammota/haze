@@ -470,6 +470,10 @@ impl FrameWindow {
         }
     }
 
+    pub fn redraw(&self) {
+        unsafe { InvalidateRect(self.hwnd, std::ptr::null(), 0) };
+    }
+
     /// The plugin's own page tabs (a Lemon plugin joined through the host link), replacing the plug tab.
     pub fn set_pages(&self, pages: Vec<PageIcon>, active: usize) {
         let mut st = self.state.borrow_mut();

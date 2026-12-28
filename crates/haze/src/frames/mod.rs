@@ -169,6 +169,10 @@ impl Frames for NativeFrames {
 }
 
 impl Frame for NativeFrame {
+    fn redraw(&self) {
+        NativeFrame::redraw(self);
+    }
+
     fn detached(&self) -> bool {
         NativeFrame::detached(self)
     }

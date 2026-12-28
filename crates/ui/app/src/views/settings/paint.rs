@@ -292,9 +292,12 @@ pub fn paint(ui: &mut Ui, s: &State) {
     }
 
     crate::motion::Motion::menu_end(ui.c, draw);
-    if s.pointer_focus == Some(crate::focus::PointerFocus::Settings) {
-        crate::views::paint_pointer_border(ui, r);
-    }
+    crate::views::floating_pointer_border(
+        ui,
+        r,
+        crate::motion::key("settings pointer border"),
+        s.pointer_focus == Some(crate::focus::PointerFocus::Settings),
+    );
 }
 
 /// The name panel over Appearance > Themes: a title, the name box (not for Delete), OK and Cancel.

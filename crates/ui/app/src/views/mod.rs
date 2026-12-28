@@ -367,9 +367,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
             Win::PluginPalette => ui.part(Seg::Win(win), a, |ui| plugin_palette::paint(ui, s, f)),
             _ => {}
         }
-        if win != Win::Browser && s.pointer_focus == Some(crate::focus::PointerFocus::Window(win)) {
-            paint_pointer_border(ui, r);
-        }
+        pointer_border(ui, s, win, r);
         browser::paint_drop_glows(ui, s, win);
         if let Some(l) = behind {
             ui.c.end_layer(l, opacity);
@@ -463,9 +461,7 @@ pub fn paint_detached(ui: &mut Ui, s: &State, f: &FrameInfo, w: Win) -> usize {
         Win::ChannelRack => rack::paint(ui, s, f),
         _ => {}
     }
-    if s.pointer_focus == Some(crate::focus::PointerFocus::Window(w)) {
-        paint_pointer_border(ui, r.inset(1.0));
-    }
+    pointer_border(ui, s, w, r.inset(1.0));
     browser::paint_drop_glows(ui, s, w);
     ui.c.pop_clip();
     ui.win = None;
@@ -484,10 +480,63 @@ pub fn paint_detached(ui: &mut Ui, s: &State, f: &FrameInfo, w: Win) -> usize {
     overlays
 }
 
-/// A quiet outline identifies the window under the pointer without changing
-/// the appearance of the controls or panels inside it.
-pub(crate) fn paint_pointer_border(ui: &mut Ui, r: Rect) {
-    ui.c.stroke_rrect(r.inset(0.75), 3.0, 1.25, ui.t.accent.with_alpha(175));
+/// Whether a window has a floating frame instead of filling the workspace.
+pub(crate) fn has_pointer_border(s: &State, win: Win) -> bool {
+    if s.is_detached(win) {
+        return true;
+    }
+    if let Some(ws) = s.window_state(win) {
+        return !ws.maxed && !ws.mini && s.win_rect(win).h >= 2.0 * crate::app::TITLE_H;
+    }
+    crate::floating::placed(win).is_some()
+}
+
+fn pointer_border(ui: &mut Ui, s: &State, win: Win, r: Rect) {
+    let floating = has_pointer_border(s, win);
+    let hovered = floating && s.pointer_focus == Some(crate::focus::PointerFocus::Window(win));
+    let key = crate::motion::key(("window pointer border", win));
+    let opacity = ui.hover_fade(key, hovered, r, crate::motion::SLOT_HOVER);
+    if floating {
+        paint_pointer_border(ui.c, ui.t, r, opacity);
+    }
+}
+
+/// Fade the outline of a floating surface as the pointer enters or leaves it.
+pub(crate) fn floating_pointer_border(ui: &mut Ui, r: Rect, key: u64, hovered: bool) {
+    let opacity = ui.hover_fade(key, hovered, r, crate::motion::SLOT_HOVER);
+    paint_pointer_border(ui.c, ui.t, r, opacity);
+}
+
+/// Shared neutral outline for floating window frames and native plugin frames.
+pub(crate) fn paint_pointer_border(c: &mut ui::Canvas, t: &theme::Palette, r: Rect, opacity: f32) {
+    if opacity > 0.0 {
+        let alpha = (opacity.clamp(0.0, 1.0) * 100.0).round() as u8;
+        c.stroke_rrect(r.inset(0.5), 2.0, 1.0, t.text_dim.with_alpha(alpha));
+    }
+}
+
+#[cfg(test)]
+mod pointer_border_tests {
+    use super::*;
+
+    #[test]
+    fn only_floating_frames_have_pointer_borders() {
+        let mut app = crate::app::App::new(None);
+        let s = &mut app.state;
+        let slot = Win::PianoRoll.slot().unwrap();
+        s.wins[slot].maxed = false;
+        s.wins[slot].mini = false;
+        assert!(has_pointer_border(s, Win::PianoRoll));
+        s.wins[slot].maxed = true;
+        assert!(!has_pointer_border(s, Win::PianoRoll));
+        s.wins[slot].maxed = false;
+        s.wins[slot].mini = true;
+        assert!(!has_pointer_border(s, Win::PianoRoll));
+        s.detached.push((Win::PianoRoll, (600.0, 400.0)));
+        assert!(has_pointer_border(s, Win::PianoRoll));
+        assert!(has_pointer_border(s, Win::ChannelRack));
+        assert!(!has_pointer_border(s, Win::Browser));
+    }
 }
 
 /// Where window `w` paints: its rect (and the channel rack's graph editor hanging below it). The resize zones past

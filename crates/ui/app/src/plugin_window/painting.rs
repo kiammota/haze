@@ -95,16 +95,9 @@ pub fn paint(c: &mut Canvas, st: &State) {
             None => c.text_center(Font::new(16), a, c_grey(), "No channel settings here"),
         }
     }
-    if st.pointer_over {
-        let color = theme::current().accent.with_alpha(175);
-        for r in [
-            Rect::new(0.0, 0.0, w, 1.5),
-            Rect::new(0.0, h - 1.5, w, 1.5),
-            Rect::new(0.0, 0.0, 1.5, h),
-            Rect::new(w - 1.5, 0.0, 1.5, h),
-        ] {
-            c.fill_rect(r, color);
-        }
+    let opacity = st.border_opacity();
+    if st.maxed.is_none() {
+        crate::views::paint_pointer_border(c, &theme::current(), Rect::new(0.0, 0.0, w, h), opacity);
     }
 }
 
