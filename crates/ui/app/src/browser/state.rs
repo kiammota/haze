@@ -1,3 +1,8 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 /// A browser sample preview while it sounds (spec §7b): the file, when it started and how long it plays.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Play {

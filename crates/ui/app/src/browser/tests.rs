@@ -1,3 +1,8 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 #[test]
 fn activity_identifies_only_the_auditioned_sample() {
     let play = super::Play {

@@ -1,3 +1,8 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 use super::*;
 
 /// Mouse travel before a press on an item becomes a drag (spec §3).
