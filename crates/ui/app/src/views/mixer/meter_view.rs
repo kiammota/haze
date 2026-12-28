@@ -12,12 +12,24 @@ pub(super) fn wave(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     use meters::k;
     let yellow = 10.0_f32.powf(m.meter_cfg.v[k::YELLOW_DB] / 20.0);
     let red = 10.0_f32.powf(m.meter_cfg.v[k::RED_DB].max(m.meter_cfg.v[k::YELLOW_DB]) / 20.0);
-    // Leave room beyond the red threshold so that over-range peaks remain visible.
-    let limit = 1.25 * red.max(1.0);
-    let points = wave_outline(r, w, &m.wave_ends, m.wave_cursor, m.wave_rate, limit);
+    let points = wave_outline(r, w, &m.wave_ends, m.wave_cursor, m.wave_rate);
     if points.len() >= 4 {
-        paint_wave_zones(ui.c, r, &points, limit, yellow, red, ui.t.meter_low, ui.t.meter_high, ui.t.meter_clip);
+        paint_wave_zones(
+            ui.c,
+            r,
+            &points,
+            wave_level(yellow),
+            wave_level(red),
+            ui.t.meter_low,
+            ui.t.meter_high,
+            ui.t.meter_clip,
+        );
     }
+}
+
+/// Map the peak amplitude from -48..0 dBFS to the full half-width of the meter.
+fn wave_level(peak: f32) -> f32 {
+    if peak <= 0.0 { 0.0 } else { ((20.0 * peak.log10() + 48.0) / 48.0).clamp(0.0, 1.0) }
 }
 
 /// Colour only the portions outside each amplitude threshold.
@@ -26,7 +38,6 @@ pub(super) fn paint_wave_zones(
     canvas: &mut ui::Canvas,
     r: Rect,
     points: &[(f32, f32)],
-    limit: f32,
     yellow: f32,
     red: f32,
     green_color: Color,
@@ -35,7 +46,7 @@ pub(super) fn paint_wave_zones(
 ) {
     canvas.fill_polygon(points, green_color);
     for (threshold, color) in [(yellow, yellow_color), (red, red_color)] {
-        let half_width = (threshold / limit).clamp(0.0, 1.0) * r.w * 0.5;
+        let half_width = threshold.clamp(0.0, 1.0) * r.w * 0.5;
         let edge = r.w * 0.5 - half_width;
         if edge <= 0.0 {
             continue;
@@ -48,17 +59,16 @@ pub(super) fn paint_wave_zones(
     }
 }
 
-/// Draw the signed envelope of every audio slice overlapping each pixel row.
+/// Draw the peak magnitude of every audio slice overlapping each pixel row.
 pub(super) fn wave_outline(
     r: Rect,
     wave: &std::collections::VecDeque<[f32; 2]>,
     ends: &std::collections::VecDeque<u64>,
     cursor: f64,
     rate: u32,
-    limit: f32,
 ) -> Vec<(f32, f32)> {
     let count = r.h.max(0.0).floor() as usize;
-    if count == 0 || r.w <= 0.0 || rate == 0 || limit <= 0.0 || wave.is_empty() || wave.len() != ends.len() {
+    if count == 0 || r.w <= 0.0 || rate == 0 || wave.is_empty() || wave.len() != ends.len() {
         return Vec::new();
     }
     let bin = f64::from((rate / 1000).max(1));
@@ -79,10 +89,10 @@ pub(super) fn wave_outline(
             peak = [0.0; 2];
         }
         let y = r.y + row as f32;
-        let scale = r.w * 0.5 / limit;
-        // Include the zero line so a one-sided signal remains visible when filled.
-        left.push((r.cx() + peak[0].min(0.0).clamp(-limit, limit) * scale, y));
-        right.push((r.cx() + peak[1].max(0.0).clamp(-limit, limit) * scale, y));
+        // Use the largest absolute sample, including one-sided transients, on both sides.
+        let width = wave_level(peak[0].abs().max(peak[1].abs())) * r.w * 0.5;
+        left.push((r.cx() - width, y));
+        right.push((r.cx() + width, y));
     }
     left.push((left.last().unwrap().0, r.bottom()));
     right.push((right.last().unwrap().0, r.bottom()));

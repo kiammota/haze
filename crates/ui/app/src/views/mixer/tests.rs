@@ -10,13 +10,13 @@ fn waveform_history_flows_downward() {
     wave[3998] = [-1.0, 0.5];
     wave[3950] = [0.5, 0.5];
     let ends = (1..=4000).collect();
-    let pts = super::meter_view::wave_outline(r, &wave, &ends, 4000.0, 1000, 1.0);
+    let pts = super::meter_view::wave_outline(r, &wave, &ends, 4000.0, 1000);
     assert_eq!(pts[0], (10.0, 20.0));
     assert_eq!(pts[1], (16.0, 21.0));
-    assert_eq!(pts[2], (16.0, 22.0));
-    assert_eq!(pts[399], (19.0, 22.0));
+    assert!((pts[2].0 - (16.0 - 6.0 * (48.0 + 20.0 * 0.5_f32.log10()) / 48.0)).abs() < 0.001);
+    assert!((pts[399].0 - (16.0 + 6.0 * (48.0 + 20.0 * 0.5_f32.log10()) / 48.0)).abs() < 0.001);
     assert_eq!(pts[200].1, 220.0);
-    assert_eq!(pts.last(), Some(&(19.0, 20.0)));
+    assert_eq!(pts.last(), Some(&(22.0, 20.0)));
 }
 
 #[test]
@@ -25,21 +25,20 @@ fn waveform_filled_outline_visual_review() {
     let mut canvas = ui::Canvas::new(240, 260, 1.0).unwrap();
     canvas.fill_rect(ui::Rect::new(0.0, 0.0, 240.0, 260.0), ui::Color::rgb(0x24282b));
     for (i, width) in [12.0, 24.0, 48.0].into_iter().enumerate() {
-        let wave = (0..220)
+        let wave = (0..4000)
             .map(|n| {
-                let x = n as f32;
+                let x = n as f32 / (4000.0 / 220.0);
                 let a = (x * 0.14).sin().abs() * (x * 0.036).sin().abs();
                 [-a, a * 0.8]
             })
             .collect();
-        let ends = (1..=220).map(|n| n * 48).collect();
+        let ends = (1..=4000).map(|n| n * 48).collect();
         let pts = super::meter_view::wave_outline(
             ui::Rect::new(20.0 + i as f32 * 70.0, 20.0, width, 220.0),
             &wave,
             &ends,
-            220.0 * 48.0,
+            4000.0 * 48.0,
             48000,
-            1.0,
         );
         canvas.fill_polygon(&pts, ui::Color::rgb(0xa0db40));
     }
@@ -59,9 +58,8 @@ fn waveform_colours_only_the_loud_portions() {
         &mut canvas,
         Rect::new(0.0, 0.0, 100.0, 100.0),
         &points,
-        1.25,
         0.5,
-        1.0,
+        0.8,
         green,
         yellow,
         red,
@@ -77,6 +75,40 @@ fn waveform_colours_only_the_loud_portions() {
     assert_eq!(pixel(95, 60).alpha(), 0);
 }
 use super::*;
+
+#[test]
+fn waveform_reaches_meter_edges_at_full_scale_and_clamps() {
+    let r = Rect::new(10.0, 20.0, 12.0, 4.0);
+    let ends = [4000].into_iter().collect();
+    for envelope in [[-1.5, 0.0], [0.0, 1.0], [-1.0, 1.0]] {
+        let wave = [envelope].into_iter().collect();
+        let points = meter_view::wave_outline(r, &wave, &ends, 4000.0, 1000);
+        assert_eq!(points[0].0, r.x);
+        assert_eq!(points.last().unwrap().0, r.right());
+    }
+}
+
+#[test]
+fn search_focus_keeps_strip_geometry_and_controls_leave_a_safe_gap() {
+    use crate::app::{App, Action, Win};
+
+    let mut app = App::new(None);
+    app.state.z = vec![Win::Mixer];
+    let mut canvas = ui::Canvas::new(1920, 1080, 1.0).unwrap();
+    app.paint(&mut canvas, None);
+    let hit = |app: &App, action: Action| app.hits.iter().rev().find(|h| h.action == action).unwrap().rect;
+    let search = hit(&app, Action::MixerSearch);
+    let pan = hit(&app, Action::Knob(KnobId::MixPan(0)));
+    let fader = hit(&app, Action::Fader(0));
+    assert!(search.bottom() < pan.y);
+    assert!(fader.y - pan.bottom() >= 40.0);
+    assert_eq!(fader.w, 20.0);
+    assert!(crate::mixer::key(&mut app, &crate::keys::Key::Character("f".into()), true, false));
+    app.paint(&mut canvas, None);
+    assert_eq!(hit(&app, Action::MixerSearch), search);
+    assert_eq!(hit(&app, Action::Knob(KnobId::MixPan(0))), pan);
+    assert_eq!(hit(&app, Action::Fader(0)), fader);
+}
 
 #[test]
 fn fader_detent_approaches_latches_and_releases_smoothly() {
