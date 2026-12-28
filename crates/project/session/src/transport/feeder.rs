@@ -23,7 +23,6 @@ pub(super) const MARGIN_MAX: f64 = 0.006;
 /// Renders whichever engine is in a stream's slot into its queue, ahead of the device (on its own thread; tests call
 /// `fill` directly).
 pub(super) struct Feeder {
-    wave_had_signal: bool,
     pub(super) slot: Arc<SlotLock<Slot>>,
     queue: Arc<Queue>,
     shared: Arc<Shared>,
@@ -65,7 +64,6 @@ impl Feeder {
             v.push(Arc::downgrade(&voices));
         }
         Feeder {
-            wave_had_signal: false,
             slot,
             queue,
             shared,
@@ -139,9 +137,6 @@ impl Feeder {
         while queued(&self.queue) < want && frames * w < want && self.queue.has_room() {
             e.set_wave_capture(self.meters && self.shared.wave_enabled.load(Ordering::Acquire));
             let wave_start = e.wave_frame();
-            if wave_start.is_none() {
-                self.wave_had_signal = false;
-            }
             let tick_start = Instant::now();
             let tick = e.next_tick();
             if self.meters {
@@ -167,22 +162,9 @@ impl Feeder {
                         let last = end / width;
                         if last > first {
                             self.shared.wave_clock.store(at + (last * width).saturating_sub(start), Ordering::Release);
-                            for index in first.max(last.saturating_sub(256))..last {
-                                let signal = e.wave_bin_has_signal(index);
-                                if !signal && !self.wave_had_signal {
-                                    continue;
-                                }
-                                if let Ok(mut bins) = self.shared.wave_bins.try_lock() {
-                                    self.wave_had_signal = signal;
-                                    let mut peaks = bins.spare.pop().unwrap_or_default();
-                                    e.wave_bin_into(index, &mut peaks);
-                                    bins.pending.push_back((at + ((index + 1) * width).saturating_sub(start), peaks));
-                                    while bins.pending.len() > 512 {
-                                        if let Some((_, peaks)) = bins.pending.pop_front() {
-                                            bins.spare.push(peaks);
-                                        }
-                                    }
-                                }
+                            for index in first.max(last.saturating_sub(Engine::WAVE_BINS as u64))..last {
+                                let end = at + ((index + 1) * width).saturating_sub(start);
+                                self.shared.wave_bins.publish(end, |peaks| e.wave_bin_into(index, peaks));
                             }
                         }
                     }

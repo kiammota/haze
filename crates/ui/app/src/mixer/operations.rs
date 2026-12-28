@@ -467,7 +467,7 @@ pub fn feed_waveforms(
                 wave.pop_front();
             }
         }
-        if peaks.iter().any(|p| p[0].max(p[1]) > 0.0) {
+        if peaks.iter().any(|p| p[0] != 0.0 || p[1] != 0.0) {
             m.wave_last_signal = Some(end);
         }
         m.wave_ends.push_back(end);

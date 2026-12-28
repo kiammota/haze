@@ -6,14 +6,17 @@
 #[test]
 fn waveform_history_flows_downward() {
     let r = ui::Rect::new(10.0, 20.0, 12.0, 200.0);
-    let wave = [[0.1, 0.1], [0.5, 0.25], [1.0, 0.5]].into_iter().collect();
-    let ends = [100, 200, 300].into_iter().collect();
-    let pts = super::meter_view::wave_outline(r, &wave, &ends, 300.0, 10000, 1.0);
+    let mut wave: std::collections::VecDeque<_> = (0..4000).map(|_| [0.0, 0.0]).collect();
+    wave[3998] = [-1.0, 0.5];
+    wave[3950] = [0.5, 0.5];
+    let ends = (1..=4000).collect();
+    let pts = super::meter_view::wave_outline(r, &wave, &ends, 4000.0, 1000, 1.0);
     assert_eq!(pts[0], (10.0, 20.0));
-    assert_eq!(pts[1], (13.0, 21.0));
-    assert_eq!(pts[2], (15.4, 22.0));
+    assert_eq!(pts[1], (16.0, 21.0));
+    assert_eq!(pts[2], (16.0, 22.0));
+    assert_eq!(pts[399], (19.0, 22.0));
     assert_eq!(pts[200].1, 220.0);
-    assert_eq!(pts.last(), Some(&(22.0, 20.0)));
+    assert_eq!(pts.last(), Some(&(19.0, 20.0)));
 }
 
 #[test]
@@ -26,15 +29,15 @@ fn waveform_filled_outline_visual_review() {
             .map(|n| {
                 let x = n as f32;
                 let a = (x * 0.14).sin().abs() * (x * 0.036).sin().abs();
-                [a, a * 0.8]
+                [-a, a * 0.8]
             })
             .collect();
-        let ends = (1..=220).map(|n| n * 480).collect();
+        let ends = (1..=220).map(|n| n * 48).collect();
         let pts = super::meter_view::wave_outline(
             ui::Rect::new(20.0 + i as f32 * 70.0, 20.0, width, 220.0),
             &wave,
             &ends,
-            220.0 * 480.0,
+            220.0 * 48.0,
             48000,
             1.0,
         );

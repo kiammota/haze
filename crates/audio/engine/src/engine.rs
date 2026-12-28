@@ -362,6 +362,8 @@ const QUIET: f32 = 1.584_893_1e-5;
 const TAIL_LIMIT_SECONDS: f64 = 600.0;
 
 impl Engine {
+    /// Number of completed time slices retained for mixer waveform capture.
+    pub const WAVE_BINS: usize = wave_history::BINS;
     /// Change hosted plugin modes on the export/control thread, while the live stream is stopped.
     /// Some hosts reconfigure their processing here, so this must never run in the audio callback.
     fn set_plugins_offline(&mut self, offline: bool) {
@@ -641,12 +643,12 @@ impl Engine {
         self.wave_frame
     }
 
-    /// Approximately 10 ms, measured in audio frames regardless of device or UI block size.
+    /// Approximately 1 ms, measured in audio frames regardless of device or UI block size.
     pub fn wave_bin_frames(&self) -> u64 {
-        u64::from((self.rate / 100).max(1))
+        u64::from((self.rate / 1000).max(1))
     }
 
-    /// Copy one completed bin, in mixer order. The ring holds the most recent 256 bins.
+    /// Copy one completed signed min/max bin, in mixer order.
     pub fn wave_bin(&self, index: u64) -> Vec<[f32; 2]> {
         let mut out = Vec::new();
         self.wave_bin_into(index, &mut out);
@@ -656,10 +658,6 @@ impl Engine {
     pub fn wave_bin_into(&self, index: u64, out: &mut Vec<[f32; 2]>) {
         out.clear();
         out.extend(self.tracks.iter().map(|t| t.wave.bin(index)));
-    }
-
-    pub fn wave_bin_has_signal(&self, index: u64) -> bool {
-        self.tracks.iter().any(|t| t.wave.bin(index) != [0.0; 2])
     }
 
     /// True when the channel is played by an attached instrument.
@@ -1019,7 +1017,7 @@ impl Engine {
             self.clock.set_tempo(self.rate, self.ppq, self.clock_tempo());
         }
         self.frame = start + len as u64;
-        let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 100).max(1))));
+        let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 1000).max(1))));
         if let Some(probe) = &self.signal_probe {
             probe.record_generators_total(&self.bus, len);
         }
@@ -1122,7 +1120,7 @@ impl Engine {
     }
 
     fn finish_stationary_tick(&mut self, len: usize, song: &TransportInfo) {
-        let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 100).max(1))));
+        let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 1000).max(1))));
         self.mix(len, song);
         self.finalize_master_output(len, wave_frame);
         self.route_out();
@@ -1450,7 +1448,7 @@ impl Engine {
                 self.params.deliver_slots(t, &self.tracks[t].effects);
             }
         }
-        let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 100).max(1))));
+        let wave_frame = self.wave_frame.map(|f| (f, u64::from((self.rate / 1000).max(1))));
         let (io, direct) = match self.io.as_mut() {
             Some(DeviceIo { input, pairs, inputs, direct }) => {
                 (Some((&inputs[..], input.as_ref().map_or(0, |i| i.channels()), *pairs)), Some(direct))

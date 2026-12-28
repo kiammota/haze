@@ -4,7 +4,7 @@
 
 //! Fixed-duration peak bins for the mixer waveform display.
 
-pub const BINS: usize = 256;
+pub const BINS: usize = 8192;
 
 pub struct History {
     bins: [[f32; 2]; BINS],
@@ -17,20 +17,20 @@ impl Default for History {
 }
 
 impl History {
-    /// Capture post-fader samples on the audio clock, splitting even a long tick at bin boundaries.
+    /// Capture the signed stereo envelope after the fader and mute, on the audio clock.
     pub fn capture(&mut self, mut frame: u64, bin_frames: u64, mut samples: &[f32]) {
         while samples.len() >= 2 {
             let bin = (frame / bin_frames) as usize % BINS;
             let offset = frame % bin_frames;
             if offset == 0 {
-                self.bins[bin] = [0.0; 2];
+                self.bins[bin] = [samples[0]; 2];
             }
             let n = (bin_frames - offset).min((samples.len() / 2) as u64) as usize;
             let (part, rest) = samples.split_at(n * 2);
             let peak = &mut self.bins[bin];
-            for f in part.as_chunks::<2>().0.iter() {
-                peak[0] = peak[0].max(f[0].abs());
-                peak[1] = peak[1].max(f[1].abs());
+            for &sample in part {
+                peak[0] = peak[0].min(sample);
+                peak[1] = peak[1].max(sample);
             }
             frame += n as u64;
             samples = rest;
@@ -60,6 +60,6 @@ mod tests {
         for i in 0..9 {
             assert_eq!(whole.bin(i), split.bin(i));
         }
-        assert_eq!(whole.bin(0), [0.09, 0.045]);
+        assert_eq!(whole.bin(0), [-0.045, 0.09]);
     }
 }

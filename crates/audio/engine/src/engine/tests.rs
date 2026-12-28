@@ -1859,14 +1859,36 @@ fn mixer_wave_capture_tracks_post_fader_audio_time() {
     let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Song);
     e.set_wave_capture(true);
     e.render_ticks(80, &mut Vec::new());
-    assert!(e.wave_frame().unwrap() >= 30 * e.wave_bin_frames());
+    assert!(e.wave_frame().unwrap() >= 300 * e.wave_bin_frames());
     let early = e.wave_bin(2)[0];
-    let late = e.wave_bin(30)[0];
-    assert!((early[0] - 0.5).abs() < 1e-4 && (early[1] - 0.5).abs() < 1e-4, "{early:?}");
-    assert!((late[0] - 0.125).abs() < 1e-4 && (late[1] - 0.125).abs() < 1e-4, "{late:?}");
+    let late = e.wave_bin(300)[0];
+    assert!((early[0] + 0.5).abs() < 1e-4 && (early[1] - 0.5).abs() < 1e-4, "{early:?}");
+    assert!((late[0] + 0.125).abs() < 1e-4 && (late[1] - 0.125).abs() < 1e-4, "{late:?}");
     e.set_wave_capture(false);
     assert!(e.wave_frame().is_none());
     let _ = std::fs::remove_file(wav);
+}
+
+#[test]
+fn mixer_wave_capture_follows_mute_and_volume() {
+    let capture = |enabled, volume| {
+        let mut p = io_project(0, model::MONITOR_ON, false);
+        p.mixer[1].enabled = enabled;
+        p.mixer[1].volume = Some(volume);
+        let mut lib = SampleLibrary::new(None);
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        e.set_looping(true);
+        e.set_device(1, Some(Box::new(Held(vec![0.5, -0.25]))));
+        e.set_wave_capture(true);
+        e.process(&mut vec![0.0; 96000]);
+        let last = e.wave_frame().unwrap() / e.wave_bin_frames() - 1;
+        e.wave_bin(last)[1]
+    };
+    let full = capture(true, 0.8);
+    let quiet = capture(true, 0.4);
+    assert!(full[0] < 0.0 && full[1] > 0.0);
+    assert!(quiet[1] > 0.0 && quiet[1] < full[1]);
+    assert_eq!(capture(false, 0.8), [0.0; 2]);
 }
 
 #[test]

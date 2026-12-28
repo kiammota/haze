@@ -71,9 +71,9 @@ pub(super) fn saved_layout() -> u8 {
         .unwrap_or(WIDE)
 }
 
-/// How many meter readings a waveform keeps: more than the tallest meter has pixels.
-pub const WAVE_LEN: usize = 256;
-pub const WAVE_SECONDS: f64 = 2.0;
+/// Audio-time history for the waveform display.
+pub const WAVE_LEN: usize = 4096;
+pub const WAVE_SECONDS: f64 = 4.0;
 
 /// The current track first, then the other selected ones.
 pub fn selected(s: &State) -> Vec<u16> {

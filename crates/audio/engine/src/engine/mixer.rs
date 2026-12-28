@@ -139,9 +139,6 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
             pk[0] = pk[0].max(f[0].abs());
             pk[1] = pk[1].max(f[1].abs());
         }
-        if let Some((frame, bin_frames)) = cx.wave_frame {
-            track.wave.capture(frame, bin_frames, buf);
-        }
     }
     // Muting gates all outgoing routes, including direct outputs and sidechains.
     let mut mute = track.mute_gain.block(if track.on { 1.0 } else { 0.0 }, frames, limit);
@@ -160,6 +157,11 @@ pub(super) fn mix_track(lane: Lane, cx: &multicore::MixCx, s: &mut multicore::Mi
             frame[0] *= gain;
             frame[1] *= gain;
         }
+    }
+    if t != 0
+        && let Some((frame, bin_frames)) = cx.wave_frame
+    {
+        track.wave.capture(frame, bin_frames, buf);
     }
     if let Some((r, at, rec::Arm { point: RecordPoint::PostLevel, .. })) = tap {
         r.push(t, at, buf);

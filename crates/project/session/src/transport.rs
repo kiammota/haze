@@ -131,7 +131,7 @@ pub struct Shared {
     feed_ready: AtomicU64,
     wave_enabled: AtomicBool,
     wave_clock: AtomicU64,
-    wave_bins: Mutex<WaveQueue>,
+    wave_bins: WaveQueue,
     /// Audio-clip peaks accumulated by the playback feeder for Playlist indicators.
     playlist_peaks: Mutex<Vec<f32>>,
     /// Channel output peaks queued on the device clock for the Channel Rack.
@@ -243,10 +243,40 @@ pub struct Shared {
     device_opens: Arc<AtomicU64>,
 }
 
-#[derive(Default)]
+type WaveBatch = (u64, Vec<[f32; 2]>);
+
+/// Bounded single-producer waveform history. The feeder never waits for the UI.
 struct WaveQueue {
-    pending: std::collections::VecDeque<(u64, Vec<[f32; 2]>)>,
-    spare: Vec<Vec<[f32; 2]>>,
+    pending: crossbeam_queue::ArrayQueue<WaveBatch>,
+    spare: crossbeam_queue::ArrayQueue<Vec<[f32; 2]>>,
+    next: Mutex<Option<WaveBatch>>,
+}
+
+impl Default for WaveQueue {
+    fn default() -> Self {
+        Self {
+            pending: crossbeam_queue::ArrayQueue::new(8192),
+            spare: crossbeam_queue::ArrayQueue::new(8192),
+            next: Mutex::new(None),
+        }
+    }
+}
+
+impl WaveQueue {
+    fn clear(&self) {
+        while self.pending.pop().is_some() {}
+        if let Ok(mut next) = self.next.lock() {
+            *next = None;
+        }
+    }
+
+    fn publish(&self, end: u64, fill: impl FnOnce(&mut Vec<[f32; 2]>)) {
+        let mut peaks = self.spare.pop().unwrap_or_default();
+        fill(&mut peaks);
+        if let Some((_, old)) = self.pending.force_push((end, peaks)) {
+            let _ = self.spare.push(old);
+        }
+    }
 }
 
 /// The frames queued when the device asked for a block, since they were last taken (`AheadStats::take`): what the
@@ -864,29 +894,32 @@ impl Transport {
     pub fn set_waveforms(&self, enabled: bool) {
         self.shared.wave_enabled.store(enabled, Ordering::Release);
         self.shared.wave_clock.store(0, Ordering::Release);
-        if let Ok(mut bins) = self.shared.wave_bins.lock() {
-            *bins = WaveQueue::default();
-        }
+        self.shared.wave_bins.clear();
     }
 
-    /// Completed 10 ms post-fader bins up to the device's heard frame, plus its clock and sample rate.
+    /// Completed post-mute min/max bins up to the device's heard frame.
     pub fn take_waveforms(&self) -> WaveformBatch {
         let rate = self.shared.sample_rate.load(Ordering::Relaxed).max(1);
         let heard = self.paced().map(|p| p.played(Instant::now()));
-        let Ok(mut bins) = self.shared.wave_bins.lock() else { return (0, rate, Vec::new()) };
+        let bins = &self.shared.wave_bins;
+        let Ok(mut next) = bins.next.lock() else { return (0, rate, Vec::new()) };
         let cursor = heard.unwrap_or_else(|| self.shared.wave_clock.load(Ordering::Acquire));
         let mut ready = Vec::new();
-        while bins.pending.front().is_some_and(|b| b.0 <= cursor) {
-            ready.push(bins.pending.pop_front().unwrap());
+        loop {
+            let Some(batch) = next.take().or_else(|| bins.pending.pop()) else { break };
+            if batch.0 > cursor {
+                *next = Some(batch);
+                break;
+            }
+            ready.push(batch);
         }
         (cursor, rate, ready)
     }
 
     /// Return the UI's consumed buffers to the feeder for reuse.
     pub fn recycle_waveforms(&self, bins: Vec<(u64, Vec<[f32; 2]>)>) {
-        if let Ok(mut queue) = self.shared.wave_bins.lock() {
-            queue.spare.extend(bins.into_iter().map(|(_, v)| v));
-            queue.spare.truncate(512);
+        for (_, peaks) in bins {
+            let _ = self.shared.wave_bins.spare.push(peaks);
         }
     }
     /// Read and clear Playlist voice peaks without waiting for the feeder.

@@ -48,8 +48,7 @@ pub(super) fn paint_wave_zones(
     }
 }
 
-/// A centered silhouette over a fixed audio-time window. Interpolate between bins and retain peaks
-/// whose centers fall within a pixel, even when the view is too short to show every bin.
+/// Draw the signed envelope of every audio slice overlapping each pixel row.
 pub(super) fn wave_outline(
     r: Rect,
     wave: &std::collections::VecDeque<[f32; 2]>,
@@ -62,49 +61,31 @@ pub(super) fn wave_outline(
     if count == 0 || r.w <= 0.0 || rate == 0 || limit <= 0.0 || wave.is_empty() || wave.len() != ends.len() {
         return Vec::new();
     }
-    let bin = f64::from((rate / 100).max(1));
+    let bin = f64::from((rate / 1000).max(1));
     let frames_per_row = f64::from(rate) * crate::mixer::WAVE_SECONDS / count as f64;
-    let amplitude = |i: usize| wave[i][0].max(wave[i][1]);
-    let center = |i: usize| ends[i] as f64 - bin * 0.5;
-    let sample = |t: f64| {
-        let i = ends.partition_point(|&end| (end as f64 - bin * 0.5) < t);
-        if i == 0 {
-            return amplitude(0) * (1.0 - ((center(0) - t) / bin).clamp(0.0, 1.0)) as f32;
-        }
-        if i == ends.len() {
-            let j = i - 1;
-            return amplitude(j) * (1.0 - ((t - center(j) - bin * 0.5) / bin).clamp(0.0, 1.0)) as f32;
-        }
-        let a = center(i - 1);
-        let b = center(i);
-        if b - a > bin * 1.5 {
-            let left = amplitude(i - 1) * (1.0 - ((t - a) / bin).clamp(0.0, 1.0)) as f32;
-            let right = amplitude(i) * (1.0 - ((b - t) / bin).clamp(0.0, 1.0)) as f32;
-            return left.max(right);
-        }
-        let mix = ((t - a) / (b - a).max(1.0)) as f32;
-        amplitude(i - 1) * (1.0 - mix) + amplitude(i) * mix
-    };
     let mut left = Vec::with_capacity(count + 1);
     let mut right = Vec::with_capacity(count + 1);
     for row in 0..count {
         let newer = cursor - row as f64 * frames_per_row;
         let older = newer - frames_per_row;
-        let mut peak = sample((newer + older) * 0.5);
-        let first = ends.partition_point(|&end| (end as f64 - bin * 0.5) < older);
-        let last = ends.partition_point(|&end| (end as f64 - bin * 0.5) < newer);
+        let first = ends.partition_point(|&end| end as f64 <= older);
+        let last = ends.partition_point(|&end| end as f64 - bin < newer);
+        let mut peak = [f32::INFINITY, f32::NEG_INFINITY];
         for i in first..last {
-            peak = peak.max(amplitude(i));
+            peak[0] = peak[0].min(wave[i][0]);
+            peak[1] = peak[1].max(wave[i][1]);
         }
-        let dx = (peak / limit).clamp(0.0, 1.0) * r.w * 0.5;
+        if first == last {
+            peak = [0.0; 2];
+        }
         let y = r.y + row as f32;
-        left.push((r.cx() - dx, y));
-        right.push((r.cx() + dx, y));
+        let scale = r.w * 0.5 / limit;
+        // Include the zero line so a one-sided signal remains visible when filled.
+        left.push((r.cx() + peak[0].min(0.0).clamp(-limit, limit) * scale, y));
+        right.push((r.cx() + peak[1].max(0.0).clamp(-limit, limit) * scale, y));
     }
-    let (l, rr) = (*left.last().unwrap(), *right.last().unwrap());
-    let bottom = (l.1 + 1.0).min(r.bottom());
-    left.push((l.0, bottom));
-    right.push((rr.0, bottom));
+    left.push((left.last().unwrap().0, r.bottom()));
+    right.push((right.last().unwrap().0, r.bottom()));
     left.extend(right.into_iter().rev());
     left
 }
