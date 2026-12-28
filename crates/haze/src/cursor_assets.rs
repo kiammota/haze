@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Modern FL Studio 21-style editing cursors rendered as crisp dark-filled white-line 32x32 RGBA bitmaps.
 
 use shell::cursor::{CursorManager, EditCursor};

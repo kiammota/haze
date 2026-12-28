@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Haze contributors
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Adaptive frame scheduling and animation pacing for the Haze Graphics Backend.
 //!
 //! Supports arbitrary monitor refresh rates (60, 75, 100, 120, 144, 165, 240, 360+ Hz)

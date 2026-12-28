@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Observe keys on the focused plugin child. No root keyboard selection or grab is used.
 
 use std::cell::{Cell, RefCell};

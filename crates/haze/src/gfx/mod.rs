@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Haze contributors
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Haze Graphics Backend: centralizes frame scheduling, monitor refresh-rate sync,
 //! incremental damage tracking, presentation, resource reuse, CPU/GPU work dispatch,
 //! and lightweight frame telemetry for Haze.

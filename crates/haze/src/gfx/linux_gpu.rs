@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Haze contributors
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! GPU presentation for the existing CPU-rasterized canvas. The texture survives frames so
 //! damaged regions and scroll blits can be uploaded independently.
 
