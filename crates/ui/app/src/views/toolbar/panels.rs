@@ -32,7 +32,7 @@ pub(super) fn panel(ui: &mut Ui, c: &Ctx, p: Panel) -> bool {
         Panel::Time => time(ui, c),
         Panel::Monitor => monitor(ui, c),
         Panel::Cpu => cpu(ui, c),
-        Panel::Utilities => return utilities(ui, c),
+        Panel::Version => return version(ui, c),
         Panel::Menu => menu_bar(ui, c),
         Panel::Volume => volume(ui, c),
         Panel::Pitch => pitch(ui, c),

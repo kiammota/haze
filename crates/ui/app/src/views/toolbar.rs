@@ -12,7 +12,7 @@ use std::ops::Range;
 use ui::{Font, Rect};
 
 use super::{menus, sunken, tool_button, FrameInfo};
-use crate::app::{Action, Live, State, Ui, Util, Win};
+use crate::app::{Action, Live, State, Ui, Win};
 use crate::icons::{self, Icon};
 pub use crate::toolbar::Opts;
 use crate::toolbar::{place, At, BarHit, Moving, Panel, Placed, Target, Tile, PANELS, ROW_H};
@@ -405,7 +405,7 @@ mod tests {
         app.paint(&mut c, None);
         assert_eq!(more(&app), None);
         assert!(has(&app, &Action::Monitor) && has(&app, &Action::CpuPanel) && has(&app, &Action::PatternPrev));
-        assert!(app.hits.iter().any(|h| h.hint == "Project info (F11)"));
+        assert!(super::super::panel_at(&app.state, crate::toolbar::Panel::Version).is_some());
         // No news panel: Haze has no online service.
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("News")));
 
@@ -416,7 +416,7 @@ mod tests {
         assert_eq!(more(&app), None);
         assert!(has(&app, &Action::Clock) && has(&app, &Action::GlobalSnap));
         assert!(has(&app, &Action::Monitor) && has(&app, &Action::CpuPanel) && has(&app, &Action::PatternPrev));
-        assert!(app.hits.iter().any(|h| h.hint == "Project info (F11)"));
+        assert!(super::super::panel_at(&app.state, crate::toolbar::Panel::Version).is_some());
 
         // Editing retains the original panel positions, so a narrow band can overflow.
         app.state.bar.editing = true;
@@ -444,6 +444,6 @@ mod tests {
         app.paint(&mut narrow, None);
         assert_eq!(more(&app), None);
         assert!(has(&app, &Action::CpuPanel) && has(&app, &Action::PatternPrev));
-        assert!(app.hits.iter().any(|h| h.hint == "Project info (F11)"));
+        assert!(super::super::panel_at(&app.state, crate::toolbar::Panel::Version).is_some());
     }
 }

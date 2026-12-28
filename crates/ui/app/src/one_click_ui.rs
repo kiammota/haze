@@ -10,8 +10,7 @@ use crate::capture::{self, Input, InputStream};
 use crate::playlist::{Cmd, Mark, PItem, Popup};
 use crate::one_click::*;
 
-/// The menu (the button's, and TOOLS > One-click audio recording's submenu): the audio editor (which asks for the
-/// input), then the inputs for the playlist.
+/// TOOLS > One-click audio recording: the audio editor (which asks for the input), then the inputs for the playlist.
 pub fn items(_: &State) -> Vec<PItem> {
     let mut v = vec![PItem::new("Into the audio editor", Cmd::OneClickEditor)];
     v.extend(inputs(false));
@@ -19,17 +18,6 @@ pub fn items(_: &State) -> Vec<PItem> {
 }
 
 impl App {
-    /// The microphone: stops a recording, else opens the menu under the button.
-    pub fn one_click_button(&mut self) {
-        if self.state.session.audio_rec.as_ref().is_some_and(|r| !r.ending) {
-            return self.act(Action::Stop);
-        }
-        let (x, y) = self.mouse;
-        let (x, y) = self.top_hit(x, y).map_or((x, y), |h| (h.rect.x, h.rect.bottom() + 2.0));
-        self.state.playlist.popup = Some(Popup { x, y, items: items(&self.state), sub: None, scroll: [0; 2] });
-        self.invalidate();
-    }
-
     /// Into the audio editor: the inputs, at the cursor (as FL prompts for one).
     pub fn one_click_editor_prompt(&mut self) {
         let (x, y) = self.mouse;

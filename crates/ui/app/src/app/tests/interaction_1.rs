@@ -7,8 +7,7 @@
 
 use super::*;
 
-/// The toolbar's audio editor button puts Tesla on the master track and shows it; another click shows the same
-/// one, the right click adds another (spec: plugins/tesla/requests.md #5).
+/// Opening the audio editor reuses the master instance; requesting a new one adds another.
 #[test]
 fn the_audio_editor_button_opens_tesla_on_the_master() {
     use crate::mixer::FxReq;
@@ -31,7 +30,6 @@ fn the_audio_editor_button_opens_tesla_on_the_master() {
     a.audio_editor(0, true);
     let teslas = (0..10).filter(|&k| slot_name(&a.state.session, 0, k).as_deref() == Some(HAZE_WAVE)).count();
     assert_eq!(teslas, 2);
-    assert_eq!(toolbar_right(&Action::Util(Util::AudioEditor)), Some(Action::Util(Util::NewAudioEditor)));
 }
 
 /// A middle click on a browser sample selects its row and loads the sample into the selected channel, as "Send to

@@ -289,8 +289,7 @@ fn browser_commands_jump_into_the_browser() {
     assert!(s.browser_tab == 0 && s.browser_open.contains(&presets) && s.browser_sel.as_ref() == Some(&presets));
 }
 
-/// Toolbar utility and window buttons (spec: ui/toolbar-buttons.md Â§2): "left / right" hints with the key; Undo,
-/// Save as..., About on Help's right click, Save new version on Save's; the playlist and piano roll shown maximized
+/// Toolbar window buttons: hints with the key; the playlist and piano roll shown maximized
 /// and the plugin picker on a right click, which acts on the release over the same button.
 #[test]
 fn toolbar_buttons_left_and_right() {
@@ -308,11 +307,6 @@ fn toolbar_buttons_left_and_right() {
     let hint =
         |app: &App, a: &Action| app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.hint.to_string()).unwrap();
     for (a, h) in [
-        (Action::Util(Util::Undo), "Undo / Undo history (Ctrl+Z)"),
-        (Action::Util(Util::Help), "Help index / About..."),
-        (Action::Util(Util::Save), "Save as... / Save new version (Shift+Ctrl+S)"),
-        (Action::MenuItem(0, views::menus::FILE_EXPORT), "Export audio... (Ctrl+R)"),
-        (Action::MenuItem(views::menus::PROJECT_MENU, views::menus::PROJECT_INFO), "Project info (F11)"),
         (Action::ToggleWin(Win::Playlist), "Arranger / Maximize arranger (F5)"),
         (Action::ToggleWin(Win::PianoRoll), "Piano roll / Maximize Piano roll (F7)"),
         (Action::ToggleWin(Win::Browser), "Browser / Plugin palette (Alt+F8)"),
@@ -322,41 +316,6 @@ fn toolbar_buttons_left_and_right() {
     ] {
         assert_eq!(hint(&app, &a), h);
     }
-    assert_eq!(hint(&app, &Action::Util(Util::AudioEditor)), "Open audio editor / New audio editor");
-    // Hidden until it has a shop icon of its own.
-    assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("Plugin repository")));
-    // Help: the left click opens the help index; the right click is About, on the release over the button only.
-    let help = hit_rect(&app, &Action::Util(Util::Help));
-    click(&mut app, &mut c, help);
-    assert_eq!(app.state.message, Some(format!("Opening {}", crate::help_links::HELP_INDEX_URL)));
-    assert!(app.state.dialogs.is_empty());
-    right(&mut app, &mut c, help, (help.cx() + 40.0, help.cy()));
-    assert!(!app.state.settings.open);
-    right(&mut app, &mut c, help, (help.cx(), help.cy()));
-    assert_eq!((app.state.settings.open, app.state.settings.tab), (true, views::settings::ABOUT));
-    app.state.settings.open = false;
-    frame(&mut app, &mut c, None);
-    // Undo: EDIT > Undo; its right click does nothing yet.
-    let undo = hit_rect(&app, &Action::Util(Util::Undo));
-    app.state.message = None;
-    right(&mut app, &mut c, undo, (undo.cx(), undo.cy()));
-    assert!(app.state.message.is_none() && app.state.playlist.popup.is_none());
-    click(&mut app, &mut c, undo);
-    assert_eq!(app.state.message.as_deref(), Some("Nothing to undo"));
-    // Save: Save as... (the save dialog even with a file), Save new version on the right.
-    let path = std::env::temp_dir().join(format!("os_toolbar_save_{}_song.lemon", std::process::id()));
-    let next = path.with_file_name(format!("os_toolbar_save_{}_song_2.hz", std::process::id()));
-    let _ = std::fs::remove_file(&next);
-    app.save_to(path.clone());
-    let save = hit_rect(&app, &Action::Util(Util::Save));
-    let saves = crate::dialog::fake::shown().1;
-    crate::dialog::fake::answer(None);
-    click(&mut app, &mut c, save);
-    assert_eq!(crate::dialog::fake::shown().1, saves + 1);
-    assert!(!next.exists());
-    right(&mut app, &mut c, save, (save.cx(), save.cy()));
-    assert!(next.exists(), "{:?}", app.state.message);
-    let _ = (std::fs::remove_file(&path), std::fs::remove_file(&next));
     // Playlist and piano roll: shown maximized and in front; a second right click leaves them maximized.
     for w in [Win::Playlist, Win::PianoRoll] {
         app.state.hide(w);

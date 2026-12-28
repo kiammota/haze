@@ -777,7 +777,13 @@ pub fn toolbar_icon_button(
         let state = if down { kit::State::new(false, true, false) } else { kit::State::hover(true) };
         kit::button(ui.c, ui.t, r, state);
     }
-    let ink = if down { ui.t.on_glyph } else if on { ui.t.pill } else { ui.t.glyph };
+    let ink = if down {
+        ui.t.on_glyph
+    } else if on {
+        ui.t.pill
+    } else {
+        ui.t.glyph
+    };
     draw(ui.c, ink);
     let glow = button_glow(ui, r, hovered && !on && !down);
     if !on && !down {

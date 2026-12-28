@@ -67,13 +67,11 @@ impl App {
                 s.piano.tool = t;
                 s.piano.overlay = None;
             }
-            // EDIT > Undo, also the toolbar's Undo button (spec: ui/toolbar-buttons.md §2).
-            Action::PianoUndo | Action::Util(Util::Undo) => s.message = crate::history_ui::ctrl_z(s),
+            Action::PianoUndo => s.message = crate::history_ui::ctrl_z(s),
             Action::Typing => self.toggle_typing(),
             Action::Metronome => self.toggle_metronome(),
             Action::Record => self.toggle_record(),
             Action::RecOpt(o) => self.toggle_record_option(o),
-            Action::OneClick => self.one_click_button(),
             Action::AutoScroll => self.toggle_autoscroll(),
             Action::EnableGroups => self.toggle_groups(),
             Action::Multilink => self.toggle_multilink(),
@@ -655,10 +653,6 @@ impl App {
                     piano::center_keys(s, self.piano_grid.map_or(700.0, |g| g.h));
                 }
             }
-            Action::Util(Util::Help) => self.open_web(crate::help_links::HELP_INDEX_URL),
-            Action::Util(Util::Save) => self.menu_item(0, views::menus::FILE_SAVE_AS),
-            Action::Util(Util::AudioEditor) => self.audio_editor(0, false),
-            Action::Util(Util::NewAudioEditor) => self.audio_editor(0, true),
             Action::CloseWin(Win::Perf) => self.close_perf(),
             Action::CloseWin(Win::NoteProps) => {
                 crate::note_props::close(s);

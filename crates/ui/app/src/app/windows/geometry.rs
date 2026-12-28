@@ -94,17 +94,6 @@ pub struct WinState {
     pub mini: bool,
 }
 
-/// Toolbar utility buttons whose left and right clicks differ (spec: ui/toolbar-buttons.md §2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Util {
-    Undo,
-    Help,
-    Save,
-    /// The audio editor button: Tesla on the master track; `NewAudioEditor` is its right click.
-    AudioEditor,
-    NewAudioEditor,
-}
-
 /// Resize edge bits for `Action::WinResize`.
 pub const EDGE_L: u8 = 1;
 

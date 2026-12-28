@@ -21,9 +21,6 @@ pub enum Action {
     Record,
     /// A record option's switch: Start on input, Recording precount, Blend (spec: ui/recording.md §3).
     RecOpt(crate::record::Opt),
-    /// The toolbar's microphone: One-click audio recording's menu, or Stop while it records (spec:
-    /// ui/one-click-recording.md §2).
-    OneClick,
     /// Auto scrolling switch (toolbar, OPTIONS menu); right-click on the button for continuous scrolling.
     AutoScroll,
     /// Enable groups switch (toolbar, OPTIONS menu, Shift+Alt+G).
@@ -117,8 +114,6 @@ pub enum Action {
     PickerOpen,
     /// Toolbar project button: the project picker (spec: ui/project-picker.md §2).
     ProjectPicker,
-    /// A toolbar utility button (spec: ui/toolbar-buttons.md §2).
-    Util(Util),
     /// Show a window maximized and in front (the playlist / piano roll buttons' right click, spec:
     /// ui/toolbar-buttons.md §2).
     ShowMax(Win),
@@ -272,11 +267,7 @@ pub const OFF_VEIL: u8 = 155;
 /// What a right click on toolbar button `hit` runs on its release (spec: ui/toolbar-buttons.md §2). The Undo button has
 /// none until the browser has a History section.
 pub(in crate::app) fn toolbar_right(hit: &Action) -> Option<Action> {
-    use views::menus::{FILE_SAVE_VERSION, HELP_ABOUT, HELP_MENU};
     Some(match *hit {
-        Action::Util(Util::Save) => Action::MenuItem(0, FILE_SAVE_VERSION),
-        Action::Util(Util::Help) => Action::MenuItem(HELP_MENU, HELP_ABOUT),
-        Action::Util(Util::AudioEditor) => Action::Util(Util::NewAudioEditor),
         Action::ToggleWin(w @ (Win::Playlist | Win::PianoRoll)) => Action::ShowMax(w),
         Action::ToggleWin(Win::Browser) | Action::ProjectPicker => Action::PickerOpen,
         _ => return None,

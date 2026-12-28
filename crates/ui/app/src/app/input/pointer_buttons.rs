@@ -141,7 +141,6 @@ impl App {
                     | Action::PatternAdd
                     | Action::ChannelSelect(_)
                     | Action::ChannelEnable(_)
-                    | Action::Util(_)
                     | Action::RackRollView
                     | Action::RackRoll(_)
                     | Action::CloseWin(_)

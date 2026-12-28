@@ -90,7 +90,7 @@ pub enum Panel {
     Time,
     Monitor,
     Cpu,
-    Utilities,
+    Version,
     Menu,
     Volume,
     Pitch,
@@ -116,7 +116,7 @@ pub const PANELS: [Panel; 19] = [
     Panel::Time,
     Panel::Monitor,
     Panel::Cpu,
-    Panel::Utilities,
+    Panel::Version,
     Panel::Volume,
     Panel::Pitch,
     Panel::SongPos,
@@ -140,7 +140,7 @@ impl Panel {
             Panel::Time => "time",
             Panel::Monitor => "monitor",
             Panel::Cpu => "cpu",
-            Panel::Utilities => "utilities",
+            Panel::Version => "version",
             Panel::Menu => "menu",
             Panel::Volume => "volume",
             Panel::Pitch => "pitch",
@@ -156,6 +156,9 @@ impl Panel {
     }
 
     pub fn from_key(k: &str) -> Option<Panel> {
+        if k == "utilities" {
+            return Some(Panel::Version);
+        }
         PANELS.into_iter().find(|p| p.key() == k)
     }
 
@@ -169,7 +172,7 @@ impl Panel {
             Panel::Time => "Time display",
             Panel::Monitor => "Output monitor",
             Panel::Cpu => "CPU and memory",
-            Panel::Utilities => "Utility buttons",
+            Panel::Version => "Haze version",
             Panel::Menu => "Menu bar",
             Panel::Volume => "Main volume",
             Panel::Pitch => "Main pitch",
@@ -200,7 +203,7 @@ impl Panel {
             Panel::Time => (0, 743.0, 876.0),
             Panel::Monitor => (0, 876.0, 1048.0),
             Panel::Cpu => (0, 1048.0, 1204.0),
-            Panel::Utilities => (0, 1204.0, 1440.0),
+            Panel::Version => (0, 1204.0, 1440.0),
             Panel::Menu => (1, 0.0, 298.0),
             Panel::Volume => (1, 298.0, 339.0),
             Panel::Pitch => (1, 339.0, 378.0),
@@ -231,7 +234,7 @@ impl Panel {
             Panel::Time => 873.0,
             Panel::Monitor => 1045.0,
             Panel::Cpu => 1202.0,
-            Panel::Utilities => 1239.0,
+            Panel::Version => 1435.0,
             Panel::Menu => 296.0,
             Panel::Volume => 337.0,
             Panel::Pitch => 376.0,
@@ -254,7 +257,7 @@ impl Panel {
                 | Panel::Recording
                 | Panel::Monitor
                 | Panel::Cpu
-                | Panel::Utilities
+                | Panel::Version
                 | Panel::Volume
                 | Panel::SongPos
                 | Panel::Modes
@@ -595,7 +598,7 @@ pub const PRESETS: [Preset; 8] = [
     Preset {
         name: "Classic",
         rows: &[
-            &[Hint, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption],
+            &[Hint, Transport, Recording, Time, Monitor, Cpu, Version, Flex, Caption],
             &[Menu, Volume, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
         ],
         logo: false,
@@ -603,7 +606,7 @@ pub const PRESETS: [Preset; 8] = [
     Preset {
         name: "Hint first",
         rows: &[
-            &[Hint, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption],
+            &[Hint, Volume, Transport, Recording, Time, Monitor, Cpu, Version, Flex, Caption],
             &[Menu, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
         ],
         logo: false,
@@ -611,7 +614,7 @@ pub const PRESETS: [Preset; 8] = [
     Preset {
         name: "Menu first",
         rows: &[
-            &[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption],
+            &[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Version, Flex, Caption],
             &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
         ],
         logo: false,
@@ -619,7 +622,7 @@ pub const PRESETS: [Preset; 8] = [
     Preset {
         name: "Menu first, caption right",
         rows: &[
-            &[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption],
+            &[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Version, Flex, Caption],
             &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools],
         ],
         logo: false,
@@ -843,6 +846,14 @@ pub fn apply(l: &mut Layout, d: &BarDrag, to: Target) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_utility_panels_load_as_the_version_panel() {
+        let layout = Layout::parse("row=cpu utilities flex; logo=0").unwrap();
+        assert_eq!(layout.rows[0], [Panel::Cpu, Panel::Version, Panel::Flex]);
+        assert!(layout.text().contains("version"));
+        assert!(Layout::classic().has(Panel::Version));
+    }
 
     /// The classic layout is 1440 px wide with the logo disabled and the window controls at the top-right edge.
     #[test]
