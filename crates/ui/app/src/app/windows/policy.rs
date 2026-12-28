@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Window placement policy, shared by the UI and plugin frame manager.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
