@@ -1,5 +1,6 @@
-// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 Kiam Mota
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
 
 //! Best-effort process-heap maintenance. This is deliberately callable only from a
 //! non-real-time maintenance path; it may enter the OS allocator.
