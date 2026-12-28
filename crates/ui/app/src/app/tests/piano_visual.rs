@@ -18,6 +18,7 @@ fn piano_toolbar_undo_fades_after_mouse_release() {
     let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
     frame(&mut app, &mut canvas, None);
     let button = hit_rect(&app, &Action::PianoUndo);
+    let face = |c: &Canvas| c.pixmap.pixel((button.x + 1.0) as u32, (button.y + 1.0) as u32);
     let brightness = |c: &Canvas| {
         let mut sum = 0u32;
         for y in button.y as u32..button.bottom() as u32 {
@@ -29,12 +30,14 @@ fn piano_toolbar_undo_fades_after_mouse_release() {
         sum
     };
     let idle = brightness(&canvas);
+    let idle_face = face(&canvas);
     app.mouse_move(button.cx(), button.cy());
     frame(&mut app, &mut canvas, None);
     crate::anim::advance(160);
     frame(&mut app, &mut canvas, None);
     let hovered = brightness(&canvas);
     assert!(hovered > idle);
+    assert_ne!(face(&canvas), idle_face, "hover highlights the button face");
     app.mouse_down();
     frame(&mut app, &mut canvas, None);
     app.mouse_up();
@@ -47,6 +50,7 @@ fn piano_toolbar_undo_fades_after_mouse_release() {
     crate::anim::advance(300);
     frame(&mut app, &mut canvas, None);
     assert_eq!(brightness(&canvas), idle);
+    assert_eq!(face(&canvas), idle_face);
     crate::anim::set_clock(false);
 }
 

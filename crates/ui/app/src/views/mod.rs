@@ -755,10 +755,44 @@ pub fn lit_button(ui: &mut Ui, r: Rect, icon: Icon, look: Look, hover: Look, lit
     let c = tool_face(ui, r, look);
     icons::draw(ui.c, icon, place, c);
     let glow = button_glow(ui, r, lit);
-    if glow > 0.0 && matches!(look, Look::Off) {
+    if matches!(look, Look::Off) {
+        button_hover_layer(ui, r, glow, |ui| {
+            let c = tool_face(ui, r, hover);
+            icons::draw(ui.c, icon, place, c);
+        });
+    }
+}
+
+/// An icon-only toolbar control with the same animated hover face as the main toolbar.
+pub fn toolbar_icon_button(
+    ui: &mut Ui,
+    r: Rect,
+    on: bool,
+    hovered: bool,
+    down: bool,
+    draw: impl Fn(&mut ui::Canvas, Color),
+) {
+    if on || down {
+        // Selected tools use the neutral hover face while they remain active.
+        let state = if down { kit::State::new(false, true, false) } else { kit::State::hover(true) };
+        kit::button(ui.c, ui.t, r, state);
+    }
+    let ink = if down { ui.t.on_glyph } else if on { ui.t.pill } else { ui.t.glyph };
+    draw(ui.c, ink);
+    let glow = button_glow(ui, r, hovered && !on && !down);
+    if !on && !down {
+        button_hover_layer(ui, r, glow, |ui| {
+            kit::button(ui.c, ui.t, r, kit::State::hover(true));
+            draw(ui.c, ui.t.tx(0xffffff));
+        });
+    }
+}
+
+/// Composite a toolbar button's hover appearance over its resting appearance.
+fn button_hover_layer(ui: &mut Ui, r: Rect, glow: f32, draw: impl FnOnce(&mut Ui)) {
+    if glow > 0.0 {
         let l = ui.c.begin_layer(r.outset(1.0), false);
-        let c = tool_face(ui, r, hover);
-        icons::draw(ui.c, icon, place, c);
+        draw(ui);
         ui.c.end_layer(l, glow);
     }
 }

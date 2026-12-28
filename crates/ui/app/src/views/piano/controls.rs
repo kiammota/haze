@@ -139,19 +139,13 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, shift: f32) {
         let menu = action == Action::PianoOptionsMenu;
         let hov = ui.hit(b, action.clone(), hint);
         let down = ui.down(b, &action);
-        let glow = super::super::button_glow(ui, b, hov && !on && !down);
-        let c = if on {
-            t.pill
-        } else if down {
-            t.on_glyph
-        } else {
-            t.glyph.mix(t.tx(0xffffff), glow)
-        };
-        if menu {
-            icons::draw_menu(ui.c, b, c);
-        } else {
-            icons::draw(ui.c, icon, b, c);
-        }
+        super::super::toolbar_icon_button(ui, b, on, hov, down, |c, ink| {
+            if menu {
+                icons::draw_menu(c, b, ink);
+            } else {
+                icons::draw(c, icon, b, ink);
+            }
+        });
     }
     icons::draw(ui.c, Icon::Speaker, Rect::new(ox + 547.0, r.y + 3.0, 15.0, 15.0), t.text);
 }
