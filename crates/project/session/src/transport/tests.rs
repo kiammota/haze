@@ -2386,6 +2386,7 @@ fn live_edits_eq_channel_switch_and_undo_keep_audio_running_without_underruns_or
     t.play(&project, PlayMode::Song, 0.0);
     wait_for(|| t.playing() && t.tick() > 4.0);
     let xruns_before = t.underruns();
+    let drops_before = t.drops();
 
     // Rapid live EQ, mixer volume, and pan updates during playback.
     for step in 0..8 {
@@ -2413,7 +2414,12 @@ fn live_edits_eq_channel_switch_and_undo_keep_audio_running_without_underruns_or
     t.note_off(1, 67);
     std::thread::sleep(Duration::from_millis(60));
 
-    assert_eq!(t.underruns() - xruns_before, 0, "live edits/EQ/undo must not starve the simulated real-time stream");
+    assert_eq!(
+        t.underruns() - xruns_before,
+        0,
+        "live edits/EQ/undo must not starve the simulated real-time stream: {drops_before:?} -> {:?}",
+        t.drops()
+    );
     assert!(!t.plugin_late(), "live edits/EQ/undo must not trigger missed plugin deadlines");
     t.stop();
     wait_for(|| !t.playing());
