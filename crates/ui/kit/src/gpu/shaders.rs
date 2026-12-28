@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Haze contributors
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! WGSL shader module loading for UI rendering.
 
 pub struct ShaderManager {

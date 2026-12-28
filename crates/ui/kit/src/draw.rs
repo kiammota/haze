@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Haze contributors
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Backend-neutral 2D draw commands for the CPU and GPU renderers.
 //!
 //! Commands use logical UI coordinates. A backend applies [`FrameInfo::scale`] when

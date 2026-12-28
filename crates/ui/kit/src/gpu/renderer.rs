@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Haze contributors
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Batched instanced 2D GPU renderer built on `wgpu`.
 
 use std::ops::Range;

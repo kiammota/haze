@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Haze contributors
+// Copyright (C) 2026 Kiam Mota
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Haze.
+
 //! Reusable instanced UI render pipelines and bind group layouts.
 
 use super::buffers::{RectInstance, TexInstance};
