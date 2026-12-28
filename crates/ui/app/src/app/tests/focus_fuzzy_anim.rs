@@ -32,8 +32,10 @@ fn pointer_leaves_browser_search_for_playlist_without_clicking() {
     app.mouse_move(420.0, 350.0);
     assert!(!app.state.browser_search_focus);
     assert!(app.pl_focus());
+    let transport = app.state.session.transport.watch();
+    let generation = transport.generation();
     app.key_on(None, &Key::Named(NamedKey::Space), false, false);
-    assert!(app.state.session.transport.playing());
+    assert_eq!(transport.generation(), generation + 1, "Space requested playback from the playlist");
     assert_eq!(app.state.browser_search, "p ");
 }
 
@@ -62,8 +64,11 @@ fn settings_search_releases_keyboard_to_visible_playlist() {
     assert!(app.state.settings.open);
     assert!(!app.state.settings.finding);
     assert!(app.pl_focus());
+    let transport = app.state.session.transport.watch();
+    let generation = transport.generation();
     app.key_on(None, &Key::Named(NamedKey::Space), false, false);
-    assert!(app.state.session.transport.playing());
+    // A missing audio device can stop playback before the test reads the state.
+    assert_eq!(transport.generation(), generation + 1, "Space requested playback from the playlist");
     assert_eq!(app.state.settings.find, "x");
 }
 
