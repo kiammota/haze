@@ -136,6 +136,7 @@ impl SearchInput<'_> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchField {
     Settings,
+    Plugins,
     Browser,
     Mixer,
 }
@@ -148,6 +149,13 @@ fn parts(s: &mut State, field: SearchField) -> (&str, &mut usize, &mut Option<us
             &mut s.settings.find_anchor,
             &mut s.settings.finding,
             &s.settings.find_view,
+        ),
+        SearchField::Plugins => (
+            &s.plugdb.find,
+            &mut s.plugdb_find_cursor,
+            &mut s.plugdb_find_anchor,
+            &mut s.plugdb.finding,
+            &s.plugdb_find_view,
         ),
         SearchField::Browser => (
             &s.browser_search,

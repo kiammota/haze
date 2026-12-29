@@ -96,6 +96,7 @@ impl App {
                 perf_find_anchor: None,
                 plugdb_find_cursor: 0,
                 plugdb_find_anchor: None,
+                plugdb_find_view: Default::default(),
                 browser_search_view: Default::default(),
                 browser_opts: crate::browser::load_opts(),
                 browser_hist: Vec::new(),

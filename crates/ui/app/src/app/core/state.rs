@@ -164,6 +164,7 @@ pub struct State {
     pub perf_find_anchor: Option<usize>,
     pub plugdb_find_cursor: usize,
     pub plugdb_find_anchor: Option<usize>,
+    pub plugdb_find_view: crate::line_edit::SearchView,
     /// Layout and pointer selection state for the shared search field.
     pub browser_search_view: crate::line_edit::SearchView,
     /// Options-menu toggles that are on (`views::browser::OPT_*`).

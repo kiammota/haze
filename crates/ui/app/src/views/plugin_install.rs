@@ -199,17 +199,32 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
         let cbox = Rect::new(ix, y, iw, box_h);
         ui.c.fill_rrect(cbox, 5.0, t.sunken_dark);
         ui.c.stroke_rrect(cbox, 5.0, 1.0, t.window_border.mix(t.window_body, 0.5));
-        ui.c.push_clip(cbox.inset(2.0));
+        ui.hit(cbox, Action::PluginInstall(PluginInstallAct::CandidatesArea), "");
+        let view = cbox.inset(2.0);
+        let total = report.candidates.len() as f32 * CAND_ROW_H + 4.0;
+        let has_scroll = total > view.h;
+        let scroll = st.candidate_scroll.clamp(0.0, (total - view.h).max(0.0));
+        let rows = Rect::new(view.x, view.y, view.w - if has_scroll { 9.0 } else { 0.0 }, view.h);
+        ui.c.push_clip(rows);
+        let first_hit = ui.hit_count();
 
-        let mut ry = cbox.y + 4.0;
         for (idx, c) in report.candidates.iter().enumerate() {
-            if ry > cbox.bottom() {
+            let ry = cbox.y + 4.0 + idx as f32 * CAND_ROW_H - scroll;
+            if ry >= rows.bottom() {
                 break;
             }
-            let rr = Rect::new(cbox.x + 4.0, ry, cbox.w - 8.0, CAND_ROW_H - 4.0);
+            if ry + CAND_ROW_H <= rows.y {
+                continue;
+            }
+            let rr = Rect::new(cbox.x + 4.0, ry, cbox.w - 8.0 - if has_scroll { 9.0 } else { 0.0 }, CAND_ROW_H - 4.0);
             let can_toggle = st.stage == PluginInstallStage::Review && c.status.is_installable();
             let hov = can_toggle
-                && ui.hit(rr, Action::PluginInstall(PluginInstallAct::ToggleCandidate(idx)), "Toggle plugin selection");
+                && ui.hit_in(
+                    rows,
+                    rr,
+                    Action::PluginInstall(PluginInstallAct::ToggleCandidate(idx)),
+                    "Toggle plugin selection",
+                );
             let row_bg = if c.selected {
                 t.accent.with_alpha(30)
             } else if hov {
@@ -223,26 +238,16 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
                 ui.c.fill_rrect(rr, 4.0, row_bg);
             }
 
-            // Checkbox.
-            let cb = Rect::new(rr.x + 8.0, rr.y + 10.0, 14.0, 14.0);
-            ui.c.fill_rrect(cb, 2.0, t.s(0x141618));
-            ui.c.stroke_rrect(
-                cb,
-                2.0,
-                1.0,
-                if !c.status.is_installable() {
-                    t.s(0x45484c)
-                } else if c.selected || hov {
-                    t.accent
-                } else {
-                    t.text_dim
-                },
+            super::project_forms::check_with_action(
+                ui,
+                (rr.x + 8.0, rr.y + 17.0),
+                "",
+                c.selected,
+                can_toggle,
+                Action::PluginInstall(PluginInstallAct::ToggleCandidate(idx)),
+                "Toggle plugin selection",
             );
-            if c.selected {
-                kit::tick(ui.c, cb, t.accent);
-            }
-
-            let tx = cb.right() + 10.0;
+            let tx = rr.x + 32.0;
             let fmt = format_label(c.format);
             let rel_tag = match &c.relation {
                 InstallRelation::NewInstall => String::new(),
@@ -314,9 +319,13 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
             };
             ui.c.text_clip(Font::new(11), tx, rr.y + 26.0, rr.w - 42.0, dcol, &detail);
 
-            ry += CAND_ROW_H;
         }
+        ui.clip_hits_since(first_hit);
         ui.c.pop_clip();
+        if has_scroll {
+            let track = Rect::new(cbox.right() - 9.0, cbox.y + 4.0, 6.0, cbox.h - 8.0);
+            super::scrollbar(ui, track, true, scroll, view.h, total, Scroll::PluginInstallCandidates);
+        }
         y += box_h + 10.0;
     }
 
@@ -327,7 +336,7 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
     let log_box = Rect::new(ix, y, iw, log_h);
     ui.c.fill_rrect(log_box, 5.0, t.s(0x131517));
     ui.c.stroke_rrect(log_box, 5.0, 1.0, t.window_border.mix(t.window_body, 0.5));
-    ui.hit(log_box, Action::Swallow, "");
+    ui.hit(log_box, Action::PluginInstall(PluginInstallAct::LogArea), "");
 
     let vis_lines = ((log_box.h - 10.0) / LOG_LINE_H).floor().max(1.0) as usize;
     let total_logs = st.logs.len();

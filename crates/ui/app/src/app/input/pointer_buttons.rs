@@ -203,7 +203,11 @@ impl App {
         }
         if self.state.plugin_install.as_ref().is_some_and(|st| st.open) && !self.modal_open() {
             if let Some(a) = action
-                && matches!(a, Action::PluginInstall(_) | Action::Scrollbar(Scroll::PluginInstallLogs))
+                && matches!(
+                    a,
+                    Action::PluginInstall(_)
+                        | Action::Scrollbar(Scroll::PluginInstallLogs | Scroll::PluginInstallCandidates)
+                )
             {
                 if self.acts_on_release(&a) {
                     self.armed = Some(a);

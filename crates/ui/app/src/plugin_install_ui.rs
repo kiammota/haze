@@ -22,6 +22,8 @@ const INSTALL_NOTIFY_GROUP: &str = "plugin.install";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginInstallAct {
     ToggleCandidate(usize),
+    CandidatesArea,
+    LogArea,
     SelectAllCompatible,
     ConfirmInstall,
     CancelOrClose,
@@ -55,6 +57,8 @@ pub struct PluginInstallState {
     pub status_text: String,
     pub report: Option<InspectionReport>,
     pub logs: Vec<InstallLogEntry>,
+    /// Candidate list offset in content pixels.
+    pub candidate_scroll: f32,
     pub log_top: usize,
     pub bar_until: Option<Instant>,
 }
@@ -157,6 +161,7 @@ impl App {
             status_text: format!("Inspecting {source_name}..."),
             report: None,
             logs: Vec::new(),
+            candidate_scroll: 0.0,
             log_top: 0,
             bar_until: None,
         };
@@ -400,6 +405,7 @@ impl App {
 
     pub fn plugin_install_act(&mut self, act: PluginInstallAct) {
         match act {
+            PluginInstallAct::CandidatesArea | PluginInstallAct::LogArea => {}
             PluginInstallAct::ToggleCandidate(idx) => {
                 if let Some(st) = &mut self.state.plugin_install
                     && st.stage == PluginInstallStage::Review
