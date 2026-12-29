@@ -41,6 +41,8 @@ pub(super) struct Feeder {
     /// The engine rendered (`Slot::epoch`), where in the queue it started, and whether it comes in from silence.
     epoch: u64,
     epoch_at: u64,
+    trace_from: u64,
+    trace_restarting: bool,
     fade_in: bool,
 }
 
@@ -77,6 +79,8 @@ impl Feeder {
             voices,
             epoch: 0,
             epoch_at: 0,
+            trace_from: 0,
+            trace_restarting: false,
             fade_in: false,
         }
     }
@@ -121,6 +125,12 @@ impl Feeder {
     }
 
     fn render(&mut self, e: &mut Engine, block: usize, t0: Instant, stage: bool) {
+        e.set_buffered_render(true);
+        let restarted = self.ctl.trace_restart.swap(false, Ordering::AcqRel);
+        if restarted || stage {
+            self.trace_from = if restarted { self.queue.written.load(Ordering::Relaxed) } else { self.epoch_at };
+        }
+        self.trace_restarting |= restarted;
         let block = block.max(self.queue.block.load(Ordering::Relaxed)) as u64;
         let w = self.queue.w as u64;
         let want = w * (block + margin(block, self.rate));
@@ -146,13 +156,13 @@ impl Feeder {
             e.set_wave_capture(self.meters && self.shared.wave_enabled.load(Ordering::Acquire));
             let wave_start = e.wave_frame();
             let tick_start = Instant::now();
-            if stage && self.ctl.report.load(Ordering::Relaxed) {
+            if (stage || self.trace_restarting) && self.ctl.report.load(Ordering::Relaxed) {
                 trace::mark(Mark::RenderStart);
             }
             let render = Span::new(Work::Render);
             let tick = e.next_tick();
             drop(render);
-            if stage && self.ctl.report.load(Ordering::Relaxed) {
+            if (stage || self.trace_restarting) && self.ctl.report.load(Ordering::Relaxed) {
                 trace::mark(Mark::RenderDone);
             }
             if self.meters {
@@ -167,10 +177,23 @@ impl Feeder {
                     frames += s.len() as u64 / w;
                     peak = s.iter().fold(peak, |m, x| m.max(x.abs()));
                     let at = self.queue.written.load(Ordering::Relaxed) / w;
+                    if self.ctl.report.load(Ordering::Relaxed)
+                        && trace::active()
+                        && !trace::has(Mark::RenderedSignal)
+                        && let Some(frame) = s.chunks_exact(w as usize).position(|f| f.iter().any(|v| v.abs() > 0.0005))
+                    {
+                        trace::rendered_signal(at.saturating_sub(self.trace_from / w) + frame as u64);
+                    }
+                    let _queue = Span::new(Work::Queue);
                     if stage {
                         self.queue.push_staged(s, tick, frame, held, tick_frames);
                     } else {
                         self.queue.push(s, tick, frame, held, tick_frames);
+                    }
+                    drop(_queue);
+                    if self.trace_restarting {
+                        trace::mark(Mark::QueueReady);
+                        self.trace_restarting = false;
                     }
                     if let (Some(start), Some(end)) = (wave_start, e.wave_frame()) {
                         let width = e.wave_bin_frames();

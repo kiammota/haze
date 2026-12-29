@@ -1940,6 +1940,47 @@ fn stop_lets_an_instruments_release_ring() {
     assert!(!inst.lock().unwrap().active(), "no tail left to come back");
 }
 
+#[test]
+fn restarting_the_same_snapshot_reuses_the_ringing_graph() {
+    let _sim = Sim::new();
+    use crate::prefs::RESET_PLUGINS_ON_TRANSPORT;
+    struct Sustained(Arc<AtomicU32>);
+    impl engine::Instrument for Sustained {
+        fn note_on(&mut self, _: u32, _: u8, _: f32) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+        fn note_off(&mut self, _: u32, _: u8) {}
+        fn process(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+            left.fill(0.2);
+            right.fill(0.2);
+        }
+        fn active(&self) -> bool {
+            true
+        }
+    }
+    let mut project = crate::projects::test_project();
+    project.channels[0].kind = model::ChannelKind::Plugin;
+    let ch = project.channels[0].index;
+    project.patterns[0].notes = vec![model::Note { length: 192, ..model::Note::step(ch, 0) }];
+    let project = Arc::new(project);
+    let notes = Arc::new(AtomicU32::new(0));
+    let t = Transport::new(None);
+    t.settings().set_check(&RESET_PLUGINS_ON_TRANSPORT, false);
+    t.set_instruments(vec![(0, Arc::new(Mutex::new(Sustained(notes.clone()))))]);
+    t.play_shared_counted(project.clone(), PlayMode::Pattern(1), 0.0, 0);
+    wait_for(|| notes.load(Ordering::Relaxed) > 0 && t.peaks().0 > 0.05);
+    let before = notes.load(Ordering::Relaxed);
+    t.stop();
+    // The stream keeps the graph alive for its plugin tails.
+    commands_applied(&t);
+    t.play_shared_counted(project, PlayMode::Pattern(1), 0.0, 0);
+    wait_for(|| t.shared.ringing_reuses.load(Ordering::Acquire) == 1);
+    assert_eq!(t.shared.ringing_reuses.load(Ordering::Acquire), 1);
+    wait_for(|| notes.load(Ordering::Relaxed) > before);
+    assert!(notes.load(Ordering::Relaxed) > before, "the restarted note was sent");
+    t.stop();
+}
+
 /// With an editor open, the stopped playback keeps the stream while its tails ring (no live engine takes its
 /// plugins over): the release goes on unbroken, with no fade and no silent gap. A key typed then plays on it, and
 /// held, it keeps the plugins from being reset as quiet; let go of, they are, once quiet (on the simulated device).

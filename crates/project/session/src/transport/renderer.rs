@@ -405,6 +405,20 @@ impl Source for Renderer {
                 }
             }
         }
+        if self.ctl.report.load(Ordering::Relaxed)
+            && trace::has(Mark::QueueReady)
+            && !trace::has(Mark::Signal)
+            && self.epoch == self.ctl.want.load(Ordering::Acquire)
+            && out.iter().any(|v| v.abs() > 0.0005)
+        {
+            trace::mark(Mark::Signal);
+        }
+        if self.ctl.report.load(Ordering::Relaxed)
+            && trace::has(Mark::QueueReady)
+            && self.epoch == self.ctl.want.load(Ordering::Acquire)
+        {
+            trace::capture_output(out, width);
+        }
         for s in out.chunks_exact(width) {
             pl = pl.max(s[0].abs());
             pr = pr.max(s[1].abs());

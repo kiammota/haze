@@ -130,6 +130,8 @@ pub struct Shared {
     prepared_hits: AtomicU64,
     #[cfg(test)]
     feed_ready: AtomicU64,
+    #[cfg(test)]
+    ringing_reuses: AtomicU64,
     wave_enabled: AtomicBool,
     wave_clock: AtomicU64,
     wave_bins: WaveQueue,
@@ -2838,7 +2840,8 @@ impl Audio {
         // hosted plugins ring on through the start, `reset_hosts`). Typed notes go into the playing engine.
         self.keep_gate();
         self.parked = None;
-        let ringing = matches!(std::mem::replace(&mut self.role, Role::Idle), Role::Ringing(..));
+        let previous = std::mem::replace(&mut self.role, Role::Idle);
+        let ringing = matches!(previous, Role::Ringing(..));
         self.listen_retry = true;
         self.live_project = Some(project.clone());
         self.prefetch.reset();
@@ -2852,6 +2855,38 @@ impl Audio {
         let inst = self.dirty && !ringing;
         self.pend |= if inst { RESET_INST } else { 0 } | if starts.reset { RESET_INST | RESET_FX } else { 0 };
         let carry = ringing && self.pend & (RESET_INST | RESET_FX) == 0;
+        // A stopped song can still own the stream for its tails. Reuse its graph
+        // when restarting the same snapshot, including for large arrangements.
+        if carry
+            && starts.count_in == 0
+            && let Role::Ringing(ref old, _) = previous
+            && old.mode == mode
+            && Arc::ptr_eq(&old.project, &project)
+            && let Some(s) = &self.main
+            && s.with(|e| {
+                e.restart_with_tails(start as u64, starts.truncated);
+                s.ctl.held.store(false, Ordering::Relaxed);
+                s.ctl.report.store(true, Ordering::Release);
+                if trace::active() {
+                    s.ctl.trace_restart.store(true, Ordering::Release);
+                }
+            })
+            .is_some()
+        {
+            #[cfg(test)]
+            self.shared.ringing_reuses.fetch_add(1, Ordering::Relaxed);
+            if start > 0.0 {
+                let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
+                self.shared
+                    .position
+                    .store(engine::laws::tick_to_frame(start, project.ppq.max(1), tempo, s.rate), Ordering::Release);
+            }
+            self.role = Role::Song(Play { generation, project, mode, truncated: starts.truncated });
+            self.dirty = true;
+            trace::mark(Mark::GraphReady);
+            trace::mark(Mark::Handoff);
+            return;
+        }
         if let Err(e) = self.start(project, mode, generation, at, carry) {
             self.report(e);
             let _ = self.shared.state.compare_exchange(PLAYING, STOPPED, Ordering::AcqRel, Ordering::Acquire);
@@ -3400,6 +3435,8 @@ struct Ctl {
     held: AtomicBool,
     /// Publish position, meters and sounding notes (while the playback is the stream's engine and not stopped).
     report: AtomicBool,
+    /// A same-graph restart needs a new trace without changing the stream epoch.
+    trace_restart: AtomicBool,
     /// The largest output peak since the audio thread last took it (f32 bits): how a stopped playback's tails ring.
     level: AtomicU32,
     /// The engine handed in last (`Slot::epoch`): the callback fades out what it plays and goes on with it.
