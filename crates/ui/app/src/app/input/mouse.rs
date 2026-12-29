@@ -243,7 +243,7 @@ impl App {
                         let k = g.keyboard_key_at(x, y);
                         if k != key {
                             self.drag = Some(Drag::PianoKeys { key: k });
-                            self.key_velocity = self.key_click_velocity(x);
+                            self.key_velocity = self.key_click_velocity(x, k);
                             self.hold_key(Some(k), true);
                         }
                     }
