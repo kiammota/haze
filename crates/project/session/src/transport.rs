@@ -644,32 +644,48 @@ impl DisplayResume {
 }
 
 /// A short visual lead makes Play visible immediately; it converges to the device clock.
-#[derive(Clone, Copy)]
 struct DisplayStart {
     at: Instant,
     tick: f64,
     ticks_per_second: f64,
+    last_at: Instant,
+    last_tick: f64,
 }
 
 impl DisplayStart {
     const MAX_LEAD: Duration = Duration::from_millis(50);
 
-    fn position(self, now: Instant, first_at: Option<Instant>, audible: f64) -> f64 {
-        let Some(first) = first_at else {
-            let elapsed = now.saturating_duration_since(self.at).min(Self::MAX_LEAD);
-            return self.tick + elapsed.as_secs_f64() * self.ticks_per_second;
+    fn new(at: Instant, tick: f64, ticks_per_second: f64) -> Self {
+        Self { at, tick, ticks_per_second, last_at: at, last_tick: tick }
+    }
+
+    fn position(&mut self, now: Instant, first_at: Option<Instant>, audible: f64) -> (f64, bool) {
+        let (target, settled) = match first_at {
+            Some(first) if now >= first => {
+                // A loop or seek before the starting position supersedes the visual lead.
+                if audible < self.tick {
+                    return (audible, true);
+                }
+                let lead = first.saturating_duration_since(self.at).min(Self::MAX_LEAD);
+                let visual_tick = self.tick + lead.as_secs_f64() * self.ticks_per_second;
+                DisplayResume { audio_tick: self.tick, visual_tick }.position(audible)
+            }
+            _ => {
+                let lead = first_at
+                    .map_or(Self::MAX_LEAD, |first| first.saturating_duration_since(self.at).min(Self::MAX_LEAD));
+                let elapsed = now.saturating_duration_since(self.at).min(lead);
+                (self.tick + elapsed.as_secs_f64() * self.ticks_per_second, false)
+            }
         };
-        let lead = first.saturating_duration_since(self.at).min(Self::MAX_LEAD);
-        if now < first {
-            let elapsed = now.saturating_duration_since(self.at).min(lead);
-            return self.tick + elapsed.as_secs_f64() * self.ticks_per_second;
-        }
-        if audible < self.tick {
-            return audible;
-        }
-        let settle = (lead * 2).max(Duration::from_millis(80));
-        let remaining = 1.0 - (now.saturating_duration_since(first).as_secs_f64() / settle.as_secs_f64()).min(1.0);
-        audible + lead.as_secs_f64() * self.ticks_per_second * remaining
+
+        // A timestamp can arrive after a frame was drawn. Limit catch-up to twice
+        // the initial tempo so a late update cannot teleport the playhead.
+        let elapsed = now.saturating_duration_since(self.last_at).as_secs_f64();
+        let max_advance = elapsed * self.ticks_per_second * 2.0;
+        let position = target.clamp(self.last_tick, self.last_tick + max_advance);
+        self.last_at = now;
+        self.last_tick = position;
+        (position, settled && position == audible)
     }
 }
 
@@ -687,7 +703,14 @@ impl PaceHistory {
             }
             return position;
         }
-        self.display_start.map_or(audible, |start| start.position(now, self.first_at, audible))
+        if let Some(start) = self.display_start.as_mut() {
+            let (position, settled) = start.position(now, self.first_at, audible);
+            if settled {
+                self.display_start = None;
+            }
+            return position;
+        }
+        audible
     }
 
     fn pause_display(&mut self, now: Instant, fallback: f64) {
@@ -1321,11 +1344,8 @@ impl Transport {
             && let Ok(mut pace) = self.shared.pace.lock()
         {
             let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
-            pace.display_start = Some(DisplayStart {
-                at: requested_at,
-                tick: start_tick,
-                ticks_per_second: tempo / 60.0 * f64::from(project.ppq),
-            });
+            pace.display_start =
+                Some(DisplayStart::new(requested_at, start_tick, tempo / 60.0 * f64::from(project.ppq)));
         }
         self.shared.state.store(PLAYING, Ordering::Release);
         let starts = Starts { count_in: bars, ..Starts::from_prefs(&self.settings) };

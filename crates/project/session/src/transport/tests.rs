@@ -1367,24 +1367,81 @@ fn pace_history_tracks_the_block_reaching_the_device() {
 }
 
 #[test]
-fn display_start_moves_immediately_and_converges_to_the_device_clock() {
+fn display_start_moves_immediately_and_converges_with_audio_progress() {
     let at = Instant::now();
-    let start = DisplayStart { at, tick: 96.0, ticks_per_second: 1000.0 };
+    let mut start = DisplayStart::new(at, 96.0, 1000.0);
     let device_at = at + Duration::from_millis(30);
-    assert_eq!(start.position(at + Duration::from_millis(10), None, 96.0), 106.0);
-    assert_eq!(start.position(at + Duration::from_millis(10), Some(device_at), 96.0), 106.0);
-    assert_eq!(start.position(device_at, Some(device_at), 96.0), 126.0);
-    let halfway = start.position(device_at + Duration::from_millis(40), Some(device_at), 136.0);
-    assert_eq!(halfway, 151.0);
-    assert_eq!(start.position(device_at + Duration::from_millis(80), Some(device_at), 176.0), 176.0);
-    assert_eq!(start.position(device_at, Some(device_at), 10.0), 10.0, "loop wraps use the device position");
+    assert_eq!(start.position(at + Duration::from_millis(10), None, 96.0), (106.0, false));
+    assert_eq!(start.position(device_at, Some(device_at), 96.0), (126.0, false));
+    assert_eq!(start.position(device_at + Duration::from_millis(10), Some(device_at), 106.0), (131.0, false));
+    // A stalled device must not decay the lead and pull the playhead backwards.
+    assert_eq!(start.position(device_at + Duration::from_millis(100), Some(device_at), 106.0), (131.0, false));
+    assert_eq!(start.position(device_at + Duration::from_millis(130), Some(device_at), 156.0), (156.0, true));
+    assert_eq!(start.position(device_at + Duration::from_millis(140), Some(device_at), 10.0), (10.0, true));
+}
+
+#[test]
+fn late_first_timestamp_does_not_jump_the_playhead() {
+    let at = Instant::now();
+    let mut start = DisplayStart::new(at, 0.0, 1000.0);
+    assert_eq!(start.position(at + Duration::from_millis(45), None, 0.0), (45.0, false));
+
+    // The device reports a timestamp older than the last displayed frame.
+    let device_at = at + Duration::from_millis(10);
+    assert_eq!(start.position(at + Duration::from_millis(46), Some(device_at), 36.0), (45.0, false));
+    assert_eq!(start.position(at + Duration::from_millis(50), Some(device_at), 40.0), (45.0, false));
+    assert_eq!(start.position(at + Duration::from_millis(55), Some(device_at), 45.0), (45.0, true));
+}
+
+#[test]
+fn late_device_progress_is_caught_up_without_a_visible_jump() {
+    let at = Instant::now();
+    let mut start = DisplayStart::new(at, 0.0, 1000.0);
+    assert_eq!(start.position(at + Duration::from_millis(10), None, 0.0), (10.0, false));
+    let device_at = at + Duration::from_millis(5);
+    assert_eq!(start.position(at + Duration::from_millis(11), Some(device_at), 100.0), (12.0, false));
+    assert_eq!(start.position(at + Duration::from_millis(27), Some(device_at), 100.0), (44.0, false));
+}
+
+#[test]
+fn display_start_tracks_delayed_device_blocks_without_reversing() {
+    let at = Instant::now();
+    let device_at = at + Duration::from_millis(10);
+    let mut pace = PaceHistory::default();
+    pace.display_start = Some(DisplayStart::new(at, 0.0, 1000.0));
+    let mut previous = 0.0;
+    let mut next_block = 0;
+
+    for ms in (0..=200).step_by(4) {
+        let now = at + Duration::from_millis(ms);
+        // The first timestamp is delivered late, then blocks arrive ahead of playback.
+        while ms >= 40 && device_at + Duration::from_millis(next_block * 10) <= now + Duration::from_millis(5) {
+            let tick = (next_block * 10) as f64;
+            let frame = next_block * 480;
+            pace.push(Pace {
+                from: (frame, tick),
+                to: (frame + 480, tick + 10.0),
+                read: (frame, frame + 480),
+                frames: 480,
+                at: device_at + Duration::from_millis(next_block * 10),
+                rate: 48_000,
+            });
+            next_block += 1;
+        }
+        let position = pace.display_position(now, 0.0);
+        assert!(position >= previous, "playhead reversed at {ms} ms: {previous} -> {position}");
+        assert!(position - previous <= 8.0 + 1e-9, "playhead jumped at {ms} ms: {previous} -> {position}");
+        previous = position;
+    }
+    assert!(pace.display_start.is_none(), "the device clock takes over after convergence");
+    assert_eq!(previous, 190.0);
 }
 
 #[test]
 fn rapid_pause_and_resume_preserve_the_visible_position() {
     let at = Instant::now();
     let mut pace = PaceHistory::default();
-    pace.display_start = Some(DisplayStart { at, tick: 96.0, ticks_per_second: 1000.0 });
+    pace.display_start = Some(DisplayStart::new(at, 96.0, 1000.0));
 
     // Pause before the first device block arrives, while the visual lead is active.
     pace.pause_display(at + Duration::from_millis(10), 96.0);
