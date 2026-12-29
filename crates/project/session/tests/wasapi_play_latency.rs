@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use engine::PlayMode;
+use engine::play_trace::{self as trace, Mark, Span, Work};
 use session::transport::Transport;
 
 #[test]
@@ -34,6 +35,7 @@ fn measure_real_output_after_idle() {
                 move |data: &[f32], _| {
                     if armed.load(Ordering::Acquire) && data.iter().any(|s| s.abs() > 0.025) {
                         first.fetch_min(clock.elapsed().as_micros() as u64, Ordering::Release);
+                        trace::mark(Mark::Loopback);
                     }
                 }
             },
@@ -71,10 +73,17 @@ fn measure_real_output_after_idle() {
         std::thread::sleep(Duration::from_millis(idle_ms));
         first.store(u64::MAX, Ordering::Release);
         let start = clock.elapsed().as_micros() as u64;
+        trace::begin();
         armed.store(true, Ordering::Release);
         // Match the pattern Play path in the UI, including its project expansion.
+        let controls = Span::new(Work::Controls);
         session::init::apply(&mut session);
+        drop(controls);
+        trace::mark(Mark::ControlsReady);
+        let project = Span::new(Work::Project);
         let playback = session::edit::rack::play_project_in(&session);
+        drop(project);
+        trace::mark(Mark::ProjectReady);
         session.transport.set_loop(None);
         session.transport.play_counted(&playback, PlayMode::Pattern(1), 96.0, 0);
         let until = Instant::now() + Duration::from_secs(3);
@@ -85,6 +94,7 @@ fn measure_real_output_after_idle() {
         let at = first.load(Ordering::Acquire);
         assert_ne!(at, u64::MAX, "no output detected in loopback");
         eprintln!("Play to WASAPI loopback: {:.2} ms", at.saturating_sub(start) as f64 / 1000.0);
+        trace::report();
         session.transport.stop();
     }
     drop(session);

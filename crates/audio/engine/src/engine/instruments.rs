@@ -202,12 +202,14 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
     let (l, r) = (&mut sc.l[..n], &mut sc.r[..n]);
     // Extra outputs only for a channel that sends one somewhere (spec: audio/multi-output.md).
     let extras = ch.outputs.len();
+    let hosted = crate::play_trace::Span::new(crate::play_trace::Work::HostedPlugin);
     if extras > 0 {
         out.planar.resize(2 * extras * n, 0.0);
         inst.process_extra(cx.rate, l, r, &mut out.planar[..2 * extras * n]);
     } else {
         inst.process(cx.rate, l, r);
     }
+    drop(hosted);
     out.delay = inst.reported_delay();
     cx.preparation.observe(inst.needs_prepare(), out.delay);
     // An instrument without voice gains: the clips' shapes on its whole output. A clip that has ended keeps the channel

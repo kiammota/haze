@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use engine::Engine;
+use engine::play_trace::{self as trace, Mark, Span, Work};
 
 use super::queue::Queue;
 use super::slot_lock::SlotLock;
@@ -92,7 +93,11 @@ impl Feeder {
         if begun {
             let bits = std::mem::take(&mut slot.reset);
             if bits != 0 {
+                let _reset = Span::new(Work::Reset);
                 reset_some(&self.hosts, bits);
+            }
+            if self.ctl.report.load(Ordering::Relaxed) {
+                trace::mark(Mark::ResetDone);
             }
             (self.epoch, self.epoch_at, self.fade_in) =
                 (slot.epoch, self.queue.written.load(Ordering::Relaxed), slot.fade_in);
@@ -107,6 +112,9 @@ impl Feeder {
         if begun {
             self.queue.begin(self.epoch, self.epoch_at, self.fade_in);
             self.ctl.want.store(self.epoch, Ordering::Release);
+            if self.ctl.report.load(Ordering::Relaxed) {
+                trace::mark(Mark::QueueReady);
+            }
             #[cfg(test)]
             self.shared.feed_ready.fetch_add(1, Ordering::Release);
         }
@@ -138,7 +146,15 @@ impl Feeder {
             e.set_wave_capture(self.meters && self.shared.wave_enabled.load(Ordering::Acquire));
             let wave_start = e.wave_frame();
             let tick_start = Instant::now();
+            if stage && self.ctl.report.load(Ordering::Relaxed) {
+                trace::mark(Mark::RenderStart);
+            }
+            let render = Span::new(Work::Render);
             let tick = e.next_tick();
+            drop(render);
+            if stage && self.ctl.report.load(Ordering::Relaxed) {
+                trace::mark(Mark::RenderDone);
+            }
             if self.meters {
                 self.shared.render_max_ns.fetch_max(tick_start.elapsed().as_nanos() as u64, Ordering::Relaxed);
             }

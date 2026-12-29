@@ -462,6 +462,7 @@ impl ApplicationHandler for Runtime {
                 | WindowEvent::Focused(false)
                 | WindowEvent::Touch(_)
         ) {
+            ::session::play_trace::input_event();
             self.input_sequence = self.input_sequence.wrapping_add(1);
             self.pending_paste.clear();
         }

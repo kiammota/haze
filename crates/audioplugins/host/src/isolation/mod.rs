@@ -1100,6 +1100,7 @@ impl IsolatedPlugin {
         sidechain: Option<(&[f32], &[f32])>,
         effect: bool,
     ) {
+        let _isolated = engine::play_trace::Span::new(engine::play_trace::Work::IsolatedPlugin);
         let t0 = Instant::now();
         let frames = left.len().min(right.len());
         if frames == 0 {

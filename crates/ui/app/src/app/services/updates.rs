@@ -173,6 +173,7 @@ impl App {
 
     /// Periodic housekeeping; returns whether a repaint is needed.
     pub fn tick(&mut self) -> bool {
+        session::play_trace::report_if_due();
         // Whatever the session reported has been followed by the views where it happened (`crate::follow::around`).
         debug_assert_eq!(self.state.session.touched, Default::default(), "views left to follow");
         self.dialog_tick();

@@ -30,6 +30,7 @@ pub mod instrument;
 pub mod laws;
 pub mod metronome;
 pub mod parallel;
+pub mod play_trace;
 pub mod sample;
 pub mod voices;
 pub mod wav;

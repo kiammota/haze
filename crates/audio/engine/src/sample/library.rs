@@ -261,6 +261,7 @@ impl SampleLibrary {
         if let Some(s) = self.cache.get_mut(project_path) {
             return s.as_mut().map(Decoded::hit);
         }
+        let _io = crate::play_trace::Span::new(crate::play_trace::Work::SampleIo);
         let started = std::time::Instant::now();
         let loaded = match self.resolve(project_path) {
             None => {

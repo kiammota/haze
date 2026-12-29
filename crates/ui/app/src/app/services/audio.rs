@@ -11,7 +11,10 @@ use crate::app::*;
 /// Playback starts from the song position (SONG) or the play-start marker (PAT), after a recording count-in of
 /// `bars` bars (spec: ui/recording.md §3); `sel` is the time selection that loops it. An empty project runs silently.
 pub fn play_in(ses: &mut crate::session::Session, sel: Option<(u32, u32)>, bars: u32) {
+    use session::play_trace::{self as trace, Mark, Span, Work};
+    trace::begin();
     let song = ses.song_mode();
+    let controls = Span::new(Work::Controls);
     // The song starts with the project's initial values (spec: ui/settings-choices.md "Advanced: Initialize
     // controls automatically").
     if crate::init::apply(ses) {
@@ -20,7 +23,12 @@ pub fn play_in(ses: &mut crate::session::Session, sel: Option<(u32, u32)>, bars:
     if song {
         crate::perform::starting(ses);
     }
+    drop(controls);
+    trace::mark(Mark::ControlsReady);
+    let project = Span::new(Work::Project);
     let p = crate::rack::play_project_in(ses);
+    drop(project);
+    trace::mark(Mark::ProjectReady);
     let start = if song { f64::from(ses.song_pos) } else { f64::from(ses.pat_pos) };
     // A looping time selection starts at its start unless the position is inside it (spec: ui/recording.md §5).
     let start = match sel {

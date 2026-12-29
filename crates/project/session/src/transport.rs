@@ -60,6 +60,7 @@ mod residency;
 mod slot_lock;
 
 use engine::{Engine, PlayMode, SampleLibrary, SharedEffect, SharedInstrument};
+use engine::play_trace::{self as trace, Mark, Span, Work};
 use model::Project;
 use feeder::{FeedThread, Feeder, MARGIN_MAX};
 pub use feeder::raise_priority;
@@ -1194,6 +1195,7 @@ impl Transport {
     /// `play`, after a recording count-in of `bars` bars (spec: ui/recording.md §3): the position holds at
     /// `start_tick` while the metronome counts in.
     pub fn play_counted(&self, project: &Project, mode: PlayMode, start_tick: f64, bars: u32) {
+        let send = Span::new(Work::Send);
         self.forget_sent();
         // Seed `sent` with the project Play is starting from so subsequent live edits (clip gain,
         // channel/mixer knobs) apply in place via `Cmd::LiveEdits` instead of triggering a rebuild.
@@ -1210,7 +1212,10 @@ impl Transport {
         self.shared.rewind(start_tick);
         self.shared.state.store(PLAYING, Ordering::Release);
         let starts = Starts { count_in: bars, ..Starts::from_prefs(&self.settings) };
+        trace::mark(Mark::Send);
         let _ = self.tx.send(Cmd::Play(Box::new(project.clone()), mode, start_tick, generation, starts));
+        trace::mark(Mark::Sent);
+        drop(send);
     }
 
     /// Hints whether the next idle `prepare_playback` should build Song mode before Pattern mode.
@@ -2186,6 +2191,7 @@ impl Audio {
 
     /// An engine for the stream `s` plays on: the playback of `project` from `at`, live notes, or a preview.
     fn build(&mut self, project: &Project, mode: PlayMode, kind: Kind, at: At, rate: u32, pairs: usize) -> Engine {
+        let _build = Span::new(Work::Build);
         let song = kind == Kind::Song;
         let mut e = engine(project, &mut self.library, rate, mode, &self.inst, kind != Kind::Preview);
         if song
@@ -2377,6 +2383,7 @@ impl Audio {
     /// `carry`: the engine on the stream rings out tails that go on into this playback (`Engine::carry_on`).
     fn start(&mut self, project: Project, mode: PlayMode, generation: u64, at: At, carry: bool) -> Result<(), String> {
         let (rate, pairs) = self.stream().map(|s| (s.rate, s.pairs))?;
+        trace::mark(Mark::DeviceReady);
         let ready = if !at.paused && at.count_in == 0 {
             self.prepared.as_mut().and_then(|p| {
                 if p.project != project {
@@ -2399,6 +2406,7 @@ impl Audio {
         }
         let was_ready = ready.is_some();
         let mut e = ready.unwrap_or_else(|| self.build(&project, mode, Kind::Song, at, rate, pairs));
+        trace::mark(Mark::GraphReady);
         if let Some(probe) = self.shared.live_probe.lock().ok().and_then(|p| p.as_ref().map(|s| s.engine.clone())) {
             e.set_signal_probe(Some(probe));
         }
@@ -2439,6 +2447,7 @@ impl Audio {
             self.hand(Some(e), at.tick > 0.0, 0, true);
             self.role = Role::Song(p);
         }
+        trace::mark(Mark::Handoff);
         self.dirty = true;
         Ok(())
     }
@@ -2709,6 +2718,7 @@ impl Audio {
     }
 
     fn play(&mut self, project: Project, mode: PlayMode, start: f64, generation: u64, starts: Starts) {
+        trace::mark(Mark::Received);
         // A newer request (stop, another play) already superseded this one.
         if generation != self.shared.generation.load(Ordering::Acquire) {
             return;
@@ -2739,6 +2749,7 @@ impl Audio {
         if mode == PlayMode::Song {
             self.prefetch.schedule(&project, start, self.library.factory_dir.as_ref());
         }
+        trace::mark(Mark::Prefetch);
         let at = At { tick: start, paused: false, truncated: starts.truncated, count_in: starts.count_in };
         // The instruments are reset unless nothing has played them since they were, or they ring out what the Stop
         // before let go of (`reset_hosts`).

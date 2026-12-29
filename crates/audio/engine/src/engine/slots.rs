@@ -259,7 +259,9 @@ fn run_hosted_fx(
         }
     }
     let ((il, kl), (ir, kr)) = (l.split_at_mut(n), r.split_at_mut(n));
+    let hosted = crate::play_trace::Span::new(crate::play_trace::Work::HostedPlugin);
     h.process_fx_keyed(rate, il, ir, (kl, kr));
+    drop(hosted);
     for (i, f) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
         f[0] = l[i];
         f[1] = r[i];

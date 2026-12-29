@@ -81,6 +81,9 @@ impl App {
     /// The playback state now, as the frame should show it.
     pub(in crate::app) fn play_state(&self) -> Shown {
         let playing = self.state.session.transport.playing();
+        if playing {
+            session::play_trace::mark(session::play_trace::Mark::Playhead);
+        }
         Shown {
             playing,
             paused: self.state.session.transport.paused(),
@@ -93,10 +96,18 @@ impl App {
 
     /// Song playback from `tick` (Song mode; spec: ui/playlist.md §7).
     pub fn play_song_from(&mut self, tick: u32) {
+        use session::play_trace::{self as trace, Mark, Span, Work};
+        trace::begin();
+        let controls = Span::new(Work::Controls);
         self.state.set_song_mode(true);
         // The initial values first (spec: ui/settings-choices.md "Advanced: Initialize controls automatically").
         crate::init::apply(&mut self.state.session);
+        drop(controls);
+        trace::mark(Mark::ControlsReady);
+        let project = Span::new(Work::Project);
         let p = crate::rack::play_project_in(&self.state.session);
+        drop(project);
+        trace::mark(Mark::ProjectReady);
         self.state.session.transport.stop();
         self.state.session.transport.set_loop(self.state.playlist.range);
         self.state.session.transport.play(&p, PlayMode::Song, f64::from(tick));

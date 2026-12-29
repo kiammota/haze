@@ -8,6 +8,8 @@
 
 #![deny(deprecated)]
 
+pub use engine::play_trace;
+
 pub mod audio_cfg;
 pub mod audio_log;
 pub mod autoscroll;

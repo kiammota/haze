@@ -7,6 +7,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
+use engine::play_trace::{self as trace, Mark};
 
 use crate::device::{MasterTap, Source};
 
@@ -386,6 +387,24 @@ impl Source for Renderer {
             self.other = other;
         }
         let (mut pl, mut pr) = (0.0f32, 0.0f32);
+        let tracing = self.ctl.report.load(Ordering::Relaxed)
+            && trace::has(Mark::QueueReady)
+            && !trace::has(Mark::FirstSample)
+            && self.epoch != 0
+            && self.epoch == self.ctl.want.load(Ordering::Acquire);
+        if tracing {
+            trace::mark(Mark::Callback);
+            if let Some(frame) = out.chunks_exact(width).position(|s| s.iter().any(|v| v.abs() > 1e-7)) {
+                trace::mark(Mark::FirstSample);
+                if let Some(at) = playback_at {
+                    let rate = self.shared.sample_rate.load(Ordering::Relaxed).max(1);
+                    trace::mark_at(
+                        Mark::DevicePlayback,
+                        at + std::time::Duration::from_secs_f64(frame as f64 / f64::from(rate)),
+                    );
+                }
+            }
+        }
         for s in out.chunks_exact(width) {
             pl = pl.max(s[0].abs());
             pr = pr.max(s[1].abs());
