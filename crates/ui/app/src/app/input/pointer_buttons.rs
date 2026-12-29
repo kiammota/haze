@@ -869,6 +869,7 @@ impl App {
                     | Drag::NotePaint { .. }
             )
         ) {
+            self.stop_playlist_drag_scroll();
             piano::finish_edit(&mut self.state);
             self.state.session.dirty = true;
             self.damage_piano();
