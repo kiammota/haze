@@ -614,6 +614,33 @@ struct PaceHistory {
     next: usize,
     first_at: Option<Instant>,
     display_start: Option<DisplayStart>,
+    display_paused: Option<f64>,
+    display_resume: Option<DisplayResume>,
+}
+
+/// Reconcile the position frozen on Pause with the device clock after Resume.
+#[derive(Clone, Copy)]
+struct DisplayResume {
+    audio_tick: f64,
+    visual_tick: f64,
+}
+
+impl DisplayResume {
+    fn position(self, audible: f64) -> (f64, bool) {
+        // A loop or seek supersedes the old visual position.
+        if audible < self.audio_tick {
+            return (audible, true);
+        }
+        let offset = self.visual_tick - self.audio_tick;
+        if offset.abs() < f64::EPSILON {
+            return (audible, true);
+        }
+        // Decay the offset as audio advances. A held device clock must not move
+        // the playhead, and correction must never reverse its direction.
+        let progress = audible - self.audio_tick;
+        let remaining = (1.0 - progress / (2.0 * offset.abs())).max(0.0);
+        (audible + offset * remaining, remaining == 0.0)
+    }
 }
 
 /// A short visual lead makes Play visible immediately; it converges to the device clock.
@@ -647,6 +674,33 @@ impl DisplayStart {
 }
 
 impl PaceHistory {
+    fn audible_position(&self, now: Instant, fallback: f64) -> f64 {
+        self.at(now).map_or(fallback, |p| p.at(now).1)
+    }
+
+    fn display_position(&mut self, now: Instant, fallback: f64) -> f64 {
+        let audible = self.audible_position(now, fallback);
+        if let Some(resume) = self.display_resume {
+            let (position, settled) = resume.position(audible);
+            if settled {
+                self.display_resume = None;
+            }
+            return position;
+        }
+        self.display_start.map_or(audible, |start| start.position(now, self.first_at, audible))
+    }
+
+    fn pause_display(&mut self, now: Instant, fallback: f64) {
+        self.display_paused = Some(self.display_position(now, fallback));
+    }
+
+    fn resume_display(&mut self, now: Instant, fallback: f64) {
+        let audible = self.audible_position(now, fallback);
+        self.display_resume =
+            self.display_paused.take().map(|visual_tick| DisplayResume { audio_tick: audible, visual_tick });
+        self.display_start = None;
+    }
+
     fn push(&mut self, pace: Pace) {
         self.first_at.get_or_insert(pace.at);
         self.blocks[self.next] = Some(pace);
@@ -672,6 +726,8 @@ impl PaceHistory {
         self.next = 0;
         self.first_at = None;
         self.display_start = None;
+        self.display_paused = None;
+        self.display_resume = None;
     }
 }
 
@@ -1501,7 +1557,12 @@ impl Transport {
 
     /// Hold playback where it is (Playing -> Paused); `resume` continues from the same place.
     pub fn pause(&self) {
+        let mut pace = self.shared.pace.lock().ok();
         if self.shared.state.compare_exchange(PLAYING, PAUSED, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            if let Some(pace) = pace.as_mut() {
+                pace.pause_display(Instant::now(), f64::from_bits(self.shared.tick.load(Ordering::Relaxed)));
+            }
+            drop(pace);
             if let Ok(mut v) = self.shared.sounding.lock() {
                 v.clear();
             }
@@ -1511,7 +1572,12 @@ impl Transport {
     }
 
     pub fn resume(&self) {
+        let mut pace = self.shared.pace.lock().ok();
         if self.shared.state.compare_exchange(PAUSED, PLAYING, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            if let Some(pace) = pace.as_mut() {
+                pace.resume_display(Instant::now(), f64::from_bits(self.shared.tick.load(Ordering::Relaxed)));
+            }
+            drop(pace);
             // Resumed from a Marker pause: the playback now counts as started there.
             let held = self.shared.marker_hold.swap(0, Ordering::AcqRel);
             if held != 0 {
@@ -1601,14 +1667,17 @@ impl Transport {
 
     /// Position for drawing only. Recording and MIDI continue to use the device clock in `tick`.
     pub fn display_tick(&self) -> f64 {
-        if self.shared.state.load(Ordering::Acquire) != PLAYING {
+        let state = self.shared.state.load(Ordering::Acquire);
+        if state == STOPPED {
             return self.tick();
         }
         let now = Instant::now();
-        let Ok(pace) = self.shared.pace.lock() else { return self.tick() };
-        let audible =
-            pace.at(now).map_or_else(|| f64::from_bits(self.shared.tick.load(Ordering::Relaxed)), |p| p.at(now).1);
-        pace.display_start.map_or(audible, |start| start.position(now, pace.first_at, audible))
+        let Ok(mut pace) = self.shared.pace.lock() else { return self.tick() };
+        let fallback = f64::from_bits(self.shared.tick.load(Ordering::Relaxed));
+        if state == PAUSED {
+            return pace.display_paused.unwrap_or_else(|| pace.audible_position(now, fallback));
+        }
+        pace.display_position(now, fallback)
     }
 
     /// The position heard at `then`, a moment just past (a MIDI note's arrival): the position now, less the time since

@@ -1381,6 +1381,46 @@ fn display_start_moves_immediately_and_converges_to_the_device_clock() {
 }
 
 #[test]
+fn rapid_pause_and_resume_preserve_the_visible_position() {
+    let at = Instant::now();
+    let mut pace = PaceHistory::default();
+    pace.display_start = Some(DisplayStart { at, tick: 96.0, ticks_per_second: 1000.0 });
+
+    // Pause before the first device block arrives, while the visual lead is active.
+    pace.pause_display(at + Duration::from_millis(10), 96.0);
+    assert_eq!(pace.display_paused, Some(106.0));
+    pace.resume_display(at + Duration::from_millis(100), 96.0);
+    assert_eq!(pace.display_position(at + Duration::from_millis(100), 96.0), 106.0);
+
+    let block = Pace {
+        from: (0, 96.0),
+        to: (4800, 196.0),
+        read: (0, 4800),
+        frames: 4800,
+        at: at + Duration::from_millis(130),
+        rate: 48_000,
+    };
+    pace.push(block);
+    assert_eq!(pace.display_position(block.at, 96.0), 106.0, "waiting for audio does not rewind");
+    assert_eq!(pace.display_position(block.at + Duration::from_millis(10), 96.0), 111.0);
+    pace.pause_display(block.at + Duration::from_millis(10), 96.0);
+    assert_eq!(pace.display_paused, Some(111.0), "a second pause freezes the displayed position");
+    pace.resume_display(block.at + Duration::from_millis(10), 96.0);
+    assert_eq!(pace.display_position(block.at + Duration::from_millis(10), 96.0), 111.0);
+    assert_eq!(pace.display_position(block.at + Duration::from_millis(40), 96.0), 136.0);
+    assert!(pace.display_resume.is_none(), "the device clock takes over after convergence");
+}
+
+#[test]
+fn resume_reconciles_when_audio_advanced_during_pause_or_the_song_wrapped() {
+    let resume = DisplayResume { audio_tick: 120.0, visual_tick: 106.0 };
+    assert_eq!(resume.position(120.0), (106.0, false));
+    assert_eq!(resume.position(134.0), (127.0, false));
+    assert_eq!(resume.position(148.0), (148.0, true));
+    assert_eq!(resume.position(5.0), (5.0, true), "a loop or seek resets the visual correction");
+}
+
+#[test]
 fn pause_holds_position() {
     let _sim = Sim::new();
     let mut project = crate::projects::test_project();
