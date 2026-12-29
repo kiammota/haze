@@ -62,6 +62,8 @@ pub use editor::{cross_process_editor_supported, EditorUpdate, GenericWorkerEdit
 pub use fallback::FallbackSmoother;
 pub use scanner::{scan_library, SCAN_ARG};
 pub use supervisor::{set_audio_thread_promoter, IsolationConfig, RestartTracker};
+#[cfg(target_os = "linux")]
+pub use supervisor::set_bridge_thread_promoter;
 
 use param_bridge::{ParamBridge, ParamResult};
 use protocol::*;
@@ -2582,11 +2584,20 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
     let mut last_poll = Instant::now();
     let mut last_editor_tick = Instant::now();
     let mut last_timing = (0u32, 0u32);
+    #[cfg(target_os = "linux")]
+    let (mut bridge_checks, mut last_bridge_check, mut bridge_attempts) =
+        (0, Instant::now(), std::collections::HashMap::new());
     let mut stop = false;
     let mut reader_finished = false;
     let mut loop_result = Ok(());
 
     while !stop && audio.header().shutdown.load(Ordering::Acquire) == 0 {
+        #[cfg(target_os = "linux")]
+        if bridge_checks < 3 && (bridge_checks == 0 || last_bridge_check.elapsed() >= Duration::from_secs(10)) {
+            supervisor::promote_bridge_threads(&mut bridge_attempts);
+            bridge_checks += 1;
+            last_bridge_check = Instant::now();
+        }
         let editor_is_open = editor.as_ref().is_some_and(|e| e.is_open());
         let interval = if editor_is_open { Duration::from_millis(16) } else { Duration::from_millis(100) };
         if editor_is_open && cmd_wake.is_win32() {

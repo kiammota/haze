@@ -25,7 +25,7 @@
 //! often gets there. The watchdog asks again for a thread that was refused, so a refusal does not last as long as the
 //! stream.
 
-use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Once;
 use std::time::{Duration, Instant};
 
@@ -43,6 +43,8 @@ const WATCH_LIMIT_NS: u64 = 120_000_000;
 /// The promoted threads (kernel thread ids), for the SIGXCPU handler; 0 = free. A slot whose thread ended is taken
 /// again (`remember`).
 static PROMOTED: [AtomicI32; 64] = [const { AtomicI32::new(0) }; 64];
+// Wine hosts are separate processes. Pack their PID and audio TID for the watchdog.
+static BRIDGE_THREADS: [AtomicU64; 64] = [const { AtomicU64::new(0) }; 64];
 static COUNT: AtomicUsize = AtomicUsize::new(0);
 /// Threads put back to normal priority by the SIGXCPU handler or the watchdog.
 static DEMOTED: AtomicUsize = AtomicUsize::new(0);
@@ -107,13 +109,7 @@ pub fn promote(tid: i32) -> Result<(), String> {
     if !TEST_ON.load(Ordering::Acquire) {
         return Err("not in tests".into());
     }
-    static HANDLER: Once = Once::new();
-    HANDLER.call_once(|| {
-        install_handler();
-        // Started from a thread that may be real-time already: the reset-on-fork flag leaves the watchdog at normal
-        // priority.
-        let _ = std::thread::Builder::new().name("rt watchdog".into()).spawn(watch);
-    });
+    ensure_watchdog();
     // Known before it is real-time: a SIGXCPU while rtkit answers must find it.
     remember(tid);
     let param = libc::sched_param { sched_priority: PRIORITY };
@@ -131,6 +127,49 @@ pub fn promote(tid: i32) -> Result<(), String> {
     }
     COUNT.fetch_add(1, Ordering::AcqRel);
     Ok(())
+}
+
+fn ensure_watchdog() {
+    static HANDLER: Once = Once::new();
+    HANDLER.call_once(|| {
+        install_handler();
+        let _ = std::thread::Builder::new().name("rt watchdog".into()).spawn(watch);
+    });
+}
+
+/// Requests RTKit priority for an isolated yabridge audio thread. Called from
+/// the worker's control thread, never from an audio callback.
+pub fn promote_bridge_thread(pid: u32, tid: u32) -> Result<(), String> {
+    ensure_watchdog();
+    let key = (u64::from(pid) << 32) | u64::from(tid);
+    if BRIDGE_THREADS.iter().any(|slot| slot.load(Ordering::Acquire) == key) {
+        return Ok(());
+    }
+    let slot = BRIDGE_THREADS
+        .iter()
+        .find(|slot| slot.compare_exchange(0, key, Ordering::AcqRel, Ordering::Acquire).is_ok())
+        .ok_or_else(|| "bridge watchdog is full".to_string())?;
+    let result = zbus::block_on(async {
+        let conn = zbus::Connection::system().await.map_err(|e| e.to_string())?;
+        let proxy = zbus::Proxy::new(
+            &conn,
+            "org.freedesktop.RealtimeKit1",
+            "/org/freedesktop/RealtimeKit1",
+            "org.freedesktop.RealtimeKit1",
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        let max: i32 = proxy.get_property("MaxRealtimePriority").await.unwrap_or(PRIORITY);
+        let priority = PRIORITY.min(max).max(1) as u32;
+        proxy
+            .call::<_, _, ()>("MakeThreadRealtimeWithPID", &(u64::from(pid), u64::from(tid), priority))
+            .await
+            .map_err(|e| format!("rtkit: {e}"))
+    });
+    if result.is_err() {
+        slot.store(0, Ordering::Release);
+    }
+    result
 }
 
 /// `tid` into a free slot of `PROMOTED`, or one whose thread has ended. Not one whose thread is only not real-time: it
@@ -217,9 +256,13 @@ fn demote(t: i32, normal: &libc::sched_param) {
 
 /// Thread `tid`'s waits so far (its voluntary context switches) and its CPU time in ns, from `/proc`.
 fn waits_and_cpu(tid: i32) -> Option<(u64, u64)> {
-    let status = std::fs::read_to_string(format!("/proc/self/task/{tid}/status")).ok()?;
+    waits_and_cpu_at("/proc/self", tid)
+}
+
+fn waits_and_cpu_at(process: &str, tid: i32) -> Option<(u64, u64)> {
+    let status = std::fs::read_to_string(format!("{process}/task/{tid}/status")).ok()?;
     let waits = status.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:"))?.trim().parse().ok()?;
-    let sched = std::fs::read_to_string(format!("/proc/self/task/{tid}/schedstat")).ok()?;
+    let sched = std::fs::read_to_string(format!("{process}/task/{tid}/schedstat")).ok()?;
     let cpu = sched.split_whitespace().next()?.parse().ok()?;
     Some((waits, cpu))
 }
@@ -262,9 +305,31 @@ fn watch() {
     let fresh =
         |tid: i32| Watched { tid, waits: 0, cpu: 0, rt: false, calm_since: None, calm_for: CALM_FIRST, refused: false };
     let mut seen: [Watched; 64] = [fresh(0); 64];
+    let mut bridge_seen: [Watched; 64] = [fresh(0); 64];
     loop {
         std::thread::sleep(WATCH_EVERY);
         let now = Instant::now();
+        for (slot, w) in BRIDGE_THREADS.iter().zip(bridge_seen.iter_mut()) {
+            let key = slot.load(Ordering::Acquire);
+            if key == 0 {
+                *w = fresh(0);
+                continue;
+            }
+            let pid = (key >> 32) as u32;
+            let tid = key as u32 as i32;
+            let Some((waits, cpu)) = waits_and_cpu_at(&format!("/proc/{pid}"), tid) else {
+                slot.store(0, Ordering::Release);
+                *w = fresh(0);
+                continue;
+            };
+            if w.tid != tid || w.waits != waits {
+                *w = Watched { waits, cpu, ..fresh(tid) };
+            } else if cpu.saturating_sub(w.cpu) >= 40_000_000 && is_realtime(tid) {
+                demote(tid, &normal);
+                crate::dropout_log::write("yabridge audio thread exceeded its continuous CPU budget");
+                // Leave it at normal priority until the worker is restarted.
+            }
+        }
         for (slot, w) in PROMOTED.iter().zip(seen.iter_mut()) {
             let t = slot.load(Ordering::Acquire);
             let Some((waits, cpu)) = (t != 0).then(|| waits_and_cpu(t)).flatten() else { continue };

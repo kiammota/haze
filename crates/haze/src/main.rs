@@ -32,6 +32,8 @@ fn main() {
         host::isolation::set_audio_thread_promoter(|| {
             let _ = session::rt::promote(session::rt::tid());
         });
+        #[cfg(target_os = "linux")]
+        host::isolation::set_bridge_thread_promoter(session::rt::promote_bridge_thread);
         let mut registry = host::isolation::WorkerRegistry::new();
         registry.register(clap::isolation_adapter());
         #[cfg(feature = "vst2")]
