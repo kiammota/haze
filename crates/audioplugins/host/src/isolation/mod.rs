@@ -2850,7 +2850,11 @@ fn native_thread_id() -> u32 {
     {
         unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        unsafe { libc::syscall(libc::SYS_gettid) as u32 }
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         0
     }
@@ -2862,6 +2866,8 @@ fn pump_editor(audio: &SharedMemory) {
 }
 
 fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut WorkerIpcOut) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    diagnostics::allow_watchdog_debugger();
     let mut args = std::env::args_os().skip(2);
     let format = if legacy_clap {
         Format::Clap

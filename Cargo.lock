@@ -1827,6 +1827,7 @@ dependencies = [
  "libc",
  "libloading 0.8.9",
  "memmap2",
+ "paths",
  "windows-sys 0.61.2",
 ]
 

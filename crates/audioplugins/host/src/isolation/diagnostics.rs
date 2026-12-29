@@ -5,9 +5,15 @@
 //! Watchdog stack capture runs in a separate process so debugging APIs cannot
 //! block the host or its audio thread.
 
+#[cfg(any(target_os = "linux", all(windows, target_arch = "x86_64")))]
 use std::path::PathBuf;
+#[cfg(any(target_os = "linux", all(windows, target_arch = "x86_64")))]
 use std::process::{Command, Stdio};
+#[cfg(any(target_os = "linux", all(windows, target_arch = "x86_64")))]
 use std::time::{Duration, Instant};
+
+#[cfg(target_os = "linux")]
+mod linux;
 
 pub(super) const ARG: &str = "--haze-plugin-stacks";
 
@@ -31,39 +37,52 @@ pub(super) fn thread_cpu_time(id: u32) -> Option<u64> {
         let ticks = |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
         (ok != 0).then(|| ticks(kernel).saturating_add(ticks(user)))
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::thread_cpu_time(id)
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = id;
         None
     }
 }
 
+/// Permit only the host and its descendants to inspect this worker under Yama.
+#[cfg(target_os = "linux")]
+pub(super) fn allow_watchdog_debugger() {
+    unsafe { libc::prctl(libc::PR_SET_PTRACER, libc::getppid() as libc::c_ulong, 0, 0, 0) };
+}
+
 pub(super) fn capture(pid: u32, instance: u64, reason: &str) {
-    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[cfg(any(target_os = "linux", all(windows, target_arch = "x86_64")))]
     {
+        #[cfg(windows)]
         use std::os::windows::process::CommandExt;
+        #[cfg(windows)]
         use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
         let directory = std::env::var_os("HAZE_LOG_FILE")
             .map(PathBuf::from)
             .and_then(|p| p.parent().map(ToOwned::to_owned))
-            .or_else(|| std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("Haze/Logs")))
+            .or_else(|| paths::user_dir().map(|p| p.join("Logs")))
             .unwrap_or_else(std::env::temp_dir);
         let path = directory.join(format!("plugin-stacks-{}-{instance}-{pid}.log", super::now_ms()));
         let result = (|| -> Result<(), String> {
             std::fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
             let exe = super::worker_executable()?;
-            let mut helper = Command::new(exe)
+            let mut command = Command::new(exe);
+            command
                 .arg(ARG)
                 .arg(pid.to_string())
                 .arg(&path)
                 .arg(reason)
-                .creation_flags(CREATE_NO_WINDOW)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .map_err(|e| e.to_string())?;
+                .stderr(Stdio::null());
+            #[cfg(windows)]
+            command.creation_flags(CREATE_NO_WINDOW);
+            let mut helper = command.spawn().map_err(|e| e.to_string())?;
             let deadline = Instant::now() + Duration::from_secs(3);
             loop {
                 match helper.try_wait() {
@@ -97,7 +116,7 @@ pub(super) fn capture(pid: u32, instance: u64, reason: &str) {
             ),
         }
     }
-    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    #[cfg(not(any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
     {
         let _ = (pid, reason);
         hazelog::event!(
@@ -122,7 +141,18 @@ pub(super) fn run() -> i32 {
             Err(_) => 2,
         };
     }
-    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    #[cfg(target_os = "linux")]
+    {
+        let mut args = std::env::args_os().skip(2);
+        let Some(worker) = args.next().and_then(|s| s.to_str()?.parse::<u32>().ok()) else { return 2 };
+        let Some(path) = args.next() else { return 2 };
+        let reason = args.next().unwrap_or_default();
+        return match linux::write_stacks(PathBuf::from(path), worker, &reason.to_string_lossy()) {
+            Ok(()) => 0,
+            Err(_) => 2,
+        };
+    }
+    #[cfg(not(any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
     2
 }
 

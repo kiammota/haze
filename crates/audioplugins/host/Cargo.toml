@@ -11,6 +11,7 @@ doctest = false
 [dependencies]
 engine.workspace = true
 hazelog.workspace = true
+paths.workspace = true
 libloading = "0.8"
 crossbeam-queue = "0.3"
 memmap2 = "0.9"
