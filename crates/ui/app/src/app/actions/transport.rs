@@ -105,12 +105,14 @@ impl App {
         drop(controls);
         trace::mark(Mark::ControlsReady);
         let project = Span::new(Work::Project);
-        let p = crate::rack::play_project_in(&self.state.session);
+        let p = crate::rack::playback_snapshot(&mut self.state.session);
         drop(project);
         trace::mark(Mark::ProjectReady);
         self.state.session.transport.stop();
         self.state.session.transport.set_loop(self.state.playlist.range);
-        self.state.session.transport.play(&p, PlayMode::Song, f64::from(tick));
+        self.state.session.transport.play_shared_counted(p, PlayMode::Song, f64::from(tick), 0);
+        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Transport);
+        crate::ui_events::emit_ui_event(crate::ui_events::UiEvent::Playlist);
         self.release_transport_keys();
         self.invalidate();
     }

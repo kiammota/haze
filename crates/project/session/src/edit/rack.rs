@@ -716,6 +716,59 @@ pub fn play_project_in(s: &crate::session::Session) -> Project {
     p
 }
 
+/// Reuses the expanded project until either the source or the launched clips change.
+pub(crate) struct PlaybackSnapshot {
+    revision: u64,
+    live: std::collections::BTreeMap<u16, crate::perform::Live>,
+    project: std::sync::Arc<Project>,
+}
+
+pub fn playback_snapshot(s: &mut crate::session::Session) -> std::sync::Arc<Project> {
+    let revision = s.project.revision();
+    if let Some(snapshot) = &s.playback_snapshot
+        && snapshot.revision == revision
+        && snapshot.live == s.perform.live
+    {
+        return snapshot.project.clone();
+    }
+    let project = std::sync::Arc::new(play_project_in(s));
+    s.playback_snapshot = Some(PlaybackSnapshot {
+        revision,
+        live: s.perform.live.clone(),
+        project: project.clone(),
+    });
+    project
+}
+
+#[cfg(test)]
+mod playback_snapshot_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn reuses_the_snapshot_until_the_project_or_launched_clips_change() {
+        let settings = crate::settings_file::SettingsStore::memory();
+        let project = crate::projects::test_project();
+        let mut session = crate::session::Session::new(project, crate::transport::Transport::new(None), settings);
+        let first = playback_snapshot(&mut session);
+        assert!(Arc::ptr_eq(&first, &playback_snapshot(&mut session)));
+
+        session.set_tempo(145.0);
+        let edited = playback_snapshot(&mut session);
+        assert!(!Arc::ptr_eq(&first, &edited));
+        assert_eq!(edited.tempo, Some(145.0));
+        assert_eq!(*edited, play_project_in(&session));
+
+        session.perform.live.insert(
+            0,
+            crate::perform::Live { passes: Vec::new(), column: 0, end: None, armed: false },
+        );
+        let launched = playback_snapshot(&mut session);
+        assert!(!Arc::ptr_eq(&edited, &launched));
+        assert_eq!(*launched, play_project_in(&session));
+    }
+}
+
 /// In each pattern in loop mode, a looping row repeats its first loop length's steps up to the end of the pattern (its
 /// length as played, §23); notes past the loop length go. The pattern's own loops (FL 24.1.1's form): a length, and
 /// under Advanced looping a loop point too, which is the row's notes there rounded up to the unit. `rows`: only those.
@@ -1082,8 +1135,8 @@ fn sync_project(ses: &mut crate::session::Session) -> bool {
     }
     // A write alone that changes nothing playback reads (the project's info, a plugin state stored for a save) builds no
     // new engine.
-    let play = (written.is_some() && !ses.dirty).then(|| play_project_in(ses));
-    if ses.dirty || play.as_ref().is_some_and(|p| !ses.transport.holds(p)) {
+    let play = (written.is_some() || ses.dirty).then(|| playback_snapshot(ses));
+    if ses.dirty || play.as_ref().is_some_and(|p| !ses.transport.holds_shared(p)) {
         ses.dirty = false;
         // An edit in the interface (a command's change is its event already; an undo or redo is one too).
         let tempo = ses.tempo();
@@ -1091,7 +1144,8 @@ fn sync_project(ses: &mut crate::session::Session) -> bool {
             ses.control.event(&crate::control::By::User, "edit", "", Vec::new());
         }
         // Also while Play is still starting (not `playing` yet); ignored when stopped.
-        ses.transport.update(&play.unwrap_or_else(|| play_project_in(ses)));
+        let play = play.unwrap_or_else(|| playback_snapshot(ses));
+        ses.transport.update_shared(play);
         crate::clip_reverse::sync(ses);
         return true;
     }

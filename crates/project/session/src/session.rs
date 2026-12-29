@@ -97,6 +97,8 @@ pub struct Session {
     pub perform: crate::perform::Perform,
     /// The live engine has had the project once (`sync_live`); each tick's `rack::sync_playback` keeps it current.
     pub live_synced: bool,
+    /// The expanded, immutable project used by playback, keyed by the source revision.
+    pub(crate) playback_snapshot: Option<crate::edit::rack::PlaybackSnapshot>,
     /// The rule for the colours of new audio and automation clips' channels: the interface's theme's (`App::clip_colors`,
     /// kept up to date by `App::follow_settings`).
     pub clip_colors: crate::clip_colors::ClipColors,
@@ -262,6 +264,7 @@ impl Session {
             rpc_server: None,
             perform: Default::default(),
             live_synced: false,
+            playback_snapshot: None,
             clip_colors: Default::default(),
             song_pos: 0,
             ext_pending: Default::default(),
@@ -370,7 +373,8 @@ impl Session {
             // again when a channel editor opens rebuilds that graph during sustained notes.
             if !self.transport.playing() {
                 self.transport.set_preferred_song_mode(self.song_mode());
-                self.transport.update(&crate::edit::rack::play_project_in(self));
+                let project = crate::edit::rack::playback_snapshot(self);
+                self.transport.update_shared(project);
             }
         }
     }

@@ -373,7 +373,7 @@ fn cold_play_during_project_load_uses_prepared_graph_and_subsequent_play_reuses_
     let (_, project) = looping_engine();
     let t = Transport::new(None);
     let mut latest = t.latest.lock().unwrap();
-    *latest = Some((1, project.clone()));
+    *latest = Some((1, Arc::new(project.clone())));
     t.tx.send(Cmd::Update).unwrap();
 
     // Keep the audio thread behind the project update until Play has marked
@@ -2314,9 +2314,9 @@ fn coalesced_update_is_not_clobbered_by_stale_live_edits() {
     p3.channels[0].volume = 0.9;
 
     // Queue all three before the audio thread drains any commands (exact interleaving that raced).
-    enqueue_update(&sent, &latest, &tx, &p1);
-    enqueue_update(&sent, &latest, &tx, &p2);
-    enqueue_update(&sent, &latest, &tx, &p3);
+    enqueue_update(&sent, &latest, &tx, &Arc::new(p1));
+    enqueue_update(&sent, &latest, &tx, &Arc::new(p2));
+    enqueue_update(&sent, &latest, &tx, &Arc::new(p3.clone()));
 
     while let Ok(cmd) = rx.try_recv() {
         audio.command(cmd);
@@ -2328,7 +2328,7 @@ fn coalesced_update_is_not_clobbered_by_stale_live_edits() {
     // Subsequent live edits based on P3 (rev=2) still apply normally.
     let mut p4 = p3.clone();
     p4.channels[0].volume = 0.75;
-    enqueue_update(&sent, &latest, &tx, &p4);
+    enqueue_update(&sent, &latest, &tx, &Arc::new(p4));
     while let Ok(cmd) = rx.try_recv() {
         audio.command(cmd);
     }

@@ -26,7 +26,7 @@ pub fn play_in(ses: &mut crate::session::Session, sel: Option<(u32, u32)>, bars:
     drop(controls);
     trace::mark(Mark::ControlsReady);
     let project = Span::new(Work::Project);
-    let p = crate::rack::play_project_in(ses);
+    let p = crate::rack::playback_snapshot(ses);
     drop(project);
     trace::mark(Mark::ProjectReady);
     let start = if song { f64::from(ses.song_pos) } else { f64::from(ses.pat_pos) };
@@ -38,7 +38,7 @@ pub fn play_in(ses: &mut crate::session::Session, sel: Option<(u32, u32)>, bars:
     // The engine gets the loop range before its first tick.
     ses.transport.set_loop(sel);
     let mode = if song { PlayMode::Song } else { PlayMode::Pattern(ses.pattern()) };
-    ses.transport.play_counted(&p, mode, start, bars);
+    ses.transport.play_shared_counted(p, mode, start, bars);
 }
 
 impl App {

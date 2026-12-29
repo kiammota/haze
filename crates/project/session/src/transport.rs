@@ -725,7 +725,7 @@ impl Watch {
 enum Cmd {
     /// Project, mode, start tick (the piano roll's play-start marker in pattern mode), request generation, and the
     /// transport settings as they were asked for.
-    Play(Box<Project>, PlayMode, f64, u64, Starts),
+    Play(Arc<Project>, PlayMode, f64, u64, Starts),
     Pause,
     Resume,
     /// The newest edited project is in `Transport::latest` (older ones are skipped).
@@ -845,7 +845,7 @@ pub fn headless() {
 #[derive(Default)]
 struct Sent {
     rev: u64,
-    project: Option<Project>,
+    project: Option<Arc<Project>>,
 }
 
 /// Keep the audio graph in its original track order when the UI moves tracks.
@@ -898,9 +898,17 @@ fn audio_track_order<'a>(project: &'a Project, previous: &Project) -> Option<(Co
 
 /// Queues `project` for the audio thread: in-band `Cmd::LiveEdits` tagged with the current full-update revision when
 /// only live-editable levels changed, else a coalesced full `Cmd::Update` in `latest` at the next revision.
-fn enqueue_update(sent: &Mutex<Sent>, latest: &Mutex<Option<(u64, Project)>>, tx: &Sender<Cmd>, project: &Project) {
+fn enqueue_update(
+    sent: &Mutex<Sent>,
+    latest: &Mutex<Option<(u64, Arc<Project>)>>,
+    tx: &Sender<Cmd>,
+    project: &Arc<Project>,
+) {
     if let Ok(mut sent) = sent.lock() {
-        if let Some(edits) = sent.project.as_mut().and_then(|s| engine::live_edits(s, project)) {
+        if sent.project.as_ref().is_some_and(|s| Arc::ptr_eq(s, project)) {
+            return;
+        }
+        if let Some(edits) = sent.project.as_mut().and_then(|s| engine::live_edits(Arc::make_mut(s), project)) {
             let _ = tx.send(Cmd::LiveEdits(sent.rev, edits));
             return;
         }
@@ -923,7 +931,7 @@ fn enqueue_update(sent: &Mutex<Sent>, latest: &Mutex<Option<(u64, Project)>>, tx
 
 pub struct Transport {
     tx: Sender<Cmd>,
-    latest: Arc<Mutex<Option<(u64, Project)>>>,
+    latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>,
     /// The project `update` last sent, with its edits; `None` once a playback starts from a project of its own.
     sent: Mutex<Sent>,
     track_order: Mutex<Vec<usize>>,
@@ -1195,6 +1203,11 @@ impl Transport {
     /// `play`, after a recording count-in of `bars` bars (spec: ui/recording.md §3): the position holds at
     /// `start_tick` while the metronome counts in.
     pub fn play_counted(&self, project: &Project, mode: PlayMode, start_tick: f64, bars: u32) {
+        self.play_shared_counted(Arc::new(project.clone()), mode, start_tick, bars);
+    }
+
+    /// Starts an already expanded project without copying its notes on the input thread.
+    pub fn play_shared_counted(&self, project: Arc<Project>, mode: PlayMode, start_tick: f64, bars: u32) {
         let send = Span::new(Work::Send);
         self.forget_sent();
         // Seed `sent` with the project Play is starting from so subsequent live edits (clip gain,
@@ -1213,7 +1226,7 @@ impl Transport {
         self.shared.state.store(PLAYING, Ordering::Release);
         let starts = Starts { count_in: bars, ..Starts::from_prefs(&self.settings) };
         trace::mark(Mark::Send);
-        let _ = self.tx.send(Cmd::Play(Box::new(project.clone()), mode, start_tick, generation, starts));
+        let _ = self.tx.send(Cmd::Play(project, mode, start_tick, generation, starts));
         trace::mark(Mark::Sent);
         drop(send);
     }
@@ -1315,7 +1328,7 @@ impl Transport {
     /// Tests: the project the engine was last given whole, with the live edits since (the equivalence harness).
     #[cfg(any(test, feature = "test-util"))]
     pub fn sent_for_tests(&self) -> Option<Project> {
-        self.sent.lock().ok().and_then(|s| s.project.clone())
+        self.sent.lock().ok().and_then(|s| s.project.as_deref().cloned())
     }
 
     /// Tests: how many times the engine was handed the project (`update`).
@@ -1329,28 +1342,41 @@ impl Transport {
         self.sent.lock().is_ok_and(|s| {
             s.project
                 .as_ref()
-                .is_some_and(|old| audio_track_order(project, old).is_some_and(|(p, _)| p.as_ref() == old))
+                .is_some_and(|old| audio_track_order(project, old).is_some_and(|(p, _)| p.as_ref() == old.as_ref()))
         })
     }
 
+    pub fn holds_shared(&self, project: &Arc<Project>) -> bool {
+        self.sent.lock().is_ok_and(|s| s.project.as_ref().is_some_and(|old| Arc::ptr_eq(old, project)))
+            || self.holds(project)
+    }
+
     pub fn update(&self, project: &Project) {
+        self.update_shared(Arc::new(project.clone()));
+    }
+
+    pub fn update_shared(&self, project: Arc<Project>) {
         self.updates.fetch_add(1, Ordering::Relaxed);
         // Levels alone reach the playing engines in place: a new engine at every move of a knob takes milliseconds of
         // building each time (up to some 70 in a large project). What was last sent says what changed.
         let ordered =
-            self.sent.lock().ok().and_then(|s| s.project.as_ref().and_then(|old| audio_track_order(project, old)));
+            self.sent.lock().ok().and_then(|s| s.project.as_ref().and_then(|old| audio_track_order(&project, old)));
         if let Some((p, map)) = ordered {
             if let Ok(mut order) = self.track_order.lock() {
                 *order = map;
             }
             // A pure reorder changes no audio settings and needs no engine update.
-            if self.sent.lock().is_ok_and(|s| s.project.as_ref().is_some_and(|old| old == p.as_ref())) {
+            if self.sent.lock().is_ok_and(|s| s.project.as_ref().is_some_and(|old| old.as_ref() == p.as_ref())) {
                 return;
             }
-            enqueue_update(&self.sent, &self.latest, &self.tx, p.as_ref());
+            let p = match p {
+                Cow::Borrowed(_) => project.clone(),
+                Cow::Owned(p) => Arc::new(p),
+            };
+            enqueue_update(&self.sent, &self.latest, &self.tx, &p);
         } else {
             self.restore_display_order();
-            enqueue_update(&self.sent, &self.latest, &self.tx, project);
+            enqueue_update(&self.sent, &self.latest, &self.tx, &project);
         }
     }
 
@@ -1938,7 +1964,7 @@ fn reset_some(inst: &Instruments, bits: u8) {
 /// transport" as it started with (a move to new audio settings keeps it).
 struct Play {
     generation: u64,
-    project: Project,
+    project: Arc<Project>,
     mode: PlayMode,
     truncated: bool,
 }
@@ -1959,7 +1985,7 @@ enum Role {
 /// Unstarted playback graphs. Hosted plugins remain owned by the existing host and are processed only
 /// after a graph is handed to the stream.
 struct Prepared {
-    project: Project,
+    project: Arc<Project>,
     graphs: Vec<(PlayMode, Engine)>,
 }
 
@@ -1968,7 +1994,7 @@ struct Prepared {
 /// time, the next one after the resets it asked for (`Stream::swap`).
 struct Audio {
     shared: Arc<Shared>,
-    latest: Arc<Mutex<Option<(u64, Project)>>>,
+    latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>,
     /// Revision of the most recent full `Cmd::Update` applied here; earlier `Cmd::LiveEdits` are stale and ignored.
     applied_rev: u64,
     inst: Instruments,
@@ -1984,7 +2010,7 @@ struct Audio {
     /// A paused playback while the live engine has the instruments (live notes, an open editor; it lets go of the notes
     /// it held at them, `Engine::release_instruments`), or one paused when it moved to a new stream.
     parked: Option<(Engine, Play)>,
-    live_project: Option<Project>,
+    live_project: Option<Arc<Project>>,
     prepared: Option<Prepared>,
     /// Resets owed to the hosted plugins: done with the next engine handed in (`Stream::swap`), or here once nothing
     /// processes them (a stopped playback's instruments once its channels have faded while its tails ring).
@@ -1999,7 +2025,7 @@ struct Audio {
     /// mode, generation, where); the streams fade out until `closing`, then they and the device go.
     closed: bool,
     closing: Option<Instant>,
-    held: Option<(Project, PlayMode, u64, At)>,
+    held: Option<(Arc<Project>, PlayMode, u64, At)>,
     /// When a Stop's rewind is made again, once the callback can no longer publish a position from before it.
     rewind_at: Option<Instant>,
     /// The device failed while in use; the playback waits in `held` until it opens again.
@@ -2014,7 +2040,7 @@ struct Audio {
 fn audio_thread(
     rx: Receiver<Cmd>,
     shared: Arc<Shared>,
-    latest: Arc<Mutex<Option<(u64, Project)>>>,
+    latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>,
     inst: Instruments,
     library: SampleLibrary,
 ) {
@@ -2309,8 +2335,8 @@ impl Audio {
             return true;
         }
         // A click needs no channel: it also starts the live engine before any project was sent.
-        let project = self.live_project.clone().or(tap.then(Project::default));
-        self.go_live(project.as_ref())
+        let project = self.live_project.clone().or_else(|| tap.then(|| Arc::new(Project::default())));
+        self.go_live(project.as_deref())
     }
 
     /// The playback and a paused one parked (each rebuilt for an edited project, the instruments or the factory
@@ -2381,18 +2407,18 @@ impl Audio {
 
     /// Starts playback `project` at `at` on the stream (paused: parked there until Resume).
     /// `carry`: the engine on the stream rings out tails that go on into this playback (`Engine::carry_on`).
-    fn start(&mut self, project: Project, mode: PlayMode, generation: u64, at: At, carry: bool) -> Result<(), String> {
+    fn start(&mut self, project: Arc<Project>, mode: PlayMode, generation: u64, at: At, carry: bool) -> Result<(), String> {
         let (rate, pairs) = self.stream().map(|s| (s.rate, s.pairs))?;
         trace::mark(Mark::DeviceReady);
         let ready = if !at.paused && at.count_in == 0 {
             self.prepared.as_mut().and_then(|p| {
-                if p.project != project {
-                    let mut candidate = p.project.clone();
+                if !Arc::ptr_eq(&p.project, &project) && p.project != project {
+                    let mut candidate = (*p.project).clone();
                     let edits = engine::live_edits(&mut candidate, &project)?;
                     for (_, g) in &mut p.graphs {
                         edits.iter().for_each(|&x| g.apply_edit(x));
                     }
-                    p.project = candidate;
+                    p.project = Arc::new(candidate);
                 }
                 let i = p.graphs.iter().position(|(m, _)| *m == mode)?;
                 Some(p.graphs.swap_remove(i).1)
@@ -2491,7 +2517,8 @@ impl Audio {
                     for (_, e) in &mut p.graphs {
                         edits.iter().for_each(|&x| e.apply_edit(x));
                     }
-                    edits.iter().for_each(|x| x.apply_to(&mut p.project));
+                    let project = Arc::make_mut(&mut p.project);
+                    edits.iter().for_each(|x| x.apply_to(project));
                 }
                 let role = match &mut self.role {
                     Role::Song(p) | Role::Ringing(p, _) => Some(&mut p.project),
@@ -2506,15 +2533,16 @@ impl Audio {
                 .into_iter()
                 .flatten()
                 {
-                    edits.iter().for_each(|x| x.apply_to(p));
+                    let project = Arc::make_mut(p);
+                    edits.iter().for_each(|x| x.apply_to(project));
                 }
             }
             Cmd::Update => {
                 if let Some((rev, project)) = self.latest.lock().ok().and_then(|mut l| l.take()) {
                     self.applied_rev = rev;
                     if matches!(self.role, Role::Idle)
-                        && self.live_project.as_ref() == Some(&project)
-                        && self.prepared.as_ref().is_some_and(|p| p.project == project)
+                        && self.live_project.as_ref().is_some_and(|p| Arc::ptr_eq(p, &project) || **p == *project)
+                        && self.prepared.as_ref().is_some_and(|p| Arc::ptr_eq(&p.project, &project) || p.project == project)
                     {
                         return;
                     }
@@ -2600,7 +2628,7 @@ impl Audio {
                 match (hosted, note, row) {
                     (true, Some(n), Some(r)) => {
                         let ready = self.playing() || self.holds() || {
-                            let p = self.live_project.clone().unwrap_or_else(|| (*project).clone());
+                            let p = self.live_project.clone().unwrap_or_else(|| Arc::new((*project).clone()));
                             self.go_live(Some(&p))
                         };
                         if let (true, Some(s)) = (ready, &self.main) {
@@ -2617,7 +2645,7 @@ impl Audio {
                     _ => self.preview(&project, PlayMode::Pattern(1), None),
                 }
             }
-            Cmd::Play(project, mode, start, generation, starts) => self.play(*project, mode, start, generation, starts),
+            Cmd::Play(project, mode, start, generation, starts) => self.play(project, mode, start, generation, starts),
             Cmd::Reopen => self.reopen(),
             Cmd::Pause => {
                 // The engine holds its channels where they are and lets the mixer's effects ring out.
@@ -2699,7 +2727,7 @@ impl Audio {
         };
         if !notes.is_empty() {
             let ready = self.playing() || self.holds() || {
-                let p = self.live_project.clone().unwrap_or_else(|| project.clone());
+                let p = self.live_project.clone().unwrap_or_else(|| Arc::new(project.clone()));
                 self.go_live(Some(&p))
             };
             if let (true, Some(s)) = (ready, &self.main) {
@@ -2717,7 +2745,7 @@ impl Audio {
         self.preview(&project, PlayMode::Song, None);
     }
 
-    fn play(&mut self, project: Project, mode: PlayMode, start: f64, generation: u64, starts: Starts) {
+    fn play(&mut self, project: Arc<Project>, mode: PlayMode, start: f64, generation: u64, starts: Starts) {
         trace::mark(Mark::Received);
         // A newer request (stop, another play) already superseded this one.
         if generation != self.shared.generation.load(Ordering::Acquire) {
@@ -3064,7 +3092,7 @@ impl Audio {
         if self.listen && self.listen_retry && !self.closed && self.closing.is_none() && self.lost.is_none() && still {
             self.listen_retry = false;
             let p = self.live_project.clone();
-            if p.is_some() && !self.go_live(p.as_ref()) {
+            if p.is_some() && !self.go_live(p.as_deref()) {
                 eprintln!("lemonstudio: no live engine for the open plugin editor");
             }
         }
