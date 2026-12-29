@@ -395,8 +395,7 @@ pub fn compute_pipeline_delay(block_frames: usize, sample_rate: u32) -> u32 {
 /// compensates the reported delay.
 fn live_pipeline_delay(block_frames: usize, sample_rate: u32) -> u32 {
     let base = compute_pipeline_delay(block_frames, sample_rate);
-    // 32 ms leaves headroom beyond a 1024-frame callback at 48 kHz and the
-    // render-ahead margin. Bound the history allocation at high sample rates.
+    // A direct callback cannot wait for the worker; retain its scheduling headroom.
     let min_ms_frames = ((u64::from(sample_rate.max(8_000)) * 32) / 1_000) as u32;
     let two_blocks = block_frames.saturating_mul(2).min(u32::MAX as usize) as u32;
     let max_safe = MAX_PIPELINE_DELAY as u32;
@@ -1099,6 +1098,7 @@ impl IsolatedPlugin {
         extra: &mut [f32],
         sidechain: Option<(&[f32], &[f32])>,
         effect: bool,
+        buffered: bool,
     ) {
         let _isolated = engine::play_trace::Span::new(engine::play_trace::Work::IsolatedPlugin);
         let t0 = Instant::now();
@@ -1181,7 +1181,8 @@ impl IsolatedPlugin {
             return;
         }
 
-        // Live real-time path: never wait for the worker.
+        // Direct device callbacks never wait. The render-ahead feeder can use its
+        // own time budget to reclaim output during a burst of preroll ticks.
         let dry_len = frames.min(MAX_FRAMES);
         if effect {
             self.dry_scratch_l[..dry_len].copy_from_slice(&left[..dry_len]);
@@ -1199,9 +1200,11 @@ impl IsolatedPlugin {
             self.pipeline_delay = live_pipeline_delay(self.nominal_block, rate);
             self.pipeline_latched = true;
         }
+        let pipeline_delay = if buffered { 0 } else { self.pipeline_delay };
+        engine::play_trace::metric(engine::play_trace::Metric::IsolatedPipeline, u64::from(pipeline_delay));
         let frame_start = self.frame_cursor;
-        let preroll = u64::from(self.pipeline_delay).saturating_sub(frame_start).min(frames as u64) as usize;
-        let target = frame_start.saturating_add(preroll as u64).checked_sub(u64::from(self.pipeline_delay));
+        let preroll = u64::from(pipeline_delay).saturating_sub(frame_start).min(frames as u64) as usize;
+        let target = frame_start.saturating_add(preroll as u64).checked_sub(u64::from(pipeline_delay));
         self.cache_completed_slots(target.unwrap_or(0));
         if !self.submit_audio((frame_start, 0), rate, &left[..frames], &right[..frames], sidechain, effect) {
             self.reset_after_drop = true;
@@ -1223,18 +1226,36 @@ impl IsolatedPlugin {
             );
             // The worker may have published DONE after the first slot scan,
             // including while the next block was being submitted. Reclaim
-            // once more before treating this as a missed deadline. Never wait
-            // for the worker on the rendering thread.
+            // once more before treating this as a missed deadline.
             if !got_output {
-                self.cache_completed_slots(target);
-                got_output = self.output_history.read(
-                    target,
-                    &mut left[preroll..frames],
-                    &mut right[preroll..frames],
-                    extra,
-                    (frames, preroll),
-                    self.extra_outputs,
-                );
+                let wait_start = Instant::now();
+                // The first call can include the plugin's lazy initialization. The
+                // feeder may wait for it, but a stalled worker must never hold it indefinitely.
+                let budget = if self.frame_cursor == 0 { Duration::from_millis(20) } else { Duration::from_millis(5) };
+                let _wait = buffered.then(|| engine::play_trace::Span::new(engine::play_trace::Work::IsolatedWait));
+                loop {
+                    self.cache_completed_slots(target);
+                    got_output = self.output_history.read(
+                        target,
+                        &mut left[preroll..frames],
+                        &mut right[preroll..frames],
+                        extra,
+                        (frames, preroll),
+                        self.extra_outputs,
+                    );
+                    if got_output
+                        || !buffered
+                        || wait_start.elapsed() >= budget
+                        || self.process.state.stopped.load(Ordering::Acquire)
+                    {
+                        break;
+                    }
+                    if wait_start.elapsed() < Duration::from_micros(50) {
+                        std::hint::spin_loop();
+                    } else {
+                        std::thread::yield_now();
+                    }
+                }
             }
             if got_output {
                 let post_reset = self.reset_smooth_at.is_some_and(|at| target >= at);
@@ -1484,6 +1505,7 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn activate(&mut self, rate: u32) -> bool {
+        let _activation = engine::play_trace::Span::new(engine::play_trace::Work::PluginActivation);
         if !matches!(self.process.request(ControlCommand::Activate(rate)), Some(ControlReply::Complete)) {
             return false;
         }
@@ -1979,7 +2001,7 @@ impl Instrument for IsolatedPlugin {
     }
 
     fn process(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
-        self.render(rate, left, right, &mut [], None, false);
+        self.render(rate, left, right, &mut [], None, false, false);
     }
 
     fn extra_outputs(&self) -> usize {
@@ -1987,7 +2009,15 @@ impl Instrument for IsolatedPlugin {
     }
 
     fn process_extra(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) {
-        self.render(rate, left, right, extra, None, false);
+        self.render(rate, left, right, extra, None, false, false);
+    }
+
+    fn process_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
+        self.render(rate, left, right, &mut [], None, false, true);
+    }
+
+    fn process_extra_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) {
+        self.render(rate, left, right, extra, None, false, true);
     }
 
     fn active(&self) -> bool {
@@ -2048,6 +2078,10 @@ impl Instrument for IsolatedPlugin {
             self.pipeline_delay.saturating_add(self.latency())
         }
     }
+
+    fn reported_delay_buffered(&self) -> u32 {
+        self.latency()
+    }
 }
 
 impl HostedEffect for IsolatedPlugin {
@@ -2080,11 +2114,19 @@ impl HostedEffect for IsolatedPlugin {
     }
 
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
-        self.render(rate, left, right, &mut [], None, true);
+        self.render(rate, left, right, &mut [], None, true, false);
     }
 
     fn process_fx_keyed(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
-        self.render(rate, left, right, &mut [], Some(key), true);
+        self.render(rate, left, right, &mut [], Some(key), true, false);
+    }
+
+    fn process_fx_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
+        self.render(rate, left, right, &mut [], None, true, true);
+    }
+
+    fn process_fx_keyed_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+        self.render(rate, left, right, &mut [], Some(key), true, true);
     }
 
     fn reset_fx(&mut self) {
@@ -2104,6 +2146,10 @@ impl HostedEffect for IsolatedPlugin {
 
     fn reported_delay_fx(&self) -> u32 {
         self.reported_delay()
+    }
+
+    fn reported_delay_fx_buffered(&self) -> u32 {
+        self.latency()
     }
 }
 

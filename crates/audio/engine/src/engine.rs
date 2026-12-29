@@ -123,6 +123,8 @@ pub struct Engine {
     main_glide: dsp::glide::Glide,
     /// Set while rendering an export (`render_ticks`), cleared by live playback (`process`).
     exporting: bool,
+    /// The feeder renders ahead of the device and can wait briefly for isolated plugins.
+    buffered_render: bool,
     /// Hosted plugins are in offline mode. Only the export/control thread may change this mode.
     plugins_offline: bool,
     /// The quality requested for hosted plugins during an export.
@@ -362,6 +364,10 @@ const QUIET: f32 = 1.584_893_1e-5;
 const TAIL_LIMIT_SECONDS: f64 = 600.0;
 
 impl Engine {
+    /// Enable only on a render-ahead thread, never in a device callback.
+    pub fn set_buffered_render(&mut self, buffered: bool) {
+        self.buffered_render = buffered;
+    }
     /// Number of completed time slices retained for mixer waveform capture.
     pub const WAVE_BINS: usize = wave_history::BINS;
     /// Change hosted plugin modes on the export/control thread, while the live stream is stopped.
@@ -820,6 +826,7 @@ impl Engine {
             if self.finished() {
                 return None;
             }
+            let _preroll = (self.pdc.head > 0).then(|| crate::play_trace::Span::new(crate::play_trace::Work::Preroll));
             self.render_tick();
         }
         let (from, w) = (self.out_pos, self.width());
@@ -1292,6 +1299,7 @@ impl Engine {
             rate: self.rate,
             song,
             export: self.exporting,
+            buffered: self.buffered_render && !self.exporting,
             wait: self.busy_wait,
             channels: &self.channels,
             notes: &self.inst_notes,
@@ -1489,6 +1497,7 @@ impl Engine {
             io,
             keys: multicore::Keys::of(&mut self.key_out),
             export: self.exporting,
+            buffered: self.buffered_render && !self.exporting,
             wait: self.busy_wait,
             // The tick being mixed is the one before `tick`.
             record: self.record.as_deref().filter(|_| song.playing).map(|r| (r, self.tick.saturating_sub(1))),

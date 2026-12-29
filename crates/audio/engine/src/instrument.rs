@@ -190,6 +190,14 @@ pub trait Instrument: Send {
         extra.fill(0.0);
         self.process(rate, left, right);
     }
+    /// Rendering ahead of the device may briefly wait for an isolated worker.
+    /// Direct device callbacks must use `process` or `process_extra` instead.
+    fn process_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
+        self.process(rate, left, right);
+    }
+    fn process_extra_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], extra: &mut [f32]) {
+        self.process_extra(rate, left, right, extra);
+    }
     /// True while the instrument still has sound to deliver (ringing voices, a long sample): the engine keeps
     /// processing it instead of stopping after its idle tail. Valid after `process`.
     fn active(&self) -> bool {
@@ -264,6 +272,10 @@ pub trait Instrument: Send {
     /// audio/delay-compensation.md). Default: none.
     fn reported_delay(&self) -> u32 {
         0
+    }
+    /// Delay when rendering ahead of the device, which may avoid an asynchronous pipeline.
+    fn reported_delay_buffered(&self) -> u32 {
+        self.reported_delay()
     }
 }
 
@@ -544,6 +556,13 @@ pub trait HostedEffect: Send {
         let _ = key;
         self.process_fx(rate, left, right);
     }
+    fn process_fx_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
+        self.process_fx(rate, left, right);
+    }
+    /// The buffered renderer may briefly wait for an isolated worker; device callbacks may not.
+    fn process_fx_keyed_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+        self.process_fx_keyed(rate, left, right, key);
+    }
     /// Drops tails and delay lines (Stop).
     fn reset_fx(&mut self) {}
     /// [`Instrument::param`] for effects: parameter `index` to normalized `value`, `offset` frames into the next
@@ -574,6 +593,9 @@ pub trait HostedEffect: Send {
     /// after `process_fx` (spec: audio/delay-compensation.md).
     fn reported_delay_fx(&self) -> u32 {
         0
+    }
+    fn reported_delay_fx_buffered(&self) -> u32 {
+        self.reported_delay_fx()
     }
     /// How many frames the effect may sound after its input ends. The flag requests a fresh hold on output.
     fn tail_gap_fx(&self) -> (u64, bool) {

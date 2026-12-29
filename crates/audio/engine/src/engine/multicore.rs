@@ -169,6 +169,7 @@ pub(super) struct MixCx<'a> {
     pub io: Option<(&'a [f32], usize, usize)>,
     pub keys: Keys,
     pub export: bool,
+    pub buffered: bool,
     pub wait: Duration,
     pub preparation: &'a super::PreparationRequest,
     /// While the song plays: where armed tracks record, and the song tick being mixed (spec: audio/track-io.md §2.5).

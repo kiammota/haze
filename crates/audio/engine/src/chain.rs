@@ -366,7 +366,14 @@ impl Chain {
         }
     }
 
-    fn run(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], mut key: Option<(&[f32], &[f32])>) {
+    fn run(
+        &mut self,
+        rate: u32,
+        left: &mut [f32],
+        right: &mut [f32],
+        mut key: Option<(&[f32], &[f32])>,
+        buffered: bool,
+    ) {
         let n = left.len().min(right.len());
         if n > self.dry[0].len() {
             self.pending_frames = self.pending_frames.max(n);
@@ -407,11 +414,13 @@ impl Chain {
                         if std::mem::take(&mut m.reset_fx) {
                             fx.reset_fx();
                         }
-                        match k {
-                            Some(k) => fx.process_fx_keyed(rate, &mut left[..n], &mut right[..n], k),
-                            None => fx.process_fx(rate, &mut left[..n], &mut right[..n]),
+                        match (buffered, k) {
+                            (true, Some(k)) => fx.process_fx_keyed_buffered(rate, &mut left[..n], &mut right[..n], k),
+                            (true, None) => fx.process_fx_buffered(rate, &mut left[..n], &mut right[..n]),
+                            (false, Some(k)) => fx.process_fx_keyed(rate, &mut left[..n], &mut right[..n], k),
+                            (false, None) => fx.process_fx(rate, &mut left[..n], &mut right[..n]),
                         }
-                        fx.reported_delay_fx()
+                        if buffered { fx.reported_delay_fx_buffered() } else { fx.reported_delay_fx() }
                     }
                     Err(_) => {
                         ran = false;
@@ -421,8 +430,12 @@ impl Chain {
                 Node::Inst(inst) => match inst.try_lock() {
                     Ok(mut i) => {
                         m.recovery.apply(&mut *i);
-                        i.process(rate, &mut left[..n], &mut right[..n]);
-                        i.reported_delay()
+                        if buffered {
+                            i.process_buffered(rate, &mut left[..n], &mut right[..n]);
+                        } else {
+                            i.process(rate, &mut left[..n], &mut right[..n]);
+                        }
+                        if buffered { i.reported_delay_buffered() } else { i.reported_delay() }
                     }
                     Err(_) => {
                         left[..n].fill(0.0);
@@ -571,6 +584,16 @@ impl Chain {
         self.members.iter().fold(0u32, |sum, m| sum.saturating_add(m.delay))
     }
 
+    fn buffered_delay(&self) -> u32 {
+        self.members.iter().fold(0u32, |sum, m| {
+            let delay = match &m.node {
+                Node::Fx(fx) => fx.try_lock().map_or(m.delay, |fx| fx.reported_delay_fx_buffered()),
+                Node::Inst(inst) => inst.try_lock().map_or(m.delay, |inst| inst.reported_delay_buffered()),
+            };
+            sum.saturating_add(delay)
+        })
+    }
+
     /// The full requested latency, including members temporarily bypassed for lack of storage.
     fn required_delay(&self) -> u32 {
         self.members.iter().fold(0u32, |sum, member| {
@@ -605,11 +628,19 @@ impl HostedEffect for Chain {
     }
 
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
-        self.run(rate, left, right, None);
+        self.run(rate, left, right, None, false);
     }
 
     fn process_fx_keyed(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
-        self.run(rate, left, right, Some(key));
+        self.run(rate, left, right, Some(key), false);
+    }
+
+    fn process_fx_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
+        self.run(rate, left, right, None, true);
+    }
+
+    fn process_fx_keyed_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+        self.run(rate, left, right, Some(key), true);
     }
 
     fn reset_fx(&mut self) {
@@ -622,6 +653,10 @@ impl HostedEffect for Chain {
 
     fn reported_delay_fx(&self) -> u32 {
         self.delay()
+    }
+
+    fn reported_delay_fx_buffered(&self) -> u32 {
+        self.buffered_delay()
     }
 
     fn param_fx(&mut self, offset: u32, index: u32, value: f64) {
@@ -747,7 +782,14 @@ impl Instrument for Chain {
     fn process(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         left.fill(0.0);
         right.fill(0.0);
-        self.run(rate, left, right, None);
+        self.run(rate, left, right, None, false);
+        self.sounding = left.iter().chain(right.iter()).any(|x| x.abs() > QUIET);
+    }
+
+    fn process_buffered(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
+        left.fill(0.0);
+        right.fill(0.0);
+        self.run(rate, left, right, None, true);
         self.sounding = left.iter().chain(right.iter()).any(|x| x.abs() > QUIET);
     }
 
@@ -806,6 +848,10 @@ impl Instrument for Chain {
 
     fn reported_delay(&self) -> u32 {
         self.delay()
+    }
+
+    fn reported_delay_buffered(&self) -> u32 {
+        self.buffered_delay()
     }
 }
 

@@ -6,6 +6,7 @@
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize};
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -26,15 +27,17 @@ pub enum Mark {
     ResetDone,
     RenderStart,
     RenderDone,
+    RenderedSignal,
     QueueReady,
     Callback,
     FirstSample,
+    Signal,
     DevicePlayback,
     Loopback,
     Playhead,
 }
 
-const MARKS: [&str; 20] = [
+const MARKS: [&str; 22] = [
     "input",
     "ui play",
     "controls ready",
@@ -49,9 +52,11 @@ const MARKS: [&str; 20] = [
     "reset done",
     "render start",
     "render done",
+    "first signal rendered",
     "queue ready",
     "callback",
     "first sample in callback",
+    "sample above -66 dBFS",
     "estimated device playback",
     "WASAPI loopback",
     "playhead read",
@@ -70,9 +75,14 @@ pub enum Work {
     Render,
     HostedPlugin,
     IsolatedPlugin,
+    IsolatedWait,
+    Preroll,
+    Queue,
+    LockWait,
+    PluginActivation,
 }
 
-const WORK: [&str; 10] = [
+const WORK: [&str; 15] = [
     "controls",
     "project expansion",
     "send and copies",
@@ -83,12 +93,40 @@ const WORK: [&str; 10] = [
     "render",
     "hosted plugin",
     "isolated plugin",
+    "isolated worker wait",
+    "PDC preroll",
+    "queue write",
+    "plugin lock wait",
+    "plugin activation",
 ];
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static TIMES: [AtomicU64; MARKS.len()] = [const { AtomicU64::new(0) }; MARKS.len()];
 static DURATIONS: [AtomicU64; WORK.len()] = [const { AtomicU64::new(0) }; WORK.len()];
 static CLOCK: OnceLock<Instant> = OnceLock::new();
+static SIGNAL_FRAME: AtomicU64 = AtomicU64::new(0);
+const OUTPUT_FRAMES: usize = 4096;
+static OUTPUT: [AtomicU32; OUTPUT_FRAMES] = [const { AtomicU32::new(0) }; OUTPUT_FRAMES];
+static OUTPUT_COUNT: AtomicUsize = AtomicUsize::new(0);
+static METRICS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+const METRIC_NAMES: [&str; 4] = ["PDC head frames", "PDC lag frames", "PDC manual", "isolated pipeline frames"];
+
+#[derive(Clone, Copy)]
+#[repr(usize)]
+pub enum Metric {
+    PdcHead,
+    PdcLag,
+    PdcManual,
+    IsolatedPipeline,
+}
+
+/// Record the first observed value in a Play trace, including zero.
+pub fn metric(metric: Metric, value: u64) {
+    if active() {
+        let _ =
+            METRICS[metric as usize].compare_exchange(0, value.saturating_add(1), Ordering::Relaxed, Ordering::Relaxed);
+    }
+}
 static ENABLED: OnceLock<bool> = OnceLock::new();
 thread_local! {
     static INPUT: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -126,6 +164,11 @@ pub fn begin() {
     for t in &DURATIONS {
         t.store(0, Ordering::Relaxed);
     }
+    SIGNAL_FRAME.store(0, Ordering::Relaxed);
+    OUTPUT_COUNT.store(0, Ordering::Release);
+    for value in &METRICS {
+        value.store(0, Ordering::Relaxed);
+    }
     let now = Instant::now();
     let input = INPUT.with(|input| input.take()).filter(|t| now.duration_since(*t).as_secs() < 2).unwrap_or(now);
     TIMES[Mark::Input as usize].store(stamp(input), Ordering::Relaxed);
@@ -141,6 +184,48 @@ pub fn mark(point: Mark) {
 
 pub fn has(point: Mark) -> bool {
     ACTIVE.load(Ordering::Acquire) && TIMES[point as usize].load(Ordering::Relaxed) != 0
+}
+
+pub fn active() -> bool {
+    ACTIVE.load(Ordering::Acquire)
+}
+
+/// Capture the first output frames for correlation with a device loopback.
+/// Called only by the reporting stream's device callback while tracing.
+pub fn capture_output(output: &[f32], width: usize) {
+    if !active() || width == 0 {
+        return;
+    }
+    let mut count = OUTPUT_COUNT.load(Ordering::Relaxed);
+    if count == OUTPUT_FRAMES {
+        return;
+    }
+    for frame in output.chunks_exact(width) {
+        if count == 0 && frame[0].abs() <= 0.0005 {
+            continue;
+        }
+        OUTPUT[count].store(frame[0].to_bits(), Ordering::Relaxed);
+        count += 1;
+        if count == OUTPUT_FRAMES {
+            break;
+        }
+    }
+    OUTPUT_COUNT.store(count, Ordering::Release);
+}
+
+/// Read outside the callback after the capture has completed.
+pub fn captured_output() -> Vec<f32> {
+    let count = OUTPUT_COUNT.load(Ordering::Acquire);
+    OUTPUT[..count].iter().map(|sample| f32::from_bits(sample.load(Ordering::Relaxed))).collect()
+}
+
+/// Position of the first rendered signal, in frames from the new stream's start.
+pub fn rendered_signal(frame: u64) {
+    if active()
+        && SIGNAL_FRAME.compare_exchange(0, frame.saturating_add(1), Ordering::Relaxed, Ordering::Relaxed).is_ok()
+    {
+        mark(Mark::RenderedSignal);
+    }
 }
 
 pub fn mark_at(point: Mark, at: Instant) {
@@ -174,6 +259,16 @@ pub fn report() {
         return;
     }
     let start = TIMES[Mark::Input as usize].load(Ordering::Relaxed);
+    let signal_frame = SIGNAL_FRAME.load(Ordering::Relaxed);
+    if signal_frame != 0 {
+        eprintln!("[play trace] first rendered signal frame: {}", signal_frame - 1);
+    }
+    for (name, value) in METRIC_NAMES.iter().zip(&METRICS) {
+        let value = value.load(Ordering::Relaxed);
+        if value != 0 {
+            eprintln!("[play trace] {name}: {}", value - 1);
+        }
+    }
     let mut points: Vec<_> = MARKS
         .iter()
         .zip(&TIMES)

@@ -167,13 +167,13 @@ fn stopped_helper_uses_nonblocking_instrument_and_effect_fallbacks() {
         test_plugin(ProcessControl { tx: None, state: test_state(true), monitor: None, writer: None, reader: None });
     let mut left = [1.0; 128];
     let mut right = [1.0; 128];
-    plugin.render(48_000, &mut left, &mut right, &mut [], None, false);
+    plugin.render(48_000, &mut left, &mut right, &mut [], None, false, false);
     assert_eq!(left[127], 0.0);
     assert_eq!(right[127], 0.0);
 
     left.fill(0.5);
     right.fill(-0.5);
-    plugin.render(48_000, &mut left, &mut right, &mut [], None, true);
+    plugin.render(48_000, &mut left, &mut right, &mut [], None, true, false);
     assert_eq!(left[127], 0.5);
     assert_eq!(right[127], -0.5);
     assert!(matches!(plugin.health(), PluginHealth::Crashed { .. }));
@@ -252,7 +252,10 @@ fn isolated_plugin_tracks_wrapper_levels_for_engine() {
 
 /// Simulate a worker that completes submitted blocks between host callbacks.
 fn complete_test_slots(plugin: &IsolatedPlugin) {
-    let audio = &plugin.process.state.audio;
+    complete_test_audio(&plugin.process.state.audio);
+}
+
+fn complete_test_audio(audio: &SharedMemory) {
     for (index, slot) in audio.header().slots.iter().enumerate() {
         if slot.state.compare_exchange(READY, PROCESSING, Ordering::Acquire, Ordering::Relaxed).is_err() {
             continue;
@@ -269,6 +272,42 @@ fn complete_test_slots(plugin: &IsolatedPlugin) {
 }
 
 #[test]
+fn buffered_render_reclaims_the_current_block_without_pipeline_delay() {
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Barrier;
+
+    let state = test_state(false);
+    state.latency.store(37, Ordering::Relaxed);
+    let mut plugin =
+        test_plugin(ProcessControl { tx: None, state: state.clone(), monitor: None, writer: None, reader: None });
+    plugin.pipeline_delay = 2048;
+    plugin.pipeline_latched = true;
+    assert_eq!(engine::Instrument::reported_delay_buffered(&plugin), 37);
+    assert_eq!(engine::Instrument::reported_delay(&plugin), 2085);
+
+    let stopped = AtomicBool::new(false);
+    let ready = Barrier::new(2);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            ready.wait();
+            while !stopped.load(Ordering::Acquire) {
+                complete_test_audio(&state.audio);
+                std::thread::yield_now();
+            }
+        });
+        ready.wait();
+        for block in 0..4 {
+            let (mut left, mut right) = ([0.0; 128], [0.0; 128]);
+            engine::Instrument::process_buffered(&mut plugin, 48_000, &mut left, &mut right);
+            assert_eq!(left[0], (block * 128 + 1) as f32);
+            assert_eq!(right[0], -left[0]);
+        }
+        stopped.store(true, Ordering::Release);
+    });
+    assert_eq!(state.audio.header().underruns.load(Ordering::Relaxed), 0);
+}
+
+#[test]
 fn live_history_recycles_slots_before_delayed_output_is_due() {
     let state = test_state(false);
     let mut plugin =
@@ -279,7 +318,7 @@ fn live_history_recycles_slots_before_delayed_output_is_due() {
     let mut cursor = 0usize;
     for size in [1usize, 1, 2, 1, 3].into_iter().cycle().take(120) {
         let (mut left, mut right) = (vec![0.0; size], vec![0.0; size]);
-        plugin.render(48_000, &mut left, &mut right, &mut [], None, false);
+        plugin.render(48_000, &mut left, &mut right, &mut [], None, false, false);
         for i in 0..size {
             let expected = (cursor + i + 1).saturating_sub(plugin.pipeline_delay as usize) as f32;
             assert_eq!(left[i], expected, "frame {}", cursor + i);

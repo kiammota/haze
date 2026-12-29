@@ -538,6 +538,7 @@ impl Engine {
             main_gain,
             main_glide: dsp::glide::Glide::new(main_gain),
             exporting: false,
+            buffered_render: false,
             plugins_offline: false,
             export_high_quality: true,
             max_frames,

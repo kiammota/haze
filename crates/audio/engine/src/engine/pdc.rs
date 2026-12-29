@@ -660,6 +660,10 @@ impl Engine {
         self.pdc.delivered = true;
         self.read_delays();
         self.plan_delays();
+        use crate::play_trace::{metric, Metric};
+        metric(Metric::PdcHead, self.pdc.head);
+        metric(Metric::PdcLag, self.pdc.lag);
+        metric(Metric::PdcManual, u64::from(self.pdc.manual));
     }
 
     /// Reads every plugin's delay now, holding it (a busy one keeps the delay last read).
@@ -668,7 +672,11 @@ impl Engine {
         for (c, ch) in self.channels.iter().enumerate() {
             let Some(inst) = ch.instrument.0.as_ref().filter(|i| !i.is_poisoned()) else { continue };
             if let (Some(i), Some(d)) = (lock_busy(inst, until, wait, export), self.pdc.chan_delay.get_mut(c)) {
-                *d = i.reported_delay();
+                *d = if self.buffered_render && !self.exporting {
+                    i.reported_delay_buffered()
+                } else {
+                    i.reported_delay()
+                };
             }
         }
         for fx in self.tracks.iter_mut().flat_map(|t| t.effects.iter_mut()) {
@@ -676,7 +684,13 @@ impl Engine {
                 Fx::Own(e) => e.latency() as u32,
                 Fx::Hosted(h) => match h.is_poisoned() {
                     true => 0,
-                    false => lock_busy(h, until, wait, export).map_or(fx.delay, |h| h.reported_delay_fx()),
+                    false => lock_busy(h, until, wait, export).map_or(fx.delay, |h| {
+                        if self.buffered_render && !self.exporting {
+                            h.reported_delay_fx_buffered()
+                        } else {
+                            h.reported_delay_fx()
+                        }
+                    }),
                 },
             };
         }

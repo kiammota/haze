@@ -42,6 +42,7 @@ pub(super) fn run_slot(
     (t, routes, out): (usize, &[Route], &mut multicore::Outbox),
     (key, main): (PaddedInput<'_>, PaddedInput<'_>),
     auto: bool,
+    buffered: bool,
     preparation: &super::PreparationRequest,
 ) -> bool {
     let n = buf.len() / 2;
@@ -198,7 +199,7 @@ pub(super) fn run_slot(
                     g
                 }
             };
-            let delay = run_hosted_fx(&mut *h, fresh, rate, song, midi, buf, main, key, l, r, n, preparation);
+            let delay = run_hosted_fx(&mut *h, fresh, rate, song, midi, buf, main, key, l, r, n, buffered, preparation);
             (tail_gap, false, quiet_in, delay)
         }
     };
@@ -231,6 +232,7 @@ fn run_hosted_fx(
     l: &mut Vec<f32>,
     r: &mut Vec<f32>,
     n: usize,
+    buffered: bool,
     preparation: &super::PreparationRequest,
 ) -> u32 {
     if fresh {
@@ -260,13 +262,17 @@ fn run_hosted_fx(
     }
     let ((il, kl), (ir, kr)) = (l.split_at_mut(n), r.split_at_mut(n));
     let hosted = crate::play_trace::Span::new(crate::play_trace::Work::HostedPlugin);
-    h.process_fx_keyed(rate, il, ir, (kl, kr));
+    if buffered {
+        h.process_fx_keyed_buffered(rate, il, ir, (kl, kr));
+    } else {
+        h.process_fx_keyed(rate, il, ir, (kl, kr));
+    }
     drop(hosted);
     for (i, f) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
         f[0] = l[i];
         f[1] = r[i];
     }
-    let delay = h.reported_delay_fx();
+    let delay = if buffered { h.reported_delay_fx_buffered() } else { h.reported_delay_fx() };
     preparation.observe(h.needs_prepare_fx(), delay);
     delay
 }
@@ -340,6 +346,7 @@ mod tests {
                 (0, &[], &mut out),
                 (None, None),
                 true,
+                false,
                 &super::super::PreparationRequest::default(),
             ));
             echo |= buf[0] == 1.0;

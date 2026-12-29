@@ -20,6 +20,7 @@ pub(super) struct InstCx<'a> {
     pub(super) rate: u32,
     pub(super) song: &'a TransportInfo,
     pub(super) export: bool,
+    pub(super) buffered: bool,
     pub(super) wait: Duration,
     pub(super) channels: &'a [ChannelState],
     /// This tick's notes by channel, the notes instruments missed, controller messages waiting.
@@ -129,7 +130,11 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
             if k == 0 {
                 break;
             }
-            inst.process(cx.rate, &mut sc.l[..k], &mut sc.r[..k]);
+            if cx.buffered {
+                inst.process_buffered(cx.rate, &mut sc.l[..k], &mut sc.r[..k]);
+            } else {
+                inst.process(cx.rate, &mut sc.l[..k], &mut sc.r[..k]);
+            }
             left -= k;
         }
     }
@@ -205,12 +210,18 @@ pub(super) fn instrument_job(cx: &InstCx, lane: InstLane, sc: &mut multicore::Mi
     let hosted = crate::play_trace::Span::new(crate::play_trace::Work::HostedPlugin);
     if extras > 0 {
         out.planar.resize(2 * extras * n, 0.0);
-        inst.process_extra(cx.rate, l, r, &mut out.planar[..2 * extras * n]);
+        if cx.buffered {
+            inst.process_extra_buffered(cx.rate, l, r, &mut out.planar[..2 * extras * n]);
+        } else {
+            inst.process_extra(cx.rate, l, r, &mut out.planar[..2 * extras * n]);
+        }
+    } else if cx.buffered {
+        inst.process_buffered(cx.rate, l, r);
     } else {
         inst.process(cx.rate, l, r);
     }
     drop(hosted);
-    out.delay = inst.reported_delay();
+    out.delay = if cx.buffered { inst.reported_delay_buffered() } else { inst.reported_delay() };
     cx.preparation.observe(inst.needs_prepare(), out.delay);
     // An instrument without voice gains: the clips' shapes on its whole output. A clip that has ended keeps the channel
     // silent through its choke's tail only while no other clip of the channel plays; then the playing clips' gains
@@ -330,6 +341,7 @@ pub(super) fn lock_busy<'a, T: ?Sized>(
     if let Ok(g) = m.try_lock() {
         return Some(g);
     }
+    let _wait = crate::play_trace::Span::new(crate::play_trace::Work::LockWait);
     let cap = wait.min(Duration::from_micros(250));
     if cap.is_zero() {
         return None;

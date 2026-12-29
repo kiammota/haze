@@ -523,6 +523,22 @@ impl Engine {
     /// from where their sample has got to. Notes before it are not triggered, except, with "Play truncated notes on
     /// transport" on (`set_truncated_on_transport`), those still going at it: they start afresh on it.
     pub fn seek_tick(&mut self, tick: u64) {
+        self.seek_tick_inner(tick, false);
+    }
+
+    /// Restart the same song while retaining mixer and plugin tails already in the stream.
+    pub fn restart_with_tails(&mut self, tick: u64, truncated: bool) {
+        self.release_instruments();
+        self.forget_voices();
+        self.resume();
+        self.set_truncated_on_transport(truncated);
+        self.seek_tick_inner(tick, true);
+        if tick > 0 {
+            self.fade_in_channels();
+        }
+    }
+
+    fn seek_tick_inner(&mut self, tick: u64, keep_tails: bool) {
         self.clock = Clock::at_tick(self.rate, self.ppq, self.tick_tempo(), tick);
         self.tick = tick;
         self.landed = true;
@@ -549,17 +565,19 @@ impl Engine {
         self.tail_done = false;
         // Delay compensation starts afresh: empty pads, the head of the stream skipped again (spec:
         // audio/delay-compensation.md "Haze").
-        self.pdc.restart();
-        for t in &mut self.tracks {
-            t.pad.clear();
-            t.direct_pad.clear();
-            for r in &mut t.routes {
-                r.pad.clear();
-            }
-            for fx in &mut t.effects {
-                fx.dry_pad.clear();
-                fx.key_pad.clear();
-                fx.main_pad.clear();
+        if !keep_tails {
+            self.pdc.restart();
+            for t in &mut self.tracks {
+                t.pad.clear();
+                t.direct_pad.clear();
+                for r in &mut t.routes {
+                    r.pad.clear();
+                }
+                for fx in &mut t.effects {
+                    fx.dry_pad.clear();
+                    fx.key_pad.clear();
+                    fx.main_pad.clear();
+                }
             }
         }
     }
