@@ -202,6 +202,10 @@ impl Runtime {
         if self.app.tick() {
             self.gfx.scheduler.mark_pending(false);
         }
+        // Detached editors can remain visible while the main window is suspended.
+        if suspended {
+            self.app.prepare_playback_frame();
+        }
         if let Some(next) = self.app.next_cpu_panel_update(now) {
             wake = Some(wake.map_or(next, |scheduled| scheduled.min(next)));
         }

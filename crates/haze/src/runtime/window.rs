@@ -360,6 +360,9 @@ impl Runtime {
         self.gfx.resources.record_canvas_size(cw, ch);
 
         self.gfx.sync_monitor(window);
+        // Redraw dispatch can be delayed after the event-loop tick. Sample the
+        // transport here so the playhead represents this frame's paint time.
+        self.app.prepare_playback_frame();
         let damage = self.app.take_damage();
         let t_paint = Instant::now();
         self.gfx.scheduler.begin_frame(t_paint, damage.is_some());

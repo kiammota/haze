@@ -378,7 +378,49 @@ impl App {
             self.damage_win(Win::Playlist);
         }
         let _ = crate::rack::sync_playback(&mut self.state.session);
-        self.playback_damage();
+        // Sample the playhead when the window actually paints, after the OS
+        // dispatches the redraw. Until then, only request a frame.
+        let transport = &self.state.session.transport;
         self.has_damage()
+            || (transport.playing() && !transport.paused())
+            || self.playback_state_changed()
+            || self.activity_needs_frame()
+    }
+
+    /// Update playback damage immediately before taking the frame's damage.
+    pub fn prepare_playback_frame(&mut self) {
+        if self.state.session.transport.playing() || self.playback_state_changed() || self.activity_needs_frame() {
+            self.playback_damage();
+        }
+    }
+
+    fn activity_needs_frame(&self) -> bool {
+        self.state.rack_activity.fading() || self.state.playlist.activity.fading()
+    }
+
+    fn playback_state_changed(&self) -> bool {
+        let transport = &self.state.session.transport;
+        self.shown.playing != transport.playing()
+            || self.shown.paused != transport.paused()
+            || self.shown.song != transport.song()
+    }
+}
+
+#[cfg(test)]
+mod playback_frame_tests {
+    use super::*;
+
+    #[test]
+    fn playback_state_is_sampled_when_preparing_the_frame() {
+        let mut app = App::new(None);
+        app.prepare_playback_frame();
+        let previous = app.state.session.transport.song();
+        app.state.session.transport.set_preferred_song_mode(!previous);
+        assert!(app.playback_state_changed());
+        assert!(app.tick(), "a transport change requests a frame");
+        assert_eq!(app.shown.song, previous, "the event-loop tick does not sample the frame");
+        app.prepare_playback_frame();
+        assert_eq!(app.shown.song, !previous);
+        assert!(!app.playback_state_changed());
     }
 }
