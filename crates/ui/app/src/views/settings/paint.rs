@@ -160,13 +160,13 @@ pub fn paint(ui: &mut Ui, s: &State) {
         "About Haze",
     );
 
-    // Main content pane with smooth category / search transitions.
+    // Animate category changes. Search results update immediately as the query changes.
     let feedback_h = if st.feedback.is_some() { 28.0 } else { 0.0 };
     let area = Rect::new(r.x + sw + 1.0, r.y + HEADER_H + 1.0, r.w - sw - 2.0, r.h - HEADER_H - 2.0 - feedback_h);
     let groups = matching_groups(s);
     let total = content_h(s);
     let scroll = st.scroll.min((total - area.h).max(0.0)).max(0.0);
-    let pane_tok = crate::motion::key((st.tab, st.find.trim()));
+    let pane_tok = crate::motion::key(st.tab);
     let pane_draw = s.motion.borrow_mut().transition_begin(
         ui.c,
         crate::motion::key("settings_pane"),

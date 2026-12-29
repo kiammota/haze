@@ -76,6 +76,30 @@ fn settings_search_releases_keyboard_to_visible_playlist() {
 }
 
 #[test]
+fn settings_search_updates_without_restarting_the_pane_animation() {
+    let level = crate::anim::level();
+    crate::anim::set_clock(true);
+    crate::anim::set_level(Level::Polished);
+    let mut app = App::new(None);
+    let mut canvas = Canvas::new(1280, 760, 1.0).expect("canvas");
+    app.open_settings(views::settings::GENERAL);
+    frame(&mut app, &mut canvas, None);
+    crate::anim::advance(1000);
+    frame(&mut app, &mut canvas, None);
+
+    app.settings_find_key(&Key::Character("f".into()), true, false, false);
+    for (i, letter) in ["a", "u", "d", "i", "o"].into_iter().enumerate() {
+        app.settings_find_key(&Key::Character(letter.into()), false, false, false);
+        frame(&mut app, &mut canvas, None);
+        assert_eq!(app.state.settings.find, "audio"[..=i]);
+        assert!(!app.state.motion.borrow().moving(), "typing {letter} must not animate the pane");
+        crate::anim::advance(16);
+    }
+    crate::anim::set_level(level);
+    crate::anim::set_clock(false);
+}
+
+#[test]
 fn native_plugin_entry_releases_browser_search_without_raising_windows() {
     let mut app = App::new(None);
     let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
