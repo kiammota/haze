@@ -185,6 +185,7 @@ pub fn fader_detent(raw: f64, latched: &mut bool) -> f64 {
 const HEADER_TOP: f32 = 24.0;
 const HEADER_H: f32 = 22.0;
 const LEVEL_TOP: f32 = 141.0;
+const COMPACT_LEVEL_TOP: f32 = 102.0;
 const PAN_READOUT_TOP: f32 = 100.0;
 const DB_READOUT_TOP: f32 = 118.0;
 const PAN_READOUT_H: f32 = 16.0;
@@ -243,6 +244,10 @@ impl Ly {
         Self { top: r.y, bottom: r.bottom() }
     }
 
+    fn compact(&self) -> bool {
+        self.bottom - self.top < 340.0
+    }
+
     fn header(&self, left: f32, width: f32) -> Rect {
         Rect::new(left, self.top + HEADER_TOP, width, HEADER_H)
     }
@@ -252,11 +257,12 @@ impl Ly {
     }
 
     fn db_readout(&self, left: f32, width: f32) -> Rect {
-        Rect::new(left + 2.0, self.top + DB_READOUT_TOP, (width - 4.0).max(0.0), DB_READOUT_H)
+        let top = if self.compact() { COMPACT_LEVEL_TOP - (LEVEL_TOP - DB_READOUT_TOP) } else { DB_READOUT_TOP };
+        Rect::new(left + 2.0, self.top + top, (width - 4.0).max(0.0), DB_READOUT_H)
     }
 
     fn levels(&self) -> Rect {
-        let top = self.top + LEVEL_TOP;
+        let top = self.top + if self.compact() { COMPACT_LEVEL_TOP } else { LEVEL_TOP };
         Rect::new(0.0, top, 0.0, (self.bottom - FOOTER_H - CHANNEL_CONTROLS_H - top).max(0.0))
     }
 

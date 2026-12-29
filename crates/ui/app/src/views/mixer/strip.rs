@@ -84,7 +84,11 @@ impl ChannelStrip<'_> {
         let top = self.ly.top;
         let cx = self.center();
         let enabled = self.track.is_none_or(|m| m.enabled);
-        let switch = Rect::new(cx - 12.0, top + 50.0, 24.0, 20.0);
+        let switch = if self.ly.compact() {
+            Rect::new(cx - 25.0, top + 54.0, 24.0, 20.0)
+        } else {
+            Rect::new(cx - 12.0, top + 50.0, 24.0, 20.0)
+        };
         ui.live(Live::Meter, switch);
         let action = Action::Mix(MHit::Led(self.n));
         let hov = ui.hit(switch, action.clone(), "Enable track (right-click to solo)");
@@ -96,12 +100,12 @@ impl ChannelStrip<'_> {
             ui::kit::LedStatus::Enabled
         };
         let level = self.s.mixer.activity.get(usize::from(self.n)).0.clamp(0.0, 1.0).sqrt();
-        ui::kit::led_status(ui.c, ui.t, (cx, switch.cy()), 5.0, status, level, hov);
+        ui::kit::led_status(ui.c, ui.t, (switch.cx(), switch.cy()), 5.0, status, level, hov);
 
         let pan = KnobId::MixPan(self.n);
-        let y = top + 88.0;
-        ui.hit(Rect::new(cx - 11.0, y - 11.0, 22.0, 22.0), Action::Knob(pan), self.s.knob_text(pan));
-        crate::views::knob(ui, cx, y, 11.0, self.s.knob_at(pan, cx, y, 11.0), true);
+        let (pan_x, y) = if self.ly.compact() { (cx + 13.0, top + 64.0) } else { (cx, top + 88.0) };
+        ui.hit(Rect::new(pan_x - 11.0, y - 11.0, 22.0, 22.0), Action::Knob(pan), self.s.knob_text(pan));
+        crate::views::knob(ui, pan_x, y, 11.0, self.s.knob_at(pan, pan_x, y, 11.0), true);
         let bipolar = (self.s.knob(pan) - 0.5) * 2.0;
         let percent = (bipolar.abs() * 100.0).round() as u32;
         let pan_label = if percent > 0 {
@@ -110,7 +114,9 @@ impl ChannelStrip<'_> {
         } else {
             None
         };
-        self.readout(ui, self.ly.pan_readout(self.left, self.width), Font::new(11), pan_label.as_deref());
+        if !self.ly.compact() {
+            self.readout(ui, self.ly.pan_readout(self.left, self.width), Font::new(11), pan_label.as_deref());
+        }
 
         let value = self.track.and_then(|m| m.volume).unwrap_or(0.8);
         let label = fader_readout(value, ui.held(&Action::Fader(self.n)));
@@ -185,13 +191,17 @@ impl ChannelStrip<'_> {
         let label = if peak <= meters::SILENT { "-inf dB".to_owned() } else { format!("{peak:+.1} dB") };
         ui.live(Live::Meter, peak_rect);
         ui.c.fill_rect(peak_rect, ui.t.sunken_dark);
-        let ink = if peak >= 0.0 { ui.t.meter_clip } else { ui.t.text };
-        ui.c.text_center(Font::new(11), peak_rect, ink, &label);
+        let clip = Rect::new(peak_rect.x + 2.0, peak_rect.cy() - 2.5, 5.0, 5.0);
+        ui.c.fill_rrect(clip, 2.0, if peak >= 0.0 { ui.t.meter_clip } else { ui.t.text_faint });
+        let value = Rect::new(peak_rect.x + 8.0, peak_rect.y, peak_rect.w - 8.0, peak_rect.h);
+        ui.c.text_center(Font::new(10), value, ui.t.text, &label);
 
         let sep = KnobId::MixSep(self.n);
         let y = top + 31.0;
-        ui.hit(Rect::new(cx - 11.0, y - 11.0, 22.0, 22.0), Action::Knob(sep), self.s.knob_text(sep));
-        crate::views::knob(ui, cx, y, 10.0, self.s.knob_at(sep, cx, y, 10.0), true);
+        let sep_x = cx - 10.0;
+        ui.hit(Rect::new(sep_x - 11.0, y - 11.0, 22.0, 22.0), Action::Knob(sep), self.s.knob_text(sep));
+        crate::views::knob(ui, sep_x, y, 10.0, self.s.knob_at(sep, sep_x, y, 10.0), true);
+        ui.c.text_center(Font::new(10), Rect::new(cx + 2.0, y - 8.0, 24.0, 16.0), ui.t.text_dim, "SEP");
 
         let buttons = [
             (MHit::Polarity(self.n), "Ø", "Reverse polarity", self.track.is_some_and(|m| m.polarity)),
@@ -200,7 +210,7 @@ impl ChannelStrip<'_> {
                 MHit::Effects(self.n),
                 "FX",
                 "Enable or disable all track effects",
-                self.track.is_some_and(|m| !m.slots_enabled),
+                self.track.is_none_or(|m| m.slots_enabled),
             ),
         ];
         for (i, (hit, label, hint, active)) in buttons.into_iter().enumerate() {
