@@ -55,29 +55,28 @@ impl ChannelStrip<'_> {
         if selected {
             ui.c.fill_rect(Rect::new(r.x, r.bottom() - 1.0, r.w, 1.0), color);
         }
-        let number = if self.n == 0 { "M".to_string() } else { self.n.to_string() };
-        let name = mx::name(&self.s.session, self.n);
-        let font = Font::new(13);
-        let label = format!("{number}  {name}");
+        let name = self.track.and_then(|m| m.name.as_deref()).filter(|name| !name.is_empty()).unwrap_or(
+            if self.n == 0 { "Master" } else { "Bus" },
+        );
         let visible = r.intersect(&ui.c.clip_rect());
-        if visible.w >= 18.0 {
-            let icon = crate::playlist::window_icon(
-                &self.s.session.project,
-                crate::playlist::TRACK_ICON_KEY + usize::from(self.n),
-            );
-            let lead = if let Some(icon) = icon {
-                if visible.w >= 34.0 {
-                    icons::draw(ui.c, icon, Rect::new(visible.x + 3.0, r.cy() - 6.0, 12.0, 12.0), ui.t.text);
-                    16.0
-                } else {
-                    0.0
-                }
-            } else {
-                0.0
-            };
-            let label = fit_label(ui, font, &label, visible.w - 8.0 - lead);
-            ui.c.text_mid(font, visible.x + 4.0 + lead, r.cy() + 1.0, ui.t.text, &label);
+        ui.hit_in(visible, r, Action::Mix(MHit::Strip(self.n)), name.to_owned());
+        if visible.w <= 0.0 {
+            return;
         }
+        ui.c.push_clip(r);
+        let position = Rect::new(r.x + 3.0, r.y + 2.0, r.w - 6.0, 10.0);
+        let title = Rect::new(r.x + 3.0, r.y + 12.0, r.w - 6.0, 13.0);
+        ui.c.text_center(Font::new(9), position, ui.t.text_faint, &self.n.to_string());
+        let font = Font::new(11);
+        let label = fit_label(ui, font, name, title.w);
+        ui.c.text_center(font, title, ui.t.text, &label);
+        if let Some(icon) = crate::playlist::window_icon(
+            &self.s.session.project,
+            crate::playlist::TRACK_ICON_KEY + usize::from(self.n),
+        ) {
+            icons::draw(ui.c, icon, Rect::new(r.x + 3.0, r.y + 2.0, 9.0, 9.0), ui.t.text_dim);
+        }
+        ui.c.pop_clip();
     }
 
     fn controls(&self, ui: &mut Ui) {
@@ -309,7 +308,7 @@ fn fit_label(ui: &mut Ui, font: Font, label: &str, width: f32) -> String {
     }
     let mut chars: Vec<char> = label.chars().collect();
     loop {
-        let shortened = format!("{}...", chars.iter().collect::<String>());
+        let shortened = format!("{}…", chars.iter().collect::<String>());
         if ui.c.text_width(font, &shortened) <= width || chars.is_empty() {
             return shortened;
         }

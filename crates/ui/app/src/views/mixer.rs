@@ -183,7 +183,7 @@ pub fn fader_detent(raw: f64, latched: &mut bool) -> f64 {
 
 // Fixed rows surround the shared fader and meter area.
 const HEADER_TOP: f32 = 24.0;
-const HEADER_H: f32 = 22.0;
+const HEADER_H: f32 = 26.0;
 const LEVEL_TOP: f32 = 141.0;
 const COMPACT_LEVEL_TOP: f32 = 102.0;
 const PAN_READOUT_TOP: f32 = 100.0;
