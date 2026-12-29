@@ -126,6 +126,36 @@ fn paint_damage(app: &mut App, canvas: &mut Canvas) {
     app.paint_region(canvas, damage.as_deref());
 }
 
+#[test]
+#[ignore = "offscreen playback repaint benchmark"]
+fn profile_playhead_with_audio_clips() {
+    use crate::app::Shown;
+
+    let (mut app, _samples) = fixture(1_000, "spread");
+    let channel = app.state.session.project.channels[0].index;
+    let mut canvas = Canvas::new(WIDTH, HEIGHT, 1.0).unwrap();
+    for audio in [false, true] {
+        crate::playlist::arr_mut(&mut app.state.session).clips = if audio {
+            (0..4).map(|i| Clip::new(i * 384, 384, 0, ClipSource::Channel(channel))).collect()
+        } else {
+            Vec::new()
+        };
+        app.state.playlist_scroll = (0.0, 0.0);
+        app.show_playback(Shown { playing: true, song: true, ..Default::default() });
+        let _ = app.take_damage();
+        app.paint(&mut canvas, None);
+        let mut times = Vec::new();
+        for frame in 1..=120 {
+            let started = Instant::now();
+            app.show_playback(Shown { playing: true, song: true, tick: f64::from(frame) * 4.0, ..Default::default() });
+            paint_damage(&mut app, &mut canvas);
+            times.push(millis(started));
+        }
+        report(if audio { "playhead_audio" } else { "playhead_empty" }, "frame", times);
+        app.show_playback(Shown::default());
+    }
+}
+
 fn run_case(app: &mut App, canvas: &mut Canvas, name: &str, case: &str, frames: usize) {
     app.drag = None;
     app.state.playlist.overlay = None;

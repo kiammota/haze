@@ -27,6 +27,28 @@ pub(crate) fn render_clip(
     colour: Color,
     colours: Option<(&Waves, &dyn Fn(Color) -> Color)>,
 ) {
+    // A playhead repaint can also damage the clock far away from the clip. Render
+    // each intersecting region separately so the gap never becomes waveform work.
+    let regions: Vec<_> = canvas.paint_regions_in(body.intersect(&grid.grid)).collect();
+    for region in regions {
+        canvas.push_clip(region);
+        render_clip_region(canvas, session, grid, clip, channel, extent, body, colour, colours);
+        canvas.pop_clip();
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_clip_region(
+    canvas: &mut Canvas,
+    session: &Session,
+    grid: &PGeom,
+    clip: &Clip,
+    channel: u16,
+    extent: (f64, f64),
+    body: Rect,
+    colour: Color,
+    colours: Option<(&Waves, &dyn Fn(Color) -> Color)>,
+) {
     let (c, g, s) = (clip, grid, session);
     let (ch, col) = (channel, colour);
     let (body_x, body_w) = extent;

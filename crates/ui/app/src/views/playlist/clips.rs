@@ -388,7 +388,7 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
     let usable = br.h - 4.0 - h;
     let step = (g.ppq / 4).max(1);
     // Only the notes reaching the painted part of the body.
-    let Some(area) = ui.c.paint_bounds() else { return };
+    let Some(area) = ui.c.paint_regions_in(br).reduce(|a, b| a.union(&b)) else { return };
     let (x_min, x_max) = (area.x.max(br.x), area.right().min(br.right()));
     let ppt = f64::from(g.ppt);
     for note in &p.notes {
@@ -411,15 +411,28 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
     }
 }
 
-/// Sample a fade only across the visible grid, preserving its position in the full clip.
-fn fade_points(x0: f64, x1: f64, tension: f32, out: bool, grid: Rect, bottom: f64, height: f64) -> Vec<(f32, f32)> {
+/// Sample a fade on the same grid as a full paint, including a margin around the damage for the stroke.
+#[allow(clippy::too_many_arguments)]
+fn fade_points(
+    x0: f64,
+    x1: f64,
+    tension: f32,
+    out: bool,
+    grid: Rect,
+    paint: Rect,
+    bottom: f64,
+    height: f64,
+) -> Vec<(f32, f32)> {
     let left = x0.max(f64::from(grid.x));
     let right = x1.min(f64::from(grid.right()));
     if !left.is_finite() || !right.is_finite() || right <= left || x1 <= x0 {
         return Vec::new();
     }
     let n = ((right - left) / 2.0).ceil().max(2.0) as usize;
-    (0..=n)
+    let step = (right - left) / n as f64;
+    let first = ((f64::from(paint.x) - 4.0 - left) / step).floor().clamp(0.0, n as f64) as usize;
+    let last = ((f64::from(paint.right()) + 4.0 - left) / step).ceil().clamp(0.0, n as f64) as usize;
+    (first..=last)
         .map(|k| {
             let x = left + (right - left) * k as f64 / n as f64;
             let u = ((x - x0) / (x1 - x0)).clamp(0.0, 1.0);
@@ -460,7 +473,8 @@ fn fades(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, edges: Body, wav
     // Points on the drawing grid, from the body's true edges (`Body`).
     let (bottom, h) = (f64::from(body.bottom()), f64::from(body.h));
     let curve = |ui: &mut Ui, xa: f64, xb: f64, t: f32, out: bool| {
-        let pts = fade_points(xa, xb, t, out, g.grid, bottom, h);
+        let Some(paint) = ui.c.paint_regions_in(body).reduce(|a, b| a.union(&b)) else { return };
+        let pts = fade_points(xa, xb, t, out, g.grid, paint, bottom, h);
         if pts.len() > 1 {
             ui.c.polyline(&pts, 1.4, white.with_alpha(230));
         }
@@ -619,8 +633,8 @@ fn curve(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, ch: u16, edges: 
     if a.points.is_empty() {
         return;
     }
-    let Some(paint) = ui.c.paint_bounds() else { return };
     let body = edges.r;
+    let Some(paint) = ui.c.paint_regions_in(body).reduce(|a, b| a.union(&b)) else { return };
     // A point every 2 px from the body's left edge (so a repaint of a strip draws the points a whole repaint draws),
     // over the painted part and a few points beyond it (the line's ends change the pixels next to them).
     let (lo, hi) = (f64::from(paint.x) - 8.0, f64::from(paint.right()) + 8.0);
@@ -679,11 +693,15 @@ mod waveform_tests {
     #[test]
     fn fade_curve_samples_only_visible_width() {
         let grid = ui::Rect::new(100.0, 0.0, 400.0, 80.0);
-        let pts = super::fade_points(-1_000_000.0, 1_000_000.0, 0.0, false, grid, 60.0, 40.0);
+        let pts = super::fade_points(-1_000_000.0, 1_000_000.0, 0.0, false, grid, grid, 60.0, 40.0);
         assert!(pts.len() <= 202);
         assert_eq!((pts.first().unwrap().0, pts.last().unwrap().0), (100.0, 500.0));
         assert!((pts[0].1 - 40.0).abs() < 0.01);
-        assert!(super::fade_points(-100.0, 0.0, 0.0, false, grid, 60.0, 40.0).is_empty());
+        assert!(super::fade_points(-100.0, 0.0, 0.0, false, grid, grid, 60.0, 40.0).is_empty());
+        let strip = ui::Rect::new(300.0, 0.0, 12.0, 80.0);
+        let partial = super::fade_points(-1_000_000.0, 1_000_000.0, 0.0, false, grid, strip, 60.0, 40.0);
+        assert!(partial.len() < 20);
+        assert!(partial.iter().all(|p| pts.contains(p)), "partial points match the full curve");
     }
 
     #[test]

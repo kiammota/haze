@@ -5,6 +5,53 @@
 use super::{colour, render, signal, source, wave, Canvas, Rect};
 
 #[test]
+fn clip_repaint_with_distant_damage_matches_full_waveform() {
+    use std::rc::Rc;
+
+    use crate::app::App;
+    use crate::playlist::{PGeom, Wave, waveform};
+    use model::{ChannelKind, Clip, ClipSource};
+
+    let mut app = App::new(None);
+    let channel = &mut app.state.session.project.project_mut_for_test().channels[0];
+    channel.kind = ChannelKind::AudioClip;
+    channel.sample_path = Some("long-test.wav".into());
+    let index = channel.index;
+    let peaks = (0..45_000)
+        .map(|i| {
+            let level = ((i as f32 * 0.13).sin() * 0.4).abs() + 0.1;
+            (-level, level)
+        })
+        .collect();
+    app.state
+        .session
+        .samples
+        .waves
+        .borrow_mut()
+        .insert("long-test.wav".into(), Some(Rc::new(Wave::new(48_000, 45_000 * 64, 64, peaks))));
+    app.state.playlist_bar_w = 400.0;
+    let grid = PGeom::new(&app.state, Rect::new(0.0, 0.0, 1000.0, 80.0));
+    let clip = Clip::new(0, 38_400, 0, ClipSource::Channel(index));
+    let body = grid.body(&clip);
+    let extent = (f64::from(body.x), f64::from(body.w));
+    let mut full = Canvas::new(1000, 80, 1.0).unwrap();
+    let mut partial = Canvas::new(1000, 80, 1.0).unwrap();
+    waveform::render_clip(&mut full, &app.state.session, &grid, &clip, index, extent, body, colour(), None);
+    partial.begin_region(&[Rect::new(0.0, 0.0, 20.0, 3.0), Rect::new(700.0, body.y, 20.0, body.h)]);
+    waveform::render_clip(&mut partial, &app.state.session, &grid, &clip, index, extent, body, colour(), None);
+    let mut painted = false;
+    for y in 0..80 {
+        for x in 700..720 {
+            let pixel = partial.pixmap.pixel(x, y).unwrap();
+            painted |= pixel.alpha() > 0;
+            assert_eq!(pixel, full.pixmap.pixel(x, y).unwrap(), "{x},{y}");
+        }
+    }
+    assert!(painted, "the test must exercise the waveform");
+    assert_eq!(partial.pixmap.pixel(350, body.y as u32 + 2).unwrap().alpha(), 0);
+}
+
+#[test]
 fn raster_is_clipped_to_the_body_at_all_gains_and_scales() {
     let wave = wave(&[(-0.7, 0.8), (-0.001, 0.002), (0.0, 0.0), (-0.5, 0.2)]);
     for scale in [1.0, 1.5, 2.0] {

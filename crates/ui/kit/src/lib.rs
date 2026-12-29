@@ -403,6 +403,22 @@ impl Canvas {
             .then(|| Rect::new(x0 as f32 / k, y0 as f32 / k, (x1 - x0) as f32 / k, (y1 - y0) as f32 / k))
     }
 
+    /// The separate damaged areas inside `bounds` and the current clip, in logical pixels.
+    /// Use these for expensive content so unrelated damage does not expand the work.
+    pub fn paint_regions_in(&self, bounds: Rect) -> impl Iterator<Item = Rect> + '_ {
+        let scale = self.scale;
+        (0..self.clip_count()).filter_map(move |i| {
+            let (x0, y0, x1, y1) = self.clip_at(i);
+            if x0 >= x1 || y0 >= y1 {
+                return None;
+            }
+            let region =
+                Rect::new(x0 as f32 / scale, y0 as f32 / scale, (x1 - x0) as f32 / scale, (y1 - y0) as f32 / scale)
+                    .intersect(&bounds);
+            (!region.is_empty()).then_some(region)
+        })
+    }
+
     pub fn clear(&mut self, c: Color) {
         let (w, h) = self.size();
         self.fill_rect(Rect::new(0.0, 0.0, w, h), c);
@@ -744,6 +760,23 @@ mod tests {
         c.pop_clip();
         c.push_clip(Rect::new(40.0, 0.0, 5.0, 5.0));
         assert_eq!(c.paint_bounds(), None);
+    }
+
+    #[test]
+    fn paint_regions_in_excludes_unrelated_damage_and_gaps() {
+        let mut c = Canvas::new(1600, 800, 2.0).unwrap();
+        c.begin_region(&[
+            Rect::new(10.0, 5.0, 30.0, 10.0),
+            Rect::new(400.0, 100.0, 12.0, 200.0),
+            Rect::new(700.0, 100.0, 12.0, 200.0),
+        ]);
+        let body = Rect::new(0.0, 120.0, 800.0, 20.0);
+        assert_eq!(
+            c.paint_regions_in(body).collect::<Vec<_>>(),
+            [Rect::new(400.0, 120.0, 12.0, 20.0), Rect::new(700.0, 120.0, 12.0, 20.0)]
+        );
+        c.push_clip(Rect::new(695.0, 0.0, 10.0, 400.0));
+        assert_eq!(c.paint_regions_in(body).collect::<Vec<_>>(), [Rect::new(700.0, 120.0, 5.0, 20.0)]);
     }
 
     #[test]
