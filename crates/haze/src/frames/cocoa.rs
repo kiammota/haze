@@ -674,6 +674,10 @@ impl FrameWindow {
         }
     }
 
+    pub fn set_menu_open(&self, open: bool) {
+        self.f.state.borrow_mut().menu_open = open;
+    }
+
     pub fn take_events(&self) -> Vec<FrameEvent> {
         std::mem::take(&mut self.f.state.borrow_mut().events)
     }

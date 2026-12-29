@@ -114,7 +114,7 @@ pub fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     let (menu_hov, menu_down) = btn_state(Part::Menu);
     ui::kit::title_button_back(c, &t, MENU_RECT, false, menu_hov, menu_down);
     let menu_col = ui::kit::title_button_ink(&t, false, menu_hov, menu_down, c_arrow());
-    icon_at(c, &tb::CARET_RIGHT, 14.4, 15.5, 15.4, menu_col);
+    c.rotated_icon(&tb::CARET_RIGHT, Rect::new(14.4 - 7.7, 15.5 - 7.7, 15.4, 15.4), menu_col, st.menu_turn());
 
     let g = GEAR_RECT;
     let (gear_hov, gear_down) = btn_state(Part::Gear);

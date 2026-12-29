@@ -298,6 +298,9 @@ impl App {
         // windows' requests come with it.
         #[cfg(plugin_windows)]
         let requests = {
+            if self.state.playlist.popup.is_none() {
+                self.state.editor_host.frame_menu(None);
+            }
             let members = self.member_infos();
             let project = &self.state.session.project;
             self.state.editor_host.idle(&mut self.state.session.plugins, |row| {
@@ -467,6 +470,7 @@ impl App {
                             }
                         }
                         self.state.playlist.popup = Some(menu);
+                        self.state.editor_host.frame_menu(Some(row));
                         self.popup_lift = detached.then_some(row);
                         self.invalidate();
                         continue;

@@ -56,6 +56,7 @@ pub trait Frame {
     fn editor_to_screen(&self, x: f32, y: f32) -> (i32, i32);
     fn set_editor_size(&self, editor: (f32, f32));
     fn set_strip(&self, on: bool);
+    fn set_menu_open(&self, _open: bool) {}
     fn take_events(&self) -> Vec<FrameEvent>;
     /// Repaint the frame for a running hover fade.
     fn redraw(&self) {}
@@ -352,6 +353,8 @@ pub enum FrameEvent {
     Raise,
     /// The menu arrow was clicked: the app opens the window menu at this screen point.
     Menu(i32, i32),
+    /// The pointer entered or left the title's menu indicator.
+    MenuHover,
     /// The Presets box was clicked: the app opens the preset list at this screen point (spec: plugins/presets.md).
     Presets(i32, i32),
     /// The Presets box arrows (or the wheel over the box): next (+1) / previous (-1) preset.
@@ -418,6 +421,7 @@ pub struct State {
     /// Whether the pointer is anywhere in this window, including the editor.
     pub pointer_over: bool,
     border_motion: std::cell::RefCell<crate::motion::Motion>,
+    pub menu_open: bool,
     pub info: ChannelInfo,
     pub strip: bool,
     /// The plugin's page tabs, left to right (a plain plugin: the plug).
@@ -476,6 +480,7 @@ impl State {
         State {
             pointer_over: false,
             border_motion: Default::default(),
+            menu_open: false,
             info,
             strip: true,
             pages: vec![PageIcon::Plugin],
@@ -534,6 +539,20 @@ impl State {
             Rect::default(),
             crate::motion::SLOT_HOVER,
         )
+    }
+
+    fn menu_turn(&self) -> f32 {
+        self.border_motion.borrow_mut().menu_arrow(
+            crate::motion::key("plugin window menu"),
+            self.hover == Some(Part::Menu),
+            self.menu_open,
+            Rect::default(),
+        ) * std::f32::consts::FRAC_PI_2
+    }
+
+    fn note_menu_hover(&mut self) {
+        self.events.push(FrameEvent::MenuHover);
+        clap::wake();
     }
 
     pub fn knob_value(&self, k: Knob) -> f32 {
@@ -963,7 +982,11 @@ impl State {
         // Over a greyed-out control the title bar says it is not available yet; over a value box, its value.
         let part = part_at(self, x, y);
         let hover_changed = self.hover != part;
+        let menu_changed = (self.hover == Some(Part::Menu)) != (part == Some(Part::Menu));
         self.hover = part;
+        if menu_changed {
+            self.note_menu_hover();
+        }
         let off = match part {
             Some(Part::Off(name)) => Some(name),
             _ => None,
@@ -985,6 +1008,9 @@ impl State {
     pub fn leave(&mut self) -> Reply {
         if self.hover.is_none() && self.off_hint.is_none() && self.box_hint.is_none() {
             return Reply::None;
+        }
+        if self.hover == Some(Part::Menu) {
+            self.note_menu_hover();
         }
         self.hover = None;
         self.off_hint = None;

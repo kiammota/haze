@@ -221,6 +221,9 @@ impl Frame for NativeFrame {
     fn set_strip(&self, on: bool) {
         NativeFrame::set_strip(self, on)
     }
+    fn set_menu_open(&self, open: bool) {
+        NativeFrame::set_menu_open(self, open)
+    }
     fn take_events(&self) -> Vec<FrameEvent> {
         NativeFrame::take_events(self)
     }

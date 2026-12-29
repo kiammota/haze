@@ -335,6 +335,8 @@ pub struct EditorHost {
     opens: u64,
     #[cfg(plugin_windows)]
     border_fades: BTreeMap<usize, std::time::Instant>,
+    #[cfg(plugin_windows)]
+    frame_menu_row: Option<usize>,
 }
 
 impl Default for EditorHost {
@@ -350,11 +352,45 @@ impl Default for EditorHost {
             opens: 0,
             #[cfg(plugin_windows)]
             border_fades: Default::default(),
+            #[cfg(plugin_windows)]
+            frame_menu_row: None,
         }
     }
 }
 
 impl EditorHost {
+    #[cfg(plugin_windows)]
+    fn animate_frame_menu(&mut self, row: usize) {
+        if !crate::anim::instant() {
+            let duration = std::time::Duration::from_secs_f64(crate::motion::button_hover().1);
+            self.border_fades.insert(row, crate::anim::now() + duration);
+        }
+        if let Some(window) = self.editors.get(&row).and_then(|e| e.window.as_ref()) {
+            window.redraw();
+        }
+    }
+
+    /// Keep the title indicator open while its app popup is visible.
+    #[cfg(plugin_windows)]
+    pub(crate) fn frame_menu(&mut self, row: Option<usize>) {
+        if self.frame_menu_row == row {
+            return;
+        }
+        if let Some(previous) = self.frame_menu_row.take()
+            && let Some(window) = self.editors.get(&previous).and_then(|e| e.window.as_ref())
+        {
+            window.set_menu_open(false);
+            self.animate_frame_menu(previous);
+        }
+        self.frame_menu_row = row;
+        if let Some(row) = row
+            && let Some(window) = self.editors.get(&row).and_then(|e| e.window.as_ref())
+        {
+            window.set_menu_open(true);
+            self.animate_frame_menu(row);
+        }
+    }
+
     /// Native frames need ticks only while their pointer outlines are fading.
     pub(crate) fn border_animating(&self) -> bool {
         #[cfg(plugin_windows)]
@@ -1010,6 +1046,14 @@ impl EditorHost {
                     w.set_resizable(l.resizable().map(|(mw, mh)| (mw as f32, mh as f32)));
                 }
                 for e in w.take_events() {
+                    if matches!(e, FrameEvent::MenuHover) {
+                        if !crate::anim::instant() {
+                            let duration = std::time::Duration::from_secs_f64(crate::motion::button_hover().1);
+                            self.border_fades.insert(row, crate::anim::now() + duration);
+                        }
+                        w.redraw();
+                        continue;
+                    }
                     if matches!(e, FrameEvent::PointerEntered | FrameEvent::PointerLeft) && !crate::anim::instant() {
                         let duration = std::time::Duration::from_secs_f64(crate::motion::SLOT_HOVER.1);
                         self.border_fades.insert(row, crate::anim::now() + duration);
@@ -1026,7 +1070,7 @@ impl EditorHost {
                         _ => {}
                     }
                     out.push(match e {
-                        FrameEvent::Page(_) | FrameEvent::Resize(..) => continue,
+                        FrameEvent::Page(_) | FrameEvent::Resize(..) | FrameEvent::MenuHover => continue,
                         FrameEvent::Close => {
                             close.push(row);
                             Request::Close(row)
