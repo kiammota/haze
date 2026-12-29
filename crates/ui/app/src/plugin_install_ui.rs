@@ -7,6 +7,7 @@
 //! bottom system-install progress bar, live logs, and top-right cascading notifications.
 
 use std::path::{Path, PathBuf};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
@@ -18,6 +19,29 @@ use crate::notifications::NotificationKind;
 use crate::plugin_db::{self as db, InstallLogEntry, InspectionReport, LogLevel, Mode, Scanned};
 
 const INSTALL_NOTIFY_GROUP: &str = "plugin.install";
+
+enum PendingInstall {
+    Native(Option<db::InstallSwap>),
+    Bridge(db::wine_bridge::BridgeInstall),
+}
+
+impl PendingInstall {
+    fn commit(self) -> Result<(), String> {
+        match self {
+            Self::Native(Some(swap)) => swap.commit(),
+            Self::Native(None) => Ok(()),
+            Self::Bridge(bridge) => bridge.commit(),
+        }
+    }
+
+    fn rollback(&mut self, log: &mut dyn FnMut(LogLevel, String)) -> Result<(), String> {
+        match self {
+            Self::Native(Some(swap)) => swap.rollback(),
+            Self::Native(None) => Ok(()),
+            Self::Bridge(bridge) => bridge.rollback(log),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginInstallAct {
@@ -213,20 +237,49 @@ impl App {
         if st.stage != PluginInstallStage::Review || self.plugin_install_worker.is_some() {
             return;
         }
-        let selected: Vec<(String, PathBuf, Format, String, bool)> = st
-            .report
-            .as_ref()
-            .map(|r| {
-                r.candidates
-                    .iter()
-                    .filter(|c| c.selected && c.status.is_installable())
-                    .map(|c| {
-                        let bridge_via_wine = matches!(c.status, db::ValidationStatus::WineBridgeable { .. });
-                        (c.name.clone(), c.source_path.clone(), c.format, c.arch.clone(), bridge_via_wine)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut seen = HashSet::new();
+        let mut selected = Vec::new();
+        let mut skipped = Vec::new();
+        if let Some(report) = &st.report {
+            for candidate in report.candidates.iter().filter(|c| c.selected && c.status.is_installable()) {
+                let allowed = match &candidate.relation {
+                    db::InstallRelation::NewInstall => true,
+                    db::InstallRelation::UpdateAvailable { existing_path, managed_by_haze: true, .. } => {
+                        existing_path.file_stem().and_then(|s| s.to_str()).is_some_and(|existing| {
+                            candidate
+                                .source_path
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .is_some_and(|source| source.eq_ignore_ascii_case(existing))
+                        })
+                    }
+                    _ => false,
+                };
+                let identity = if candidate.plugin_id.is_empty() {
+                    format!("{}:{}", candidate.vendor.to_lowercase(), candidate.name.to_lowercase())
+                } else {
+                    candidate.plugin_id.clone()
+                };
+                if !allowed || !seen.insert((candidate.format.as_str().to_string(), identity)) {
+                    skipped.push(candidate.name.clone());
+                    continue;
+                }
+                let bridge = matches!(candidate.status, db::ValidationStatus::WineBridgeable { .. });
+                selected.push((
+                    candidate.name.clone(),
+                    candidate.source_path.clone(),
+                    candidate.format,
+                    candidate.arch.clone(),
+                    bridge,
+                ));
+            }
+        }
+        for name in skipped {
+            st.push_log(
+                LogLevel::Warning,
+                format!("Skipped {name}: already installed, duplicated, or a different destination."),
+            );
+        }
 
         if selected.is_empty() {
             self.state.notifications.warning("Nothing selected", "Select at least one valid plugin to install.");
@@ -298,6 +351,7 @@ impl App {
                 });
                 emit_async_wake();
 
+                let mut candidate_prefs = prefs_clone.clone();
                 let install_res = if bridge_via_wine {
                     match db::wine_bridge::detect() {
                         Some(env) => {
@@ -310,31 +364,26 @@ impl App {
                                 });
                                 emit_async_wake();
                             };
-                            db::wine_bridge::install_and_sync(
+                            db::wine_bridge::install_and_sync_staged(
                                 &src_path,
                                 format,
                                 &env,
-                                &mut prefs_clone,
+                                &mut candidate_prefs,
                                 &mut on_bridge_log,
                             )
+                            .map(|(installed, bridge)| (installed, PendingInstall::Bridge(bridge)))
                         }
                         None => {
                             Err(format!("Wine/yabridge bridge unavailable: {}", db::wine_bridge::missing_tools_hint()))
                         }
                     }
                 } else {
-                    db::install_plugin_to(&src_path, &managed_root, &mut prefs_clone)
+                    db::install_plugin_to_staged(&src_path, &managed_root, &mut candidate_prefs)
+                        .map(|(installed, swap)| (installed, PendingInstall::Native(swap)))
                 };
 
                 match install_res {
-                    Ok(inst) => {
-                        if bridge_via_wine {
-                            if let Some(out_dir) = db::wine_bridge::yabridge_output_dir(inst.format) {
-                                extra_folders.push(out_dir);
-                            } else if let Some(parent) = inst.path.parent() {
-                                extra_folders.push(parent.to_path_buf());
-                            }
-                        }
+                    Ok((inst, mut transaction)) => {
                         let _ = tx.send(InstallWorkerMsg::Log {
                             level: LogLevel::Info,
                             text: format!(
@@ -358,8 +407,47 @@ impl App {
                             ))
                         };
 
-                        if scan.as_ref().is_some_and(|s| s.status == db::Status::Ok) {
-                            verified_count += 1;
+                        if !scan.as_ref().is_some_and(|s| s.status == db::Status::Ok) {
+                            let error = scan.as_ref().map_or_else(
+                                || "Scanner did not return a result".to_string(),
+                                |s| format!("Verification {}: {}", s.status.text(), s.error),
+                            );
+                            let mut bridge_log = |level, text| {
+                                let _ = tx.send(InstallWorkerMsg::Log {
+                                    level,
+                                    text,
+                                    progress: (base_frac + 0.8 / total as f32).clamp(0.05, 0.98),
+                                    status: Some(format!("Rolling back {name}...")),
+                                });
+                            };
+                            let error = match transaction.rollback(&mut bridge_log) {
+                                Ok(()) => format!("{error}; installation rolled back"),
+                                Err(rollback) => format!("{error}; rollback failed: {rollback}"),
+                            };
+                            failed_count += 1;
+                            let _ = tx.send(InstallWorkerMsg::InstallError { name, error });
+                            if worker_cancel.load(Ordering::Relaxed) {
+                                cancelled = true;
+                                break;
+                            }
+                            continue;
+                        }
+                        if let Err(error) = transaction.commit() {
+                            let _ = tx.send(InstallWorkerMsg::Log {
+                                level: LogLevel::Warning,
+                                text: error,
+                                progress: (base_frac + 0.9 / total as f32).clamp(0.05, 0.98),
+                                status: None,
+                            });
+                        }
+                        prefs_clone = candidate_prefs;
+                        verified_count += 1;
+                        if bridge_via_wine {
+                            if let Some(out_dir) = db::wine_bridge::yabridge_output_dir(inst.format) {
+                                extra_folders.push(out_dir);
+                            } else if let Some(parent) = inst.path.parent() {
+                                extra_folders.push(parent.to_path_buf());
+                            }
                         }
                         installed_list.push((inst.path.clone(), inst.format, scan.clone()));
                         let _ = tx.send(InstallWorkerMsg::InstalledOne {
