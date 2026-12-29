@@ -12,6 +12,7 @@ pub struct App {
     pub theme: Theme,
     pub(in crate::app) opening: Option<ProjectOpening>,
     pub(in crate::app) recovery: crate::app::services::recovery::RecoveryUi,
+    pub(in crate::app) plugin_reloads: Vec<crate::app::services::PluginReload>,
     pub(in crate::app) project_save: Option<ProjectSave>,
     pub(in crate::app) project_save_pending: Option<(PathBuf, u64, crate::project_io::SaveMode)>,
     pub(in crate::app) project_save_revision: u64,

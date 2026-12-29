@@ -178,6 +178,11 @@ impl App {
         match then {
             Then::Nothing | Then::Replace(_) => {}
             Then::RecoverProject => self.recovery_answer(reply),
+            Then::ReloadPlugin(row) => {
+                if reply == Reply::Button(Answer::Yes) {
+                    self.reload_plugin(row);
+                }
+            }
             Then::OpenProjectBackup(path) => {
                 if reply == Reply::Button(Answer::Yes) {
                     self.open(path);

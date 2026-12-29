@@ -163,6 +163,7 @@ impl App {
             theme: load_theme(),
             opening: None,
             recovery: Default::default(),
+            plugin_reloads: Vec::new(),
             project_save: None,
             project_save_pending: None,
             project_save_revision: 0,

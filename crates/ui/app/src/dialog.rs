@@ -148,6 +148,8 @@ pub enum Then {
     Discard(Next),
     /// The startup recovery offer was answered.
     RecoverProject,
+    /// Retry a stopped isolated plugin in a background thread.
+    ReloadPlugin(usize),
     /// Open a validated rolling backup as an untitled project.
     OpenProjectBackup(PathBuf),
     /// Where to save the project (Save as, or Save of a project without a file), then `Next` once it is saved.

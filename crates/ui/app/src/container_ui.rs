@@ -467,6 +467,9 @@ impl App {
         }
         #[cfg(plugin_windows)]
         {
+            if self.offer_plugin_reload(key) {
+                return None;
+            }
             let info = self.member_infos().remove(&key)?;
             match self.state.editor_host.open_window(&mut self.state.session.plugins, key, info) {
                 Ok(()) => {

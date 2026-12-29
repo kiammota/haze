@@ -115,9 +115,11 @@ impl Editor {
             if self.closing {
                 return;
             }
-            if let (Some(plugin), true) = (self.plugin.as_ref(), self.window.is_some())
-                && let Ok(mut p) = plugin.lock()
-            {
+            if let (Some(plugin), true) = (self.plugin.as_ref(), self.window.is_some()) {
+                let Ok(mut p) = plugin.try_lock() else {
+                    self.closing = true;
+                    return;
+                };
                 p.close_editor();
                 if p.editor_open() {
                     self.closing = true;
@@ -139,7 +141,18 @@ impl Editor {
 
     #[cfg(plugin_windows)]
     fn finish_close_if_ready(&mut self) {
-        if self.closing && self.plugin.as_ref().is_none_or(|plugin| plugin.try_lock().is_ok_and(|p| !p.editor_open())) {
+        if !self.closing {
+            return;
+        }
+        let closed = self.plugin.as_ref().is_none_or(|plugin| {
+            plugin.try_lock().is_ok_and(|mut p| {
+                if p.editor_open() {
+                    p.close_editor();
+                }
+                !p.editor_open()
+            })
+        });
+        if closed {
             self.finish_close();
         }
     }
@@ -644,7 +657,7 @@ impl EditorHost {
             return self.open_inline(pl, row);
         }
         let (has_editor, reason) = {
-            let plugin = h.plugin.lock().map_err(|_| "plugin busy")?;
+            let plugin = h.plugin.try_lock().map_err(|_| "plugin busy")?;
             (plugin.has_editor(), plugin.editor_unavailable_reason())
         };
         if !has_editor {
@@ -682,7 +695,7 @@ impl EditorHost {
         // everything done under the lock is silence for that channel. Held through the frame's creation, layout,
         // painting and raise as well, opening a plugin window made a playing song drop out on that channel.
         let size = {
-            let mut p = h.plugin.lock().map_err(|_| "plugin busy")?;
+            let mut p = h.plugin.try_lock().map_err(|_| "plugin busy")?;
             p.open_editor(w.area(), k)
         };
         let size = match size {
@@ -748,7 +761,7 @@ impl EditorHost {
         if w.scale() == scale {
             return;
         }
-        let Ok(mut p) = plugin.lock() else { return };
+        let Ok(mut p) = plugin.try_lock() else { return };
         let page = link.as_ref().map(|l| l.page_now());
         p.close_editor();
         w.set_scale(scale);

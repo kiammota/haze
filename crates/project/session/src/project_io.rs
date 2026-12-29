@@ -215,6 +215,28 @@ pub fn prepare_save_snapshot_with_mode(
     edit: &mut dyn FnMut(&mut model::Project),
     mode: SaveMode,
 ) -> Result<SaveSnapshot, String> {
+    prepare_snapshot(ses, target, revision, extra, edit, mode, false)
+}
+
+pub(crate) fn prepare_recovery_snapshot(
+    ses: &mut Session,
+    target: &Path,
+    revision: u64,
+    extra: Vec<flp::Event>,
+    edit: &mut dyn FnMut(&mut model::Project),
+) -> Result<SaveSnapshot, String> {
+    prepare_snapshot(ses, target, revision, extra, edit, SaveMode::SaveAs, true)
+}
+
+fn prepare_snapshot(
+    ses: &mut Session,
+    target: &Path,
+    revision: u64,
+    extra: Vec<flp::Event>,
+    edit: &mut dyn FnMut(&mut model::Project),
+    mode: SaveMode,
+    cached: bool,
+) -> Result<SaveSnapshot, String> {
     protect_import_source(ses, target)?;
     hazelog::info!("Project Save snapshot start target={} revision={}", target.display(), revision);
     // Commands may have been applied to the project just before Save, with plugin edits still queued.
@@ -228,7 +250,11 @@ pub fn prepare_save_snapshot_with_mode(
     project.tempo = Some(tempo);
     project.song_mode.get_or_insert(false);
     crate::edit::rack::as_saved(&mut project);
-    crate::project_plugins::store_hosted(&mut project, &ses.plugins);
+    if cached {
+        crate::project_plugins::store_hosted_cached(&mut project, &ses.plugins);
+    } else {
+        crate::project_plugins::store_hosted_for_save(&mut project, &ses.plugins)?;
+    }
     edit(&mut project);
 
     let mut metadata = (*ses.hz_metadata).clone();

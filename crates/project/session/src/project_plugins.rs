@@ -132,8 +132,30 @@ pub fn plugin_ref(d: &Descriptor, state: Vec<u8>) -> PluginRef {
 /// plugin keeps the wrapper records Haze does not edit. A copy in another format that stands in for the plugin
 /// the file names, and that the user has not edited, leaves the file's wrapper as it is ([`untouched_stand_in`]).
 pub fn store_hosted(proj: &mut Project, plugins: &Plugins) {
+    let _ = store_hosted_with(proj, plugins, false, false);
+}
+
+/// Recovery capture must not wait for an isolated plugin's state callback.
+pub(crate) fn store_hosted_cached(proj: &mut Project, plugins: &Plugins) {
+    let _ = store_hosted_with(proj, plugins, true, false);
+}
+
+pub(crate) fn store_hosted_for_save(proj: &mut Project, plugins: &Plugins) -> Result<(), String> {
+    store_hosted_with(proj, plugins, false, true)
+}
+
+fn store_hosted_with(proj: &mut Project, plugins: &Plugins, cached: bool, strict: bool) -> Result<(), String> {
     // Containers keep their effects' states in their own slot state.
-    crate::container::store_members(proj, plugins);
+    crate::container::store_members_with(proj, plugins, cached, strict)?;
+    let state = |key| {
+        if cached {
+            Ok(plugins.cached_state(key))
+        } else if strict {
+            plugins.state_for_save(key)
+        } else {
+            Ok(plugins.state(key))
+        }
+    };
     for key in plugins.hosted.range(..crate::plugins::MEMBER_KEY).map(|(&k, _)| k).collect::<Vec<_>>() {
         let Some(d) = plugins.descriptor(key) else { continue };
         if d.format == Format::Native {
@@ -142,7 +164,8 @@ pub fn store_hosted(proj: &mut Project, plugins: &Plugins) {
             if plugins.hosted.get(&key).is_some_and(|h| h.keep_file_state) {
                 continue;
             }
-            if let Some(state) = plugins.state(key) {
+            let state = state(key)?;
+            if let Some(state) = state {
                 store_native(proj, key, state);
             }
             continue;
@@ -153,7 +176,9 @@ pub fn store_hosted(proj: &mut Project, plugins: &Plugins) {
         if untouched_stand_in(proj, plugins, key, &d) {
             continue;
         }
-        let r = plugin_ref(&d, plugins.state(key).unwrap_or_default());
+        let state = state(key)?.or_else(|| (!cached).then(Vec::new));
+        let Some(state) = state else { continue };
+        let r = plugin_ref(&d, state);
         match fx_of(key) {
             None => {
                 let Some(ch) = proj.channels.get_mut(key).filter(|c| c.kind == ChannelKind::Plugin) else { continue };
@@ -173,6 +198,7 @@ pub fn store_hosted(proj: &mut Project, plugins: &Plugins) {
             }
         }
     }
+    Ok(())
 }
 
 /// Whether the built-in effect `d` hosted under `key` plays a slot that `proj` stores as the FL effect it recreates

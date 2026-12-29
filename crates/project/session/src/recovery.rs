@@ -200,7 +200,8 @@ fn tick_in(
         return Ok(());
     }
     let target = directory.join("project.hz");
-    let snapshot = crate::project_io::prepare_save_snapshot(session, &target, session.project.revision(), extra, edit)?;
+    let snapshot =
+        crate::project_io::prepare_recovery_snapshot(session, &target, session.project.revision(), extra, edit)?;
     let source = session.path.clone();
     if session.recovery.worker.is_none() {
         session.recovery.worker = Some(Worker::start(directory)?);

@@ -46,7 +46,7 @@ fn value_of(s: &State, key: usize, index: usize) -> Option<f64> {
         return list.values.get(&id).copied();
     }
     let p = s.session.params.plugin(key)?;
-    p.lock().ok()?.param_value(id)
+    p.try_lock().ok()?.param_value(id)
 }
 
 /// Formatting a plugin parameter through its processor mutex (or synchronous worker IPC) while
@@ -55,7 +55,7 @@ fn text_for(s: &State, key: usize, id: u32, v: f64) -> Option<String> {
     if audio_active(s, key) {
         return Some(format!("{:.1}%", v * 100.0));
     }
-    s.session.params.plugin(key)?.lock().ok()?.param_text(id, v)
+    s.session.params.plugin(key)?.try_lock().ok()?.param_text(id, v)
 }
 
 /// Parameter `index` of instance `key`: its name, its normalized value, and setting it (the value box, spec:
@@ -88,7 +88,7 @@ pub fn set_param_value(s: &mut State, key: usize, index: usize, v: f64) -> bool 
     }
     let mut changed = false;
     let set = s.session.params.plugin(key).is_some_and(|p| {
-        p.lock().is_ok_and(|mut p| {
+        p.try_lock().is_ok_and(|mut p| {
             let before = p.param_value(id);
             let set = p.set_param(id, v);
             changed = set && before.is_none_or(|old| old != v);
@@ -167,7 +167,7 @@ fn set_items(s: &State, key: usize, index: usize) -> Vec<PItem> {
     let Some(e) = s.session.params.lists.get(&key).and_then(|l| l.params.get(index)) else { return Vec::new() };
     let live = audio_active(s, key);
     let plugin = (!live).then(|| s.session.params.plugin(key)).flatten();
-    let p = plugin.as_ref().and_then(|p| p.lock().ok());
+    let p = plugin.as_ref().and_then(|p| p.try_lock().ok());
     let now = if live { value_of(s, key, index) } else { p.as_ref().and_then(|p| p.param_value(e.id)) };
     let text = |v: f64| {
         if live { Some(format!("{:.1}%", v * 100.0)) } else { p.as_ref().and_then(|p| p.param_text(e.id, v)) }

@@ -160,8 +160,10 @@ pub fn lock_between_blocks<'a, T: ?Sized>(
             Some(d) => d <= JUST || d >= IDLE,
         };
         if free {
-            // The audio thread holds it only while processing: a short wait if it just started another block.
-            return m.lock().ok();
+            // The meter can change before the lock is acquired.
+            if let Ok(guard) = m.try_lock() {
+                return Some(guard);
+            }
         }
         if t0.elapsed() >= wait {
             return None;
@@ -171,6 +173,10 @@ pub fn lock_between_blocks<'a, T: ?Sized>(
 }
 
 impl Hosted {
+    /// Allow a subsequent failure to be reported after a successful reload.
+    pub fn mark_recovered(&mut self) {
+        self.stop_told = false;
+    }
     /// A newly hosted instance, without a window.
     pub fn new(plugin: SharedPlugin) -> Hosted {
         let (meter, attention, descriptor, linked, poll_editor, mailbox, ui_callback_pump) = plugin
@@ -237,9 +243,9 @@ impl Hosted {
     }
 
     /// Locks the instance to read its whole state, applying pending parameter edits first. Tries between
-    /// blocks ([`lock_between_blocks`]), then waits for the audio thread to release it.
+    /// blocks ([`lock_between_blocks`]), then returns `None` if the instance stays busy.
     pub fn lock_for_state(&self) -> Option<std::sync::MutexGuard<'_, dyn host::Plugin + 'static>> {
-        let mut plugin = self.lock_between_blocks().or_else(|| self.plugin.lock().ok())?;
+        let mut plugin = self.lock_between_blocks()?;
         plugin.flush_pending();
         Some(plugin)
     }
@@ -1200,6 +1206,26 @@ impl Plugins {
         state
     }
 
+    /// Explicit saves must not replace an isolated plugin's state after a failed capture.
+    pub(crate) fn state_for_save(&self, key: usize) -> Result<Option<Vec<u8>>, String> {
+        let state = self.state(key);
+        if state.is_some() {
+            return Ok(state);
+        }
+        if let Some(hosted) = self.hosted.get(&key) {
+            if hosted.plugin.try_lock().map_or(true, |plugin| plugin.can_recover()) {
+                let name = hosted.descriptor.as_ref().map_or("Plugin", |d| d.name.as_str());
+                return Err(format!("Could not capture the state of {name}. The project was not saved."));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Reads the latest available state without waiting for a plugin during recovery capture.
+    pub fn cached_state(&self, key: usize) -> Option<Vec<u8>> {
+        self.hosted.get(&key)?.plugin.try_lock().ok()?.cached_state()
+    }
+
     /// Marks the instance under `key`, just created, as a copy standing in for a plugin in another format
     /// (`Hosted::stand_in`).
     pub fn mark_stand_in(&mut self, key: usize) {
@@ -1527,8 +1553,7 @@ pub fn stopped_message(name: &str, code: u32, effect: bool) -> String {
     if code == clap::isolation::STOPPED_CODE {
         let fallback = if effect { "the effect is bypassed" } else { "the instrument is silent" };
         return format!(
-            "{name}: its isolated CLAP process stopped; {fallback}. The saved plugin state is preserved. Reopen the \
-             project to retry it."
+            "{name}: its isolated process stopped; {fallback}. The last captured plugin state is available for reload."
         );
     }
     let now = if effect { "its slot passes the sound through" } else { "its channel is silent" };
@@ -2741,5 +2766,4 @@ mod inline_editor_tests {
         drop(plugins);
         let _ = std::fs::remove_file(path);
     }
-
 }

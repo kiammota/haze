@@ -23,5 +23,6 @@ pub(in crate::app) mod recovery;
 mod project_save;
 
 mod session;
+pub(in crate::app) use session::PluginReload;
 
 mod updates;

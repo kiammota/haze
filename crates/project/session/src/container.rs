@@ -368,6 +368,15 @@ pub fn store_members_in(s: &mut crate::session::Session) {
 }
 
 pub fn store_members(proj: &mut Project, plugins: &Plugins) {
+    let _ = store_members_with(proj, plugins, false, false);
+}
+
+pub(crate) fn store_members_with(
+    proj: &mut Project,
+    plugins: &Plugins,
+    cached: bool,
+    strict: bool,
+) -> Result<(), String> {
     for (&key, live) in &plugins.containers {
         let Some((t, k)) = key_place(key) else { continue };
         let Some(p) = state_in_mut(proj, t, k) else { continue };
@@ -377,8 +386,15 @@ pub fn store_members(proj: &mut Project, plugins: &Plugins) {
             let Some(at) = live.shape.iter().position(|s| (s.0, s.1.as_str()) == (m.id, m.uid.as_str())) else {
                 continue;
             };
-            let Some(h) = live.keys[at].and_then(|k| plugins.hosted.get(&k)) else { continue };
-            if let Some(state) = h.lock_for_state().and_then(|p| p.save_state()).filter(|st| *st != m.state) {
+            let Some(key) = live.keys[at] else { continue };
+            let state = if cached {
+                plugins.cached_state(key)
+            } else if strict {
+                plugins.state_for_save(key)?
+            } else {
+                plugins.state(key)
+            };
+            if let Some(state) = state.filter(|st| *st != m.state) {
                 m.state = state;
                 changed = true;
             }
@@ -387,6 +403,7 @@ pub fn store_members(proj: &mut Project, plugins: &Plugins) {
             *p = encode(&list);
         }
     }
+    Ok(())
 }
 
 /// A plugin a wrap moved into a container (Haze's design, spec: plugins/patcher/README.md §4.5): where it was,

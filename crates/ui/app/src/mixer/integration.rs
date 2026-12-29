@@ -191,6 +191,9 @@ impl App {
         }
         #[cfg(plugin_windows)]
         {
+            if self.offer_plugin_reload(key) {
+                return;
+            }
             let info = fx_info(&self.state.session.project, key);
             match info.map(|i| self.state.editor_host.open_window(&mut self.state.session.plugins, key, i)) {
                 Some(Ok(())) => {

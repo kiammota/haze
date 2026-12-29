@@ -7,7 +7,111 @@
 
 use crate::app::*;
 
+pub(in crate::app) struct PluginReload {
+    row: usize,
+    plugin: host::SharedPlugin,
+    result: std::sync::mpsc::Receiver<Result<host::RecoveryResult, String>>,
+    prepared: Option<host::RecoveryResult>,
+}
+
 impl App {
+    /// Offer recovery again when a stopped plugin is opened after dismissing the warning.
+    pub(crate) fn offer_plugin_reload(&mut self, row: usize) -> bool {
+        let recoverable = self.state.session.plugins.hosted.get(&row).is_some_and(|hosted| {
+            hosted.plugin.try_lock().is_ok_and(|plugin| plugin.can_recover() && plugin.stopped().is_some())
+        });
+        if recoverable {
+            self.show_msg(
+                crate::dialog::Msg::new(
+                    crate::dialog::Kind::Warning,
+                    "Plugin stopped",
+                    crate::dialog::spans(&["The isolated plugin stopped. Reload its last captured state?"]),
+                    &[crate::dialog::Answer::Yes, crate::dialog::Answer::No],
+                    crate::dialog::Then::ReloadPlugin(row),
+                )
+                .labelled(&["Reload", "Later"]),
+            );
+        }
+        recoverable
+    }
+
+    /// Reload only the failed instance. The worker can take time to initialize,
+    /// so the UI and the rest of the audio graph remain free to run.
+    pub(in crate::app) fn reload_plugin(&mut self, row: usize) {
+        if self.plugin_reloads.iter().any(|reload| reload.row == row) {
+            return;
+        }
+        let Some(hosted) = self.state.session.plugins.hosted.get(&row) else { return };
+        let plugin = hosted.plugin.clone();
+        let task = match plugin.try_lock() {
+            Ok(p) if p.can_recover() && p.stopped().is_some() => p.prepare_recovery(),
+            _ => return,
+        };
+        let task = match task {
+            Ok(task) => task,
+            Err(error) => {
+                self.state.notifications.error("Plugin reload failed", error);
+                return;
+            }
+        };
+        let (send, result) = std::sync::mpsc::sync_channel(1);
+        match std::thread::Builder::new().name("plugin-reload".into()).spawn(move || {
+            let _ = send.send(task());
+        }) {
+            Ok(_) => self.plugin_reloads.push(PluginReload { row, plugin, result, prepared: None }),
+            Err(error) => {
+                self.state.notifications.error("Plugin reload failed", error.to_string());
+            }
+        }
+    }
+
+    fn plugin_reload_tick(&mut self) {
+        let mut index = 0;
+        while index < self.plugin_reloads.len() {
+            if self.plugin_reloads[index].prepared.is_none() {
+                match self.plugin_reloads[index].result.try_recv() {
+                    Ok(Ok(prepared)) => self.plugin_reloads[index].prepared = Some(prepared),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        index += 1;
+                        continue;
+                    }
+                    result => {
+                        self.plugin_reloads.swap_remove(index);
+                        let error = match result {
+                            Ok(Err(error)) => error,
+                            _ => "Reload worker stopped".into(),
+                        };
+                        self.state.notifications.error("Plugin reload failed", error);
+                        continue;
+                    }
+                }
+            }
+            let row = self.plugin_reloads[index].row;
+            let plugin = self.plugin_reloads[index].plugin.clone();
+            let Some(hosted) =
+                self.state.session.plugins.hosted.get_mut(&row).filter(|h| std::sync::Arc::ptr_eq(&h.plugin, &plugin))
+            else {
+                self.plugin_reloads.swap_remove(index);
+                continue;
+            };
+            let Ok(mut plugin) = plugin.try_lock() else {
+                index += 1;
+                continue;
+            };
+            let mut reload = self.plugin_reloads.swap_remove(index);
+            match plugin.finish_recovery(reload.prepared.take().unwrap()) {
+                Ok(()) => {
+                    hosted.mark_recovered();
+                    self.state.message = Some("Plugin reloaded".into());
+                }
+                Err(error) => {
+                    self.state.notifications.error("Plugin reload failed", error);
+                }
+            }
+            self.invalidate();
+        }
+    }
+
     /// FILE > New project: the Default template (spec: ui/settings-choices.md "Miscellaneous: seven more checks,
     /// Default template and Startup project"); for Empty, or a template that does not load, the built-in project.
     pub(in crate::app) fn new_project(&mut self) {
@@ -116,6 +220,7 @@ impl App {
 
     /// Plugin host work on the UI thread: create / open requested plugins, apply plugin-window edits to the channel.
     pub fn plugin_tick(&mut self) {
+        self.plugin_reload_tick();
         // Instances follow their channels by id (an undo, a command), before rows are looked at.
         self.follow_ids(true, false);
         if std::mem::take(&mut self.state.session.retimed) {
@@ -174,7 +279,9 @@ impl App {
             self.state.session.pending_open.as_ref().copied().filter(|&r| self.state.session.hosted_rows.contains(&r))
         {
             self.state.session.pending_open = None;
-            if let Some(info) = channel_info(&self.state.session.project, row) {
+            if !self.offer_plugin_reload(row)
+                && let Some(info) = channel_info(&self.state.session.project, row)
+            {
                 match self.state.editor_host.open_window(&mut self.state.session.plugins, row, info) {
                     Ok(()) => {
                         self.state.raise(Win::Hosted(row));
@@ -489,9 +596,10 @@ impl App {
                         self.invalidate();
                         continue;
                     }
-                    Request::Stopped(_, text) => {
+                    Request::Stopped(row, text) => {
                         self.state.notifications.error("Plugin stopped", text.clone());
                         self.state.message = Some(text);
+                        self.offer_plugin_reload(row);
                         self.invalidate();
                         continue;
                     }
