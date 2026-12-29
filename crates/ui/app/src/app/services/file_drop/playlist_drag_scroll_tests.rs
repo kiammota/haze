@@ -89,18 +89,18 @@ fn fast_drag_velocity_accelerates_scroll_and_decays_smoothly() {
     // Stationary at edge: baseline speed.
     app.mouse = (grid.right() - 2.0, grid.cy());
     app.drag_pointer_vel = (0.0, 0.0);
-    let base_vx = app.playlist_drag_velocity().0;
+    let base_vx = app.drag_scroll_velocity().0;
     assert!(base_vx > 0.0);
 
     // Fast rightward flick: proportionally faster scroll speed.
     app.drag_pointer_vel = (3000.0, 0.0);
-    let fast_vx = app.playlist_drag_velocity().0;
+    let fast_vx = app.drag_scroll_velocity().0;
     assert!(fast_vx > base_vx * 4.0, "fast {fast_vx} should exceed base {base_vx}");
 
     // Held stationary on tick: velocity boost decays smoothly toward baseline.
     app.update_playlist_drag_scroll();
     let start = app.playlist_drag_scroll_at.expect("scroll scheduled");
     app.playlist_drag_scroll_tick(start + Duration::from_millis(50));
-    let decayed_vx = app.playlist_drag_velocity().0;
+    let decayed_vx = app.drag_scroll_velocity().0;
     assert!(decayed_vx < fast_vx && decayed_vx > base_vx);
 }
