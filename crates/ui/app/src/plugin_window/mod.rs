@@ -177,8 +177,8 @@ impl Frames for NoFrames {
 }
 
 /// TOOLS > Set keyboard focus of all plugins to ▸ (Haze's design; spec: ui/channel-switches.md §6): whether
-/// plugin editors take the computer keyboard (Enabled, the default) or never get it (Disabled), the keys then going to
-/// Haze as those pressed in an editor already do (`take_keys`: the typing keyboard, Space). Saved in `.lemon` files (`haze_state`).
+/// Plugin editors take the computer keyboard (Enabled, the default) or the keys go to Haze's typing
+/// keyboard and shortcuts (Disabled). Saved in `.lemon` files (`haze_state`).
 pub static EDITOR_KEYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// Whether plugin editors take the keyboard.

@@ -37,6 +37,7 @@ pub struct Guarded<P: Plugin> {
     /// A third-party plugin (`Plugin::use_wrapper_levels`).
     wrapped: bool,
     render_mode: engine::RenderMode,
+    invalid_samples: u64,
 }
 
 /// Shares `plugin`, code of `module`, as a guarded instance (format crates' `Library::create`).
@@ -50,7 +51,20 @@ pub fn share<P: Plugin + 'static>(plugin: P, module: Arc<Module>) -> SharedPlugi
         attention,
         wrapped: false,
         render_mode: engine::RenderMode::Live,
+        invalid_samples: 0,
     }))
+}
+
+/// Prevent invalid plugin output from contaminating downstream DSP and meters.
+fn sanitize_output(samples: &mut [f32]) -> u64 {
+    let mut invalid = 0;
+    for sample in samples {
+        if !sample.is_finite() {
+            *sample = 0.0;
+            invalid += 1;
+        }
+    }
+    invalid
 }
 
 impl<P: Plugin> Guarded<P> {
@@ -177,7 +191,10 @@ impl<P: Plugin> Instrument for Guarded<P> {
         });
         self.meter.add(t0.elapsed());
         match voices {
-            Some(n) => self.meter.set_voices(n),
+            Some(n) => {
+                self.invalid_samples += sanitize_output(left) + sanitize_output(right);
+                self.meter.set_voices(n);
+            }
             None => {
                 // Silence, also over whatever the crash left half written.
                 left.fill(0.0);
@@ -197,7 +214,10 @@ impl<P: Plugin> Instrument for Guarded<P> {
         });
         self.meter.add(t0.elapsed());
         match voices {
-            Some(n) => self.meter.set_voices(n),
+            Some(n) => {
+                self.invalid_samples += sanitize_output(left) + sanitize_output(right) + sanitize_output(extra);
+                self.meter.set_voices(n);
+            }
             None => {
                 left.fill(0.0);
                 right.fill(0.0);
@@ -268,11 +288,13 @@ impl<P: Plugin> HostedEffect for Guarded<P> {
         // A crash midway leaves the block as far as the plugin got; later blocks pass through untouched.
         let t0 = Instant::now();
         self.run((), |p| p.process_fx(rate, left, right));
+        self.invalid_samples += sanitize_output(left) + sanitize_output(right);
         self.meter.add(t0.elapsed());
     }
     fn process_fx_keyed(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
         let t0 = Instant::now();
         self.run((), |p| p.process_fx_keyed(rate, left, right, key));
+        self.invalid_samples += sanitize_output(left) + sanitize_output(right);
         self.meter.add(t0.elapsed());
     }
     fn reset_fx(&mut self) {
@@ -325,6 +347,18 @@ impl<P: Plugin> Plugin for Guarded<P> {
         self.look(None, |p| p.ui_callback_pump())
     }
     fn idle(&mut self) {
+        if self.invalid_samples != 0 {
+            hazelog::event!(
+                hazelog::Level::Warn,
+                "plugin.audio",
+                None,
+                None,
+                "{} produced {} non-finite samples",
+                self.inner.desc().name,
+                self.invalid_samples
+            );
+            self.invalid_samples = 0;
+        }
         self.run((), |p| p.idle())
     }
     fn has_editor(&self) -> bool {
@@ -489,6 +523,7 @@ mod tests {
         crash: Arc<AtomicBool>,
         dropped: Arc<AtomicBool>,
         attention: Arc<Attention>,
+        invalid: bool,
     }
 
     impl Crashy {
@@ -510,7 +545,7 @@ mod tests {
         fn note_on(&mut self, _: u32, _: u8, _: f32) {}
         fn note_off(&mut self, _: u32, _: u8) {}
         fn process(&mut self, _: u32, l: &mut [f32], r: &mut [f32]) {
-            l.fill(0.5);
+            l.fill(if self.invalid { f32::NAN } else { 0.5 });
             self.maybe_crash();
             r.fill(0.5);
         }
@@ -519,6 +554,11 @@ mod tests {
     impl HostedEffect for Crashy {
         fn process_fx(&mut self, _: u32, l: &mut [f32], r: &mut [f32]) {
             self.maybe_crash();
+            if self.invalid {
+                l[0] = f32::INFINITY;
+                r[0] = f32::NEG_INFINITY;
+                return;
+            }
             l.iter_mut().chain(r.iter_mut()).for_each(|v| *v *= 2.0);
         }
     }
@@ -569,10 +609,36 @@ mod tests {
         };
         let (crash, dropped) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         let p = share(
-            Crashy { desc, crash: crash.clone(), dropped: dropped.clone(), attention: Arc::default() },
+            Crashy { desc, crash: crash.clone(), dropped: dropped.clone(), attention: Arc::default(), invalid: false },
             Arc::new(Module::default()),
         );
         (p, crash, dropped)
+    }
+
+    #[test]
+    fn invalid_samples_are_removed_from_instruments_and_effects() {
+        let desc = Descriptor {
+            format: crate::Format::Clap,
+            id: "invalid".into(),
+            name: "Invalid".into(),
+            vendor: String::new(),
+            version: String::new(),
+            features: vec![],
+            kind: crate::Kind::Instrument,
+            path: Default::default(),
+        };
+        let plugin = share(
+            Crashy { desc, crash: Arc::default(), dropped: Arc::default(), attention: Arc::default(), invalid: true },
+            Arc::new(Module::default()),
+        );
+        let (mut left, mut right) = ([1.0; 4], [1.0; 4]);
+        plugin.lock().unwrap().process(48_000, &mut left, &mut right);
+        assert_eq!(left, [0.0; 4]);
+        assert_eq!(right, [0.5; 4]);
+        plugin.lock().unwrap().process_fx(48_000, &mut left, &mut right);
+        assert_eq!(left[0], 0.0);
+        assert_eq!(right, [0.0, 0.5, 0.5, 0.5]);
+        plugin.lock().unwrap().idle();
     }
 
     #[test]

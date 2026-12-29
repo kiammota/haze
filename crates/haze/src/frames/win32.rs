@@ -163,9 +163,9 @@ unsafe extern "system" fn key_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
                         });
                     }
                 }
-                // Escape returns focus to Haze even when the editor otherwise owns keys.
-                let escape = (lp >> 16) & 0xff == 0x01;
-                if in_frame && (escape || !super::editor_keys()) {
+                // An editor with keyboard focus needs Escape for its own dialogs
+                // and text fields as well as the rest of the native key stream.
+                if in_frame && !super::editor_keys() {
                     return 1;
                 }
             }

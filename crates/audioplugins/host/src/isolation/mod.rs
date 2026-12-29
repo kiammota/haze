@@ -10,7 +10,7 @@
 //! All external plugin formats (CLAP, VST2, VST3) share this single isolation engine:
 //! - **Real-time audio path** ([`shm`]): bounded, lock-free shared-memory ring of fixed-size
 //!   slots transferring stereo/sidechain/multi-out audio, transport, and sample-accurate MIDI /
-//!   automation / note events without heap allocations, syscalls, or blocking in live mode.
+//!   automation / note events without heap allocations or waiting for the worker in live mode.
 //! - **Control path** ([`protocol`], [`param_bridge`]): framed binary stdin/stdout channel for
 //!   activation, state snapshots, asynchronous parameter edits, context menus, SysEx, note
 //!   capture, and native editor lifecycle.
@@ -256,47 +256,81 @@ fn resolve_worker_executable(
 
 /// Dedicated IPC output channel for isolated worker processes.
 ///
-/// On Unix, duplicates FD 1 (`stdout`) to a private `FD_CLOEXEC` descriptor and redirects FD 1 to
-/// FD 2 (`stderr`) so that any plugin, JUCE, X11, GTK, or GPU driver output written to `stdout`
-/// cannot corrupt the framed binary control protocol.
+/// Keeps a private, non-inheritable copy of the control pipe and redirects
+/// standard output to standard error before loading plugins.
 enum WorkerIpcOut {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     File(std::fs::File),
-    Stdout(std::io::Stdout),
 }
 
 impl WorkerIpcOut {
-    fn acquire() -> Self {
+    fn acquire() -> std::io::Result<Self> {
         #[cfg(unix)]
         {
             use std::os::fd::FromRawFd;
+            // SAFETY: the duplicate is owned by the returned File on success.
             unsafe {
                 let saved = libc::dup(libc::STDOUT_FILENO);
-                if saved >= 0 {
-                    let _ = libc::fcntl(saved, libc::F_SETFD, libc::FD_CLOEXEC);
-                    let _ = libc::dup2(libc::STDERR_FILENO, libc::STDOUT_FILENO);
-                    return Self::File(std::fs::File::from_raw_fd(saved));
+                if saved < 0 {
+                    return Err(std::io::Error::last_os_error());
                 }
+                let saved = std::fs::File::from_raw_fd(saved);
+                use std::os::fd::AsRawFd;
+                if libc::fcntl(saved.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) < 0
+                    || libc::dup2(libc::STDERR_FILENO, libc::STDOUT_FILENO) < 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                // Plugin-launched children must not keep the command pipe alive.
+                let _ = libc::fcntl(libc::STDIN_FILENO, libc::F_SETFD, libc::FD_CLOEXEC);
+                return Ok(Self::File(saved));
             }
         }
-        Self::Stdout(std::io::stdout())
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::FromRawHandle;
+            use windows_sys::Win32::Foundation::{
+                DuplicateHandle, SetHandleInformation, DUPLICATE_SAME_ACCESS, HANDLE_FLAG_INHERIT,
+            };
+            use windows_sys::Win32::System::Console::{
+                GetStdHandle, SetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+            };
+            use windows_sys::Win32::System::Threading::GetCurrentProcess;
+            // SAFETY: the non-inheritable duplicate becomes the File's sole owner.
+            unsafe {
+                let process = GetCurrentProcess();
+                let stdout = GetStdHandle(STD_OUTPUT_HANDLE);
+                let mut saved = std::ptr::null_mut();
+                if DuplicateHandle(process, stdout, process, &mut saved, 0, 0, DUPLICATE_SAME_ACCESS) == 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                let saved = std::fs::File::from_raw_handle(saved);
+                let stderr = GetStdHandle(STD_ERROR_HANDLE);
+                if SetStdHandle(STD_OUTPUT_HANDLE, stderr) == 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                let _ = SetHandleInformation(stdout, HANDLE_FLAG_INHERIT, 0);
+                let _ = SetHandleInformation(GetStdHandle(STD_INPUT_HANDLE), HANDLE_FLAG_INHERIT, 0);
+                return Ok(Self::File(saved));
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        compile_error!("Plugin workers require Unix or Windows");
     }
 }
 
 impl Write for WorkerIpcOut {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         match self {
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             Self::File(f) => f.write(buf),
-            Self::Stdout(s) => s.write(buf),
         }
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
         match self {
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             Self::File(f) => f.flush(),
-            Self::Stdout(s) => s.flush(),
         }
     }
 }
@@ -307,7 +341,13 @@ impl Write for WorkerIpcOut {
 /// returns `true`.
 pub fn worker_main(registry: &WorkerRegistry) -> i32 {
     IN_WORKER_PROCESS.store(true, Ordering::Release);
-    let mut ipc_out = WorkerIpcOut::acquire();
+    let mut ipc_out = match WorkerIpcOut::acquire() {
+        Ok(out) => out,
+        Err(error) => {
+            eprintln!("Cannot protect plugin worker control channel: {error}");
+            return 2;
+        }
+    };
     let mode = std::env::args_os().nth(1).and_then(|a| a.into_string().ok());
     let result = match mode.as_deref() {
         Some(SCAN_ARG) => run_scan_worker(registry, &mut ipc_out),
@@ -329,19 +369,12 @@ pub fn worker_main(registry: &WorkerRegistry) -> i32 {
 ///
 /// Never imposes an arbitrary 512-frame floor: small buffers get proportionally low latency while
 /// respecting OS scheduling jitter across Linux, Windows, and macOS.
-/// Minimum audio callback period (microseconds) where a 1-block out-of-process pipeline
-/// sustains zero underruns under heavy multi-instance CPU/GUI contention on non-RT OS schedulers.
+/// Scheduling threshold used to choose the initial pipeline depth.
 const ONE_BLOCK_MIN_PERIOD_US: u64 = 4_500;
+const MAX_PIPELINE_DELAY: usize = MAX_FRAMES * (SLOT_COUNT / 2);
 
-/// Computes the lowest provably sustainable live pipeline delay (in frames) for `block_frames`
-/// at `sample_rate`, without any arbitrary 512-frame floor.
-///
-/// - When `block_period >= 4.5 ms` (e.g. 256+ frames @ 48/44.1 kHz, 512+ frames @ 96 kHz):
-///   **1 block** (`1 * block`) suffices with headroom for cross-process scheduling jitter.
-/// - When `block_period < 4.5 ms` (e.g. 32, 64, 128 frames @ 48 kHz):
-///   **2 blocks** (`2 * block`) absorb OS scheduling jitter under heavy CPU/GUI load while still
-///   cutting latency 2x–8x compared to the legacy 512-frame floor (1.33 ms @ 32f, 2.67 ms @ 64f,
-///   5.33 ms @ 128f @ 48 kHz).
+/// Estimates a base pipeline depth in frames. Short callback periods receive two
+/// blocks of headroom. Actual scheduling and plugin execution can still miss deadlines.
 pub fn compute_pipeline_delay(block_frames: usize, sample_rate: u32) -> u32 {
     let block = (block_frames.clamp(16, MAX_FRAMES) as u32).next_power_of_two().min(MAX_FRAMES as u32);
     let rate = sample_rate.max(8_000) as u64;
@@ -355,24 +388,79 @@ pub fn compute_pipeline_delay(block_frames: usize, sample_rate: u32) -> u32 {
 /// Haze splits each hardware audio callback (typically 512–1024 frames) into multiple
 /// back-to-back PPQ ticks (~180–250 frames each) executed microseconds apart. A single-tick
 /// delay causes the second tick in the same hardware callback to demand the first tick's output
-/// before the worker process has finished processing it, causing continuous underruns and
-/// crackling. Buffering at least ~22 ms (and at least two nominal blocks) guarantees every tick
-/// read in callback N was submitted in callback N-1 or earlier while Haze's PDC compensates the
-/// reported latency automatically.
-/// Maximum micro-wait on Haze's render-ahead feeder thread when a slot covering the target
-/// frame range is actively being finished by the worker process (~4 ms, inside Haze's render-ahead
-/// margin). Absorbs transient OS scheduling and plugin GUI jitter without dry-bypass clicks.
-const LIVE_COLLECT_GRACE_US: u64 = 4_000;
-
+/// before the worker process has finished processing it, causing underruns. Buffering
+/// gives the worker time to finish a preceding hardware callback. Haze's PDC
+/// compensates the reported delay.
 fn live_pipeline_delay(block_frames: usize, sample_rate: u32) -> u32 {
     let base = compute_pipeline_delay(block_frames, sample_rate);
-    // 32 ms covers a 1024-frame hardware callback (~21.3 ms @ 48 kHz) plus Haze's 6 ms
-    // render-ahead margin (~27.3 ms) with comfortable worker turnaround headroom; Haze's PDC
-    // compensates the reported delay automatically across all mixer tracks.
+    // 32 ms leaves headroom beyond a 1024-frame callback at 48 kHz and the
+    // render-ahead margin. Bound the history allocation at high sample rates.
     let min_ms_frames = ((u64::from(sample_rate.max(8_000)) * 32) / 1_000) as u32;
     let two_blocks = block_frames.saturating_mul(2).min(u32::MAX as usize) as u32;
-    let max_safe = (MAX_FRAMES * (SLOT_COUNT / 2)) as u32;
+    let max_safe = MAX_PIPELINE_DELAY as u32;
     base.max(two_blocks).max(min_ms_frames).min(max_safe)
+}
+
+/// Completed worker blocks must be released promptly even when the live delay
+/// spans more blocks than the shared slot count. Tags distinguish wrapped frames.
+struct OutputHistory {
+    samples: Vec<[f32; OUTPUT_CHANNELS]>,
+    frames: Vec<u64>,
+}
+
+impl OutputHistory {
+    fn new() -> Self {
+        let capacity = MAX_PIPELINE_DELAY + MAX_FRAMES;
+        Self { samples: vec![[0.0; OUTPUT_CHANNELS]; capacity], frames: vec![u64::MAX; capacity] }
+    }
+
+    fn clear(&mut self) {
+        self.frames.fill(u64::MAX);
+    }
+
+    fn index(&self, frame: u64) -> usize {
+        (frame % self.frames.len() as u64) as usize
+    }
+
+    fn store(&mut self, frame: u64, data: &shm::SlotData, source: usize) {
+        let index = self.index(frame);
+        let buses = (data.extra_outputs as usize).min((OUTPUT_CHANNELS - 2) / 2);
+        let channels = 2 + 2 * buses;
+        self.samples[index].fill(0.0);
+        for channel in 0..channels {
+            self.samples[index][channel] = data.output[channel][source];
+        }
+        self.frames[index] = frame;
+    }
+
+    fn read(
+        &self,
+        target: u64,
+        left: &mut [f32],
+        right: &mut [f32],
+        extra: &mut [f32],
+        (stride, offset): (usize, usize),
+        buses: usize,
+    ) -> bool {
+        let count = left.len().min(right.len());
+        if (0..count).any(|i| self.frames[self.index(target + i as u64)] != target + i as u64) {
+            return false;
+        }
+        for i in 0..count {
+            let sample = &self.samples[self.index(target + i as u64)];
+            left[i] = sample[0];
+            right[i] = sample[1];
+            for bus in 0..buses.min((OUTPUT_CHANNELS - 2) / 2) {
+                for side in 0..2 {
+                    let dest = (2 * bus + side) * stride + offset + i;
+                    if let Some(value) = extra.get_mut(dest) {
+                        *value = sample[2 + 2 * bus + side];
+                    }
+                }
+            }
+        }
+        true
+    }
 }
 
 /// Snapshot of real-time and resource telemetry for an isolated plugin instance.
@@ -740,9 +828,10 @@ impl ProcessControl {
             }
         };
         let monitor_state = state.clone();
+        let child = ChildGuard(child);
         let monitor = match std::thread::Builder::new()
             .name(format!("haze-{}-sup", format.as_str()))
-            .spawn(move || supervise(ChildGuard(child), monitor_state))
+            .spawn(move || supervise(child, monitor_state))
         {
             Ok(m) => m,
             Err(error) => {
@@ -762,6 +851,13 @@ impl ProcessControl {
             && Instant::now() < deadline
         {
             std::thread::sleep(Duration::from_millis(2));
+        }
+        if state.status.load(Ordering::Acquire) == STATUS_STARTING && !state.stopped.load(Ordering::Acquire) {
+            state.fail(
+                STATUS_UNRESPONSIVE,
+                STOPPED_CODE,
+                "plugin worker did not initialize before the startup deadline",
+            );
         }
         if state.stopped.load(Ordering::Acquire) {
             let reason = state
@@ -851,6 +947,9 @@ pub struct IsolatedPlugin {
     last_valid_state: Mutex<Option<Vec<u8>>>,
     capture_notes_on: bool,
     events: Vec<WireEvent>,
+    events_overflowed: bool,
+    reset_after_drop: bool,
+    output_history: OutputHistory,
     transport: Option<TransportInfo>,
     frame_cursor: u64,
     sequence: u64,
@@ -893,6 +992,9 @@ impl IsolatedPlugin {
             last_valid_state: Mutex::new(None),
             capture_notes_on: false,
             events: Vec::with_capacity(MAX_EVENTS),
+            events_overflowed: false,
+            reset_after_drop: false,
+            output_history: OutputHistory::new(),
             transport: None,
             frame_cursor: 0,
             sequence: 0,
@@ -948,6 +1050,10 @@ impl IsolatedPlugin {
     }
 
     fn queue(&mut self, event: WireEvent) {
+        if self.events_overflowed {
+            self.process.state.audio.header().dropped_events.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
         if matches!(
             event.kind,
             event_kind::NOTE_ON | event_kind::NOTE_ON_FROM | event_kind::NOTE_START | event_kind::VOICE_START
@@ -959,7 +1065,14 @@ impl IsolatedPlugin {
         if self.events.len() < MAX_EVENTS {
             self.events.push(event);
         } else {
-            self.process.state.audio.header().dropped_events.fetch_add(1, Ordering::Relaxed);
+            // An arbitrary dropped note-off can leave a voice sounding forever.
+            // Reset at the start of this block and discard the incomplete batch.
+            self.process.state.audio.header().dropped_events.fetch_add(self.events.len() as u32 + 1, Ordering::Relaxed);
+            self.events.clear();
+            self.events.push(make_event(event_kind::RESET, 0, 0, 0, [0.0; 8]));
+            self.flushed_params.store(0, Ordering::Release);
+            self.events_overflowed = true;
+            self.sounding = false;
         }
     }
 
@@ -988,7 +1101,9 @@ impl IsolatedPlugin {
         let t0 = Instant::now();
         let frames = left.len().min(right.len());
         if frames == 0 {
+            self.reset_after_drop |= !self.events.is_empty();
             self.events.clear();
+            self.events_overflowed = false;
             self.flushed_params.store(0, Ordering::Release);
             return;
         }
@@ -1003,8 +1118,22 @@ impl IsolatedPlugin {
             self.meter.add(t0.elapsed());
             self.meter.set_voices(0);
             self.events.clear();
+            self.events_overflowed = false;
             self.flushed_params.store(0, Ordering::Release);
             return;
+        }
+
+        if self.reset_after_drop {
+            if self.events.len() == MAX_EVENTS {
+                self.process.state.audio.header().dropped_events.fetch_add(self.events.len() as u32, Ordering::Relaxed);
+                self.events.clear();
+            }
+            self.events.insert(0, make_event(event_kind::RESET, 0, 0, 0, [0.0; 8]));
+            let flushed = self.flushed_params.load(Ordering::Acquire);
+            if flushed != 0 {
+                self.flushed_params.store(flushed + 1, Ordering::Release);
+            }
+            self.reset_after_drop = false;
         }
 
         if matches!(self.render_mode, engine::RenderMode::Offline { .. }) {
@@ -1017,6 +1146,7 @@ impl IsolatedPlugin {
                 let end = (base + MAX_FRAMES).min(frames);
                 let start = self.frame_cursor + base as u64;
                 if !self.submit_audio((start, base), rate, &left[base..end], &right[base..end], sidechain, effect) {
+                    self.reset_after_drop = true;
                     self.smoother.apply_fallback(&mut left[base..end], &mut right[base..end], effect);
                     break;
                 }
@@ -1041,6 +1171,7 @@ impl IsolatedPlugin {
             }
             self.frame_cursor = self.frame_cursor.saturating_add(frames as u64);
             self.events.clear();
+            self.events_overflowed = false;
             self.flushed_params.store(0, Ordering::Release);
             self.meter.add(t0.elapsed());
             self.meter.set_voices(self.process.state.audio.header().active_voices.load(Ordering::Relaxed) as usize);
@@ -1066,66 +1197,64 @@ impl IsolatedPlugin {
             self.pipeline_latched = true;
         }
         let frame_start = self.frame_cursor;
-        let target = frame_start.checked_sub(u64::from(self.pipeline_delay));
-        if let Some(t) = target {
-            self.reclaim_expired_slots(t);
+        let preroll = u64::from(self.pipeline_delay).saturating_sub(frame_start).min(frames as u64) as usize;
+        let target = frame_start.saturating_add(preroll as u64).checked_sub(u64::from(self.pipeline_delay));
+        self.cache_completed_slots(target.unwrap_or(0));
+        if !self.submit_audio((frame_start, 0), rate, &left[..frames], &right[..frames], sidechain, effect) {
+            self.reset_after_drop = true;
         }
-        self.submit_audio((frame_start, 0), rate, &left[..frames], &right[..frames], sidechain, effect);
-        if let Some(target) = target {
-            let mut got_output = self.collect_output(target, frames, left, right, extra, (frames, 0));
-            if !got_output && self.has_inflight_work() {
-                let deadline = Instant::now() + Duration::from_micros(LIVE_COLLECT_GRACE_US);
-                let mut spins = 0u32;
-                while Instant::now() < deadline && !self.process.state.stopped.load(Ordering::Acquire) {
-                    if self.collect_output(target, frames, left, right, extra, (frames, 0)) {
-                        got_output = true;
-                        break;
-                    }
-                    if !self.has_inflight_work() {
-                        break;
-                    }
-                    spins = spins.wrapping_add(1);
-                    if spins < 32 {
-                        std::hint::spin_loop();
-                    } else {
-                        std::thread::yield_now();
-                    }
-                }
-            }
+        // A variable block can straddle the end of preroll. Keep its first
+        // delayed samples instead of discarding the entire block.
+        left[..preroll].fill(0.0);
+        right[..preroll].fill(0.0);
+        if preroll < frames
+            && let Some(target) = target
+        {
+            let got_output = self.output_history.read(
+                target,
+                &mut left[preroll..frames],
+                &mut right[preroll..frames],
+                extra,
+                (frames, preroll),
+                self.extra_outputs,
+            );
             if got_output {
                 let post_reset = self.reset_smooth_at.is_some_and(|at| target >= at);
                 if post_reset {
                     self.reset_smooth_at = None;
                     self.smoother.arm_transition();
                 }
-                let dry =
-                    (!post_reset && effect).then_some((&self.dry_scratch_l[..dry_len], &self.dry_scratch_r[..dry_len]));
-                self.smoother.apply_wet(&mut left[..frames], &mut right[..frames], dry);
+                let dry = (!post_reset && effect && preroll < dry_len).then_some((
+                    &self.dry_scratch_l[preroll.min(dry_len)..dry_len],
+                    &self.dry_scratch_r[preroll.min(dry_len)..dry_len],
+                ));
+                self.smoother.apply_wet(&mut left[preroll..frames], &mut right[preroll..frames], dry);
             } else {
                 // Restore clean dry input (or silence) before fallback so a partial read never
                 // splices delayed wet samples next to undelayed dry samples.
                 if effect {
-                    left[..dry_len].copy_from_slice(&self.dry_scratch_l[..dry_len]);
-                    right[..dry_len].copy_from_slice(&self.dry_scratch_r[..dry_len]);
+                    left[preroll.min(dry_len)..dry_len]
+                        .copy_from_slice(&self.dry_scratch_l[preroll.min(dry_len)..dry_len]);
+                    right[preroll.min(dry_len)..dry_len]
+                        .copy_from_slice(&self.dry_scratch_r[preroll.min(dry_len)..dry_len]);
                 } else {
-                    left[..frames].fill(0.0);
-                    right[..frames].fill(0.0);
+                    left[preroll..frames].fill(0.0);
+                    right[preroll..frames].fill(0.0);
                     extra.fill(0.0);
                 }
                 // Real missed deadline: count underrun and transition smoothly to fallback.
                 self.process.state.audio.header().underruns.fetch_add(1, Ordering::Relaxed);
-                self.smoother.apply_fallback(&mut left[..frames], &mut right[..frames], effect);
+                self.smoother.apply_fallback(&mut left[preroll..frames], &mut right[preroll..frames], effect);
             }
         } else {
             // Normal initial pipeline preroll (< pipeline_delay frames): output PDC-aligned silence
             // without counting an underrun or causing dry-to-wet startup comb artifacts.
-            left[..frames].fill(0.0);
-            right[..frames].fill(0.0);
             extra.fill(0.0);
         }
 
         self.frame_cursor = self.frame_cursor.saturating_add(frames as u64);
         self.events.clear();
+        self.events_overflowed = false;
         self.flushed_params.store(0, Ordering::Release);
         self.meter.add(t0.elapsed());
         self.meter.set_voices(self.process.state.audio.header().active_voices.load(Ordering::Relaxed) as usize);
@@ -1222,7 +1351,7 @@ impl IsolatedPlugin {
         submitted
     }
 
-    fn reclaim_expired_slots(&self, target: u64) {
+    fn cache_completed_slots(&mut self, oldest: u64) {
         let header = self.process.state.audio.header();
         for (index, slot) in header.slots.iter().enumerate() {
             if slot.state.load(Ordering::Acquire) != DONE {
@@ -1230,21 +1359,19 @@ impl IsolatedPlugin {
             }
             // SAFETY: DONE state grants host exclusive read access before releasing back to EMPTY.
             let data = unsafe { self.process.state.audio.data(index) };
-            let block_end = data.frame.saturating_add(u64::from(data.frames));
-            if block_end <= target {
+            let block_end = data.frame.saturating_add(u64::from(data.frames.min(MAX_FRAMES as u32)));
+            if data.output_valid == 0 {
                 slot.state.store(EMPTY, Ordering::Release);
+                continue;
             }
+            if block_end > oldest.saturating_add(self.output_history.frames.len() as u64) {
+                continue;
+            }
+            for frame in data.frame.max(oldest)..block_end {
+                self.output_history.store(frame, data, (frame - data.frame) as usize);
+            }
+            slot.state.store(EMPTY, Ordering::Release);
         }
-    }
-
-    fn has_inflight_work(&self) -> bool {
-        self.process
-            .state
-            .audio
-            .header()
-            .slots
-            .iter()
-            .any(|slot| matches!(slot.state.load(Ordering::Acquire), READY | PROCESSING))
     }
 
     fn collect_output(
@@ -1270,6 +1397,10 @@ impl IsolatedPlugin {
             }
             // SAFETY: DONE state grants host exclusive read access before releasing back to EMPTY.
             let data = unsafe { self.process.state.audio.data(index) };
+            if data.output_valid == 0 {
+                slot.state.store(EMPTY, Ordering::Release);
+                continue;
+            }
             let block_start = data.frame;
             let block_end = block_start.saturating_add(u64::from(data.frames));
             if block_end <= target {
@@ -1335,10 +1466,10 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn activate(&mut self, rate: u32) -> bool {
-        self.last_sample_rate = Some(rate);
         if !matches!(self.process.request(ControlCommand::Activate(rate)), Some(ControlReply::Complete)) {
             return false;
         }
+        self.last_sample_rate = Some(rate);
         self.frame_cursor = 0;
         self.sequence = 0;
         self.sounding = false;
@@ -1346,6 +1477,8 @@ impl HostPlugin for IsolatedPlugin {
         self.pipeline_latched = false;
         self.smoother.reset();
         self.reset_smooth_at = None;
+        self.output_history.clear();
+        self.reset_after_drop = false;
         self.clear_completed_slots();
         true
     }
@@ -1409,22 +1542,38 @@ impl HostPlugin for IsolatedPlugin {
         self.pipeline_latched = false;
         self.reset_smooth_at = None;
         self.events.clear();
+        self.events_overflowed = false;
+        self.reset_after_drop = false;
+        self.output_history.clear();
         self.flushed_params.store(0, Ordering::Release);
 
         // Re-apply sample rate, render mode, note capture, and last valid state.
         if let Some(rate) = self.last_sample_rate
             && !matches!(self.process.request(ControlCommand::Activate(rate)), Some(ControlReply::Complete))
         {
-            return Err(format!("failed to reactivate {} after restart", self.desc.name));
+            let error = format!("failed to reactivate {} after restart", self.desc.name);
+            self.process.state.fail(STATUS_UNRESPONSIVE, STOPPED_CODE, &error);
+            return Err(error);
         }
-        if self.render_mode != engine::RenderMode::Live {
-            let _ = self.process.request(ControlCommand::RenderMode(self.render_mode));
+        if self.render_mode != engine::RenderMode::Live
+            && !matches!(
+                self.process.request(ControlCommand::RenderMode(self.render_mode)),
+                Some(ControlReply::Complete)
+            )
+        {
+            let error = format!("failed to restore render mode for {}", self.desc.name);
+            self.process.state.fail(STATUS_UNRESPONSIVE, STOPPED_CODE, &error);
+            return Err(error);
         }
         if self.capture_notes_on {
             let _ = self.process.send(ControlCommand::CaptureNotes(true));
         }
-        if let Some(state) = saved_state {
-            let _ = self.load_state(&state);
+        if let Some(state) = saved_state
+            && !self.load_state(&state)
+        {
+            let error = format!("failed to restore state for {}", self.desc.name);
+            self.process.state.fail(STATUS_UNRESPONSIVE, STOPPED_CODE, &error);
+            return Err(error);
         }
         self.idle();
         self.attention.raise();
@@ -1513,6 +1662,7 @@ impl HostPlugin for IsolatedPlugin {
         } else {
             editor.status = EditorStatus::Failed;
             editor.error = Some("Could not close the isolated plugin editor".into());
+            drop(editor);
             self.process.state.fail(STATUS_UNRESPONSIVE, STOPPED_CODE, "plugin editor close request failed");
         }
     }
@@ -1561,6 +1711,8 @@ impl HostPlugin for IsolatedPlugin {
             self.sequence = 0;
             self.pipeline_delay = live_pipeline_delay(self.nominal_block, self.last_sample_rate.unwrap_or(48_000));
             self.pipeline_latched = false;
+            self.output_history.clear();
+            self.reset_after_drop = false;
             self.clear_completed_slots();
         }
     }
@@ -1830,6 +1982,7 @@ impl Instrument for IsolatedPlugin {
 
     fn reset(&mut self) {
         self.events.clear();
+        self.events_overflowed = false;
         self.sounding = false;
         self.process.state.audio.header().active_voices.store(0, Ordering::Relaxed);
         self.reset_smooth_at = Some(self.frame_cursor);
@@ -2812,8 +2965,11 @@ fn apply_pending_params(plugin: &mut dyn HostPlugin, payload: &[u8]) -> Result<(
         }
         let id = take_u32(&mut input)?;
         let value = take_f64(&mut input)?;
-        plugin.param(0, id, value);
-        plugin.param_fx(0, id, value);
+        if plugin.desc().is_effect() {
+            plugin.param_fx(0, id, value);
+        } else {
+            plugin.param(0, id, value);
+        }
     }
     plugin.flush_pending();
     Ok(())
@@ -2990,29 +3146,15 @@ fn find_ready_slot(audio: &SharedMemory) -> Option<usize> {
 }
 
 fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>) {
+    let mut extra = vec![0.0f32; (OUTPUT_CHANNELS - 2) * MAX_FRAMES];
     let _audio_scope = AudioScope::enter();
     promote_audio_thread();
     let header = audio.header();
-    let mut extra = vec![0.0f32; (OUTPUT_CHANNELS - 2) * MAX_FRAMES];
     let mut last_work = Instant::now() - Duration::from_secs(1);
+    let mut reset_pending = false;
 
     while header.shutdown.load(Ordering::Acquire) == 0 {
-        let mut candidate = find_ready_slot(&audio);
-
-        // Adaptive short spin during active streaming (eliminates syscall wakeup jitter on
-        // tight 32/64/128-frame callbacks), then park on OS-native cross-process wait (0% idle CPU).
-        if candidate.is_none() && last_work.elapsed() < Duration::from_millis(50) {
-            let spin_deadline = Instant::now() + Duration::from_micros(250);
-            while Instant::now() < spin_deadline && header.shutdown.load(Ordering::Acquire) == 0 {
-                candidate = find_ready_slot(&audio);
-                if candidate.is_some() {
-                    break;
-                }
-                std::hint::spin_loop();
-            }
-        }
-
-        let Some(index) = candidate else {
+        let Some(index) = find_ready_slot(&audio) else {
             let seq = header.work_seq.load(Ordering::Acquire);
             header.worker_waiting.store(1, Ordering::SeqCst);
             // Re-check after advertising worker_waiting to close the lost-wakeup window.
@@ -3039,14 +3181,33 @@ fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>) {
         let block_start = Instant::now();
         // SAFETY: READY -> PROCESSING grants worker exclusive access to this slot.
         let data = unsafe { &mut *audio.data_ptr(index) };
-        if let Ok(mut p) = plugin.lock() {
+        data.output_valid = 0;
+        let processor = match plugin.try_lock() {
+            Ok(processor) => Some(processor),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+            // The instance may be partially modified after a panic. Stop the
+            // worker so the supervisor can report and recover it.
+            Err(std::sync::TryLockError::Poisoned(_)) => std::process::exit(2),
+        };
+        if let Some(mut p) = processor {
+            if reset_pending {
+                if data.effect != 0 {
+                    p.reset_fx();
+                } else {
+                    p.reset();
+                }
+                reset_pending = false;
+            }
             if data.transport_valid != 0 {
                 let info = TransportInfo::from(data.transport);
-                p.transport(&info);
-                p.transport_fx(&info);
+                if data.effect != 0 {
+                    p.transport_fx(&info);
+                } else {
+                    p.transport(&info);
+                }
             }
             for ev in &data.events[..data.event_count.min(MAX_EVENTS as u32) as usize] {
-                apply_event(&mut *p, *ev);
+                apply_event(&mut *p, *ev, data.effect != 0);
             }
             let frames = data.frames.min(MAX_FRAMES as u32) as usize;
             let (input, output) = (&data.input, &mut data.output);
@@ -3071,14 +3232,12 @@ fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>) {
                 }
             }
             header.active_voices.store(p.voices().min(u32::MAX as usize) as u32, Ordering::Relaxed);
-        } else if data.effect != 0 {
-            let frames = data.frames.min(MAX_FRAMES as u32) as usize;
-            data.output[0][..frames].copy_from_slice(&data.input[0][..frames]);
-            data.output[1][..frames].copy_from_slice(&data.input[1][..frames]);
+            data.output_valid = 1;
         } else {
-            let frames = data.frames.min(MAX_FRAMES as u32) as usize;
-            data.output[0][..frames].fill(0.0);
-            data.output[1][..frames].fill(0.0);
+            // Control or editor code owns the instance. Never block the audio
+            // worker, and reset before the next block so a lost note-off cannot stick.
+            reset_pending = true;
+            header.dropped_blocks.fetch_add(1, Ordering::Relaxed);
         }
         let elapsed_us = block_start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
         let done_us = monotonic_us();

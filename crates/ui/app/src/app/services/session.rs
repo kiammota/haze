@@ -229,9 +229,13 @@ impl App {
             self.sync_live();
         }
         self.state.session.transport.listen(listen);
-        // Keys pressed while a plugin window has the focus still play the typing keyboard.
+        // When the editor owns the keyboard, leave presses to the plugin. Forward
+        // releases so notes started in the main window can still be released.
         #[cfg(all(plugin_windows, any(windows, target_os = "macos", target_os = "linux")))]
         for k in self.state.editor_host.frames.take_keys() {
+            if k.pressed && crate::plugin_window::editor_keys() {
+                continue;
+            }
             let code = k.code;
             if code != KeyCode::Unidentified {
                 if k.pressed && code == KeyCode::Escape {

@@ -250,6 +250,225 @@ fn isolated_plugin_tracks_wrapper_levels_for_engine() {
     assert!(engine::Instrument::wrapper_levels(&plugin));
 }
 
+/// Simulate a worker that completes submitted blocks between host callbacks.
+fn complete_test_slots(plugin: &IsolatedPlugin) {
+    let audio = &plugin.process.state.audio;
+    for (index, slot) in audio.header().slots.iter().enumerate() {
+        if slot.state.compare_exchange(READY, PROCESSING, Ordering::Acquire, Ordering::Relaxed).is_err() {
+            continue;
+        }
+        // SAFETY: the test worker owns the PROCESSING slot.
+        let data = unsafe { &mut *audio.data_ptr(index) };
+        for frame in 0..data.frames as usize {
+            data.output[0][frame] = (data.frame + frame as u64 + 1) as f32;
+            data.output[1][frame] = -data.output[0][frame];
+        }
+        data.output_valid = 1;
+        slot.state.store(DONE, Ordering::Release);
+    }
+}
+
+#[test]
+fn live_history_recycles_slots_before_delayed_output_is_due() {
+    let state = test_state(false);
+    let mut plugin =
+        test_plugin(ProcessControl { tx: None, state: state.clone(), monitor: None, writer: None, reader: None });
+    // More one-frame callbacks than there are shared slots, with variable sizes.
+    plugin.pipeline_delay = (SLOT_COUNT + 20) as u32;
+    plugin.pipeline_latched = true;
+    let mut cursor = 0usize;
+    for size in [1usize, 1, 2, 1, 3].into_iter().cycle().take(120) {
+        let (mut left, mut right) = (vec![0.0; size], vec![0.0; size]);
+        plugin.render(48_000, &mut left, &mut right, &mut [], None, false);
+        for i in 0..size {
+            let expected = (cursor + i + 1).saturating_sub(plugin.pipeline_delay as usize) as f32;
+            assert_eq!(left[i], expected, "frame {}", cursor + i);
+            assert_eq!(right[i], -expected, "frame {}", cursor + i);
+        }
+        cursor += size;
+        complete_test_slots(&plugin);
+    }
+    assert_eq!(state.audio.header().dropped_blocks.load(Ordering::Relaxed), 0);
+    assert_eq!(state.audio.header().underruns.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn event_overflow_resets_instead_of_losing_note_offs() {
+    let state = test_state(false);
+    let mut plugin =
+        test_plugin(ProcessControl { tx: None, state: state.clone(), monitor: None, writer: None, reader: None });
+    for _ in 0..MAX_EVENTS {
+        plugin.note_on(0, 60, 1.0);
+    }
+    plugin.note_off(0, 60);
+    plugin.note_on(0, 61, 1.0);
+    assert_eq!(plugin.events.len(), 1);
+    assert_eq!(plugin.events[0].kind, event_kind::RESET);
+    assert!(!plugin.sounding);
+    let (mut left, mut right) = ([0.0; 16], [0.0; 16]);
+    plugin.process(48_000, &mut left, &mut right);
+    assert!(!plugin.events_overflowed);
+    assert_eq!(state.audio.header().dropped_events.load(Ordering::Relaxed), (MAX_EVENTS + 2) as u32);
+}
+
+struct EventProbe {
+    descriptor: Descriptor,
+    instrument_params: usize,
+    effect_params: usize,
+    instrument_resets: usize,
+    effect_resets: usize,
+}
+
+impl Instrument for EventProbe {
+    fn note_on(&mut self, _: u32, _: u8, _: f32) {}
+    fn note_off(&mut self, _: u32, _: u8) {}
+    fn process(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
+    fn param(&mut self, _: u32, _: u32, _: f64) {
+        self.instrument_params += 1;
+    }
+    fn reset(&mut self) {
+        self.instrument_resets += 1;
+    }
+}
+
+impl HostedEffect for EventProbe {
+    fn process_fx(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
+    fn param_fx(&mut self, _: u32, _: u32, _: f64) {
+        self.effect_params += 1;
+    }
+    fn reset_fx(&mut self) {
+        self.effect_resets += 1;
+    }
+}
+
+impl crate::Plugin for EventProbe {
+    fn desc(&self) -> &Descriptor {
+        &self.descriptor
+    }
+    fn activate(&mut self, _: u32) -> bool {
+        true
+    }
+    fn idle(&mut self) {}
+    fn has_editor(&self) -> bool {
+        false
+    }
+    fn editor_open(&self) -> bool {
+        false
+    }
+    fn open_editor(&mut self, _: *mut c_void, _: f32) -> Result<(u32, u32), String> {
+        Err("No editor".into())
+    }
+    fn editor_size(&self) -> Option<(u32, u32)> {
+        None
+    }
+    fn close_editor(&mut self) {}
+    fn save_state(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn load_state(&mut self, _: &[u8]) -> bool {
+        false
+    }
+}
+
+fn event_probe() -> EventProbe {
+    EventProbe {
+        descriptor: Descriptor {
+            format: Format::Clap,
+            id: "probe".into(),
+            name: "Probe".into(),
+            vendor: String::new(),
+            version: String::new(),
+            features: Vec::new(),
+            kind: Kind::Instrument,
+            path: PathBuf::new(),
+        },
+        instrument_params: 0,
+        effect_params: 0,
+        instrument_resets: 0,
+        effect_resets: 0,
+    }
+}
+
+#[test]
+fn parameter_and_reset_events_reach_only_the_active_processing_path() {
+    let mut probe = event_probe();
+    let param = make_event(event_kind::PARAM, 4, 7, 0, [0.5; 8]);
+    let reset = make_event(event_kind::RESET, 0, 0, 0, [0.0; 8]);
+    shm::apply_event(&mut probe, param, false);
+    shm::apply_event(&mut probe, reset, false);
+    assert_eq!((probe.instrument_params, probe.effect_params), (1, 0));
+    assert_eq!((probe.instrument_resets, probe.effect_resets), (1, 0));
+    shm::apply_event(&mut probe, param, true);
+    shm::apply_event(&mut probe, reset, true);
+    assert_eq!((probe.instrument_params, probe.effect_params), (1, 1));
+    assert_eq!((probe.instrument_resets, probe.effect_resets), (1, 1));
+}
+
+#[test]
+fn worker_does_not_wait_for_control_lock_and_resets_after_a_missed_block() {
+    let audio = Arc::new(SharedMemory::create("contention").unwrap());
+    let probe = Arc::new(Mutex::new(event_probe()));
+    let held = probe.lock().unwrap();
+    let processor: SharedPlugin = probe.clone();
+    let worker_audio = audio.clone();
+    let worker = std::thread::spawn(move || audio_loop(processor, worker_audio));
+    let submit = |index: usize| {
+        // SAFETY: the test owns this empty slot until publishing READY.
+        let data = unsafe { &mut *audio.data_ptr(index) };
+        data.sequence = index as u64;
+        data.frames = 16;
+        data.rate = 48_000;
+        data.effect = 0;
+        data.event_count = 0;
+        data.transport_valid = 0;
+        audio.header().slots[index].state.store(READY, Ordering::Release);
+        audio.signal_work();
+    };
+    let wait_done = |index: usize| {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while audio.header().slots[index].state.load(Ordering::Acquire) != DONE {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::yield_now();
+        }
+        true
+    };
+    submit(0);
+    let first_done = wait_done(0);
+    drop(held);
+    submit(1);
+    let second_done = wait_done(1);
+    audio.header().shutdown.store(1, Ordering::Release);
+    audio.signal_work();
+    worker.join().unwrap();
+    assert!(first_done && second_done);
+    // SAFETY: the worker has joined and cannot change the slots.
+    unsafe {
+        assert_eq!(audio.data(0).output_valid, 0);
+        assert_eq!(audio.data(1).output_valid, 1);
+    }
+    assert_eq!(audio.header().dropped_blocks.load(Ordering::Relaxed), 1);
+    assert_eq!(probe.lock().unwrap().instrument_resets, 1);
+}
+
+#[test]
+fn editor_close_with_disconnected_channel_does_not_deadlock() {
+    let state = test_state(false);
+    state.editor.lock().unwrap().status = EditorStatus::Open;
+    let (tx, rx) = mpsc::sync_channel(1);
+    drop(rx);
+    let mut plugin =
+        test_plugin(ProcessControl { tx: Some(tx), state: state.clone(), monitor: None, writer: None, reader: None });
+    let (done, received) = mpsc::channel();
+    std::thread::spawn(move || {
+        plugin.close_editor();
+        let _ = done.send(());
+    });
+    received.recv_timeout(Duration::from_secs(2)).expect("editor close must return");
+    assert!(state.stopped.load(Ordering::Acquire));
+}
+
 #[test]
 fn worker_resolution_handles_production_env_and_test_runners() {
     let root = std::env::temp_dir().join(format!("haze-worker-res-{}", std::process::id()));
