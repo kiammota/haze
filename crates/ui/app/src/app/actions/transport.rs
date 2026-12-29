@@ -87,7 +87,7 @@ impl App {
         Shown {
             playing,
             paused: self.state.session.transport.paused(),
-            tick: self.state.session.transport.tick(),
+            tick: self.state.session.transport.display_tick(),
             song: self.state.session.transport.song(),
             sounding: if playing { self.state.session.transport.sounding() } else { Vec::new() },
             tempo: self.state.session.transport.tempo(),

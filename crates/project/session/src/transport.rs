@@ -610,10 +610,43 @@ struct Pace {
 struct PaceHistory {
     blocks: [Option<Pace>; 32],
     next: usize,
+    first_at: Option<Instant>,
+    display_start: Option<DisplayStart>,
+}
+
+/// A short visual lead makes Play visible immediately; it converges to the device clock.
+#[derive(Clone, Copy)]
+struct DisplayStart {
+    at: Instant,
+    tick: f64,
+    ticks_per_second: f64,
+}
+
+impl DisplayStart {
+    const MAX_LEAD: Duration = Duration::from_millis(50);
+
+    fn position(self, now: Instant, first_at: Option<Instant>, audible: f64) -> f64 {
+        let Some(first) = first_at else {
+            let elapsed = now.saturating_duration_since(self.at).min(Self::MAX_LEAD);
+            return self.tick + elapsed.as_secs_f64() * self.ticks_per_second;
+        };
+        let lead = first.saturating_duration_since(self.at).min(Self::MAX_LEAD);
+        if now < first {
+            let elapsed = now.saturating_duration_since(self.at).min(lead);
+            return self.tick + elapsed.as_secs_f64() * self.ticks_per_second;
+        }
+        if audible < self.tick {
+            return audible;
+        }
+        let settle = (lead * 2).max(Duration::from_millis(80));
+        let remaining = 1.0 - (now.saturating_duration_since(first).as_secs_f64() / settle.as_secs_f64()).min(1.0);
+        audible + lead.as_secs_f64() * self.ticks_per_second * remaining
+    }
 }
 
 impl PaceHistory {
     fn push(&mut self, pace: Pace) {
+        self.first_at.get_or_insert(pace.at);
         self.blocks[self.next] = Some(pace);
         self.next = (self.next + 1) % self.blocks.len();
     }
@@ -635,6 +668,8 @@ impl PaceHistory {
     fn clear(&mut self) {
         self.blocks.fill(None);
         self.next = 0;
+        self.first_at = None;
+        self.display_start = None;
     }
 }
 
@@ -1208,6 +1243,7 @@ impl Transport {
 
     /// Starts an already expanded project without copying its notes on the input thread.
     pub fn play_shared_counted(&self, project: Arc<Project>, mode: PlayMode, start_tick: f64, bars: u32) {
+        let requested_at = Instant::now();
         let send = Span::new(Work::Send);
         self.forget_sent();
         // Seed `sent` with the project Play is starting from so subsequent live edits (clip gain,
@@ -1223,6 +1259,16 @@ impl Transport {
         self.shared.song.store(matches!(mode, PlayMode::Song), Ordering::Relaxed);
         self.shared.pattern.store(if let PlayMode::Pattern(n) = mode { n } else { 0 }, Ordering::Relaxed);
         self.shared.rewind(start_tick);
+        if bars == 0
+            && let Ok(mut pace) = self.shared.pace.lock()
+        {
+            let tempo = project.tick_tempo(project.tempo.unwrap_or(140.0));
+            pace.display_start = Some(DisplayStart {
+                at: requested_at,
+                tick: start_tick,
+                ticks_per_second: tempo / 60.0 * f64::from(project.ppq),
+            });
+        }
         self.shared.state.store(PLAYING, Ordering::Release);
         let starts = Starts { count_in: bars, ..Starts::from_prefs(&self.settings) };
         trace::mark(Mark::Send);
@@ -1549,6 +1595,18 @@ impl Transport {
     pub fn tick(&self) -> f64 {
         self.paced()
             .map_or_else(|| f64::from_bits(self.shared.tick.load(Ordering::Relaxed)), |p| p.at(Instant::now()).1)
+    }
+
+    /// Position for drawing only. Recording and MIDI continue to use the device clock in `tick`.
+    pub fn display_tick(&self) -> f64 {
+        if self.shared.state.load(Ordering::Acquire) != PLAYING {
+            return self.tick();
+        }
+        let now = Instant::now();
+        let Ok(pace) = self.shared.pace.lock() else { return self.tick() };
+        let audible =
+            pace.at(now).map_or_else(|| f64::from_bits(self.shared.tick.load(Ordering::Relaxed)), |p| p.at(now).1);
+        pace.display_start.map_or(audible, |start| start.position(now, pace.first_at, audible))
     }
 
     /// The position heard at `then`, a moment just past (a MIDI note's arrival): the position now, less the time since
@@ -2407,7 +2465,14 @@ impl Audio {
 
     /// Starts playback `project` at `at` on the stream (paused: parked there until Resume).
     /// `carry`: the engine on the stream rings out tails that go on into this playback (`Engine::carry_on`).
-    fn start(&mut self, project: Arc<Project>, mode: PlayMode, generation: u64, at: At, carry: bool) -> Result<(), String> {
+    fn start(
+        &mut self,
+        project: Arc<Project>,
+        mode: PlayMode,
+        generation: u64,
+        at: At,
+        carry: bool,
+    ) -> Result<(), String> {
         let (rate, pairs) = self.stream().map(|s| (s.rate, s.pairs))?;
         trace::mark(Mark::DeviceReady);
         let ready = if !at.paused && at.count_in == 0 {
@@ -2542,7 +2607,10 @@ impl Audio {
                     self.applied_rev = rev;
                     if matches!(self.role, Role::Idle)
                         && self.live_project.as_ref().is_some_and(|p| Arc::ptr_eq(p, &project) || **p == *project)
-                        && self.prepared.as_ref().is_some_and(|p| Arc::ptr_eq(&p.project, &project) || p.project == project)
+                        && self
+                            .prepared
+                            .as_ref()
+                            .is_some_and(|p| Arc::ptr_eq(&p.project, &project) || p.project == project)
                     {
                         return;
                     }

@@ -1350,14 +1350,7 @@ fn audio_threads_run_realtime() {
 fn pace_history_tracks_the_block_reaching_the_device() {
     let start = Instant::now();
     let mut history = PaceHistory::default();
-    let first = Pace {
-        from: (0, 0.0),
-        to: (480, 1.0),
-        read: (0, 480),
-        frames: 480,
-        at: start,
-        rate: 48_000,
-    };
+    let first = Pace { from: (0, 0.0), to: (480, 1.0), read: (0, 480), frames: 480, at: start, rate: 48_000 };
     history.push(first);
     history.push(Pace {
         from: first.to,
@@ -1371,6 +1364,20 @@ fn pace_history_tracks_the_block_reaching_the_device() {
     assert_eq!(history.at(start + Duration::from_millis(15)).unwrap().at(start + Duration::from_millis(15)).0, 720);
     history.clear();
     assert!(history.at(start).is_none());
+}
+
+#[test]
+fn display_start_moves_immediately_and_converges_to_the_device_clock() {
+    let at = Instant::now();
+    let start = DisplayStart { at, tick: 96.0, ticks_per_second: 1000.0 };
+    let device_at = at + Duration::from_millis(30);
+    assert_eq!(start.position(at + Duration::from_millis(10), None, 96.0), 106.0);
+    assert_eq!(start.position(at + Duration::from_millis(10), Some(device_at), 96.0), 106.0);
+    assert_eq!(start.position(device_at, Some(device_at), 96.0), 126.0);
+    let halfway = start.position(device_at + Duration::from_millis(40), Some(device_at), 136.0);
+    assert_eq!(halfway, 151.0);
+    assert_eq!(start.position(device_at + Duration::from_millis(80), Some(device_at), 176.0), 176.0);
+    assert_eq!(start.position(device_at, Some(device_at), 10.0), 10.0, "loop wraps use the device position");
 }
 
 #[test]
