@@ -39,6 +39,7 @@ pub mod protocol;
 pub mod scanner;
 pub mod shm;
 pub mod supervisor;
+mod diagnostics;
 
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -129,7 +130,7 @@ impl WorkerRegistry {
 pub fn is_worker() -> bool {
     matches!(
         std::env::args_os().nth(1).and_then(|a| a.into_string().ok()).as_deref(),
-        Some(WORKER_ARG | SCAN_ARG | LEGACY_CLAP_WORKER_ARG)
+        Some(WORKER_ARG | SCAN_ARG | LEGACY_CLAP_WORKER_ARG | diagnostics::ARG)
     )
 }
 
@@ -343,6 +344,9 @@ impl Write for WorkerIpcOut {
 /// returns `true`.
 pub fn worker_main(registry: &WorkerRegistry) -> i32 {
     IN_WORKER_PROCESS.store(true, Ordering::Release);
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(diagnostics::ARG)) {
+        return diagnostics::run();
+    }
     let mut ipc_out = match WorkerIpcOut::acquire() {
         Ok(out) => out,
         Err(error) => {
@@ -2464,6 +2468,7 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
         if state.status.load(Ordering::Acquire) == STATUS_STARTING
             && state.started.elapsed() > state.config.startup_timeout
         {
+            diagnostics::capture(state.worker_pid.load(Ordering::Acquire), state.instance_id, "worker watchdog deadline");
             state.fail(
                 STATUS_UNRESPONSIVE,
                 STOPPED_CODE,
@@ -2475,6 +2480,7 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
         }
         let pending = state.pending_since_ms.load(Ordering::Acquire);
         if pending != 0 && now_ms().saturating_sub(pending) > state.config.control_timeout.as_millis() as u64 {
+            diagnostics::capture(state.worker_pid.load(Ordering::Acquire), state.instance_id, "worker watchdog deadline");
             state.fail(
                 STATUS_UNRESPONSIVE,
                 STOPPED_CODE,
@@ -2489,6 +2495,7 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
             && now_ms().saturating_sub(state.last_response_ms.load(Ordering::Acquire))
                 > state.config.heartbeat_timeout.as_millis() as u64
         {
+            diagnostics::capture(state.worker_pid.load(Ordering::Acquire), state.instance_id, "worker watchdog deadline");
             state.fail(
                 STATUS_UNRESPONSIVE,
                 STOPPED_CODE,
@@ -2505,6 +2512,7 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
                 && now_ms().saturating_sub(slot.submitted_ms.load(Ordering::Relaxed)) > audio_timeout_ms
         });
         if audio_stalled {
+            diagnostics::capture(state.worker_pid.load(Ordering::Acquire), state.instance_id, "worker watchdog deadline");
             state.fail(
                 STATUS_UNRESPONSIVE,
                 STOPPED_CODE,
