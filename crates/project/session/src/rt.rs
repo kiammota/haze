@@ -141,6 +141,20 @@ fn ensure_watchdog() {
 /// the worker's control thread, never from an audio callback.
 pub fn promote_bridge_thread(pid: u32, tid: u32) -> Result<(), String> {
     ensure_watchdog();
+    // The Wine host may have started before this process first requested RTKit.
+    // RTKit requires a bounded hard limit on the target process.
+    let mut limits = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    let result = unsafe { libc::prlimit(pid as libc::pid_t, libc::RLIMIT_RTTIME, std::ptr::null(), &mut limits) };
+    if result != 0 {
+        return Err(format!("cannot read Wine realtime limit: {}", std::io::Error::last_os_error()));
+    }
+    if limits.rlim_cur < RTTIME_SOFT || limits.rlim_max < RTTIME_SOFT {
+        return Err("Wine realtime limit is below the watchdog budget".into());
+    }
+    let capped = libc::rlimit { rlim_cur: RTTIME_SOFT, rlim_max: limits.rlim_max.min(RTTIME_HARD) };
+    if unsafe { libc::prlimit(pid as libc::pid_t, libc::RLIMIT_RTTIME, &capped, std::ptr::null_mut()) } != 0 {
+        return Err(format!("cannot cap Wine realtime limit: {}", std::io::Error::last_os_error()));
+    }
     let key = (u64::from(pid) << 32) | u64::from(tid);
     if BRIDGE_THREADS.iter().any(|slot| slot.load(Ordering::Acquire) == key) {
         return Ok(());
