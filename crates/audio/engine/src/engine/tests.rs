@@ -3795,7 +3795,7 @@ fn stereo_and_latency_controls_update_the_playing_mixer() {
     assert_eq!(playing.tracks[1].matrix, reference.tracks[1].matrix);
     assert_eq!(playing.tracks[1].latency, reference.tracks[1].latency);
     assert_eq!(playing.tracks[1].delay_output, reference.tracks[1].delay_output);
-    assert!(playing.pdc.switched);
+    assert!(playing.pdc.due);
 }
 
 /// Mixer levels and channel settings are edits in place; other changes require a new engine.

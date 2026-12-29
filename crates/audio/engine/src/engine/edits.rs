@@ -349,13 +349,13 @@ impl Engine {
                     let max = model::LATENCY_MAX_MS as f32;
                     let bounded = |v: f32| if v.is_finite() { v.clamp(-max, max) } else { 0.0 };
                     m.latency = (bounded(output), bounded(input));
-                    self.pdc.switched = true;
+                    self.pdc.due = true;
                 }
             }
             LiveEdit::MixerDelayOutput(t, on) => {
                 if let Some(m) = self.tracks.get_mut(t) {
                     m.delay_output = on;
-                    self.pdc.switched = true;
+                    self.pdc.due = true;
                 }
             }
             LiveEdit::MixerSlots(t, on) => {
