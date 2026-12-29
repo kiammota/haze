@@ -490,6 +490,10 @@ struct TrackPeaks {
     ticks: std::collections::VecDeque<(u64, Vec<[f32; 2]>)>,
     /// Emptied vectors to use again, so rendering does not allocate once it runs.
     spare: Vec<Vec<[f32; 2]>>,
+    /// Mixer automation follows the same device clock as the meters.
+    volume_ticks: std::collections::VecDeque<(u64, Vec<(u16, f32)>)>,
+    volume_spare: Vec<Vec<(u16, f32)>>,
+    volumes: Vec<(u16, f32)>,
 }
 
 /// Ticks of peaks `TrackPeaks` keeps waiting (some seconds of the fastest ticks); older ones are read at once.
@@ -539,6 +543,12 @@ impl TrackPeaks {
         let mut v = self.spare.pop().unwrap_or_default();
         v.clear();
         e.take_track_peaks(&mut v);
+        let mut volumes = self.volume_spare.pop().unwrap_or_default();
+        e.mixer_volume_automation(&mut volumes);
+        self.volume_ticks.push_back((frame, volumes));
+        while self.volume_ticks.len() > PEAK_TICKS {
+            self.release_volume();
+        }
         self.ticks.push_back((frame, v));
         while self.ticks.len() > PEAK_TICKS {
             self.release();
@@ -552,10 +562,18 @@ impl TrackPeaks {
         self.spare.push(v);
     }
 
+    fn release_volume(&mut self) {
+        let Some((_, values)) = self.volume_ticks.pop_front() else { return };
+        self.volume_spare.push(std::mem::replace(&mut self.volumes, values));
+    }
+
     /// The peaks heard up to output frame `heard` (`None`: all of them, nothing is playing) since the last call.
     fn take(&mut self, heard: Option<u64>) -> Vec<[f32; 2]> {
         while self.ticks.front().is_some_and(|(f, _)| heard.is_none_or(|h| *f <= h)) {
             self.release();
+        }
+        while self.volume_ticks.front().is_some_and(|(f, _)| heard.is_none_or(|h| *f <= h)) {
+            self.release_volume();
         }
         let out = self.now.clone();
         self.now.iter_mut().for_each(|p| *p = [0.0; 2]);
@@ -1061,6 +1079,11 @@ impl Transport {
     }
 
     /// Peak per mixer track (L, R) heard since the last call (the mixer meters' feed); resets them.
+    /// The mixer volume automation at the last frame released to the interface.
+    pub fn mixer_volume_automation(&self) -> Vec<(u16, f32)> {
+        self.shared.tracks.lock().map(|t| t.volumes.clone()).unwrap_or_default()
+    }
+
     pub fn take_track_peaks(&self) -> Vec<[f32; 2]> {
         let heard = self.paced().map(|p| p.played(Instant::now()));
         let mut out = self.shared.tracks.lock().map(|mut t| t.take(heard)).unwrap_or_default();

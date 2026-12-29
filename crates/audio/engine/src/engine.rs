@@ -631,6 +631,16 @@ impl Engine {
         }
     }
 
+    /// Current mixer-volume automation values, in fader units (0..1).
+    pub fn mixer_volume_automation(&self, out: &mut Vec<(u16, f32)>) {
+        out.clear();
+        for &(target, value) in &self.auto_last {
+            if let model::target::Target::MixerVolume(track) = target {
+                out.push((track, (value as f64 / 1_073_741_824.0).clamp(0.0, 1.0) as f32));
+            }
+        }
+    }
+
     /// Enable time-based waveform capture between playback ticks.
     pub fn set_wave_capture(&mut self, enabled: bool) {
         if enabled == self.wave_frame.is_some() {

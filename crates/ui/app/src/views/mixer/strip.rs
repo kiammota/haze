@@ -15,6 +15,10 @@ struct ChannelStrip<'a> {
 }
 
 impl ChannelStrip<'_> {
+    fn automated_volume(&self) -> Option<f32> {
+        self.s.mixer.automated_volumes.iter().find(|(track, _)| *track == self.n).map(|(_, value)| *value)
+    }
+
     fn center(&self) -> f32 {
         self.left + self.width / 2.0
     }
@@ -118,7 +122,7 @@ impl ChannelStrip<'_> {
             self.readout(ui, self.ly.pan_readout(self.left, self.width), Font::new(11), pan_label.as_deref());
         }
 
-        let value = self.track.and_then(|m| m.volume).unwrap_or(0.8);
+        let value = self.automated_volume().map(f64::from).unwrap_or_else(|| self.track.and_then(|m| m.volume).unwrap_or(0.8));
         let label = fader_readout(value, ui.held(&Action::Fader(self.n)));
         self.readout(ui, self.ly.db_readout(self.left, self.width), Font::new(12), label.as_deref());
     }
@@ -161,10 +165,15 @@ impl ChannelStrip<'_> {
             let width = if label == "0 dB" { 5.0 } else { 3.0 };
             ui.c.fill_rect(Rect::new(fader_x - 6.0 - width, y, width, 1.0), ui.t.text_faint);
         }
-        let value = self.track.and_then(|m| m.volume).unwrap_or(0.8) as f32;
+        let automated = self.automated_volume();
+        let value = automated.unwrap_or_else(|| self.track.and_then(|m| m.volume).unwrap_or(0.8) as f32);
         let hit = Rect::new(fader_x - 10.0, area.y, 20.0, area.h);
         // The cap's outline extends beyond the interactive track, including at its endpoints.
-        let drawn = self.s.motion.borrow_mut().value(crate::motion::key(("fader", self.n)), value, hit.outset(5.0));
+        let drawn = if automated.is_some() {
+            value
+        } else {
+            self.s.motion.borrow_mut().value(crate::motion::key(("fader", self.n)), value, hit.outset(5.0))
+        };
         let y = scale.y(self.ly, f64::from(drawn));
         ui.hit(hit, Action::Fader(self.n), mx::level_text("Volume", f64::from(value)));
         let cap_height = (2.0 * (self.ly.level_scale().y - area.y) - 2.0).clamp(8.0, 28.0);
