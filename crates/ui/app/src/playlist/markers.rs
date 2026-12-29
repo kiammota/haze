@@ -214,7 +214,7 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
             clips(&s.session).get(i).map(|c| crate::clip_handles::text(c, h)).unwrap_or_default()
         }
     };
-    let sel = matches!(target, EditTarget::Handle(..) | EditTarget::MixerName(_));
+    let sel = matches!(target, EditTarget::Handle(..) | EditTarget::MixerName(_) | EditTarget::TrackName(_));
     let len = crate::line_edit::char_len(&text);
     s.playlist.edit = Some(TextEdit { target, text, at, sel, cursor: len, anchor: (sel && len > 0).then_some(0) });
 }
