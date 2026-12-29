@@ -252,6 +252,11 @@ impl ChannelStrip<'_> {
             let id = KnobId::Send(cur, self.n);
             ui.hit(Rect::new(x - 13.0, bottom - 53.0, 26.0, 26.0), Action::Knob(id), self.s.knob_text(id));
             send_knob(ui, self.s, self.n, x, bottom - 40.0);
+            ui.hit(
+                Rect::new(x - 9.0, bottom - 28.0, 18.0, 11.0),
+                Action::Mix(MHit::RoutingMenu(self.n)),
+                "Routing and sidechain",
+            );
             send_arrow(ui, x, bottom - 23.0);
             let remove = Rect::new(x - 7.0, bottom - 65.0, 14.0, 10.0);
             let hov = ui.hit(remove, Action::Mix(MHit::Unroute(self.n)), "Remove send");

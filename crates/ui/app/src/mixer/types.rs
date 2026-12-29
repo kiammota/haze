@@ -20,6 +20,8 @@ pub enum MHit {
     Solo(u16),
     /// The ▲ "route to this track" button.
     Route(u16),
+    /// Routing and sidechain options at an existing cable's destination.
+    RoutingMenu(u16),
     /// The small green "^" above a send knob (removes that route).
     Unroute(u16),
     /// "+" after the last strip; title-bar "+" (after the selected track).

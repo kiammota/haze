@@ -54,6 +54,7 @@ impl App {
                 MHit::Led(_)
                     | MHit::Solo(_)
                     | MHit::Route(_)
+                    | MHit::RoutingMenu(_)
                     | MHit::Unroute(_)
                     | MHit::Add
                     | MHit::AddAfter
