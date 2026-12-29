@@ -8,7 +8,7 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::atomic::{AtomicU32, AtomicUsize};
 use std::sync::OnceLock;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy)]
 #[repr(usize)]
@@ -105,7 +105,7 @@ static TIMES: [AtomicU64; MARKS.len()] = [const { AtomicU64::new(0) }; MARKS.len
 static DURATIONS: [AtomicU64; WORK.len()] = [const { AtomicU64::new(0) }; WORK.len()];
 static CLOCK: OnceLock<Instant> = OnceLock::new();
 static SIGNAL_FRAME: AtomicU64 = AtomicU64::new(0);
-const OUTPUT_FRAMES: usize = 4096;
+const OUTPUT_FRAMES: usize = 1024;
 static OUTPUT: [AtomicU32; OUTPUT_FRAMES] = [const { AtomicU32::new(0) }; OUTPUT_FRAMES];
 static OUTPUT_COUNT: AtomicUsize = AtomicUsize::new(0);
 static METRICS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
@@ -184,6 +184,12 @@ pub fn mark(point: Mark) {
 
 pub fn has(point: Mark) -> bool {
     ACTIVE.load(Ordering::Acquire) && TIMES[point as usize].load(Ordering::Relaxed) != 0
+}
+
+/// Return a recorded timestamp for diagnostics outside the audio callback.
+pub fn timestamp(point: Mark) -> Option<Instant> {
+    let value = TIMES[point as usize].load(Ordering::Relaxed);
+    (value != 0).then(|| clock() + Duration::from_nanos(value - 1))
 }
 
 pub fn active() -> bool {
