@@ -297,6 +297,7 @@ pub fn pending_plugin(ses: &mut crate::session::Session) -> Option<usize> {
         return Some(index);
     }
     ses.pending_plugin = None;
+    let show = std::mem::replace(&mut ses.pending_plugin_show, true);
     let msg = match ses.plugins.create(row, index) {
         Ok(name) => {
             ses.plugins.added(&ses.settings, row);
@@ -304,7 +305,9 @@ pub fn pending_plugin(ses: &mut crate::session::Session) -> Option<usize> {
             ses.transport.set_instruments(ses.plugins.instruments());
             ses.dirty = true;
             let format = ses.plugins.descriptor(row).map_or("", |d| crate::plugins::format_name(d.format));
-            ses.pending_open = Some(row);
+            if show {
+                ses.pending_open = Some(row);
+            }
             format!("Added {name} (hosted {format} plugin)")
         }
         Err(e) => format!("Plugin: {e}"),

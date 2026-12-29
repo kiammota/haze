@@ -257,6 +257,10 @@ pub fn add_generator(app: &mut App, index: usize, after: Option<usize>) -> Optio
     };
     let ch = s.session.project.channels.iter().position(|c| c.id.0 == id)?;
     open_hosted(s, id, ch, sampler, index);
+    if after.is_some() {
+        s.session.pending_open = None;
+        s.session.pending_plugin_show = false;
+    }
     s.selected_channel = ch;
     s.rack.select_only(ch);
     crate::rack::autosize(s);
@@ -277,6 +281,7 @@ pub fn is_sampler(d: &host::Descriptor) -> bool {
 /// Channel `id` on row `row` just given generator `index`: the interface hosts it its own way, so its plugin window
 /// opens (a command's own hosting opens none, `control::host`).
 pub fn open_hosted(s: &mut crate::app::State, id: u32, row: usize, sampler: bool, index: usize) {
+    s.session.pending_plugin_show = true;
     s.session
         .control
         .host
