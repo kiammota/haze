@@ -17,7 +17,7 @@
 //! macOS: device px at the main window's scale from the top-left of the primary screen.
 //!
 //! One local event monitor serves every frame: a press inside a frame (its editor included) brings it to the front of
-//! the app's windows, and keys that go to a plugin's editor still play the typing keyboard (`take_keys`).
+//! the app's windows. The monitor copies key events for the app when editor keyboard focus is disabled.
 //!
 // spec: ui/plugin-window.md, plugins/host-link.md
 
@@ -1237,8 +1237,7 @@ fn install_monitor(_mtm: MainThreadMarker) {
     let block = RcBlock::new(|e: NonNull<NSEvent>| -> *mut NSEvent {
         // With the editors' keyboard focus off (`editor_keys`), a key meant for an editor is taken away from it.
         if monitor(unsafe { e.as_ref() }) {
-            let escape = unsafe { e.as_ref() }.keyCode() == 53;
-            if escape || !super::editor_keys() {
+            if !super::editor_keys() {
                 return std::ptr::null_mut();
             }
         }

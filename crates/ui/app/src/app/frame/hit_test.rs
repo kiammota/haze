@@ -37,6 +37,8 @@ pub enum Scroll {
     CommandPalette,
     /// Interactive plugin installer live log list.
     PluginInstallLogs,
+    /// Interactive plugin installer candidate list.
+    PluginInstallCandidates,
 }
 
 /// A scroll bar painted this frame.
@@ -415,7 +417,8 @@ pub fn scroll_win(t: Scroll) -> Option<Win> {
         | Scroll::Popup
         | Scroll::PopupSub
         | Scroll::CommandPalette
-        | Scroll::PluginInstallLogs => None,
+        | Scroll::PluginInstallLogs
+        | Scroll::PluginInstallCandidates => None,
     }
 }
 

@@ -26,8 +26,11 @@ impl App {
     }
 
     /// Scroll velocity `(dx, dy)` in logical px/s combining edge proximity and real pointer drag velocity.
-    fn playlist_drag_velocity(&self) -> (f32, f32) {
-        let (ax_x, ax_y, allow_outside) = if let Some(Drag::Pl(ref d)) = self.drag {
+    fn drag_scroll_velocity(&self) -> (f32, f32) {
+        let piano = matches!(self.drag, Some(Drag::NoteMove { .. } | Drag::NoteResize { .. }));
+        let (ax_x, ax_y, allow_outside) = if piano {
+            (true, true, true)
+        } else if let Some(Drag::Pl(ref d)) = self.drag {
             let (x, y) = d.auto_scroll_axes();
             if !x && !y {
                 return (0.0, 0.0);
@@ -41,7 +44,8 @@ impl App {
             }
             (true, true, false)
         };
-        let Some(grid) = self.pl_grid.filter(|grid| allow_outside || grid.contains(self.mouse.0, self.mouse.1)) else {
+        let grid = if piano { self.piano_grid } else { self.pl_grid };
+        let Some(grid) = grid.filter(|grid| allow_outside || grid.contains(self.mouse.0, self.mouse.1)) else {
             return (0.0, 0.0);
         };
         let axis_speed = |p: f32, start: f32, end: f32, base_speed: f32, vel: f32| {
@@ -64,7 +68,8 @@ impl App {
             if ax_x { axis_speed(self.mouse.0, grid.x, grid.right(), 640.0, self.drag_pointer_vel.0) } else { 0.0 };
         let mut dy =
             if ax_y { axis_speed(self.mouse.1, grid.y, grid.bottom(), 480.0, self.drag_pointer_vel.1) } else { 0.0 };
-        for (v, axis) in [(&mut dx, Scroll::PlaylistX), (&mut dy, Scroll::PlaylistY)] {
+        let axes = if piano { [Scroll::PianoX, Scroll::PianoY] } else { [Scroll::PlaylistX, Scroll::PlaylistY] };
+        for (v, axis) in [(&mut dx, axes[0]), (&mut dy, axes[1])] {
             let position = self.scroll_get(axis);
             let max = self.bar(axis).map_or(0.0, |bar| bar.max);
             if (*v < 0.0 && position <= 0.0) || (*v > 0.0 && position >= max) {
@@ -76,7 +81,7 @@ impl App {
 
     /// Wake the event loop only while an edge scroll can advance.
     pub(crate) fn update_playlist_drag_scroll(&mut self) {
-        if self.playlist_drag_velocity() == (0.0, 0.0) {
+        if self.drag_scroll_velocity() == (0.0, 0.0) {
             self.playlist_drag_scroll_at = None;
             self.drag_pointer_vel = (0.0, 0.0);
         } else {
@@ -132,7 +137,7 @@ impl App {
         };
         let elapsed = now.saturating_duration_since(last).as_secs_f32().min(0.05);
         let scroll = |app: &mut Self| {
-            let (dx, dy) = app.playlist_drag_velocity();
+            let (dx, dy) = app.drag_scroll_velocity();
             if dx == 0.0 && dy == 0.0 {
                 app.playlist_drag_scroll_at = None;
                 return;
@@ -141,6 +146,33 @@ impl App {
                 let decay = (-elapsed / 0.12).exp();
                 app.drag_pointer_vel.0 *= decay;
                 app.drag_pointer_vel.1 *= decay;
+                if matches!(app.drag, Some(Drag::NoteMove { .. } | Drag::NoteResize { .. })) {
+                    let before = (app.scroll_get(Scroll::PianoX), app.scroll_get(Scroll::PianoY));
+                    app.scroll_set(Scroll::PianoX, before.0 + dx * elapsed);
+                    app.scroll_set(Scroll::PianoY, before.1 + dy * elapsed);
+                    let delta = (app.scroll_get(Scroll::PianoX) - before.0, app.scroll_get(Scroll::PianoY) - before.1);
+                    if delta != (0.0, 0.0) {
+                        match &mut app.drag {
+                            Some(Drag::NoteMove { x0, y0, .. }) => {
+                                *x0 -= delta.0;
+                                *y0 -= delta.1;
+                            }
+                            Some(Drag::NoteResize { x0, .. }) => *x0 -= delta.0,
+                            _ => {}
+                        }
+                        match app.drag.clone() {
+                            Some(Drag::NoteMove { x0, y0, orig }) => app.drag_notes(x0, y0, &orig, None),
+                            Some(Drag::NoteResize { x0, left, orig }) => {
+                                let edge = if left { piano::NoteEdge::Left } else { piano::NoteEdge::Right };
+                                app.drag_notes(x0, 0.0, &orig, Some(edge));
+                            }
+                            _ => {}
+                        }
+                        app.damage_piano();
+                    }
+                    app.update_playlist_drag_scroll();
+                    return;
+                }
                 let before = app.state.playlist_scroll;
                 app.scroll_set(Scroll::PlaylistX, before.0 + dx * elapsed);
                 app.scroll_set(Scroll::PlaylistY, before.1 + dy * elapsed);
@@ -162,8 +194,13 @@ impl App {
             }
             app.update_playlist_drag_scroll();
         };
-        if self.state.is_detached(Win::Playlist) && self.state.surface.is_none() {
-            self.on_surface(Win::Playlist, scroll);
+        let window = if matches!(self.drag, Some(Drag::NoteMove { .. } | Drag::NoteResize { .. })) {
+            Win::PianoRoll
+        } else {
+            Win::Playlist
+        };
+        if self.state.is_detached(window) && self.state.surface.is_none() {
+            self.on_surface(window, scroll);
         } else {
             scroll(self);
         }

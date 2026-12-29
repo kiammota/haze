@@ -27,6 +27,11 @@ impl App {
             Scroll::Palette => s.palette.scroll,
             Scroll::CommandPalette => s.cmd_palette.top as f32 * views::command_palette::ROW_H,
             Scroll::PluginInstallLogs => s.plugin_install.as_ref().map_or(0.0, |st| st.log_top as f32 * 16.0),
+            Scroll::PluginInstallCandidates => {
+                s.plugin_install.as_ref().map_or(0.0, |st| {
+                    st.candidate_scroll.min(self.bar(t).map_or(0.0, |b| b.max))
+                })
+            }
             Scroll::Popup | Scroll::PopupSub => {
                 s.playlist.popup.as_ref().map_or(0.0, |p| p.scroll[usize::from(t == Scroll::PopupSub)] as f32)
             }
@@ -64,6 +69,11 @@ impl App {
             Scroll::PluginInstallLogs => {
                 if let Some(st) = &mut s.plugin_install {
                     st.log_top = (v / 16.0).round() as usize;
+                }
+            }
+            Scroll::PluginInstallCandidates => {
+                if let Some(st) = &mut s.plugin_install {
+                    st.candidate_scroll = v;
                 }
             }
             Scroll::Popup | Scroll::PopupSub => {
@@ -373,9 +383,24 @@ impl App {
             self.events_wheel(dy + dx, ctrl);
             return None;
         }
-        if matches!(area, Some(Action::Scrollbar(Scroll::PluginInstallLogs)))
-            || (self.state.plugin_install.as_ref().is_some_and(|st| st.open) && matches!(area, Some(Action::Swallow)))
-        {
+        if matches!(
+            area,
+            Some(Action::PluginInstall(
+                crate::plugin_install_ui::PluginInstallAct::CandidatesArea
+                    | crate::plugin_install_ui::PluginInstallAct::ToggleCandidate(_)
+            )) | Some(Action::Scrollbar(Scroll::PluginInstallCandidates))
+        ) {
+            let target = Scroll::PluginInstallCandidates;
+            if self.bar(target).is_some() {
+                self.scroll_set(target, self.scroll_get(target) - (dy + dx) * 52.0);
+            }
+            return None;
+        }
+        if matches!(
+            area,
+            Some(Action::Scrollbar(Scroll::PluginInstallLogs))
+                | Some(Action::PluginInstall(crate::plugin_install_ui::PluginInstallAct::LogArea))
+        ) {
             if let Some(st) = &mut self.state.plugin_install {
                 let top = st.log_top as f32 - (dy + dx) * 2.0;
                 st.log_top = (top.max(0.0) as usize).min(st.logs.len().saturating_sub(1));

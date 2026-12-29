@@ -54,6 +54,7 @@ impl App {
                 MHit::Led(_)
                     | MHit::Solo(_)
                     | MHit::Route(_)
+                    | MHit::RoutingMenu(_)
                     | MHit::Unroute(_)
                     | MHit::Add
                     | MHit::AddAfter
@@ -207,7 +208,11 @@ impl App {
         }
         if self.state.plugin_install.as_ref().is_some_and(|st| st.open) && !self.modal_open() {
             if let Some(a) = action
-                && matches!(a, Action::PluginInstall(_) | Action::Scrollbar(Scroll::PluginInstallLogs))
+                && matches!(
+                    a,
+                    Action::PluginInstall(_)
+                        | Action::Scrollbar(Scroll::PluginInstallLogs | Scroll::PluginInstallCandidates)
+                )
             {
                 if self.acts_on_release(&a) {
                     self.armed = Some(a);
@@ -307,7 +312,6 @@ impl App {
         }
         // Blur inline search/edit boxes unless that exact control was clicked.
         crate::focus::blur_inline_text_inputs_except(self, action.as_ref());
-        crate::focus::sync_focus_midi_guard(self);
         if self.state.lane_menu && !matches!(action, Some(Action::PianoLanePick(_))) {
             self.state.lane_menu = false;
             return;
@@ -363,7 +367,6 @@ impl App {
             }
         }
         self.rack_pending();
-        crate::focus::sync_focus_midi_guard(self);
     }
 
     /// Press on a scroll bar. Left: a press on an end of a horizontal thumb that zooms drags that end; a press
@@ -874,6 +877,7 @@ impl App {
                     | Drag::NotePaint { .. }
             )
         ) {
+            self.stop_playlist_drag_scroll();
             piano::finish_edit(&mut self.state);
             self.state.session.dirty = true;
             self.damage_piano();

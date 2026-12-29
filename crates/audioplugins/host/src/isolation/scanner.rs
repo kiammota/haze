@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::{Descriptor, Format};
 
@@ -26,7 +26,11 @@ pub const SCAN_ARG: &str = "--haze-plugin-scan";
 /// If the plugin binary segfaults, aborts, or hangs beyond `timeout`, the child is terminated
 /// and an error is returned while the host process remains unaffected.
 pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Vec<Descriptor>, String> {
-    let exe = super::worker_executable()?;
+    scan_with_executable(&super::worker_executable()?, format, path, timeout)
+}
+
+fn scan_with_executable(exe: &Path, format: Format, path: &Path, timeout: Duration) -> Result<Vec<Descriptor>, String> {
+    let deadline = Instant::now() + timeout;
     let mut child = Command::new(exe)
         .arg(SCAN_ARG)
         .arg(format.as_str())
@@ -67,10 +71,10 @@ pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Ve
         .map_err(|e| format!("cannot spawn scanner reader thread: {e}"))?;
 
     let collect_stderr = |handle: Option<std::io::Result<std::thread::JoinHandle<String>>>| -> String {
-        handle.and_then(|r| r.ok()).and_then(|h| h.join().ok()).unwrap_or_default()
+        handle.and_then(|r| r.ok()).filter(|h| h.is_finished()).and_then(|h| h.join().ok()).unwrap_or_default()
     };
 
-    let frame = match rx.recv_timeout(timeout) {
+    let frame = match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
         Ok(Ok(frame)) => frame,
         Ok(Err(read_err)) => {
             // Check if the child exited with a signal or non-zero status.
@@ -88,19 +92,42 @@ pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Ve
         }
         Err(_) => {
             drop(guard);
-            let _ = reader.join();
+            // A plugin may have inherited the pipe in another process. Joining
+            // the reader here could turn a bounded scan into an unbounded wait.
+            drop(reader);
             let _ = collect_stderr(stderr_reader);
             return Err(format!("{}: plugin scan timed out after {} ms", path.display(), timeout.as_millis()));
         }
     };
 
-    let _ = guard.0.wait();
+    // A plugin can hang during library teardown after sending its result.
+    // Apply the same deadline to process exit as to reading the result.
+    let status = loop {
+        match guard.0.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5).min(deadline.saturating_duration_since(Instant::now())));
+            }
+            Ok(None) => {
+                drop(guard);
+                let _ = collect_stderr(stderr_reader);
+                return Err(format!(
+                    "{}: plugin scanner did not exit within {} ms",
+                    path.display(),
+                    timeout.as_millis()
+                ));
+            }
+            Err(error) => return Err(format!("{}: cannot monitor plugin scanner: {error}", path.display())),
+        }
+    };
     drop(guard);
     let _ = reader.join();
     let stderr_text = collect_stderr(stderr_reader);
-
     let (kind, payload) = frame;
     match kind {
+        MSG_SCAN_RESULT if !status.success() => {
+            Err(format!("{}: plugin scanner exited with {status}: {stderr_text}", path.display()))
+        }
         MSG_SCAN_RESULT => decode_descriptors(&payload),
         MSG_ERROR => {
             let mut msg = String::from_utf8_lossy(&payload).into_owned();
@@ -112,5 +139,25 @@ pub fn scan_library(format: Format, path: &Path, timeout: Duration) -> Result<Ve
             Err(msg)
         }
         other => Err(format!("unexpected plugin scanner response {other}")),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    #[test]
+    fn scanner_deadline_covers_exit_after_a_result() {
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("haze-scan-exit-test-{}-{nonce}", std::process::id()));
+        // Send a complete control frame, then simulate a hung plugin destructor.
+        let mut script = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path).unwrap();
+        script.write_all(b"#!/bin/sh\nprintf 'HZPI\\001\\000\\167\\000\\000\\000\\000\\000'\nexec sleep 10\n").unwrap();
+        drop(script);
+        let result = scan_with_executable(&path, Format::Clap, Path::new("test.clap"), Duration::from_millis(200));
+        let _ = std::fs::remove_file(&path);
+        assert!(result.unwrap_err().contains("did not exit"));
     }
 }

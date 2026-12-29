@@ -119,6 +119,7 @@ pub enum Plug {
     Show(usize),
     /// The Find box: typing filters the table.
     Find,
+    ClearFind,
     /// Quick filter pill (All / Instruments / Effects / Favorites / Quarantined / Duplicates / Incompatible).
     Filter(db::Filter),
     /// Cancel the active background plugin scan.

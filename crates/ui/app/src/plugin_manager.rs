@@ -79,7 +79,20 @@ impl App {
                 }
                 self.prefs_changed();
             }
-            Plug::Find => self.state.plugdb.finding = true,
+            Plug::Find => {
+                self.search_press(crate::line_edit::SearchField::Plugins, true);
+                return;
+            }
+            Plug::ClearFind => {
+                let s = &mut self.state;
+                s.plugdb.find.clear();
+                s.plugdb_find_cursor = 0;
+                s.plugdb_find_anchor = None;
+                s.plugdb_find_view.reset_scroll();
+                s.plugdb.finding = true;
+                s.plugdb.top = 0;
+                s.plugdb.refilter();
+            }
             Plug::CancelScan => self.cancel_scan(),
             Plug::Install => self.install_plugin_dialog(),
             Plug::RescanOne => self.rescan_selected_plugin(),

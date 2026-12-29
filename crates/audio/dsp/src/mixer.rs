@@ -117,6 +117,9 @@ fn idle_count(rate: u32) -> i64 {
     i64::from(rate / 5)
 }
 
+/// Interpolate filter coefficients between designs to keep parameter changes inexpensive.
+const COEFFICIENT_INTERVAL: u8 = 16;
+
 /// One Cytomic TPT SVF equaliser band: its stored settings, smoothed parameters, SVF coefficients, and state
 /// (`[ic1eq, ic2eq, 0.0, 0.0]` per side, as doubles), and whether it runs.
 ///
@@ -132,6 +135,8 @@ struct Band {
     kind: usize,
     /// `[a1, a2, a3, m0, m1, m2]`.
     coef: [f64; 6],
+    coef_step: [f64; 6],
+    coef_left: u8,
     /// Per side: `[ic1eq, ic2eq, 0.0, 0.0]`.
     state: [[f64; 4]; 2],
     running: bool,
@@ -186,6 +191,8 @@ impl TrackEq {
                 current: cur,
                 kind: k,
                 coef: svf_design(k, cur, rate),
+                coef_step: [0.0; 6],
+                coef_left: 0,
                 state: [[0.0; 4]; 2],
                 running: s[0] != 0,
                 smoothing: false,
@@ -209,6 +216,8 @@ impl TrackEq {
                 current: cur,
                 kind,
                 coef: svf_design(kind, cur, rate),
+                coef_step: [0.0; 6],
+                coef_left: 0,
                 state: [[0.0; 4]; 2],
                 running: true,
                 smoothing: false,
@@ -233,6 +242,9 @@ impl TrackEq {
     /// runs at 0 dB until it ends.
     pub fn set(&mut self, band: usize, field: usize, value: i32) {
         let (Some(b), true) = (self.bands.get_mut(band), field < 3) else { return };
+        if b.running && b.settings[field] == value {
+            return;
+        }
         if !b.running && b.settings[0] == 0 && field != 0 {
             b.current[field] = f64::from(value);
         }
@@ -248,15 +260,15 @@ impl TrackEq {
     pub fn process(&mut self, buf: &mut [f32]) {
         let n = (buf.len() / 2) as i64;
         let rate = self.rate.max(1);
-        let smooth_alpha = 1.0 - (-1.0 / (0.012 * f64::from(rate))).exp();
+        let smooth_alpha = 1.0 - (-f64::from(COEFFICIENT_INTERVAL) / (0.012 * f64::from(rate))).exp();
         for band in self.bands.iter_mut() {
             if !band.running {
                 continue;
             }
             let target = [f64::from(band.settings[0]), f64::from(band.settings[1]), f64::from(band.settings[2])];
-            if band.smoothing {
+            if band.smoothing || band.coef_left > 0 {
                 for f in buf.as_chunks_mut::<2>().0 {
-                    if band.smoothing {
+                    if band.coef_left == 0 && band.smoothing {
                         let mut settled = true;
                         for i in 0..3 {
                             let diff = target[i] - band.current[i];
@@ -268,7 +280,17 @@ impl TrackEq {
                             }
                         }
                         band.smoothing = !settled;
-                        band.coef = svf_design(band.kind, band.current, rate);
+                        let next = svf_design(band.kind, band.current, rate);
+                        band.coef_step = std::array::from_fn(|i| {
+                            (next[i] - band.coef[i]) / f64::from(COEFFICIENT_INTERVAL)
+                        });
+                        band.coef_left = COEFFICIENT_INTERVAL;
+                    }
+                    if band.coef_left > 0 {
+                        for (coef, step) in band.coef.iter_mut().zip(band.coef_step) {
+                            *coef += step;
+                        }
+                        band.coef_left -= 1;
                     }
                     f[0] = band.run(0, f[0]);
                     f[1] = band.run(1, f[1]);
@@ -290,6 +312,7 @@ impl TrackEq {
                     band.state = [[0.0; 4]; 2];
                     band.running = false;
                     band.smoothing = false;
+                    band.coef_left = 0;
                     band.current = target;
                     band.coef = svf_design(band.kind, target, rate);
                     band.count = None;

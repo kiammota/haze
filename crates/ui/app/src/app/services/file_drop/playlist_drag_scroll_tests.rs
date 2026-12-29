@@ -89,18 +89,45 @@ fn fast_drag_velocity_accelerates_scroll_and_decays_smoothly() {
     // Stationary at edge: baseline speed.
     app.mouse = (grid.right() - 2.0, grid.cy());
     app.drag_pointer_vel = (0.0, 0.0);
-    let base_vx = app.playlist_drag_velocity().0;
+    let base_vx = app.drag_scroll_velocity().0;
     assert!(base_vx > 0.0);
 
     // Fast rightward flick: proportionally faster scroll speed.
     app.drag_pointer_vel = (3000.0, 0.0);
-    let fast_vx = app.playlist_drag_velocity().0;
+    let fast_vx = app.drag_scroll_velocity().0;
     assert!(fast_vx > base_vx * 4.0, "fast {fast_vx} should exceed base {base_vx}");
 
     // Held stationary on tick: velocity boost decays smoothly toward baseline.
     app.update_playlist_drag_scroll();
     let start = app.playlist_drag_scroll_at.expect("scroll scheduled");
     app.playlist_drag_scroll_tick(start + Duration::from_millis(50));
-    let decayed_vx = app.playlist_drag_velocity().0;
+    let decayed_vx = app.drag_scroll_velocity().0;
     assert!(decayed_vx < fast_vx && decayed_vx > base_vx);
+}
+
+#[test]
+fn piano_note_drag_scrolls_and_keeps_its_anchor() {
+    let mut app = App::new(None);
+    app.state.z = vec![Win::PianoRoll];
+    app.state.wins[2].maxed = true;
+    let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
+    app.paint(&mut canvas, None);
+    let grid = app.piano_geom().expect("Piano roll grid").grid;
+    let note = model::Note::step(0, 0);
+    piano::pattern_mut(&mut app.state.session).notes = vec![note];
+    app.drag = Some(Drag::NoteMove { x0: grid.cx(), y0: grid.cy(), orig: vec![(0, note)] });
+
+    app.mouse_move(grid.right() + 10.0, grid.cy());
+    let start = app.playlist_drag_scroll_at.expect("edge scroll scheduled");
+    app.playlist_drag_scroll_tick(start + Duration::from_millis(40));
+    let scroll = app.scroll_get(Scroll::PianoX);
+    assert!(scroll > 0.0);
+    let Some(Drag::NoteMove { x0, .. }) = app.drag else {
+        panic!("note drag ended early")
+    };
+    assert!((x0 - (grid.cx() - scroll)).abs() < 1e-3);
+
+    app.mouse_move(grid.cx(), grid.cy());
+    assert!(app.playlist_drag_scroll_at.is_none());
+    app.mouse_up();
 }

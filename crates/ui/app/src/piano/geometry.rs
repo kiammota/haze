@@ -138,6 +138,13 @@ impl Geom {
         key.clamp(0, TOP_KEY)
     }
 
+    /// Velocity increases toward the visible tip of the key being played.
+    pub fn keyboard_velocity(&self, x: f32, key: i32) -> u8 {
+        let left = self.grid.x - KEYBOARD_OFFSET;
+        let width = if is_black_key(key) { BLACK_KEY_WIDTH } else { KEYBOARD_OFFSET };
+        (1.0 + 126.0 * ((x - left) / width).clamp(0.0, 1.0)).round() as u8
+    }
+
     /// Vertical extent of a white key, including its shoulders next to the black keys.
     pub fn white_key_span(&self, key: i32) -> (f32, f32) {
         let y = self.y_of(key);
@@ -348,6 +355,18 @@ pub fn velocity_y(panel: Rect, velocity: u8) -> f32 {
 #[cfg(test)]
 mod keyboard_tests {
     use super::*;
+
+    #[test]
+    fn velocity_reaches_full_scale_at_each_key_tip() {
+        let app = crate::app::App::new(None);
+        let g = Geom::new(&app.state, Rect::new(100.0, 40.0, 800.0, 500.0));
+        let left = g.grid.x - KEYBOARD_OFFSET;
+        for (key, width) in [(60, KEYBOARD_OFFSET), (61, BLACK_KEY_WIDTH)] {
+            assert_eq!(g.keyboard_velocity(left, key), 1);
+            assert_eq!(g.keyboard_velocity(left + width, key), 127);
+            assert!(g.keyboard_velocity(left + width * 0.75, key) > g.keyboard_velocity(left + width * 0.25, key));
+        }
+    }
 
     #[test]
     fn keyboard_hit_testing_matches_white_shoulders_at_each_zoom() {

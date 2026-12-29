@@ -24,6 +24,10 @@ pub trait WorkerEditor: Send {
     fn open(&mut self, parent: *mut c_void, scale: f32) -> Result<(u32, u32), String>;
     fn tick(&mut self) -> Result<Option<EditorUpdate>, String>;
     fn is_open(&self) -> bool;
+    /// Whether an open editor's tick already services the plugin's idle callback.
+    fn handles_idle(&self) -> bool {
+        false
+    }
     fn close(&mut self) -> Result<(), String>;
 }
 
@@ -91,6 +95,10 @@ impl WorkerEditor for GenericWorkerEditor {
 
     fn is_open(&self) -> bool {
         self.open
+    }
+
+    fn handles_idle(&self) -> bool {
+        true
     }
 
     fn close(&mut self) -> Result<(), String> {

@@ -399,13 +399,11 @@ impl App {
         self.state.menu_open = None;
         self.state.menu_sub = None;
         self.state.menu_sel = None;
-        crate::focus::sync_focus_midi_guard(self);
         self.invalidate();
     }
 
     pub fn close_command_palette(&mut self) {
         self.state.cmd_palette.open = false;
-        crate::focus::sync_focus_midi_guard(self);
         self.invalidate();
     }
 
@@ -435,7 +433,6 @@ impl App {
         self.state.cmd_palette.open = false;
         self.state.cmd_palette.history.record(&entry.id);
         self.state.cmd_palette.history_epoch = self.state.cmd_palette.history_epoch.wrapping_add(1);
-        crate::focus::sync_focus_midi_guard(self);
         match entry.cmd {
             PaletteCmd::MenuPick(mi, i) => match menus::pick(mi, i) {
                 Action::MenuItem(m, it) => self.menu_item(m, it),

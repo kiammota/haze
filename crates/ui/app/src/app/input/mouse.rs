@@ -152,6 +152,8 @@ impl App {
                     }
                 }
                 Drag::NoteMove { x0, y0, orig } => {
+                    self.record_playlist_drag_motion();
+                    self.update_playlist_drag_scroll();
                     if std::mem::take(&mut self.shift_clone) {
                         self.pick_up_notes(false);
                     } else {
@@ -160,6 +162,8 @@ impl App {
                     self.state.session.dirty = true;
                 }
                 Drag::NoteResize { x0, left, orig } => {
+                    self.record_playlist_drag_motion();
+                    self.update_playlist_drag_scroll();
                     let edge = if left { piano::NoteEdge::Left } else { piano::NoteEdge::Right };
                     self.drag_notes(x0, 0.0, &orig, Some(edge));
                     self.state.session.dirty = true;
@@ -243,7 +247,7 @@ impl App {
                         let k = g.keyboard_key_at(x, y);
                         if k != key {
                             self.drag = Some(Drag::PianoKeys { key: k });
-                            self.key_velocity = self.key_click_velocity(x);
+                            self.key_velocity = self.key_click_velocity(x, k);
                             self.hold_key(Some(k), true);
                         }
                     }

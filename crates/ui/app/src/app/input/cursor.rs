@@ -147,6 +147,7 @@ impl App {
                 Action::BrowserSearch
                 | Action::MixerSearch
                 | Action::Settings(views::settings::SAct::Find)
+                | Action::Settings(views::settings::SAct::Plug(views::settings::Plug::Find))
                 | Action::TypeIn(crate::typein::TiAct::Field)
                 | Action::Dlg(crate::dialog::DHit::PathField | crate::dialog::DHit::NameField)
                 | Action::Dlg(crate::dialog::DHit::Form(crate::project_forms::FHit::Field(_))),

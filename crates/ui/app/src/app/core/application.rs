@@ -199,6 +199,4 @@ pub struct App {
     pub(in crate::app) deferred_drop_results: Vec<crate::file_drop::Completed>,
     /// True when the Master monitor updated since the last frame was taken (`monitor_dirty`).
     pub(in crate::app) monitor_dirty: bool,
-    /// Last canonical focus/MIDI-guard snapshot to release held voices across focus switches.
-    pub(crate) focus_guard: Option<crate::focus::FocusSnapshot>,
 }

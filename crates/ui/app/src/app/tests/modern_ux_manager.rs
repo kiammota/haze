@@ -16,6 +16,99 @@ fn test_canvas() -> Canvas {
 }
 
 #[test]
+fn installer_candidates_scroll_independently_and_remain_selectable() {
+    use crate::plugin_db::{
+        AuthenticityStatus, CompatibilityStatus, FileIntegrity, InspectionReport, InstallRelation, PluginCandidate,
+        PluginValidation, RuntimeValidation, ValidationStatus,
+    };
+    use crate::plugin_install_ui::{PluginInstallAct, PluginInstallStage, PluginInstallState};
+
+    let candidates = (0..12)
+        .map(|i| PluginCandidate {
+            name: format!("Plugin {i}"),
+            plugin_id: format!("plugin-{i}"),
+            vendor: String::new(),
+            version: String::new(),
+            source_path: Default::default(),
+            relative_label: String::new(),
+            format: host::Format::Clap,
+            arch: String::new(),
+            target_os: String::new(),
+            size_bytes: 0,
+            sha256: String::new(),
+            exports_found: Vec::new(),
+            validation: PluginValidation {
+                integrity: FileIntegrity::Valid,
+                authenticity: AuthenticityStatus::Unsigned,
+                compatibility: CompatibilityStatus::Compatible,
+                runtime: RuntimeValidation::Verified,
+            },
+            status: ValidationStatus::Verified,
+            relation: InstallRelation::NewInstall,
+            scanned: None,
+            overwrites_existing: false,
+            selected: false,
+        })
+        .collect();
+    let mut app = App::new(None);
+    app.state.plugin_install = Some(PluginInstallState {
+        open: true,
+        source_name: "test.zip".into(),
+        source_path: Default::default(),
+        dest_root: None,
+        stage: PluginInstallStage::Review,
+        progress: 1.0,
+        status_text: String::new(),
+        report: Some(InspectionReport {
+            source: Default::default(),
+            is_archive: true,
+            archive_kind: None,
+            staging_dir: None,
+            candidates,
+            warnings: Vec::new(),
+            logs: Vec::new(),
+        }),
+        logs: Vec::new(),
+        candidate_scroll: 0.0,
+        log_top: 0,
+        bar_until: None,
+    });
+    let mut canvas = test_canvas();
+    frame(&mut app, &mut canvas, None);
+    let first = hit_rect(&app, &Action::PluginInstall(PluginInstallAct::ToggleCandidate(0)));
+    app.mouse_move(first.cx(), first.cy());
+    app.wheel(0.0, -20.0, false, false);
+    frame(&mut app, &mut canvas, None);
+    let st = app.state.plugin_install.as_ref().unwrap();
+    assert!(st.candidate_scroll > 0.0);
+    assert_eq!(st.log_top, 0);
+    let last = hit_rect(&app, &Action::PluginInstall(PluginInstallAct::ToggleCandidate(11)));
+    click(&mut app, &mut canvas, last);
+    assert!(app.state.plugin_install.as_ref().unwrap().report.as_ref().unwrap().candidates[11].selected);
+    app.mouse_move(last.cx(), last.cy());
+    app.wheel(0.0, 20.0, false, false);
+    frame(&mut app, &mut canvas, None);
+    assert_eq!(app.state.plugin_install.as_ref().unwrap().candidate_scroll, 0.0);
+}
+
+#[test]
+fn plugin_manager_uses_shared_search_selection_and_clear() {
+    let mut app = App::new(None);
+    let mut canvas = test_canvas();
+    app.open_settings(crate::views::settings::PLUGINS);
+    frame(&mut app, &mut canvas, None);
+    let find = hit_rect(&app, &Action::Settings(SAct::Plug(Plug::Find)));
+    click(&mut app, &mut canvas, find);
+    typed(&mut app, "test");
+    frame(&mut app, &mut canvas, None);
+    assert_eq!(app.state.plugdb.find, "test");
+    assert!(app.state.plugdb_find_view.rect.get().is_some());
+    let clear = hit_rect(&app, &Action::Settings(SAct::Plug(Plug::ClearFind)));
+    click(&mut app, &mut canvas, clear);
+    assert!(app.state.plugdb.find.is_empty() && app.state.plugdb.finding);
+}
+
+#[test]
 fn six_menu_bar_keyboard_navigation_and_settings_shortcuts() {
     let mut app = App::new(None);
     let mut c = test_canvas();

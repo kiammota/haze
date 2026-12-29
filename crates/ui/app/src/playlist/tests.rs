@@ -157,6 +157,22 @@ fn moving_clips_previews_without_editing_until_release() {
     assert_eq!(clips(&app.state.session)[1].position, 240);
 }
 
+#[test]
+fn moving_outside_the_playlist_does_not_snap_to_hidden_clips() {
+    let mut app = app();
+    let grid = Rect::new(0.0, 0.0, 1000.0, 500.0);
+    let original = Clip::new(0, 24, 0, ClipSource::Pattern(1));
+    let neighbor = Clip::new(96, 24, 0, ClipSource::Pattern(1));
+    arr_mut(&mut app.state.session).clips = vec![original, neighbor];
+    app.state.playlist.snap = EditorSnap::Grid(Snap::Bar);
+    let g = PGeom::new(&app.state, grid);
+    let y = g.y_of(0) + 5.0;
+    let drag = PlDrag::Move { x0: 10.0, y0: y, orig: vec![(0, original)], fresh: false };
+    app.mouse = (10.0 + 92.0 * g.ppt, grid.bottom() + 100.0);
+    drag_move(&mut app, drag, grid);
+    assert_eq!(app.state.playlist.move_preview[&0].position, 92);
+}
+
 /// Consolidate's file takes the first free number, a gap left by a deleted render included, and never an existing
 /// file; renders claiming at the same moment each get their own.
 #[test]

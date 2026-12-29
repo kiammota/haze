@@ -28,7 +28,7 @@ pub fn sunken(c: &mut Canvas, t: &Palette, r: Rect, fill: Color) {
         c.fill_rect(r, fill);
         return;
     }
-    c.fill_rect(r, t.s(0x474d53));
+    c.fill_rect(r, t.toolbar_edge);
     c.fill_rect(r.inset(1.0), fill);
 }
 
@@ -57,19 +57,19 @@ pub fn button(c: &mut Canvas, t: &Palette, r: Rect, st: State) {
             c.fill_rect(r.inset(1.0), bg.shade(-0.03));
         } else {
             // Not available: no raised face, just a faint outline on the background.
-            c.fill_rect(r, bg.mix(t.s(0x191d1f), 0.45));
+            c.fill_rect(r, bg.mix(t.splitter_dark, 0.45));
             c.fill_rect(r.inset(1.0), bg.shade(-0.03));
         }
         return;
     }
     let (border, center, edge) = if st.on {
-        (t.h(0xbe5507), t.h(0xfffaab), t.h(0xffaf65))
+        (t.on_bottom.shade(-0.3), t.on_top, t.on_bottom)
     } else if st.pressed {
-        (t.h(0xbe5507), t.h(0xffe598), t.h(0xf99448))
+        (t.on_bottom.shade(-0.3), t.on_top.mix(t.on_bottom, 0.2), t.on_bottom)
     } else if st.hover {
-        (t.s(0x191d1f), t.s(0x3d4244), t.s(0x2c3133))
+        (t.splitter_dark, t.button_hi.mix(t.text, 0.04), t.button)
     } else {
-        (t.s(0x191d1f), t.s(0x313537), t.s(0x272b2d))
+        (t.splitter_dark, t.button_hi.mix(t.button, 0.4), t.button)
     };
     if t.style.borderless && !lit && !st.hover {
         c.fill_rrect(r.inset(1.0), 2.0, center.mix(edge, 0.5));
@@ -81,7 +81,7 @@ pub fn button(c: &mut Canvas, t: &Palette, r: Rect, st: State) {
     }
     let f = r.inset(1.0);
     c.fill_radial(f, center, edge);
-    let rim = Color::rgb(0).with_alpha(if lit { 26 } else { 40 });
+    let rim = t.splitter_dark.with_alpha(if lit { 26 } else { 40 });
     c.fill_rect(Rect::new(f.x, f.y, f.w, 1.0), rim);
     c.fill_rect(Rect::new(f.x, f.bottom() - 1.0, f.w, 1.0), rim);
     c.fill_rect(Rect::new(f.x, f.y + 1.0, 1.0, f.h - 2.0), rim);
@@ -167,9 +167,9 @@ pub fn plus_button(c: &mut Canvas, t: &Palette, r: Rect, st: State, hover_t: f32
     let ht = if st.disabled { 0.0 } else { hover_t.clamp(0.0, 1.0) };
     let box_r = r.inset(0.5);
     let rad = 3.0_f32.min(box_r.w * 0.3).min(box_r.h * 0.3).max(0.0);
-    let accent = t.h(0xf5b338);
-    let bright = t.h(0xffe69c);
-    let core_flash = t.h(0xfff7dc);
+    let accent = t.pill;
+    let bright = t.on_top;
+    let core_flash = t.text.mix(t.on_top, 0.5);
 
     let (cx, cy) = (r.cx().round(), r.cy().round());
     let arm = ((r.w.min(r.h) * 0.27).clamp(3.5, 5.0)).round();

@@ -106,7 +106,7 @@ pub(crate) fn paint(ui: &mut Ui, s: &State, row: usize, body: Rect, active_tab: 
     let pitch_pos = 0.5 + ch.pitch_cents as f32 / (200.0 * f32::from(ch.misc.pitch_range.max(1)));
     for (x, cap, action, pos, bipolar, dot_hex) in [
         (383.0, "PAN", Action::Knob(KnobId::ChanPan(row)), s.knob(KnobId::ChanPan(row)), true, 0x43aebd),
-        (417.0, "VOL", Action::Knob(KnobId::ChanVol(row)), s.knob(KnobId::ChanVol(row)), false, 0x47f49a),
+        (417.0, "VOL", Action::Knob(KnobId::ChanVol(row)), s.display_knob(KnobId::ChanVol(row)), false, 0x47f49a),
         (455.0, "PITCH", Action::SamplerPitch(row), pitch_pos, true, 0xbb465f),
     ] {
         let kx = x + dx;

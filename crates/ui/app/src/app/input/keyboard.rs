@@ -84,7 +84,6 @@ impl App {
             return true;
         }
         if pressed {
-            crate::focus::sync_focus_midi_guard(self);
             if !crate::focus::allows_typing_midi(self) {
                 return false;
             }
@@ -205,13 +204,6 @@ impl App {
             self.state.session.live(crate::session::Live::NoteOffTagged { row, key, token: typing_voice(code) });
         }
         self.typing_lit_changed();
-    }
-
-    /// Release typing voices when focus moves and ignore repeats until each key is lifted.
-    pub(crate) fn typing_focus_lost(&mut self) {
-        self.typing_blocked.extend(self.typing_held.iter().map(|h| h.0));
-        self.typing_blocked.extend(self.perf_typed.iter().map(|h| h.0));
-        self.typing_release_all();
     }
 
     /// Held typing-keyboard keys and MIDI notes light on the piano roll's keyboard (§4).

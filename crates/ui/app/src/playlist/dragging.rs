@@ -49,6 +49,10 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
     let before = moved.as_deref().map(|idx| rects(&app.state, idx));
     let (x, y) = app.mouse;
     let alt = app.alt;
+    let moving = matches!(&d, PlDrag::Move { .. });
+    let over_grid = grid.contains(x, y)
+        && app.top_hit(x, y).is_none_or(|hit| hit.win == Some(crate::app::Win::Playlist));
+    let free_move = alt || !over_grid;
     let shift = app.shift;
     let s = &mut app.state;
     let g = PGeom::new(s, grid);
@@ -67,9 +71,9 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             let delta = f64::from(x - x0) / f64::from(g.ppt);
             let mut dt = orig.first().map_or(0.0, |(_, c)| {
                 if source_kind(&s.session, c.source) == PickKind::Audio {
-                    snap_edge_precise(s, &g, c.precise_range().0, delta, alt, &skip)
+                    snap_edge_precise(s, &g, c.precise_range().0, delta, free_move, &skip)
                 } else {
-                    snap_edge(s, &g, c.position, delta as f32, alt, &skip) as f64
+                    snap_edge(s, &g, c.position, delta as f32, free_move, &skip) as f64
                 }
             });
             let min_pos = orig.iter().map(|(_, c)| c.precise_range().0).reduce(f64::min).unwrap_or(0.0);
@@ -78,7 +82,7 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             let lo = orig.iter().map(|(_, c)| i32::from(c.track)).min().unwrap_or(0);
             let hi = orig.iter().map(|(_, c)| i32::from(c.track)).max().unwrap_or(0);
             let dk = dk.clamp(-lo, i32::from(TRACKS) - 1 - hi);
-            if !alt
+            if !free_move
                 && (delta.abs() * f64::from(g.ppt) >= 0.5 || dk != 0)
                 && let Some(mag_dt) = magnet_move_delta(s, &g, &orig, dk, delta, &skip)
             {
@@ -299,7 +303,8 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
             }
         }
     }
-    let glided = clips_jumped(&app.state, &g, grid, alt, glide_from);
+    let glide_free = if moving { free_move } else { alt };
+    let glided = clips_jumped(&app.state, &g, grid, glide_free, glide_from);
     match (moved, before) {
         (Some(idx), Some(mut dirty)) => {
             dirty.extend(rects(&app.state, &idx));

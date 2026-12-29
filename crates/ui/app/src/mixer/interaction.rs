@@ -118,6 +118,9 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             None
         }
         MHit::Led(n) => selection::led_click(s, n, ctrl, shift, app.alt),
+        MHit::Polarity(n) => run(app, MCmd::Polarity(n)),
+        MHit::Swap(n) => run(app, MCmd::Swap(n)),
+        MHit::Effects(n) => run(app, MCmd::Effects(n)),
         MHit::Solo(n) => {
             if in_group(s, n) {
                 let tracks = selected(s);
@@ -129,6 +132,10 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             None
         }
         MHit::Route(dst) => route(s, dst, ctrl, shift),
+        MHit::RoutingMenu(dst) => {
+            s.playlist.popup = Some(routing_menu(dst, at));
+            None
+        }
         MHit::Unroute(dst) => {
             let cur = s.selected_mixer;
             track_ids(s);
@@ -413,6 +420,17 @@ pub fn eq_graph_drag(s: &mut State, t: u16, band: u8, g: ui::Rect, (x, y): (f32,
 }
 
 /// Right click on a mixer control. Returns false when it is not handled here (knob menus).
+fn routing_menu(dst: u16, at: (f32, f32)) -> Popup {
+    let items = vec![
+        PItem::new("Route to this track", Cmd::Mixer(MCmd::Route { dst, only: false, side: false })),
+        PItem::new("Route to this track only", Cmd::Mixer(MCmd::Route { dst, only: true, side: false })),
+        PItem::sep(),
+        PItem::new("Sidechain to this track", Cmd::Mixer(MCmd::Route { dst, only: false, side: true })),
+        PItem::new("Sidechain to this track only", Cmd::Mixer(MCmd::Route { dst, only: true, side: true })),
+    ];
+    Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2] }
+}
+
 pub fn right(app: &mut App, h: MHit) -> bool {
     let at = app.mouse;
     let s = &mut app.state;
@@ -427,15 +445,8 @@ pub fn right(app: &mut App, h: MHit) -> bool {
         // The file and folder of the track's next recording (spec: audio/disk-recording.md §3).
         MHit::Arm(n) => app.choose_rec_file(n),
         MHit::Led(n) => selection::led_right(s, n),
-        MHit::Route(dst) => {
-            let items = vec![
-                PItem::new("Route to this track", Cmd::Mixer(MCmd::Route { dst, only: false, side: false })),
-                PItem::new("Route to this track only", Cmd::Mixer(MCmd::Route { dst, only: true, side: false })),
-                PItem::sep(),
-                PItem::new("Sidechain to this track", Cmd::Mixer(MCmd::Route { dst, only: false, side: true })),
-                PItem::new("Sidechain to this track only", Cmd::Mixer(MCmd::Route { dst, only: true, side: true })),
-            ];
-            s.playlist.popup = Some(Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2] });
+        MHit::Route(dst) | MHit::RoutingMenu(dst) => {
+            s.playlist.popup = Some(routing_menu(dst, at));
         }
         // The slot's plugin menu, like a left click (spec: ui/plugin-menu.md §1).
         MHit::SlotArrow(i) => {

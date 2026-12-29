@@ -2707,4 +2707,39 @@ mod inline_editor_tests {
         drop(plugins);
         let _ = std::fs::remove_file(path);
     }
+    #[test]
+    fn linked_sampler_audio_clip_preserves_source_level() {
+        let path = std::env::temp_dir().join(format!("haze-clip-level-{}.wav", std::process::id()));
+        let mut file = std::fs::File::create(&path).unwrap();
+        engine::wav::write_f32_stereo(&mut file, 48000, &vec![0.25; 96000]).unwrap();
+        drop(file);
+        let mut project = crate::projects::test_project();
+        let mut channel = crate::edit::playlist::audio_clip_channel();
+        channel.sample_path = Some(path.to_string_lossy().into_owned());
+        channel.mixer_track = 1;
+        project.channels = vec![channel];
+        let mut clip = model::Clip::new(0, 192, 0, model::ClipSource::Channel(0));
+        clip.set_gain(1.0);
+        project.arrangements = vec![model::Arrangement {
+            clips: vec![clip],
+            tracks: vec![model::PlaylistTrack::new(1)],
+            ..Default::default()
+        }];
+        let mut plugins = Plugins::builtins();
+        let index = plugins.index_of(HAZE_SAMPLER).unwrap();
+        let settings = crate::settings_file::SettingsStore::memory();
+        let state = sampler_state(&settings, &project.channels[0]);
+        plugins.create_with(0, index, Some(&state)).unwrap();
+        let mut samples = engine::SampleLibrary::new(None);
+        let mut playback = engine::Engine::new(&project, &mut samples, 48000, engine::PlayMode::Song);
+        playback.set_instrument(0, plugins.instruments().remove(0).1);
+        let audio = playback.render_all(480);
+        let midpoint = 2 * 12000;
+        let level = audio[midpoint..midpoint + 2].iter().copied().map(f32::abs).fold(0.0, f32::max);
+        assert!((level - 0.25).abs() < 0.002, "source 0.25, output {level}");
+        drop(playback);
+        drop(plugins);
+        let _ = std::fs::remove_file(path);
+    }
+
 }

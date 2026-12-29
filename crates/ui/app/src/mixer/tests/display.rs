@@ -4,6 +4,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Haze.
 
+#[test]
+fn strip_switches_update_their_track_and_keep_slot_settings() {
+    let mut a = app();
+    let before = track(&a.state.session, 2).unwrap().clone();
+    hit(&mut a, MHit::Polarity(2));
+    hit(&mut a, MHit::Swap(2));
+    hit(&mut a, MHit::Effects(2));
+    let after = track(&a.state.session, 2).unwrap();
+    assert_eq!(after.polarity, !before.polarity);
+    assert_eq!(after.swap, !before.swap);
+    assert_eq!(after.slots_enabled, !before.slots_enabled);
+    assert_eq!(after.slots, before.slots, "the effects and their individual switches are preserved");
+    hit(&mut a, MHit::Effects(2));
+    assert_eq!(track(&a.state.session, 2).unwrap().slots_enabled, before.slots_enabled);
+}
+
+#[test]
+fn strip_controls_fit_at_minimum_window_height() {
+    use crate::app::{Action, Win};
+    use crate::knobs::KnobId;
+
+    let mut a = app();
+    let ws = &mut a.state.wins[Win::Mixer.slot().unwrap()];
+    (ws.maxed, ws.rect) = (false, ui::Rect::new(100.0, 100.0, 900.0, 400.0));
+    a.state.z = vec![Win::Mixer];
+    let mut canvas = ui::Canvas::new(1920, 1080, 1.0).expect("create test canvas");
+    a.paint(&mut canvas, None);
+    let rect =
+        |action: Action| a.hits.iter().rev().find(|h| h.action == action).map(|h| h.rect).expect("visible control");
+    let fader = rect(Action::Fader(2));
+    let sep = rect(Action::Knob(KnobId::MixSep(2)));
+    let switches =
+        [rect(Action::Mix(MHit::Polarity(2))), rect(Action::Mix(MHit::Swap(2))), rect(Action::Mix(MHit::Effects(2)))];
+    assert!(fader.h > 24.0 && fader.bottom() < sep.y);
+    assert!(switches.iter().all(|r| sep.bottom() < r.y));
+    assert!(switches.windows(2).all(|r| r[0].right() < r[1].x));
+    assert!(switches[2].bottom() < rect(Action::Mix(MHit::Arm(2))).y);
+}
+
 /// Gradient color...: greyed with one track selected; with several, their colours run from the first one's to the
 /// last one's in track order (a hue sweep when either has none), one undo step.
 #[test]

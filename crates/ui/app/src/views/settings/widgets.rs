@@ -533,50 +533,19 @@ pub(super) fn table(ui: &mut Ui, s: &State, area: Rect) {
     let all = d.all_rows.len();
     let count = if n == all { format!("{n} plugins") } else { format!("{n} of {all} plugins") };
     ui.c.text(f, b.x + 4.0, (fy + 11.0 - lh / 2.0).round(), t.text_dim, &count);
-    let fr = Rect::new(b.right() - 220.0, fy, 220.0, 22.0);
-    let hov = ui.hit(
-        fr,
-        Action::Settings(SAct::Plug(Plug::Find)),
-        "Find: type to keep the plugins whose name, vendor or file contain the text (Esc clears)",
-    );
-    let well = if d.finding {
-        t.s(0x141516)
-    } else if hov {
-        t.s(0x1d1f21)
-    } else {
-        t.s(0x191b1c)
-    };
-    kit::sunken(ui.c, t, fr, well);
-    ui.c.icon(&ui::tabler::SEARCH, Rect::new(fr.x + 5.0, fr.cy() - 6.5, 13.0, 13.0), t.text_dim);
-    let tx = fr.x + 23.0;
-    let ty = (fr.cy() - lh / 2.0).round();
-    if d.find.is_empty() && !d.finding {
-        ui.c.text(f, tx, ty, t.text_dim, "Find");
-    } else {
-        let style = crate::line_edit::Style {
-            font: f,
-            text: t.text,
-            sel_bg: t.accent.with_alpha(96),
-            sel_text: None,
-            caret: t.text,
-            caret_w: 1.0,
-            sel_pad_x: 0.0,
-            sel_inset_y: 1.0,
-            caret_inset_y: 2.0,
-        };
-        let clip = Rect::new(tx, fr.y + 2.0, (fr.w - 30.0).max(0.0), fr.h - 4.0);
-        crate::line_edit::draw(
-            ui,
-            style,
-            clip,
-            ty,
-            &d.find,
-            s.plugdb_find_cursor,
-            s.plugdb_find_anchor,
-            d.finding,
-            None,
-        );
+    crate::line_edit::SearchInput {
+        rect: Rect::new(b.right() - 220.0, fy - 2.0, 220.0, 26.0),
+        text: &d.find,
+        cursor: s.plugdb_find_cursor,
+        anchor: s.plugdb_find_anchor,
+        focused: d.finding,
+        placeholder: "Search plugins...",
+        action: Action::Settings(SAct::Plug(Plug::Find)),
+        clear_action: Action::Settings(SAct::Plug(Plug::ClearFind)),
+        hint: "Search plugins by name, vendor or file".into(),
+        view: &s.plugdb_find_view,
     }
+    .paint(ui);
 
     // Selected-plugin Inspector card.
     let card = Rect::new(area.x, fy + 28.0, area.w, 112.0);

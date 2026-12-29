@@ -4652,11 +4652,13 @@ dependencies = [
 name = "vst3"
 version = "0.1.0"
 dependencies = [
+ "clap",
  "crossbeam-queue",
  "engine",
  "host",
  "libloading 0.8.9",
  "model",
+ "vst2",
  "vst3-sys",
  "windows-sys 0.61.2",
 ]

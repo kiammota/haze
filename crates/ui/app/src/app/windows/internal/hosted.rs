@@ -517,7 +517,6 @@ impl crate::app::App {
             self.cancel_inline_editor(row);
         }
         self.state.no_focus = true;
-        self.typing_focus_lost();
         self.damage_rect(self.state.win_area(crate::app::Win::Hosted(row)));
         true
     }
@@ -1076,9 +1075,9 @@ mod tests {
         assert!(app.state.shown(Win::Hosted(0)));
         assert!(app.focused_hosted_keyboard().is_none());
         assert!(app.state.no_focus);
-        assert!(app.typing_held.is_empty(), "Escape releases the sustained note");
+        assert_eq!(app.typing_held.len(), 1, "Escape keeps the sustained note");
         assert!(app.typing_key(crate::keys::KeyCode::KeyZ, true, false, false));
-        assert!(app.typing_held.is_empty(), "a held key cannot retrigger after focus changes");
+        assert_eq!(app.typing_held.len(), 1, "a held key cannot retrigger after focus changes");
         assert!(app.typing_key(crate::keys::KeyCode::KeyZ, false, false, false));
         assert!(app.typing_held.is_empty(), "key-up survives the focus change");
         assert!(app.typing_key(crate::keys::KeyCode::KeyX, true, false, false));

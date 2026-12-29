@@ -55,6 +55,7 @@ impl App {
                 selected_channel: 0,
                 selected_mixer: 1,
                 mixer: Default::default(),
+                volume_automation: Vec::new(),
                 menu_open: None,
                 menu_sub: None,
                 menu_sel: None,
@@ -101,6 +102,7 @@ impl App {
                 perf_find_anchor: None,
                 plugdb_find_cursor: 0,
                 plugdb_find_anchor: None,
+                plugdb_find_view: Default::default(),
                 browser_search_view: Default::default(),
                 browser_opts: crate::browser::load_opts(),
                 browser_hist: Vec::new(),
@@ -262,7 +264,6 @@ impl App {
             drop_generation: 0,
             deferred_drop_results: Vec::new(),
             monitor_dirty: false,
-            focus_guard: None,
         };
         // The snap settings are program settings, kept in the user folder (spec: ui/global-snap.md §6).
         let snap = crate::snap::load();

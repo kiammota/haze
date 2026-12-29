@@ -5,6 +5,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use host::Format;
 
@@ -67,6 +68,7 @@ const INSTALLER_EXTS: &[(&str, &str)] = &[
 
 pub const STAGE_SUFFIX: &str = ".haze-install-tmp";
 pub const BACKUP_SUFFIX: &str = ".haze-install-old";
+static INSTALL_LOCK: Mutex<()> = Mutex::new(());
 
 /// True when `path` is a temporary staging or backup artifact from a managed plugin install.
 pub fn is_staging_entry(path: &Path) -> bool {
@@ -88,6 +90,17 @@ fn remove_any(p: &Path) -> std::io::Result<()> {
 
 /// Cleans partial staging files and restores interrupted swaps inside `root` and its format folders.
 pub fn recover_managed_installs(root: &Path) -> Vec<String> {
+    let _lock = INSTALL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    recover_managed_installs_locked(root)
+}
+
+/// Skips recovery when a background installation is still being verified.
+pub fn try_recover_managed_installs(root: &Path) -> Vec<String> {
+    let Ok(_lock) = INSTALL_LOCK.try_lock() else { return Vec::new() };
+    recover_managed_installs_locked(root)
+}
+
+fn recover_managed_installs_locked(root: &Path) -> Vec<String> {
     let mut actions = Vec::new();
     let dirs = [root.to_path_buf(), root.join("CLAP"), root.join("VST3"), root.join("VST2")];
     for dir in dirs {
@@ -314,13 +327,55 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-pub(super) fn copy_entry(src: &Path, dst: &Path) -> Result<(), String> {
+/// A copied plugin kept reversible until its isolated scan succeeds.
+pub struct InstallSwap {
+    destination: PathBuf,
+    backup: Option<PathBuf>,
+    active: bool,
+    _lock: MutexGuard<'static, ()>,
+}
+
+impl InstallSwap {
+    /// Keeps the new plugin and removes the previous version's backup.
+    pub fn commit(mut self) -> Result<(), String> {
+        self.active = false;
+        if let Some(backup) = &self.backup {
+            remove_any(backup).map_err(|e| format!("Could not remove backup {}: {e}", backup.display()))?;
+        }
+        Ok(())
+    }
+
+    /// Restores the previous plugin, or removes a newly installed one.
+    pub fn rollback(&mut self) -> Result<(), String> {
+        if !self.active {
+            return Ok(());
+        }
+        remove_any(&self.destination).map_err(|e| format!("Could not remove {}: {e}", self.destination.display()))?;
+        if let Some(backup) = &self.backup {
+            std::fs::rename(backup, &self.destination)
+                .map_err(|e| format!("Could not restore {}: {e}", self.destination.display()))?;
+        }
+        self.active = false;
+        Ok(())
+    }
+}
+
+impl Drop for InstallSwap {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = self.rollback();
+        }
+    }
+}
+
+pub(super) fn stage_entry(src: &Path, dst: &Path) -> Result<InstallSwap, String> {
+    let lock = INSTALL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if !src.exists() {
         return Err(format!("Plugin source does not exist: {}", src.display()));
     }
     let parent = dst.parent().ok_or_else(|| "Invalid destination path".to_string())?;
     std::fs::create_dir_all(parent).map_err(|e| format!("Could not prepare {}: {e}", parent.display()))?;
-    let _ = recover_managed_installs(parent);
+    let _ = recover_managed_installs_locked(parent);
     let name = dst.file_name().and_then(|n| n.to_str()).unwrap_or("plugin");
     let stage = parent.join(format!(".{name}{STAGE_SUFFIX}"));
     let backup = parent.join(format!(".{name}{BACKUP_SUFFIX}"));
@@ -328,7 +383,9 @@ pub(super) fn copy_entry(src: &Path, dst: &Path) -> Result<(), String> {
         let _ = remove_any(p);
     };
     cleanup(&stage);
-    cleanup(&backup);
+    if stage.exists() || stage.is_symlink() || backup.exists() || backup.is_symlink() {
+        return Err(format!("Could not clean up an interrupted installation in {}", parent.display()));
+    }
     let copied = if src.is_dir() { copy_dir_recursive(src, &stage) } else { std::fs::copy(src, &stage).map(|_| ()) };
     if let Err(e) = copied {
         cleanup(&stage);
@@ -346,8 +403,7 @@ pub(super) fn copy_entry(src: &Path, dst: &Path) -> Result<(), String> {
         cleanup(&stage);
         return Err(format!("Could not finalize install at {}: {e}", dst.display()));
     }
-    cleanup(&backup);
-    Ok(())
+    Ok(InstallSwap { destination: dst.to_path_buf(), backup: had_dst.then_some(backup), active: true, _lock: lock })
 }
 
 /// Installs `src` into Haze's managed plugin directory and records it in `prefs`.
@@ -376,6 +432,33 @@ pub fn install_plugin_to(src: &Path, root: &Path, prefs: &mut Prefs) -> Result<I
         InstallClassification::Installer { reason, .. } => return Err(reason),
         InstallClassification::Unsupported(reason) => return Err(reason),
     };
+    let (installed, swap) = stage_plugin_to(src, root, prefs, format)?;
+    if let Some(swap) = swap {
+        swap.commit()?;
+    }
+    Ok(installed)
+}
+
+/// Stages a directly installable plugin. The caller must commit after verification
+/// or roll back on failure. Preferences should be applied only after commit.
+pub fn install_plugin_to_staged(
+    src: &Path,
+    root: &Path,
+    prefs: &mut Prefs,
+) -> Result<(InstalledPlugin, Option<InstallSwap>), String> {
+    let format = match classify_install_source(src) {
+        InstallClassification::Plugin(format) => format,
+        _ => return Err(format!("Not a directly installable plugin: {}", src.display())),
+    };
+    stage_plugin_to(src, root, prefs, format)
+}
+
+fn stage_plugin_to(
+    src: &Path,
+    root: &Path,
+    prefs: &mut Prefs,
+    format: Format,
+) -> Result<(InstalledPlugin, Option<InstallSwap>), String> {
     let name = src.file_name().ok_or_else(|| format!("Invalid plugin filename: {}", src.display()))?;
     let dest_dir = root.join(format_subdir(format));
     let dest = dest_dir.join(name);
@@ -390,14 +473,14 @@ pub fn install_plugin_to(src: &Path, root: &Path, prefs: &mut Prefs) -> Result<I
         prefs.mark_managed(&dest);
         prefs.unquarantine(&dest.to_string_lossy());
         prefs.add_folder(root);
-        return Ok(InstalledPlugin { path: dest, format, overwritten: false });
+        return Ok((InstalledPlugin { path: dest, format, overwritten: false }, None));
     }
     let overwritten = dest.exists();
-    copy_entry(src, &dest)?;
+    let swap = stage_entry(src, &dest)?;
     prefs.mark_managed(&dest);
     prefs.unquarantine(&dest.to_string_lossy());
     prefs.add_folder(root);
-    Ok(InstalledPlugin { path: dest, format, overwritten })
+    Ok((InstalledPlugin { path: dest, format, overwritten }, Some(swap)))
 }
 
 /// Safely removes `path`: deletes disk files ONLY if Haze installed/managed it; external files are hidden & unlisted cleanly.
@@ -597,6 +680,31 @@ mod tests {
         assert!(cache.files.iter().any(|f| f.path == a.to_string_lossy()));
         assert!(!cache.files.iter().any(|f| f.path == b.to_string_lossy()));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn staged_install_rolls_back_new_and_replaced_plugins() {
+        let root = temp_root("rollback");
+        std::fs::create_dir_all(&root).unwrap();
+        let source = root.join("source.clap");
+        let destination = root.join("installed").join("source.clap");
+        std::fs::write(&source, b"new").unwrap();
+
+        let mut new = stage_entry(&source, &destination).unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), b"new");
+        new.rollback().unwrap();
+        drop(new);
+        assert!(!destination.exists());
+
+        std::fs::write(&destination, b"old").unwrap();
+        let replacement = stage_entry(&source, &destination).unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), b"new");
+        drop(replacement);
+        assert_eq!(std::fs::read(&destination).unwrap(), b"old");
+
+        stage_entry(&source, &destination).unwrap().commit().unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), b"new");
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

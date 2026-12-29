@@ -23,7 +23,7 @@ impl App {
     /// The built-in plugins plus the last scan's, and the user's choices. False when there is no scan cache yet.
     pub fn load_plugins(&mut self) -> bool {
         if let Some(root) = db::managed_plugins_dir() {
-            let _ = db::recover_managed_installs(&root);
+            let _ = db::try_recover_managed_installs(&root);
         }
         let (owner, scale) = (self.state.session.plugins.owner, self.state.session.plugins.scale);
         self.state.session.plugins = crate::plugins::Plugins::builtins();

@@ -61,6 +61,8 @@ pub struct Session {
     pub hosted_rows: Vec<usize>,
     /// Requests for the plugin host, handled on the next tick: (row, `Plugins::available` index) to create, row to open.
     pub pending_plugin: Option<(usize, usize)>,
+    /// Whether the next explicitly requested plugin should open its editor.
+    pub pending_plugin_show: bool,
     pub pending_open: Option<usize>,
     /// The hosted plugins' parameter lists and the last tweaked parameters (spec: plugins/plugin-parameters.md).
     pub params: crate::params::ParamUi,
@@ -243,6 +245,7 @@ impl Session {
             plugins: crate::plugins::Plugins::default(),
             hosted_rows: Vec::new(),
             pending_plugin: None,
+            pending_plugin_show: true,
             pending_open: None,
             params: Default::default(),
             midi: crate::midi_in::MidiIn::none(),

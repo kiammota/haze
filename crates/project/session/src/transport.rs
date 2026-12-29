@@ -198,8 +198,8 @@ pub struct Shared {
     sounding: Mutex<Vec<(u16, u16)>>,
     /// The last samples that left the stream that plays, for the toolbar monitor and meter.
     tap: Mutex<Tap>,
-    /// The playback's last block: how the position moves through it while the device plays it (`Transport::tick`).
-    pace: Mutex<Option<Pace>>,
+    /// Recently submitted blocks, including those still queued at the device.
+    pace: Mutex<PaceHistory>,
     /// Peaks per mixer track (L, R) since the mixer meters last read them (`TrackPeaks`).
     tracks: Mutex<TrackPeaks>,
     /// Device blocks the queue could not fill since the program started.
@@ -490,6 +490,10 @@ struct TrackPeaks {
     ticks: std::collections::VecDeque<(u64, Vec<[f32; 2]>)>,
     /// Emptied vectors to use again, so rendering does not allocate once it runs.
     spare: Vec<Vec<[f32; 2]>>,
+    /// Volume automation follows the same device clock as the meters.
+    volume_ticks: std::collections::VecDeque<(u64, Vec<(model::target::Target, f32)>)>,
+    volume_spare: Vec<Vec<(model::target::Target, f32)>>,
+    volumes: Vec<(model::target::Target, f32)>,
 }
 
 /// Ticks of peaks `TrackPeaks` keeps waiting (some seconds of the fastest ticks); older ones are read at once.
@@ -539,6 +543,12 @@ impl TrackPeaks {
         let mut v = self.spare.pop().unwrap_or_default();
         v.clear();
         e.take_track_peaks(&mut v);
+        let mut volumes = self.volume_spare.pop().unwrap_or_default();
+        e.volume_automation(&mut volumes);
+        self.volume_ticks.push_back((frame, volumes));
+        while self.volume_ticks.len() > PEAK_TICKS {
+            self.release_volume();
+        }
         self.ticks.push_back((frame, v));
         while self.ticks.len() > PEAK_TICKS {
             self.release();
@@ -552,10 +562,18 @@ impl TrackPeaks {
         self.spare.push(v);
     }
 
+    fn release_volume(&mut self) {
+        let Some((_, values)) = self.volume_ticks.pop_front() else { return };
+        self.volume_spare.push(std::mem::replace(&mut self.volumes, values));
+    }
+
     /// The peaks heard up to output frame `heard` (`None`: all of them, nothing is playing) since the last call.
     fn take(&mut self, heard: Option<u64>) -> Vec<[f32; 2]> {
         while self.ticks.front().is_some_and(|(f, _)| heard.is_none_or(|h| *f <= h)) {
             self.release();
+        }
+        while self.volume_ticks.front().is_some_and(|(f, _)| heard.is_none_or(|h| *f <= h)) {
+            self.release_volume();
         }
         let out = self.now.clone();
         self.now.iter_mut().for_each(|p| *p = [0.0; 2]);
@@ -583,6 +601,40 @@ struct Pace {
     frames: u64,
     at: Instant,
     rate: u32,
+}
+
+/// A device can request another block before the previous one reaches the DAC.
+/// Keep a bounded history so the playhead can follow the block actually playing.
+#[derive(Default)]
+struct PaceHistory {
+    blocks: [Option<Pace>; 32],
+    next: usize,
+}
+
+impl PaceHistory {
+    fn push(&mut self, pace: Pace) {
+        self.blocks[self.next] = Some(pace);
+        self.next = (self.next + 1) % self.blocks.len();
+    }
+
+    fn at(&self, now: Instant) -> Option<Pace> {
+        let mut playing: Option<Pace> = None;
+        let mut first: Option<Pace> = None;
+        for block in self.blocks.iter().flatten().copied() {
+            if first.is_none_or(|p| block.at < p.at) {
+                first = Some(block);
+            }
+            if block.at <= now && playing.is_none_or(|p| block.at >= p.at) {
+                playing = Some(block);
+            }
+        }
+        playing.or(first)
+    }
+
+    fn clear(&mut self) {
+        self.blocks.fill(None);
+        self.next = 0;
+    }
 }
 
 /// How far back `Transport::tick_at` reaches: a message older than this is placed this far back.
@@ -631,7 +683,7 @@ impl Shared {
         self.rms_l.store(0, Ordering::Relaxed);
         self.rms_r.store(0, Ordering::Relaxed);
         if let Ok(mut p) = self.pace.lock() {
-            *p = None;
+            p.clear();
         }
         if let Ok(mut v) = self.sounding.lock() {
             v.clear();
@@ -1023,6 +1075,11 @@ impl Transport {
             slot.fx = mapped;
         }
         let _ = self.tx.send(Cmd::Instruments);
+    }
+
+    /// The volume automation at the last frame released to the interface.
+    pub fn volume_automation(&self) -> Vec<(model::target::Target, f32)> {
+        self.shared.tracks.lock().map(|t| t.volumes.clone()).unwrap_or_default()
     }
 
     /// Peak per mixer track (L, R) heard since the last call (the mixer meters' feed); resets them.
@@ -1484,7 +1541,7 @@ impl Transport {
         if self.shared.state.load(Ordering::Acquire) != PLAYING {
             return None;
         }
-        *self.shared.pace.lock().ok()?
+        self.shared.pace.lock().ok()?.at(Instant::now())
     }
 
     /// Fills `out` with the output heard last (mono, oldest first, at most `MAX_FFT`) and returns the count
@@ -1735,7 +1792,7 @@ impl Transport {
     #[cfg(any(test, feature = "test-util"))]
     pub fn pretend_at(&self, tick: f64, song: bool) {
         if let Ok(mut p) = self.shared.pace.lock() {
-            *p = None;
+            p.clear();
         }
         self.shared.state.store(PLAYING, Ordering::Release);
         self.shared.song.store(song, Ordering::Relaxed);

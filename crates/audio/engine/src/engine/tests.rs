@@ -3768,7 +3768,56 @@ fn an_edit_in_place_sounds_as_a_new_engine() {
     }
 }
 
-/// Levels alone are edits in place; anything else, or nothing at all, is a new engine.
+#[test]
+fn equalizer_edits_are_applied_in_place_and_survive_seeks() {
+    let mut p = project(vec![long_note(0, 384, 0)], vec![]);
+    p.mixer = (0..3).map(model::MixerTrack::new).collect();
+    let mut edited = p.clone();
+    edited.mixer[1].eq[1] = [900, 30000, 25000];
+    let mut sent = p.clone();
+    let edits = live_edits(&mut sent, &edited).expect("EQ changes are live edits");
+    assert_eq!(sent, edited);
+    let mut lib = SampleLibrary::new(None);
+    let mut playing = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
+    for edit in edits {
+        playing.apply_edit(edit);
+    }
+    assert_eq!(playing.tracks[1].eq.settings(1), edited.mixer[1].eq[1]);
+    playing.seek(0);
+    assert_eq!(playing.tracks[1].eq.settings(1), edited.mixer[1].eq[1]);
+}
+
+#[test]
+fn stereo_and_latency_controls_update_the_playing_mixer() {
+    let mut p = project(vec![long_note(0, 384, 0)], vec![]);
+    p.mixer = (0..3).map(model::MixerTrack::new).collect();
+    let edits = vec![
+        LiveEdit::MixerPolarity(1, true),
+        LiveEdit::MixerSwap(1, true),
+        LiveEdit::MixerLatency(1, 12.5, -3.0),
+        LiveEdit::MixerDelayOutput(1, !p.mixer[1].delay_output),
+    ];
+    let mut edited = p.clone();
+    for &edit in &edits {
+        edit.apply_to(&mut edited);
+    }
+    let mut sent = p.clone();
+    assert_eq!(live_edits(&mut sent, &edited), Some(edits.clone()));
+    assert_eq!(sent, edited);
+
+    let mut lib = SampleLibrary::new(None);
+    let mut playing = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
+    let reference = Engine::new(&edited, &mut lib, 44100, PlayMode::Pattern(1));
+    for edit in edits {
+        playing.apply_edit(edit);
+    }
+    assert_eq!(playing.tracks[1].matrix, reference.tracks[1].matrix);
+    assert_eq!(playing.tracks[1].latency, reference.tracks[1].latency);
+    assert_eq!(playing.tracks[1].delay_output, reference.tracks[1].delay_output);
+    assert!(playing.pdc.due);
+}
+
+/// Mixer levels and channel settings are edits in place; other changes require a new engine.
 #[test]
 fn only_levels_are_edits_in_place() {
     let mut p = project(vec![long_note(0, 384, 0)], vec![]);
@@ -6002,4 +6051,44 @@ fn extra_outputs_count_for_delay_compensation() {
     track_peaks(&mut e);
     assert_eq!(e.pdc.chan_pad[1].len(), 64, "channel 1 waits for channel 0's delay on track 2");
     assert_eq!(e.pdc.out_pads[0][0].len(), 0, "the extra output is the latest path into track 2");
+}
+
+#[test]
+fn mixer_volume_automation_changes_audio_and_reports_fader_value() {
+    use model::target::{self, Target};
+
+    #[derive(Default)]
+    struct Held(bool);
+    impl Instrument for Held {
+        fn note_on(&mut self, _: u32, _: u8, _: f32) {
+            self.0 = true;
+        }
+        fn note_off(&mut self, _: u32, _: u8) {
+            self.0 = false;
+        }
+        fn process(&mut self, _: u32, l: &mut [f32], r: &mut [f32]) {
+            l.fill(if self.0 { 0.25 } else { 0.0 });
+            r.fill(if self.0 { 0.25 } else { 0.0 });
+        }
+    }
+
+    let render = |volume: f64| {
+        let mut project = song(
+            vec![long_note(0, 384 * 4, 0)],
+            vec![model::Clip::new(0, 384 * 4, 0, model::ClipSource::Pattern(1))],
+        );
+        project.channels[0].mixer_track = 1;
+        project.mixer = (0..2).map(model::MixerTrack::new).collect();
+        add_auto(&mut project, target::mixer(1, target::MIXER_VOLUME), flat(volume), 0, 384 * 4);
+        let mut engine = Engine::new(&project, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
+        engine.set_instrument(0, Arc::new(Mutex::new(Held::default())));
+        let mut audio = Vec::new();
+        engine.render_ticks(500, &mut audio);
+        let mut values = Vec::new();
+        engine.volume_automation(&mut values);
+        assert!(values.iter().any(|&(target, value)| target == Target::MixerVolume(1) && (f64::from(value) - volume).abs() < 1e-5));
+        peak(&audio, 0)
+    };
+    assert!(render(0.8) > 0.05);
+    assert!(render(0.0) < 1e-6);
 }

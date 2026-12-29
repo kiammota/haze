@@ -284,7 +284,9 @@ impl FrameWindow {
                 0,
                 WindowClass::INPUT_OUTPUT,
                 x11rb::COPY_FROM_PARENT,
-                &CreateWindowAux::new().background_pixel(pixel(c_body())).event_mask(EventMask::ENTER_WINDOW),
+                &CreateWindowAux::new()
+                    .background_pixel(pixel(c_body()))
+                    .event_mask(EventMask::ENTER_WINDOW | EventMask::FOCUS_CHANGE),
             )?;
             c.create_gc(gc, win, &CreateGCAux::new().graphics_exposures(0))?;
             c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
@@ -341,13 +343,7 @@ impl FrameWindow {
             }
             // A detached frame tells the window manager where it opens (`centred`).
             size_hints(c, win, px(w, k), px(h, k), (!docked).then_some(at))?;
-            // Only install a synchronous click-to-raise grab on docked X11 child frames.
-            // Detached top-level frames (including all XWayland/Hyprland plugin windows) are raised
-            // natively by the window manager; a SYNC grab on `area` freezes X11 pointer delivery on
-            // every click until Haze's main UI tick replays it, stalling plugin UIs and popup menus.
-            if docked {
-                set_area_grab(c, area, true)?;
-            }
+            // Let the editor receive pointer events directly, including while Haze is busy.
             c.map_window(area)?;
             // The plugin parents its editor into `area` through its own X11 connection (including
             // isolated workers under XWayland): a round-trip sync guarantees the server has processed
@@ -443,7 +439,6 @@ impl FrameWindow {
             f.pos.set(at);
             let _ = c.reparent_window(f.win, owner, at.0 as i16, at.1 as i16);
         }
-        let _ = set_area_grab(c, f.area, !on);
         self.raise();
     }
 
@@ -945,8 +940,9 @@ impl Frame {
                 }
             }
             Event::EnterNotify(e) if e.event == self.area => self.focus_editor_under_pointer(),
+            Event::FocusIn(e) if e.event == self.area => self.clicked(),
             Event::Expose(_) => self.dirty.set(true),
-            // A click in the plugin's editor (the grab on the area; `pump` lets the editor have it).
+            // The editor area itself can receive a click before the plugin creates its child.
             Event::ButtonPress(e) if e.event == self.area => self.clicked(),
             Event::ButtonPress(e) => {
                 if matches!(e.detail, 1..=3) {
@@ -1346,6 +1342,7 @@ fn window_of(e: &Event) -> Option<xproto::Window> {
         Event::MotionNotify(e) => e.event,
         Event::EnterNotify(e) => e.event,
         Event::LeaveNotify(e) => e.event,
+        Event::FocusIn(e) => e.event,
         Event::ClientMessage(e) => e.window,
         _ => return None,
     })
@@ -1387,17 +1384,8 @@ pub fn pump() {
                 .and_then(Weak::upgrade)
                 .or_else(|| frames.values().filter_map(Weak::upgrade).find(|f| f.area == w))
         });
-        // A click caught by a docked editor area's SYNC grab froze the pointer: replay it to the editor.
-        let replay = match &e {
-            Event::ButtonPress(b) if frame.as_ref().is_some_and(|f| f.area == b.event) => Some(b.time),
-            _ => None,
-        };
         if let Some(f) = frame {
             f.event(e);
-        }
-        if let Some(t) = replay {
-            let _ = conn.c.allow_events(xproto::Allow::REPLAY_POINTER, t);
-            let _ = conn.c.flush();
         }
     }
     let fresh_presses = conn.keyboard.enqueue(keys);
@@ -1573,28 +1561,6 @@ pub fn focus_main() {
     }
     let _ = conn.c.set_input_focus(xproto::InputFocus::PARENT, owner, x11rb::CURRENT_TIME);
     let _ = conn.c.flush();
-}
-
-/// Installs or removes the synchronous passive click-to-raise grab on a docked frame's editor area.
-fn set_area_grab(c: &RustConnection, area: xproto::Window, grab: bool) -> Result<(), x11rb::errors::ConnectionError> {
-    for b in [xproto::ButtonIndex::M1, xproto::ButtonIndex::M2, xproto::ButtonIndex::M3] {
-        if grab {
-            c.grab_button(
-                false,
-                area,
-                EventMask::BUTTON_PRESS,
-                xproto::GrabMode::SYNC,
-                xproto::GrabMode::ASYNC,
-                x11rb::NONE,
-                x11rb::NONE,
-                b,
-                xproto::ModMask::ANY,
-            )?;
-        } else {
-            c.ungrab_button(b, area, xproto::ModMask::ANY)?;
-        }
-    }
-    Ok(())
 }
 
 /// Whether `w` is one of Haze's plugin frames, a child inside one, transient for one, or a popup/dialog

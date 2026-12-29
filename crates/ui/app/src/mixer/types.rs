@@ -13,10 +13,15 @@ pub enum MHit {
     /// Anywhere on a strip that is not a control.
     Strip(u16),
     Led(u16),
+    Polarity(u16),
+    Swap(u16),
+    Effects(u16),
     /// The solo button for a track.
     Solo(u16),
     /// The ▲ "route to this track" button.
     Route(u16),
+    /// Routing and sidechain options at an existing cable's destination.
+    RoutingMenu(u16),
     /// The small green "^" above a send knob (removes that route).
     Unroute(u16),
     /// "+" after the last strip; title-bar "+" (after the selected track).
@@ -57,6 +62,7 @@ pub enum MHit {
 pub enum MCmd {
     Polarity(u16),
     Swap(u16),
+    Effects(u16),
     Rename(u16),
     Color(u16, Option<Rgb>),
     RandomColor(u16),
@@ -73,6 +79,7 @@ pub enum MCmd {
         dst: u16,
         spread: bool,
     },
+    RouteChannelsFree,
     /// Select ▸ (§3): the channels using the tracks, the tracks they send to, the tracks sending to them, all.
     SelectChannels(u16),
     /// Select ▸ Channels and playlist tracks routed to this track: as `SelectChannels`, and the playlist selects the

@@ -200,7 +200,7 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
             }
         }
         EditTarget::PatternName(n) => source_name(&s.session, ClipSource::Pattern(n)),
-        EditTarget::MixerName(n) => crate::edit::mixer::name(&s.session, n),
+        EditTarget::MixerName(n) => crate::edit::mixer::track(&s.session, n).and_then(|m| m.name.clone()).unwrap_or_default(),
         EditTarget::SlotName(t, k) => crate::edit::mixer::slot_name(&s.session, t, k).unwrap_or_default(),
         EditTarget::MemberName(t, k, id) => {
             crate::edit::container::member(&s.session, t, k, id).map(|m| m.shown().to_string()).unwrap_or_default()
@@ -214,7 +214,7 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
             clips(&s.session).get(i).map(|c| crate::clip_handles::text(c, h)).unwrap_or_default()
         }
     };
-    let sel = matches!(target, EditTarget::Handle(..));
+    let sel = matches!(target, EditTarget::Handle(..) | EditTarget::MixerName(_) | EditTarget::TrackName(_));
     let len = crate::line_edit::char_len(&text);
     s.playlist.edit = Some(TextEdit { target, text, at, sel, cursor: len, anchor: (sel && len > 0).then_some(0) });
 }
@@ -308,12 +308,11 @@ pub fn commit_edit(s: &mut State) {
             }
         }
         EditTarget::MixerName(n) => {
-            let def = if n == 0 { "Master".to_string() } else { format!("Bus {n}") };
             crate::mixer::track_ids(s);
             if let Some(m) = s.session.project.mixer.iter().find(|m| m.index == n) {
                 let mut c = crate::control::command::Command::set_track(m.id.0);
                 if let crate::control::command::Command::SetTrack { name, .. } = &mut c {
-                    *name = Some(if text == def { String::new() } else { text });
+                    *name = Some(text);
                 }
                 let _ = crate::control_ui::command(s, "Mixer track name", None, vec![c]);
             }

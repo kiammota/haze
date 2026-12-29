@@ -246,6 +246,86 @@ pub fn monotonic_us() -> u64 {
 }
 
 static AUDIO_THREAD_PROMOTER: RwLock<Option<fn()>> = RwLock::new(None);
+#[cfg(target_os = "linux")]
+static BRIDGE_THREAD_PROMOTER: RwLock<Option<fn(u32, u32) -> Result<(), String>>> = RwLock::new(None);
+
+/// Registers the control-thread RTKit hook for yabridge's Wine audio threads.
+#[cfg(target_os = "linux")]
+pub fn set_bridge_thread_promoter(promoter: fn(u32, u32) -> Result<(), String>) {
+    if let Ok(mut slot) = BRIDGE_THREAD_PROMOTER.write() {
+        *slot = Some(promoter);
+    }
+}
+
+/// Finds audio threads in yabridge hosts directly owned by this worker.
+/// Grouped hosts owned by another process are deliberately left alone.
+#[cfg(target_os = "linux")]
+fn bridge_audio_threads() -> Vec<(u32, u32)> {
+    let mut result = Vec::new();
+    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else { return result };
+    for task in tasks.flatten() {
+        let Ok(children) = std::fs::read_to_string(task.path().join("children")) else { continue };
+        for pid in children.split_whitespace().filter_map(|s| s.parse::<u32>().ok()) {
+            let process = std::path::PathBuf::from(format!("/proc/{pid}"));
+            let Ok(command) = std::fs::read(process.join("cmdline")) else { continue };
+            let executable = command.split(|&c| c == 0).next().unwrap_or_default();
+            let Ok(executable) = std::str::from_utf8(executable) else { continue };
+            let name = std::path::Path::new(executable);
+            if !name.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("yabridge-host.exe")) {
+                continue;
+            }
+            let Ok(threads) = std::fs::read_dir(process.join("task")) else { continue };
+            for thread in threads.flatten() {
+                let Some(tid) = thread.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+                let Ok(name) = std::fs::read_to_string(thread.path().join("comm")) else { continue };
+                if name
+                    .trim()
+                    .strip_prefix("audio-")
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+                {
+                    result.push((pid, tid));
+                }
+            }
+        }
+    }
+    result.sort_unstable();
+    result.dedup();
+    result
+}
+
+/// Attempts promotion on the worker's control thread, with bounded attempts.
+#[cfg(target_os = "linux")]
+pub fn promote_bridge_threads(attempts: &mut std::collections::HashMap<(u32, u32), u8>) {
+    let Some(promoter) = BRIDGE_THREAD_PROMOTER.read().ok().and_then(|p| *p) else { return };
+    for (pid, tid) in bridge_audio_threads() {
+        let attempt = attempts.entry((pid, tid)).or_default();
+        if *attempt >= 3 {
+            continue;
+        }
+        *attempt += 1;
+        match promoter(pid, tid) {
+            Ok(()) => {
+                *attempt = 3;
+                hazelog::event!(
+                    hazelog::Level::Info,
+                    "plugin.realtime",
+                    None,
+                    None,
+                    "yabridge audio thread {tid} promoted"
+                );
+            }
+            Err(error) => {
+                hazelog::event!(
+                    hazelog::Level::Warn,
+                    "plugin.realtime",
+                    None,
+                    None,
+                    "yabridge audio thread {tid}: {error}"
+                );
+            }
+        }
+    }
+}
 
 /// Registers a platform-specific real-time thread promoter (e.g., Haze's rtkit promoter on Linux)
 /// so isolated plugin audio threads run at the same real-time priority as Haze's feeder thread.

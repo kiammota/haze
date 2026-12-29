@@ -151,6 +151,10 @@ pub trait Source: Send {
     /// Writes the next `out.len() / width` frames of the device's `width` channels (its output pairs, interleaved;
     /// `DeviceInfo::pairs`) into `out`, overwriting what is there.
     fn play(&mut self, out: &mut [f32], width: usize);
+    /// Plays a block whose first frame is expected at the device at `at`, when known.
+    fn play_at(&mut self, out: &mut [f32], width: usize, _at: Option<std::time::Instant>) {
+        self.play(out, width);
+    }
     /// Its owner let go of it: the callback no longer plays it and hands it back (`OutputDevice::collect`).
     fn detached(&self) -> bool;
 }
@@ -160,6 +164,8 @@ static BLOCKS: AtomicU64 = AtomicU64::new(0);
 static CALLBACKS: AtomicU64 = AtomicU64::new(0);
 static CALLBACK_MAX_WORK_NS: AtomicU64 = AtomicU64::new(0);
 static CALLBACK_MAX_GAP_NS: AtomicU64 = AtomicU64::new(0);
+// The backend's predicted time from callback to playback; MAX means unavailable.
+static PLAYBACK_DELAY_NS: AtomicU64 = AtomicU64::new(u64::MAX);
 /// Counts how many times the live listening guard tripped on non-finite or runaway output (`guard_trips`).
 static GUARD_TRIPS: AtomicU64 = AtomicU64::new(0);
 
@@ -175,6 +181,8 @@ pub struct CallbackTiming {
     pub max_work_ns: u64,
     /// Longest start-to-start interval across output streams, including idle periods.
     pub max_gap_ns: u64,
+    /// Most recent backend prediction of the delay to the first output frame.
+    pub playback_delay_ns: Option<u64>,
 }
 
 pub fn callback_timing() -> CallbackTiming {
@@ -182,6 +190,10 @@ pub fn callback_timing() -> CallbackTiming {
         callbacks: CALLBACKS.load(Ordering::Relaxed),
         max_work_ns: CALLBACK_MAX_WORK_NS.load(Ordering::Relaxed),
         max_gap_ns: CALLBACK_MAX_GAP_NS.load(Ordering::Relaxed),
+        playback_delay_ns: match PLAYBACK_DELAY_NS.load(Ordering::Relaxed) {
+            u64::MAX => None,
+            delay => Some(delay),
+        },
     }
 }
 
@@ -192,6 +204,7 @@ pub fn take_callback_timing() -> CallbackTiming {
         callbacks: CALLBACKS.swap(0, Ordering::Relaxed),
         max_work_ns: CALLBACK_MAX_WORK_NS.swap(0, Ordering::Relaxed),
         max_gap_ns: CALLBACK_MAX_GAP_NS.swap(0, Ordering::Relaxed),
+        playback_delay_ns: callback_timing().playback_delay_ns,
     }
 }
 
@@ -330,7 +343,7 @@ impl Mix {
 
     /// Render even a device buffer larger than the preallocated mix without growing it on the callback.
     /// Each chunk gets its own block number so the master tap keeps their frames in order.
-    #[cfg(any(feature = "device", test))]
+    #[cfg(any(all(windows, feature = "device"), test))]
     fn render(&mut self, frames: usize, mut write: impl FnMut(usize, &[f32])) {
         self.render_until(frames, |offset, block| {
             write(offset, block);
@@ -340,6 +353,15 @@ impl Mix {
 
     /// As `render`, but allows the simulated device to stop between chunks when it is being closed.
     fn render_until(&mut self, frames: usize, mut write: impl FnMut(usize, &[f32]) -> bool) -> bool {
+        self.render_until_at(frames, None, &mut write)
+    }
+
+    fn render_until_at(
+        &mut self,
+        frames: usize,
+        playback: Option<(std::time::Instant, u32)>,
+        mut write: impl FnMut(usize, &[f32]) -> bool,
+    ) -> bool {
         let start = std::time::Instant::now();
         if let Some(previous) = self.last_callback.replace(start) {
             CALLBACK_MAX_GAP_NS.fetch_max(start.duration_since(previous).as_nanos() as u64, Ordering::Relaxed);
@@ -349,7 +371,10 @@ impl Mix {
         while offset < frames {
             let n = (frames - offset).min(MAX_FRAMES);
             let block_idx = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
-            if !write(offset, self.mix_block(n, block_idx)) {
+            let at = playback.and_then(|(at, rate)| {
+                (rate != 0).then(|| at + std::time::Duration::from_secs_f64(offset as f64 / f64::from(rate)))
+            });
+            if !write(offset, self.mix_block(n, block_idx, at)) {
                 completed = false;
                 break;
             }
@@ -361,7 +386,7 @@ impl Mix {
     }
 
     /// The next bounded block, summed (interleaved, `width` channels, not clipped).
-    fn mix_block(&mut self, frames: usize, block_idx: u64) -> &[f32] {
+    fn mix_block(&mut self, frames: usize, block_idx: u64, at: Option<std::time::Instant>) -> &[f32] {
         debug_assert!(frames <= MAX_FRAMES);
         while self.sources.len() < MAX_SOURCES {
             match self.inbox.pop() {
@@ -390,7 +415,7 @@ impl Mix {
                     }
                 }
             }
-            self.sources[i].play(&mut self.one, w);
+            self.sources[i].play_at(&mut self.one, w, at);
             for (a, b) in self.sum.iter_mut().zip(&self.one) {
                 *a += *b;
             }
@@ -407,7 +432,7 @@ impl Mix {
     #[cfg(test)]
     fn block(&mut self, frames: usize) -> &[f32] {
         let block_idx = BLOCKS.fetch_add(1, Ordering::Relaxed) + 1;
-        self.mix_block(frames, block_idx)
+        self.mix_block(frames, block_idx, None)
     }
 }
 
@@ -1227,6 +1252,7 @@ where
     T: SizedSample + FromSample<f32>,
 {
     let channels = usize::from(config.channels);
+    let rate = config.sample_rate;
     // Linux: the callback's thread at real-time priority (`crate::rt`). It cannot wait for rtkit itself: it hands its
     // id over on its first block, and a helper asks for it.
     #[cfg(target_os = "linux")]
@@ -1257,12 +1283,16 @@ where
     device
         .build_output_stream::<T, _, _>(
             *config,
-            move |out: &mut [T], _| {
+            move |out: &mut [T], info| {
                 #[cfg(target_os = "linux")]
                 if callback_tid.load(std::sync::atomic::Ordering::Relaxed) == 0 {
                     callback_tid.store(crate::rt::tid(), std::sync::atomic::Ordering::Release);
                 }
-                mix.render(out.len() / channels, |offset, stereo| {
+                let timestamp = info.timestamp();
+                let delay = timestamp.playback.saturating_duration_since(timestamp.callback);
+                PLAYBACK_DELAY_NS.store(delay.as_nanos().min(u128::from(u64::MAX - 1)) as u64, Ordering::Relaxed);
+                let playback = std::time::Instant::now().checked_add(delay).map(|at| (at, rate));
+                mix.render_until_at(out.len() / channels, playback, |offset, stereo| {
                     let start = offset * channels;
                     let end = start + stereo.len() / 2 * channels;
                     // Left and right on the first two channels (a mono device gets the left), silence on the others.
@@ -1272,6 +1302,7 @@ where
                             *slot = T::from_sample(v.clamp(-1.0, 1.0));
                         }
                     }
+                    true
                 });
             },
             move |e| errors.report(e),

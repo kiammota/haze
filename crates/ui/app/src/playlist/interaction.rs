@@ -39,6 +39,30 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         return app.invalidate();
     }
 
+    // Points have a larger hit area than the clip body, including at its first and last edges.
+    if !app.ctrl && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) {
+        let point = clips(&s.session).iter().enumerate().rev().find_map(|(ci, c)| {
+            let ClipSource::Channel(ch) = c.source else { return None };
+            if !g.body(c).outset(11.0).contains(x, y) {
+                return None;
+            }
+            point_near(&s.session, &g, ci, x, y).map(|i| (ci, ch, i))
+        });
+        if let Some((ci, ch, i)) = point {
+            if right {
+                s.playlist.popup = Some(point_menu(s, ch, i, x, y));
+                return;
+            }
+            let p = s.session.project.automation(ch).unwrap().points[i];
+            auto_begin(s, ch, ARRANGER_EDIT);
+            app.drag = Some(Drag::Pl(PlDrag::Point {
+                ch, clip: ci, i, x0: x, y0: y, beat0: p.beat, v0: p.value, lock: None,
+            }));
+            app.hint = Cow::Owned(value_text(s, ch, p.value));
+            return;
+        }
+    }
+
     // Audio clip handles: Alt+click resets one, a right click opens its menu (spec: ui/playlist-fades-gain.md §1, §2).
     if let Some((ci, h)) = hit.and_then(|ci| handle_at(s, &g, ci, x, y).map(|h| (ci, h))) {
         if right {
@@ -132,26 +156,6 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             && g.body(&c).contains(x, y)
         {
             let ClipSource::Channel(ch) = c.source else { return };
-            if let Some(i) = point_near(&s.session, &g, ci, x, y) {
-                if right {
-                    s.playlist.popup = Some(point_menu(s, ch, i, x, y));
-                    return;
-                }
-                auto_begin(s, ch, ARRANGER_EDIT);
-                let p = s.session.project.automation(ch).map(|a| a.points[i]).unwrap_or(AutoPoint::new(0.0, 0.0));
-                app.drag = Some(Drag::Pl(PlDrag::Point {
-                    ch,
-                    clip: ci,
-                    i,
-                    x0: x,
-                    y0: y,
-                    beat0: p.beat,
-                    v0: p.value,
-                    lock: None,
-                }));
-                app.hint = Cow::Owned(value_text(s, ch, p.value));
-                return;
-            }
             if !right && let Some(i) = handle_near(&s.session, &g, ci, x, y) {
                 auto_begin(s, ch, ARRANGER_EDIT);
                 let t0 = s.session.project.automation(ch).map_or(0.0, |a| a.points[i].tension);

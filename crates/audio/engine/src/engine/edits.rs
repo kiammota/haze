@@ -24,6 +24,13 @@ pub enum LiveEdit {
     MixerVolume(usize, f64),
     MixerPan(usize, f64),
     MixerSeparation(usize, f64),
+    /// Track, band, field (gain, frequency or width), stored EQ value.
+    MixerEq(usize, usize, usize, i32),
+    MixerPolarity(usize, bool),
+    MixerSwap(usize, bool),
+    /// Output and input latency in milliseconds.
+    MixerLatency(usize, f32, f32),
+    MixerDelayOutput(usize, bool),
     MixerEnabled(usize, bool),
     /// The track's "effect slots enabled" switch.
     MixerSlots(usize, bool),
@@ -64,6 +71,26 @@ impl LiveEdit {
             LiveEdit::MixerSlots(t, on) => {
                 if let Some(m) = project.mixer.get_mut(t) {
                     m.slots_enabled = on;
+                }
+            }
+            LiveEdit::MixerPolarity(t, on) => {
+                if let Some(m) = project.mixer.get_mut(t) {
+                    m.polarity = on;
+                }
+            }
+            LiveEdit::MixerSwap(t, on) => {
+                if let Some(m) = project.mixer.get_mut(t) {
+                    m.swap = on;
+                }
+            }
+            LiveEdit::MixerLatency(t, output, input) => {
+                if let Some(m) = project.mixer.get_mut(t) {
+                    (m.latency_out, m.latency_in) = (output, input);
+                }
+            }
+            LiveEdit::MixerDelayOutput(t, on) => {
+                if let Some(m) = project.mixer.get_mut(t) {
+                    m.delay_output = on;
                 }
             }
             LiveEdit::SlotCount(t, count) => {
@@ -114,6 +141,11 @@ impl LiveEdit {
                     m.stereo_separation = Some(v);
                 }
             }
+            LiveEdit::MixerEq(t, band, field, value) => {
+                if let Some(v) = project.mixer.get_mut(t).and_then(|m| m.eq.get_mut(band)).and_then(|b| b.get_mut(field)) {
+                    *v = value;
+                }
+            }
         }
     }
 }
@@ -158,6 +190,13 @@ pub fn live_edits(sent: &mut Project, new: &Project) -> Option<Vec<LiveEdit>> {
         }
     }
     for (t, (a, b)) in sent.mixer.iter().zip(&new.mixer).enumerate() {
+        for band in 0..3 {
+            for field in 0..3 {
+                if a.eq[band][field] != b.eq[band][field] {
+                    edits.push(LiveEdit::MixerEq(t, band, field, b.eq[band][field]));
+                }
+            }
+        }
         if let (true, Some(v)) = (a.volume != b.volume, b.volume) {
             edits.push(LiveEdit::MixerVolume(t, v));
         }
@@ -169,6 +208,18 @@ pub fn live_edits(sent: &mut Project, new: &Project) -> Option<Vec<LiveEdit>> {
         }
         if a.enabled != b.enabled {
             edits.push(LiveEdit::MixerEnabled(t, b.enabled));
+        }
+        if a.polarity != b.polarity {
+            edits.push(LiveEdit::MixerPolarity(t, b.polarity));
+        }
+        if a.swap != b.swap {
+            edits.push(LiveEdit::MixerSwap(t, b.swap));
+        }
+        if (a.latency_out, a.latency_in) != (b.latency_out, b.latency_in) {
+            edits.push(LiveEdit::MixerLatency(t, b.latency_out, b.latency_in));
+        }
+        if a.delay_output != b.delay_output {
+            edits.push(LiveEdit::MixerDelayOutput(t, b.delay_output));
         }
         if a.slots_enabled != b.slots_enabled {
             edits.push(LiveEdit::MixerSlots(t, b.slots_enabled));
@@ -296,6 +347,37 @@ impl Engine {
                 if let Some(m) = self.tracks.get_mut(t) {
                     m.on = on;
                     m.matrix = m.compute_matrix();
+                }
+            }
+            LiveEdit::MixerEq(t, band, field, value) => {
+                if let Some(m) = self.tracks.get_mut(t)
+                    && let Some(stored) = m.stored.eq.get_mut(band).and_then(|b| b.get_mut(field))
+                {
+                    *stored = value;
+                    m.eq.set(band, field, value);
+                }
+            }
+            LiveEdit::MixerPolarity(t, on) | LiveEdit::MixerSwap(t, on) => {
+                if let Some(m) = self.tracks.get_mut(t) {
+                    match edit {
+                        LiveEdit::MixerPolarity(..) => m.polarity = on,
+                        _ => m.swap = on,
+                    }
+                    m.matrix = m.compute_matrix();
+                }
+            }
+            LiveEdit::MixerLatency(t, output, input) => {
+                if let Some(m) = self.tracks.get_mut(t) {
+                    let max = model::LATENCY_MAX_MS as f32;
+                    let bounded = |v: f32| if v.is_finite() { v.clamp(-max, max) } else { 0.0 };
+                    m.latency = (bounded(output), bounded(input));
+                    self.pdc.due = true;
+                }
+            }
+            LiveEdit::MixerDelayOutput(t, on) => {
+                if let Some(m) = self.tracks.get_mut(t) {
+                    m.delay_output = on;
+                    self.pdc.due = true;
                 }
             }
             LiveEdit::MixerSlots(t, on) => {

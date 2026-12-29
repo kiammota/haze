@@ -92,7 +92,12 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         // Answered in `run`.
-        MCmd::SlotHelp(_) | MCmd::SlotScale(..) | MCmd::SaveState(_) | MCmd::Polarity(_) | MCmd::Swap(_) => None,
+        MCmd::SlotHelp(_)
+        | MCmd::SlotScale(..)
+        | MCmd::SaveState(_)
+        | MCmd::Polarity(_)
+        | MCmd::Swap(_)
+        | MCmd::Effects(_) => None,
         MCmd::AddEffect(..)
         | MCmd::RemoveTeslasNow
         | MCmd::SlotDelete(_)
@@ -147,6 +152,10 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         MCmd::RouteChannels { dst, spread } => route_channels(s, dst, spread),
+        MCmd::RouteChannelsFree => {
+            let rows = selected_channels(s);
+            route_free(s, &rows)
+        }
         MCmd::SelectChannels(n) => {
             let tg = targets(s, n);
             let rows: std::collections::BTreeSet<usize> = s

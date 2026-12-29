@@ -9,7 +9,7 @@
 
 use ui::{kit, Font, Rect};
 
-use super::dialog::{button, field, frame, hit, panel, place, BTN_H, BTN_W};
+use super::dialog::{button, field, frame, panel, place, BTN_H, BTN_W};
 use crate::app::{Action, State, Ui};
 use crate::dialog::{DHit, Field, Modal};
 use crate::project_forms::{FHit, Form, Rename};
@@ -32,11 +32,24 @@ pub(super) fn label(ui: &mut Ui, x: f32, y: f32, text: &str, enabled: bool) {
 
 /// A check at left edge `x`, centred on `cy`: a small box, ticked when `on`, and its label; greyed when not `enabled`.
 pub(super) fn check(ui: &mut Ui, at: (f32, f32), text: &str, on: bool, enabled: bool, h: FHit, hint: &'static str) {
+    check_with_action(ui, at, text, on, enabled, Action::Dlg(DHit::Form(h)), hint);
+}
+
+/// Draw the same check for controls outside a project form.
+pub(super) fn check_with_action(
+    ui: &mut Ui,
+    at: (f32, f32),
+    text: &str,
+    on: bool,
+    enabled: bool,
+    action: Action,
+    hint: &'static str,
+) {
     let (x, cy) = at;
     let t = ui.t;
     let f = Font::new(13);
     let w = 20.0 + ui.c.text_width(f, text);
-    let hov = enabled && hit(ui, Rect::new(x, cy - 10.0, w, 20.0), DHit::Form(h), hint);
+    let hov = enabled && ui.hit(Rect::new(x, cy - 10.0, w, 20.0), action, hint);
     let b = Rect::new(x, (cy - 6.5).round(), 13.0, 13.0);
     ui.c.fill_rrect(b, 2.0, t.s(0x141516));
     ui.c.stroke_rrect(b, 2.0, 1.0, if hov { t.glyph_dim } else { t.text_dim });

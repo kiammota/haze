@@ -83,6 +83,8 @@ pub struct State {
     pub piano_dlg: crate::piano_dlg::Ui,
     /// Mixer selection, slot requests, meters (spec: ui/mixer.md).
     pub mixer: crate::mixer::MixerUi,
+    /// Volume automation at the playback position currently heard.
+    pub volume_automation: Vec<(model::target::Target, f32)>,
     /// Open child windows, bottom to top.
     pub z: Vec<Win>,
     /// The empty workspace took the last click: no window has the focus (Ctrl+F12 closes them all,
@@ -164,6 +166,7 @@ pub struct State {
     pub perf_find_anchor: Option<usize>,
     pub plugdb_find_cursor: usize,
     pub plugdb_find_anchor: Option<usize>,
+    pub plugdb_find_view: crate::line_edit::SearchView,
     /// Layout and pointer selection state for the shared search field.
     pub browser_search_view: crate::line_edit::SearchView,
     /// Options-menu toggles that are on (`views::browser::OPT_*`).

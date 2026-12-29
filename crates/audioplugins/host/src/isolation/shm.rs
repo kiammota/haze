@@ -18,7 +18,7 @@ use engine::{ChannelLevels, NoteLevels, TransportInfo};
 use memmap2::{MmapMut, MmapOptions};
 
 pub const MAGIC: [u8; 8] = *b"HZAUDP01";
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 pub const MAX_FRAMES: usize = 1024;
 pub const MAX_EVENTS: usize = 256;
 pub const INPUT_CHANNELS: usize = 4;
@@ -77,6 +77,8 @@ pub struct SlotData {
     pub event_count: u32,
     pub extra_outputs: u32,
     pub transport_valid: u32,
+    /// Set by the worker only after successful processing of this block.
+    pub output_valid: u32,
     pub transport: WireTransport,
     pub events: [WireEvent; MAX_EVENTS],
     pub input: [[f32; MAX_FRAMES]; INPUT_CHANNELS],
@@ -184,7 +186,17 @@ impl SharedMemory {
             }
         }
         #[cfg(windows)]
-        let wake_event = create_wake_event(&path);
+        let wake_event = {
+            let event = create_wake_event(&path);
+            if event.is_null() {
+                let error = std::io::Error::last_os_error();
+                drop(map);
+                drop(file);
+                let _ = std::fs::remove_file(&path);
+                return Err(format!("cannot create plugin worker wake event: {error}"));
+            }
+            event
+        };
         Ok(SharedMemory {
             map: Some(map),
             file: Some(file),
@@ -203,7 +215,13 @@ impl SharedMemory {
         }
         let map = unsafe { MmapOptions::new().len(len).map_mut(&file) }.map_err(|e| e.to_string())?;
         #[cfg(windows)]
-        let wake_event = open_wake_event(path);
+        let wake_event = {
+            let event = open_wake_event(path);
+            if event.is_null() {
+                return Err(format!("cannot open plugin worker wake event: {}", std::io::Error::last_os_error()));
+            }
+            event
+        };
         let shared = SharedMemory {
             map: Some(map),
             file: Some(file),
@@ -299,7 +317,8 @@ impl SharedMemory {
         #[cfg(not(any(target_os = "linux", windows)))]
         {
             let _ = expected_seq;
-            // macOS / other Unix fallback: brief sleep when idle (active stream uses spin window first).
+            // macOS and other Unix targets poll because they lack the shared
+            // futex or Windows event used by the other implementations.
             let sleep_us = if timeout_ms <= 2 { 50 } else { 250 };
             std::thread::sleep(std::time::Duration::from_micros(sleep_us));
         }
@@ -400,7 +419,7 @@ pub fn make_note_event(
     ev
 }
 
-pub fn apply_event(plugin: &mut dyn crate::Plugin, ev: WireEvent) {
+pub fn apply_event(plugin: &mut dyn crate::Plugin, ev: WireEvent, effect: bool) {
     let offset = ev.offset;
     let key = ev.a.min(127) as u8;
     let velocity = ev.values[0] as f32;
@@ -425,8 +444,11 @@ pub fn apply_event(plugin: &mut dyn crate::Plugin, ev: WireEvent) {
         event_kind::TUNE => plugin.tune(offset, key, ev.values[0] as f32),
         event_kind::SET_BEND_RANGE => plugin.set_bend_range(ev.a),
         event_kind::PARAM => {
-            plugin.param(offset, ev.a, ev.values[0]);
-            plugin.param_fx(offset, ev.a, ev.values[0]);
+            if effect {
+                plugin.param_fx(offset, ev.a, ev.values[0]);
+            } else {
+                plugin.param(offset, ev.a, ev.values[0]);
+            }
         }
         event_kind::CHANNEL_LEVELS => {
             let _ = plugin.channel_levels(ChannelLevels {
@@ -438,8 +460,11 @@ pub fn apply_event(plugin: &mut dyn crate::Plugin, ev: WireEvent) {
         }
         event_kind::MIDI => plugin.midi(offset, ev.bytes[..3].try_into().unwrap_or([0; 3])),
         event_kind::RESET => {
-            plugin.reset();
-            plugin.reset_fx();
+            if effect {
+                plugin.reset_fx();
+            } else {
+                plugin.reset();
+            }
         }
         event_kind::VOICE_OFF => plugin.voice_off(offset, key, ev.b),
         event_kind::VOICE_TUNE => plugin.voice_tune(offset, key, ev.values[0] as f32, ev.b),

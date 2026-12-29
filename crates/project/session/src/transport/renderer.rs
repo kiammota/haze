@@ -197,8 +197,13 @@ impl Renderer {
     }
 
     /// Renders one block (see `render_block`) and copies it to the monitor tap, unless it played nothing.
+    #[cfg(test)]
     pub(super) fn render(&mut self, stereo: &mut [f32]) {
-        let played = self.render_block(stereo);
+        self.render_at(stereo, None);
+    }
+
+    fn render_at(&mut self, stereo: &mut [f32], playback_at: Option<Instant>) {
+        let played = self.render_block_at(stereo, playback_at);
         if self.preview && played {
             let peak = stereo.iter().fold(0.0f32, |p, x| p.max(x.abs()));
             self.shared.preview_peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
@@ -237,7 +242,12 @@ impl Renderer {
     /// Plays `stereo.len() / w` frames (interleaved, the queue's `w` channels) from the queue; false when it played
     /// nothing. Once another engine is handed in, what is left of the one before fades out over `FADE_SECONDS` and
     /// the new one follows (from silence when it asked to): the time between is silence, not a dropout.
+    #[cfg(test)]
     pub(super) fn render_block(&mut self, stereo: &mut [f32]) -> bool {
+        self.render_block_at(stereo, None)
+    }
+
+    fn render_block_at(&mut self, stereo: &mut [f32], playback_at: Option<Instant>) -> bool {
         let w = self.queue.w;
         // First: the feeder renders a block ahead of the device's size, which the next engine waits for.
         self.queue.block.fetch_max(stereo.len() / w, Ordering::Relaxed);
@@ -325,12 +335,12 @@ impl Renderer {
             self.shared.tick.store(tick.to_bits(), Ordering::Relaxed);
             if let Ok(mut p) = self.shared.pace.try_lock() {
                 let rate = self.shared.sample_rate.load(Ordering::Relaxed);
-                *p = Some(Pace {
+                p.push(Pace {
                     from: from.unwrap_or((frame, tick)),
                     to: (frame, tick),
                     read: (read, read + (got / w) as u64),
                     frames: (got / w) as u64,
-                    at: Instant::now(),
+                    at: playback_at.unwrap_or_else(Instant::now),
                     rate,
                 });
             }
@@ -356,14 +366,18 @@ impl Renderer {
 /// What the device plays of a stream: its block, and its own peaks (the first pair's) for the meters.
 impl Source for Renderer {
     fn play(&mut self, out: &mut [f32], width: usize) {
+        self.play_at(out, width, None);
+    }
+
+    fn play_at(&mut self, out: &mut [f32], width: usize, playback_at: Option<Instant>) {
         let w = self.queue.w;
         if width == w {
-            self.render(out);
+            self.render_at(out, playback_at);
         } else {
             // The pairs both have; the device's others are silent.
             let mut other = std::mem::take(&mut self.other);
             other.resize(out.len() / width * w, 0.0);
-            self.render(&mut other);
+            self.render_at(&mut other, playback_at);
             for (o, f) in out.chunks_exact_mut(width).zip(other.chunks_exact(w)) {
                 let n = width.min(w);
                 o[..n].copy_from_slice(&f[..n]);

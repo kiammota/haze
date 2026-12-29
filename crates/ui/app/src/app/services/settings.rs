@@ -119,7 +119,8 @@ impl App {
         }
         st.open = true;
         st.picker = None;
-        st.finding = false;
+        st.finding = true;
+        crate::line_edit::select_all(&st.find, &mut st.find_cursor, &mut st.find_anchor);
         st.feedback = None;
         st.tab = tab;
         self.state.plugdb.finding = false;
@@ -134,7 +135,6 @@ impl App {
         self.state.settings.name_edit = None;
         self.theme_list();
         self.sync_preset();
-        crate::focus::sync_focus_midi_guard(self);
         self.invalidate();
     }
 

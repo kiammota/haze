@@ -35,10 +35,9 @@ impl App {
     }
 
     /// Velocity of a click on the piano roll's keyboard at `x`: soft at the keys' left end, loud at their tips (as FL).
-    pub(in crate::app) fn key_click_velocity(&self, x: f32) -> u8 {
-        let Some(g) = self.piano_grid else { return TYPING_VELOCITY };
-        let (left, w) = (g.x - 73.0, 71.0);
-        (1.0 + 126.0 * ((x - left) / w).clamp(0.0, 1.0)).round() as u8
+    pub(in crate::app) fn key_click_velocity(&self, x: f32, key: i32) -> u8 {
+        let Some(g) = self.piano_geom() else { return TYPING_VELOCITY };
+        g.keyboard_velocity(x, key)
     }
 
     pub(in crate::app) fn hold_key(&mut self, key: Option<i32>, play: bool) {
@@ -294,7 +293,7 @@ impl App {
                     return;
                 }
                 self.drag = Some(Drag::PianoKeys { key: k });
-                self.key_velocity = self.key_click_velocity(x);
+                self.key_velocity = self.key_click_velocity(x, k);
                 self.hold_key(Some(k), true);
             }
             _ => {}
