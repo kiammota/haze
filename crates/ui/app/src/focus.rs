@@ -146,7 +146,7 @@ impl App {
         let text = if crate::typein_ui::is_open(&self.state) { None } else { active_text_focus(self) };
         let belongs = match text {
             Some(TextFocus::BrowserSearch) => target == PointerFocus::Window(Win::Browser),
-            Some(TextFocus::MixerSearch) => target == PointerFocus::Window(Win::Mixer),
+            Some(TextFocus::MixerSearch) => true,
             // Search owns text input until an explicit click or dismissal, even if the pointer moves away.
             Some(TextFocus::PluginManagerFind | TextFocus::SettingsFind) => true,
             Some(TextFocus::Info | TextFocus::SearchFolderCell | TextFocus::ThemeName) => {

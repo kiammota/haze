@@ -284,12 +284,12 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let width = (r.right() - PANEL_W - 8.0 - x).clamp(0.0, 220.0);
     if width >= 60.0 {
         crate::line_edit::SearchInput {
-            rect: Rect::new(x, r.y + 2.0, width, 20.0),
+            rect: Rect::new(x, (y - 10.0).round(), width, 20.0),
             text: &s.mixer.find,
             cursor: s.mixer.find_cursor,
             anchor: s.mixer.find_anchor,
             focused: s.mixer.finding,
-            placeholder: "Search tracks...",
+            placeholder: "Search Track (Ctrl+F)",
             action: Action::MixerSearch,
             clear_action: Action::MixerSearchClear,
             hint: "Search mixer tracks (Ctrl+F)",
