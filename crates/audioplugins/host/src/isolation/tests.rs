@@ -59,6 +59,52 @@ fn test_plugin(process: ProcessControl) -> IsolatedPlugin {
 }
 
 #[test]
+fn remote_values_follow_metadata_replacement_and_unknown_ids() {
+    let mut remote = RemoteState::default();
+    remote.replace_values(vec![(42, 0.1), (7, 0.2)]);
+    assert_eq!(remote.set_value(42, 0.3), Some(true));
+    assert_eq!(remote.set_value(42, 0.3), Some(false));
+    assert_eq!(remote.set_value(99, 0.5), None);
+    remote.replace_values(vec![(7, 0.4), (99, 0.5)]);
+    assert_eq!(remote.value(42), None);
+    assert_eq!(remote.value(7), Some(0.4));
+    assert_eq!(remote.set_value(99, 0.6), Some(true));
+    assert_eq!(remote.value(99), Some(0.6));
+}
+
+fn check_preset_event_bursts(cycles: usize) {
+    let state = test_state(false);
+    state.audio.header().shutdown.store(1, Ordering::Release);
+    state.remote.lock().unwrap().replace_values((0..2983).map(|id| (id, 0.0)).collect());
+    state.parameters.lock().unwrap().submitted(17, 1);
+    let mut frames = Vec::new();
+    for cycle in 0..cycles {
+        let value = if cycle % 2 == 0 { 0.25 } else { 0.75 };
+        let events: Vec<_> = (0..2983).map(|id| ParamEvent::Value(id, value)).collect();
+        write_frame(&mut frames, MSG_PARAM_EVENTS, &param_bridge::encode_events(&events)).unwrap();
+    }
+    let start = Instant::now();
+    control_reader(frames.as_slice(), state.clone());
+    let remote = state.remote.lock().unwrap();
+    let expected = if cycles % 2 == 0 { 0.75 } else { 0.25 };
+    assert_eq!(remote.value(17), Some(0.0), "pending host edits take precedence");
+    assert_eq!(remote.value(2982), Some(expected));
+    assert_eq!(remote.edited_values.len(), 2982);
+    eprintln!("{cycles} batches of 2983 events in {:?}", start.elapsed());
+}
+
+#[test]
+fn preset_events_update_remote_values() {
+    check_preset_event_bursts(3);
+}
+
+#[test]
+#[ignore = "preset burst stress test"]
+fn preset_event_burst_stress() {
+    check_preset_event_bursts(300);
+}
+
+#[test]
 fn timed_out_requests_do_not_kill_the_worker_or_consume_a_later_reply() {
     let state = test_state(false);
     let (tx, rx) = mpsc::sync_channel(4);
@@ -120,6 +166,21 @@ fn worker_activity_is_cleared_after_callback() {
         assert_eq!(audio.header().main_activity.load(Ordering::Acquire), ACTIVITY_EDITOR);
     }
     assert_eq!(audio.header().main_activity.load(Ordering::Acquire), 0);
+}
+
+#[test]
+fn background_flush_can_be_polled_while_audio_is_busy() {
+    let audio = SharedMemory::create("background-flush-test").unwrap();
+    let (work, receiver) = mpsc::sync_channel(1);
+    let done = start_audio_task(&audio, &work, AudioTask::Flush).unwrap().unwrap();
+    let (task, finished) = receiver.try_recv().unwrap();
+    assert!(matches!(task, AudioTask::Flush));
+    assert!(matches!(done.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    // The message thread can continue dispatching callbacks before audio completes.
+    finished.send(()).unwrap();
+    assert!(done.try_recv().is_ok());
+    drop(receiver);
+    assert!(start_audio_task(&audio, &work, AudioTask::Flush).is_err());
 }
 
 #[test]

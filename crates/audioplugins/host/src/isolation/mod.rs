@@ -615,6 +615,7 @@ impl ControlCommand {
 struct RemoteState {
     params: Vec<ParamInfo>,
     values: Vec<(u32, f64)>,
+    value_indices: HashMap<u32, usize>,
     extra_names: Vec<String>,
     help_url: Option<String>,
     puts_out_notes: bool,
@@ -624,6 +625,29 @@ struct RemoteState {
     automation_requests: Vec<u32>,
     notes_out: Vec<NoteOut>,
     menu: Option<Menu>,
+}
+
+impl RemoteState {
+    fn replace_values(&mut self, values: Vec<(u32, f64)>) {
+        self.value_indices.clear();
+        for (index, (id, _)) in values.iter().enumerate() {
+            self.value_indices.entry(*id).or_insert(index);
+        }
+        self.values = values;
+    }
+
+    fn value(&self, id: u32) -> Option<f64> {
+        self.value_indices.get(&id).map(|&index| self.values[index].1)
+    }
+
+    /// Returns whether a known parameter's value changed.
+    fn set_value(&mut self, id: u32, value: f64) -> Option<bool> {
+        let &index = self.value_indices.get(&id)?;
+        let current = &mut self.values[index].1;
+        let changed = *current != value;
+        *current = value;
+        Some(changed)
+    }
 }
 
 #[derive(Default)]
@@ -1709,9 +1733,7 @@ impl HostPlugin for IsolatedPlugin {
                 }
                 if let Ok(mut remote) = process.state.remote.lock() {
                     for (id, value) in edited_values {
-                        if let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id) {
-                            *current = value;
-                        }
+                        remote.set_value(id, value);
                         remote.edited_values.insert(id, value);
                     }
                 }
@@ -1962,15 +1984,14 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn param_value(&self, id: u32) -> Option<f64> {
-        self.process.state.remote.lock().ok()?.values.iter().find(|(param, _)| *param == id).map(|(_, value)| *value)
+        self.process.state.remote.lock().ok()?.value(id)
     }
 
     fn param_values(&self, ids: &[u32]) -> Vec<Option<f64>> {
         let Ok(remote) = self.process.state.remote.lock() else {
             return vec![None; ids.len()];
         };
-        let map: HashMap<u32, f64> = remote.values.iter().copied().collect();
-        ids.iter().map(|id| map.get(id).copied()).collect()
+        ids.iter().map(|id| remote.value(*id)).collect()
     }
 
     fn param_text(&self, id: u32, value: f64) -> Option<String> {
@@ -2006,9 +2027,7 @@ impl HostPlugin for IsolatedPlugin {
             return false;
         }
         parameters.submitted(id, request);
-        if let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id) {
-            *current = value;
-        }
+        remote.set_value(id, value);
         remote.edited_values.insert(id, value);
         self.process.state.snapshot_dirty.store(true, Ordering::Release);
         self.flushed_params.store(self.events.len(), Ordering::Release);
@@ -2419,7 +2438,7 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                     state.tail.store(meta.tail, Ordering::Release);
                     if let Ok(mut remote) = state.remote.lock() {
                         remote.params = meta.params;
-                        remote.values = meta.values;
+                        remote.replace_values(meta.values);
                         remote.extra_names = meta.extra_names;
                         remote.help_url = meta.help_url;
                         remote.puts_out_notes = meta.puts_out_notes;
@@ -2487,10 +2506,8 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                     && parameters.complete(&result)
                     && let Some(value) = result.value
                     && let Ok(mut remote) = state.remote.lock()
-                    && let Some((_, current)) = remote.values.iter_mut().find(|(id, _)| *id == result.id)
+                    && let Some(changed) = remote.set_value(result.id, value)
                 {
-                    let changed = *current != value;
-                    *current = value;
                     if changed {
                         remote.edited_values.insert(result.id, value);
                         state.snapshot_dirty.store(true, Ordering::Release);
@@ -2507,14 +2524,14 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                         break;
                     }
                 };
-                if let Ok(mut parameters) = state.parameters.lock() {
+                if let Ok(mut parameters) = state.parameters.lock()
+                    && let Ok(mut remote) = state.remote.lock()
+                {
                     for event in events {
                         if parameters.receive(event)
                             && let ParamEvent::Value(id, value) = event
-                            && let Ok(mut remote) = state.remote.lock()
-                            && let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id)
+                            && remote.set_value(id, value).is_some()
                         {
-                            *current = value;
                             remote.edited_values.insert(id, value);
                             state.snapshot_dirty.store(true, Ordering::Release);
                         }
@@ -2865,6 +2882,27 @@ fn pump_editor(audio: &SharedMemory) {
     editor::pump_events();
 }
 
+fn tick_editor(
+    audio: &SharedMemory,
+    editor: &mut Option<Box<dyn WorkerEditor>>,
+    last_tick: &mut Instant,
+    ipc_out: &mut WorkerIpcOut,
+) -> Result<(), String> {
+    let Some(gui) = editor.as_mut() else { return Ok(()) };
+    pump_editor(audio);
+    if last_tick.elapsed() < Duration::from_millis(16) {
+        return Ok(());
+    }
+    *last_tick = Instant::now();
+    let _activity = WorkerActivity::enter(audio, ACTIVITY_EDITOR);
+    match gui.tick() {
+        Ok(Some(EditorUpdate::Resize(width, height))) => write_editor_size(ipc_out, MSG_EDITOR_RESIZED, width, height),
+        Ok(Some(EditorUpdate::Closed)) => write_frame(ipc_out, MSG_EDITOR_CLOSED, &[]),
+        Ok(None) => Ok(()),
+        Err(error) => write_frame(ipc_out, MSG_EDITOR_FAILED, error.as_bytes()),
+    }
+}
+
 fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut WorkerIpcOut) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     diagnostics::allow_watchdog_debugger();
@@ -2949,8 +2987,27 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
     let mut stop = false;
     let mut reader_finished = false;
     let mut loop_result = Ok(());
+    let mut background_flush: Option<(Receiver<()>, WorkerActivity<'_>)> = None;
 
     while !stop && audio.header().shutdown.load(Ordering::Acquire) == 0 {
+        if let Some((done, _)) = &background_flush {
+            match done.try_recv() {
+                Ok(()) => background_flush = None,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    loop_result = Err("plugin audio worker stopped during parameter flush".into());
+                    break;
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    // A plug-in may need its message thread while processing the flush.
+                    // Keep dispatching messages and defer commands that need the instance.
+                    tick_editor(&audio, &mut editor, &mut last_editor_tick, ipc_out)?;
+                    #[cfg(all(unix, not(target_os = "macos")))]
+                    crate::runloop::dispatch();
+                    std::thread::sleep(Duration::from_millis(1));
+                    continue;
+                }
+            }
+        }
         #[cfg(target_os = "linux")]
         if bridge_checks < 3 && (bridge_checks == 0 || last_bridge_check.elapsed() >= Duration::from_secs(10)) {
             supervisor::promote_bridge_threads(&mut bridge_attempts);
@@ -3091,27 +3148,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
             }
         }
 
-        if let Some(gui) = editor.as_mut() {
-            pump_editor(&audio);
-            // Never starve `gui.tick()` while audio is streaming: CLAP's `GuiProxy` is lock-free
-            // and `GenericWorkerEditor::tick` uses `try_lock`, so it never blocks the audio thread.
-            if last_editor_tick.elapsed() >= Duration::from_millis(16) {
-                last_editor_tick = Instant::now();
-                let _activity = WorkerActivity::enter(&audio, ACTIVITY_EDITOR);
-                match gui.tick() {
-                    Ok(Some(EditorUpdate::Resize(width, height))) => {
-                        write_editor_size(ipc_out, MSG_EDITOR_RESIZED, width, height)?;
-                    }
-                    Ok(Some(EditorUpdate::Closed)) => {
-                        write_frame(ipc_out, MSG_EDITOR_CLOSED, &[])?;
-                    }
-                    Ok(None) => {}
-                    Err(error) => {
-                        write_frame(ipc_out, MSG_EDITOR_FAILED, error.as_bytes())?;
-                    }
-                }
-            }
-        }
+        tick_editor(&audio, &mut editor, &mut last_editor_tick, ipc_out)?;
 
         let mut timing_changed = false;
         let mut param_events = Vec::new();
@@ -3159,11 +3196,13 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
         if !notes_out.is_empty() {
             write_frame(ipc_out, MSG_NOTES_OUT, &encode_notes_out(&notes_out))?;
         }
-        if plugin.try_lock().is_ok_and(|p| p.needs_audio_flush()) {
-            audio_task(&audio, &audio_work, AudioTask::Flush)?;
-        }
         if timing_changed {
             send_metadata(&plugin, ipc_out)?;
+        }
+        if plugin.try_lock().is_ok_and(|p| p.needs_audio_flush()) {
+            if let Some(done) = start_audio_task(&audio, &audio_work, AudioTask::Flush)? {
+                background_flush = Some((done, WorkerActivity::enter(&audio, ACTIVITY_AUDIO_TASK)));
+            }
         }
         #[cfg(all(unix, not(target_os = "macos")))]
         crate::runloop::dispatch();
@@ -3360,10 +3399,20 @@ type AudioWork = SyncSender<(AudioTask, SyncSender<()>)>;
 fn audio_task(audio: &SharedMemory, work: &AudioWork, task: AudioTask) -> Result<(), String> {
     // The supervisor monitors the audio thread while the main thread waits here.
     let _activity = WorkerActivity::enter(audio, ACTIVITY_AUDIO_TASK);
-    let (done, receive) = mpsc::sync_channel(1);
-    work.try_send((task, done)).map_err(|_| "plugin audio control queue is busy".to_string())?;
-    audio.signal_work();
+    let receive = start_audio_task(audio, work, task)?.ok_or("plugin audio control queue is busy")?;
     receive.recv_timeout(Duration::from_secs(120)).map_err(|_| "plugin audio task did not finish".to_string())
+}
+
+fn start_audio_task(audio: &SharedMemory, work: &AudioWork, task: AudioTask) -> Result<Option<Receiver<()>>, String> {
+    let (done, receive) = mpsc::sync_channel(1);
+    match work.try_send((task, done)) {
+        Ok(()) => {
+            audio.signal_work();
+            Ok(Some(receive))
+        }
+        Err(mpsc::TrySendError::Full(_)) => Ok(None),
+        Err(mpsc::TrySendError::Disconnected(_)) => Err("plugin audio worker stopped".into()),
+    }
 }
 
 struct AudioPause<'a>(&'a shm::SharedHeader);
@@ -3511,7 +3560,9 @@ fn handle_command_inner(
                 Err(_) => return write_frame(ipc_out, MSG_SNAPSHOT, &[]).map(|()| false),
             };
             if needs_flush {
-                audio_task(audio, audio_work, AudioTask::Flush)?;
+                // The normal worker loop schedules the flush while continuing to
+                // dispatch editor messages. Retry the snapshot after it finishes.
+                return write_frame(ipc_out, MSG_SNAPSHOT, &[]).map(|()| false);
             }
             let saved = plugin.try_lock().ok().and_then(|p| p.save_state());
             let mut payload = Vec::new();
