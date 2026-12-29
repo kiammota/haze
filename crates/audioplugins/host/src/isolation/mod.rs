@@ -1210,7 +1210,7 @@ impl IsolatedPlugin {
         if preroll < frames
             && let Some(target) = target
         {
-            let got_output = self.output_history.read(
+            let mut got_output = self.output_history.read(
                 target,
                 &mut left[preroll..frames],
                 &mut right[preroll..frames],
@@ -1218,6 +1218,21 @@ impl IsolatedPlugin {
                 (frames, preroll),
                 self.extra_outputs,
             );
+            // The worker may have published DONE after the first slot scan,
+            // including while the next block was being submitted. Reclaim
+            // once more before treating this as a missed deadline. Never wait
+            // for the worker on the rendering thread.
+            if !got_output {
+                self.cache_completed_slots(target);
+                got_output = self.output_history.read(
+                    target,
+                    &mut left[preroll..frames],
+                    &mut right[preroll..frames],
+                    extra,
+                    (frames, preroll),
+                    self.extra_outputs,
+                );
+            }
             if got_output {
                 let post_reset = self.reset_smooth_at.is_some_and(|at| target >= at);
                 if post_reset {
@@ -2726,7 +2741,9 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
         {
             last_poll = Instant::now();
             if do_idle {
-                p.idle();
+                if !editor.as_ref().is_some_and(|gui| gui.is_open() && gui.handles_idle()) {
+                    p.idle();
+                }
                 last_idle = Instant::now();
             }
             param_events = p.take_param_events();
