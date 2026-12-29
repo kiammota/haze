@@ -55,11 +55,17 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let orange = t.h(0xfb9531);
     ui.c.text(font, nx, r.y + 1.0, if hov { orange } else { t.text }, &name);
     let (ax, ay) = (nx + nw + 11.0, r.y + 12.0);
-    if hov {
-        ui::kit::triangle(ui.c, ax, ay, 4.0, ui::kit::Dir::Down, orange);
-    } else {
-        ui::kit::triangle(ui.c, ax, ay, 4.0, ui::kit::Dir::Right, t.text_dim);
-    }
+    let target = Rect::new(nx - 2.0, r.y + 2.0, nw + 22.0, 19.0).intersect(&room);
+    let open = ui.menu_open_at(target);
+    ui.menu_arrow(
+        ax,
+        ay,
+        ui::kit::MenuIndicator::triangle(4.0),
+        target,
+        hov,
+        open,
+        if hov { orange } else { t.text_dim },
+    );
     // The chord the selected notes make, after the channel (spec: ui/piano-chord-stamp.md §4).
     if let Some(name) = chord_name(s) {
         ui.c.text(font, ax + 14.0, r.y + 1.0, t.h(0xfb9531), &name);

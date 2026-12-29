@@ -264,7 +264,7 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
             };
             let b = Rect::new(x0, y + 3.0, 100.0, 21.0);
             let hov = ui.hit(b, Action::Settings(SAct::Combo(c.label, b.x, b.bottom())), hint);
-            kit::combo(ui.c, t, b, crate::prefs::choice(c), f, kit::State::hover(hov));
+            crate::views::menu_combo(ui, b, crate::prefs::choice(c), f, kit::State::hover(hov));
             // The curve button: a small curve icon.
             let cb = Rect::new(b.right() + 4.0, y + 3.0, 24.0, 21.0);
             let lit = !cfg::curve(&s.session.settings, of).is_line();
@@ -285,7 +285,7 @@ pub fn paint_row(ui: &mut Ui, s: &State, m: MRow, g: Rect, x0: f32, y: f32, h: f
             let b = Rect::new(x0, y + 3.0, 168.0, 21.0);
             let hov = ui.hit(b, act(MAct::ExtSync(b.x, b.bottom())), "Device whose MIDI clock drives playback");
             let v = cfg::ext_sync(&s.session.settings).unwrap_or_else(|| "Off".into());
-            kit::combo(ui.c, t, b, &v, f, kit::State::hover(hov));
+            crate::views::menu_combo(ui, b, &v, f, kit::State::hover(hov));
             ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, "External clock sync");
         }
         MRow::Status => {

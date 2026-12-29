@@ -236,6 +236,7 @@ fn popup_list(
         let rr = row_rect(i);
         rows.push(rr);
         let action = action_of(i);
+        let hover = ui.hovers(rr, &action);
         if col < first || col >= first + shown {
             // The wheel still steps to its rows: where the scroll that shows the column puts them.
             if it.enabled && !it.head && !it.sep && !it.col {
@@ -320,9 +321,15 @@ fn popup_list(
             ui.c.text_right(font.italic(), right, rr.y + 3.0 + dy, sc, &key);
         }
         if !it.children.is_empty() {
-            let ax = rr.right() - 11.0;
-            ui.c.line(ax, my - 3.5, ax + 3.5, my, 1.2, t.menu_pop_dim);
-            ui.c.line(ax + 3.5, my, ax, my + 3.5, 1.2, t.menu_pop_dim);
+            ui.menu_arrow(
+                rr.right() - 9.25,
+                my,
+                ui::kit::MenuIndicator::Chevron { half_width: 1.75, half_height: 3.5, stroke: 1.2 },
+                rr,
+                hover,
+                open == Some(i),
+                t.menu_pop_dim,
+            );
         }
     }
     if bar_h > 0.0 {

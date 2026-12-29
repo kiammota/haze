@@ -167,7 +167,7 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     let name = format!("Preset: {}", s.bar.name());
     let pr = Rect::new(x, b.y + 4.0, ui.c.text_width(font, &name) + 30.0, BAR_H - 8.0);
     let hov = ui.hit(pr, Action::Bar(BarHit::Presets), "The toolbar presets, Save preset as... and Delete preset");
-    ui::kit::combo(ui.c, t, pr, &name, font, ui::kit::State::hover(hov));
+    crate::views::menu_combo(ui, pr, &name, font, ui::kit::State::hover(hov));
     let done = Rect::new(width - PAD - 70.0, b.y + 4.0, 70.0, BAR_H - 8.0);
     let hov = ui.hit(done, Action::Bar(BarHit::Done), "Done: the toolbar keeps this layout");
     ui::kit::button(ui.c, t, done, ui::kit::State::hover(hov));

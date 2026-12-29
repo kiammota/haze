@@ -90,8 +90,7 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &MidiForm) {
 
 /// Combo `k` in `b`; remembered in `boxes` for its list.
 fn combo(ui: &mut Ui, f: &MidiForm, b: Rect, k: u8, hint: &'static str, boxes: &mut Vec<(u8, Rect)>) {
-    let t = ui.t;
     let hov = hit(ui, b, DHit::Form(FHit::Combo(k)), hint);
-    kit::combo(ui.c, t, b, &f.combo_text(k), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
+    crate::views::menu_combo(ui, b, &f.combo_text(k), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
     boxes.push((k, b));
 }

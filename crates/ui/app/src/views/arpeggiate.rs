@@ -77,7 +77,8 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         if act == Act::Folder {
             icons::draw(ui.c, Icon::Folder, Rect::new(r.cx() - 8.0, r.cy() - 8.0, 16.0, 16.0), ink);
         } else {
-            icons::draw(ui.c, Icon::ArrowRight, Rect::new(r.cx() - 6.0, r.cy() - 6.0, 12.0, 12.0), ink);
+            let open = ui.menu_open_at(r);
+            ui.menu_caret(Rect::new(r.cx() - 6.0, r.cy() - 6.0, 12.0, 12.0), r, hov, open, ink);
         }
     }
 
@@ -87,7 +88,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let menu = |ui: &mut Ui, y: f32, text: &str, m: Menu, hint: &'static str, off: bool| {
         let r = at(91.0, y - 9.0, 72.0, 18.0);
         let hov = !off && ui.hit(r, Action::Arp(Act::Menu(m)), hint);
-        kit::combo(ui.c, t, r, text, Font::new(13), kit::State::new(hov, false, false).with_disabled(off));
+        crate::views::menu_combo(ui, r, text, Font::new(13), kit::State::new(hov, false, false).with_disabled(off));
     };
     let side = |ui: &mut Ui, x: f32, y: f32, s: &str, off: bool| {
         label(ui, lf, x0 + x, y0 + y, 1, if off { t.text_faint } else { t.text }, s)

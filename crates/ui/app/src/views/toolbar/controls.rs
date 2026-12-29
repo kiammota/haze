@@ -131,18 +131,18 @@ pub(super) fn snap(ui: &mut Ui, c: &Ctx) {
     let room = snap.w - 5.0 - 14.0;
     let font = if ui.c.text_width(Font::new(16), label) <= room { Font::new(16) } else { Font::condensed(16, 6) };
     ui.c.text_mid(font, snap.x + 5.0, snap.cy(), t.glyph, label);
-    // The arrow points down while the mouse is over the combo (§1).
-    let dir = if hov { ui::kit::Dir::Down } else { ui::kit::Dir::Right };
-    ui::kit::triangle(ui.c, snap.right() - 8.0, snap.cy(), 3.5, dir, t.glyph_dim);
+    let open = ui.menu_open_at(snap);
+    ui.menu_arrow(snap.right() - 8.0, snap.cy(), ui::kit::MenuIndicator::triangle(3.5), snap, hov, open, t.glyph_dim);
 }
 
 /// Pattern selector (to the "+", x 962).
 pub(super) fn pattern(ui: &mut Ui, c: &Ctx) {
     let (t, a, s) = (ui.t, c.a, c.s);
     let prev = a.span(838.0, 851.0, 47.0, 76.0);
-    ui.hit(prev, Action::PatternPrev, "Pattern options"); // spec: ui/pattern-menu.md §1
+    let hov = ui.hit(prev, Action::PatternPrev, "Pattern options"); // spec: ui/pattern-menu.md §1
     let ink = super::super::toolbar_face(ui, prev, super::super::Look::Off);
-    icons::draw(ui.c, Icon::ArrowRight, prev.inset(2.0), ink);
+    let open = s.menu_open == Some(menus::PROJECT_MENU) && s.pat_ui.menu_at.is_some();
+    ui.menu_caret(prev.inset(2.0), prev, hov, open, ink);
     let pb = a.span(855.0, 948.0, 47.0, 76.0);
     let hov = ui.hit(pb, Action::PatternNext, crate::patterns::name_of(&s.session, s.pattern().max(1)));
     value_field(ui, pb, hov);

@@ -115,7 +115,8 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         let b = Rect::new(mx - 12.0, row.cy() - 11.0, 24.0, 22.0);
         let hov = ui.hit(b, Action::Container(CAct::Menu(i)), "Menu: open, levels, move, remove");
         super::button_face(ui, b, if hov { Look::Hover } else { Look::Off });
-        icons::draw(ui.c, Icon::ArrowRight, b.inset(5.0), if hov { t.tx(0xffffff) } else { t.glyph });
+        let open = ui.menu_open_at(b);
+        ui.menu_caret(b.inset(5.0), b, hov, open, if hov { t.tx(0xffffff) } else { t.glyph });
     }
     // Add effect: the effect list of an empty slot.
     let add = Rect::new(x0 + 10.0, win.bottom() - FOOT + 8.0, 112.0, 24.0);

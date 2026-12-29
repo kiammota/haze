@@ -200,7 +200,7 @@ fn combo(ui: &mut Ui, f: &ExportForm, b: Rect, k: u8, boxes: &mut Vec<(u8, Rect)
     let t = ui.t;
     let enabled = ExportForm::combo_format(k).is_none_or(|i| f.o.formats[i]);
     let hov = enabled && hit(ui, b, DHit::Form(FHit::Combo(k)), ef::COMBO_HINTS[usize::from(k)]);
-    kit::combo(ui.c, t, b, &f.combo_text(k), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
+    crate::views::menu_combo(ui, b, &f.combo_text(k), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
     if !enabled {
         let bg = t.s(0x282c2d);
         ui.veil(b, bg);

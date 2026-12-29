@@ -298,7 +298,7 @@ fn sig_box(ui: &mut Ui, s: &State, m: &Modal, f: &SigForm) {
             DHit::SigValue(den),
             if den { "Denominator: click to choose" } else { "Numerator: click to choose" },
         );
-        kit::combo(ui.c, t, b, &value.to_string(), font, kit::State::new(hov, open == Some(den), false));
+        crate::views::menu_combo(ui, b, &value.to_string(), font, kit::State::new(hov, open == Some(den), false));
     }
     let bw = (ui.c.text_width(font, "Accept") + 28.0).max(BTN_W).round();
     let b = Rect::new(r.right() - 12.0 - bw, r.y + 105.0, bw, BTN_H);
@@ -332,7 +332,7 @@ fn markers_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::perform::MarkerForm
             DHit::MarkerValue(spacing),
             if spacing { "Spacing in bars: click to choose" } else { "Marker count: click to choose" },
         );
-        kit::combo(ui.c, t, b, &value.to_string(), font, kit::State::new(hov, open, false));
+        crate::views::menu_combo(ui, b, &value.to_string(), font, kit::State::new(hov, open, false));
     }
     let bw = (ui.c.text_width(font, "Accept") + 28.0).max(BTN_W).round();
     let b = Rect::new(r.right() - 12.0 - bw, r.y + 105.0, bw, BTN_H);
@@ -375,7 +375,7 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
             let b = Rect::new(p.x + 10.0, p.y + 30.0 + k as f32 * SC_ROW, SC_BOX.0, SC_BOX.1);
             let open = f.open == Some(row);
             let hov = hit(ui, b, DHit::Shortcut(row), ROWS[row].label);
-            kit::combo(ui.c, t, b, f.text(row), font, kit::State::new(hov, open, false));
+            crate::views::menu_combo(ui, b, f.text(row), font, kit::State::new(hov, open, false));
             ui.c.text(font, b.right() + 10.0, (b.cy() - lh / 2.0).round(), t.text, ROWS[row].label);
             if open {
                 open_box = Some((row, b));

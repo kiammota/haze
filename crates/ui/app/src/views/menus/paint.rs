@@ -168,7 +168,18 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
                         }
                         let key = shortcut_for(s, item);
                         let caption = s.motion.borrow().caption(Slot::Dropdown, lit.next());
-                        row_text(ui, rr, &label_now(s, menu, item), &key, item.sub, ok, caption);
+                        let hover = ok && ui.hovers(rr, &item_action(menu, flat, item));
+                        row_text(
+                            ui,
+                            rr,
+                            &label_now(s, menu, item),
+                            &key,
+                            item.sub,
+                            ok,
+                            caption,
+                            hover,
+                            open == Some(flat),
+                        );
                     }
                 }
                 flat += 1;
@@ -230,7 +241,18 @@ fn light(ui: &mut Ui, rr: Rect) {
 }
 
 /// A row's text: its label, its key (italic, at the right) and its ▸ (`sub`); dim when it cannot be chosen (`ok`).
-fn row_text(ui: &mut Ui, rr: Rect, label: &str, key: &str, sub: bool, ok: bool, caption: (f32, f32)) {
+#[allow(clippy::too_many_arguments)]
+fn row_text(
+    ui: &mut Ui,
+    rr: Rect,
+    label: &str,
+    key: &str,
+    sub: bool,
+    ok: bool,
+    caption: (f32, f32),
+    hover: bool,
+    open: bool,
+) {
     let t = ui.t;
     let font = Font::new(14);
     // Text sits where it does at 100 %, moved by half of what the row lost.
@@ -244,9 +266,15 @@ fn row_text(ui: &mut Ui, rr: Rect, label: &str, key: &str, sub: bool, ok: bool, 
         ui.c.text_right(font.italic(), right, rr.y + 3.0 + dy, sc, key);
     }
     if sub {
-        let ax = rr.right() - 11.0;
-        ui.c.line(ax, my - 3.5, ax + 3.5, my, 1.2, t.menu_pop_dim);
-        ui.c.line(ax + 3.5, my, ax, my + 3.5, 1.2, t.menu_pop_dim);
+        ui.menu_arrow(
+            rr.right() - 9.25,
+            my,
+            ui::kit::MenuIndicator::Chevron { half_width: 1.75, half_height: 3.5, stroke: 1.2 },
+            rr,
+            hover,
+            open,
+            t.menu_pop_dim,
+        );
     }
 }
 
@@ -280,7 +308,8 @@ fn paint_recent(ui: &mut Ui, s: &State, rows: &[Recent], at: Rect, open: Option<
         ui.menu_row(crate::app::MENU_DROPDOWN);
         lit.row(ui, rr, hov, sub && open == Some(RECENT_MORE));
         let caption = s.motion.borrow().caption(crate::motion::Slot::Dropdown, lit.next());
-        row_text(ui, rr, &label, &key, sub, true, caption);
+        let is_more = matches!(r, Recent::More);
+        row_text(ui, rr, &label, &key, sub, true, caption, hov, is_more && open == Some(RECENT_MORE));
         if let Recent::Project(_, p) = r
             && crate::project_files::is_hz(p)
         {

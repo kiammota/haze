@@ -89,7 +89,7 @@ pub(super) fn limit(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
         ] {
             let r = Rect::new(x0 + x, y0 + y1 + y, w, 22.0);
             let hov = ui.hit(r, Action::PianoDlg(act), hint);
-            kit::combo(ui.c, t, r, text, lf, kit::State::hover(hov));
+            crate::views::menu_combo(ui, r, text, lf, kit::State::hover(hov));
         }
     }
     let y2 = kb_top(d);

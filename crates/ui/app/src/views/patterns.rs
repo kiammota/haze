@@ -90,7 +90,8 @@ pub fn paint(ui: &mut Ui, s: &State) {
             let a = Rect::new(x, row, 18.0, 18.0);
             let hov = ui.hit(a, Action::Pat(Hit::Suggestions), "Name suggestions");
             ui.c.fill_rrect(a, rb, if hov { t.menu_pop_hi } else { t.menu_pop });
-            crate::icons::draw(ui.c, crate::icons::Icon::ArrowRight, a.inset(3.0), t.glyph);
+            let open = ui.menu_open_at(a);
+            ui.menu_caret(a.inset(3.0), a, hov, open, t.glyph);
             x += 20.0;
         }
         let ok = Rect::new(x, row, 18.0, 18.0);

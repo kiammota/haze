@@ -60,7 +60,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let bw = w.min((avail - 72.0).max(avail * 0.62)).max(70.0);
             let b = Rect::new(x0, y + 3.0, bw, 21.0);
             ui.hit(b, Action::Settings(SAct::Body), MODE_ASIO);
-            kit::combo(ui.c, t, b, v, f, kit::State::NORMAL);
+            crate::views::menu_combo(ui, b, v, f, kit::State::NORMAL);
             let lx = b.right() + 8.0;
             let max_lw = (g.right() - 12.0 - lx).max(0.0);
             let lw = ui.c.text_width(f, label).min(max_lw);
@@ -77,7 +77,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let bw = if *label == SET_AS { w.min(avail) } else { w.min((avail - 72.0).max(avail * 0.62)).max(70.0) };
             let b = Rect::new(x0, y + 3.0, bw, 21.0);
             let hov = ui.hit(b, Action::Settings(SAct::Combo(label, b.x, b.bottom())), "");
-            kit::combo(ui.c, t, b, v, f, kit::State::hover(hov));
+            crate::views::menu_combo(ui, b, v, f, kit::State::hover(hov));
             // Project's "Set as" combo has no label beside it.
             if *label != SET_AS {
                 let lx = b.right() + 8.0;
@@ -91,7 +91,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let bw = w.min((avail - 72.0).max(avail * 0.62)).max(70.0);
             let b = Rect::new(x0, y + 3.0, bw, 21.0);
             ui.off(b, name_of(label, group));
-            kit::combo(ui.c, t, b, v, f, kit::State::NORMAL);
+            crate::views::menu_combo(ui, b, v, f, kit::State::NORMAL);
             let lx = b.right() + 8.0;
             let max_lw = (g.right() - 12.0 - lx).max(0.0);
             let lw = ui.c.text_width(f, label).min(max_lw);
@@ -505,7 +505,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             if *field == InfoField::Genre {
                 let a = Rect::new(b.right() + 4.0, b.y, 22.0, b.h);
                 let hov = ui.hit(a, Action::Settings(SAct::Genres(a.x, a.bottom())), "MP3 music genres");
-                kit::combo(ui.c, t, a, "", f, kit::State::hover(hov));
+                crate::views::menu_combo(ui, a, "", f, kit::State::hover(hov));
             }
         }
         // Four lines of small grey text at the bottom left, beside the Reset working time button (spec:
@@ -539,7 +539,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 let b = Rect::new(x0, y + 4.0, 118.0, 21.0);
                 let val = crate::prefs::choice(combo);
                 let hov = ui.hit(b, Action::Settings(SAct::ShortcutCombo(*idx, b.x, b.bottom())), combo.label);
-                kit::combo(ui.c, t, b, val, f, kit::State::hover(hov));
+                crate::views::menu_combo(ui, b, val, f, kit::State::hover(hov));
                 ui.c.text_clip(
                     f,
                     b.right() + 10.0,

@@ -72,7 +72,7 @@ pub(super) fn file_box(ui: &mut Ui, s: &State, m: &Modal, f: &FileDlg) {
     if let Some(c) = l.combo {
         let hov = hit(ui, c, DHit::Filter, "The type of file listed");
         let label = f.chosen().map(fd::Filter::label).unwrap_or_default();
-        kit::combo(ui.c, t, c, &label, font, kit::State::new(hov, f.filter_open, false));
+        crate::views::menu_combo(ui, c, &label, font, kit::State::new(hov, f.filter_open, false));
     }
     // The band: the status, then the main button and Cancel.
     let main = match f.mode {

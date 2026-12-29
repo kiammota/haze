@@ -320,13 +320,19 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let mut bx = title_bar.x + 4.0;
     for (icon, action, hint, forced_on) in title_btns {
         let br = Rect::new(bx, btn_y, btn_size, btn_size);
+        let is_menu = action == Action::BrowserMenu;
         let hov = ui.hit(br, action, hint);
         if hov || forced_on {
             ui.c.fill_rrect(br.inset(1.0), 3.0, t.browser_tab_outline.with_alpha(38));
             ui.c.stroke_rrect(br.inset(1.0), 3.0, 1.0, t.browser_tab_outline);
         }
         let icon_r = Rect::new((br.cx() - 6.0).round(), (br.cy() - 6.0).round(), 12.0, 12.0);
-        icons::draw(ui.c, icon, icon_r, if hov || forced_on { t.glyph } else { t.text_dim });
+        let ink = if hov || forced_on { t.glyph } else { t.text_dim };
+        if is_menu {
+            ui.menu_caret(icon_r, br, hov, forced_on, ink);
+        } else {
+            icons::draw(ui.c, icon, icon_r, ink);
+        }
         bx += btn_size + 2.0;
     }
     let title_x = bx + 4.0;

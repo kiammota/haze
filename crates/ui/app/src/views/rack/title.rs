@@ -12,7 +12,16 @@ pub(super) fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInf
     let (x, y, r) = (win.x, win.y - 4.0, win.right() - 64.0);
     let options = Rect::new(x + 98.0, y + 6.0, 16.0, 17.0);
     let ohov = ui.hit(options, Action::RackOptions, "Channel options");
-    ui::kit::triangle(ui.c, options.cx(), options.cy(), 4.0, ui::kit::Dir::Right, if ohov { t.text } else { t.glyph });
+    let open = ui.menu_open_at(options);
+    ui.menu_arrow(
+        options.cx(),
+        options.cy(),
+        ui::kit::MenuIndicator::triangle(4.0),
+        options,
+        ohov,
+        open,
+        if ohov { t.text } else { t.glyph },
+    );
 
     // Keep the title and window buttons clear even when the channel name column is narrow.
     let dots_x = (x + 200.0 + c.dx).max(x + 166.0);
@@ -23,7 +32,7 @@ pub(super) fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInf
         rk::Filter::Group(g) => rk::groups(&s.session.project).get(g).map_or("All".to_string(), |g| g.name.clone()),
         rk::Filter::Unsorted => "Unsorted".to_string(),
     };
-    ui::kit::combo(ui.c, t, combo, &label, Font::new(17), ui::kit::State::hover(chov));
+    crate::views::menu_combo(ui, combo, &label, Font::new(17), ui::kit::State::hover(chov));
 
     let dots = Rect::new(dots_x, y + 5.0, 10.0, 20.0);
     let dhov = ui.hit(dots, Action::RackDots, "Drag to resize channel buttons");

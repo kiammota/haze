@@ -273,7 +273,7 @@ fn claw(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
         label(ui, lf, x0 + 75.0, y0 + y + 11.5, 1, t.text, name);
         let r = Rect::new(x0 + 81.0, y0 + y, 74.0, 23.0);
         let hov = ui.hit(r, Action::PianoDlg(act), hint);
-        kit::combo(ui.c, t, r, text, lf, kit::State::hover(hov));
+        crate::views::menu_combo(ui, r, text, lf, kit::State::hover(hov));
     }
     label(ui, lf, x0 + 75.0, y0 + 124.0, 1, t.text, "Time dist");
     let mark = t.h(0xc8872e);
@@ -376,7 +376,7 @@ fn lfo(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     label(ui, lf, x0 + 15.0, y0 + 216.0, -1, t.text, "Shape");
     let r = Rect::new(x0 + 17.0, y0 + 238.0, 51.0, 24.0);
     let hov = ui.hit(r, Action::PianoDlg(Act::ShapeMenu), "Shape");
-    kit::combo(ui.c, t, r, "", lf, kit::State::hover(hov));
+    crate::views::menu_combo(ui, r, "", lf, kit::State::hover(hov));
     wave(ui, Rect::new(r.x + 6.0, r.y + 6.0, 24.0, 12.0), set.shape, if hov { t.tx(0xffffff) } else { t.text });
     label(ui, lf, x0 + 132.0, y0 + 245.0, 1, t.text, "Phase");
     lfo_knob(ui, s, x0 + 155.0, y0 + 245.0, 19.0, Knob::LfoPhase, false, kit::KnobLook::Ball, false);
@@ -406,7 +406,7 @@ fn quant(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     lfo_knob(ui, s, x0 + 90.0, y0 + 155.0, 14.0, Knob::QDur, false, kit::KnobLook::Ring, false);
     let r = Rect::new(x0 + 117.0, y0 + 146.0, 119.0, 19.0);
     let hov = ui.hit(r, Action::PianoDlg(Act::DurMenu), "What happens to the note lengths");
-    kit::combo(ui.c, t, r, d.quant.mode.name(), Font::new(13), kit::State::hover(hov));
+    crate::views::menu_combo(ui, r, d.quant.mode.name(), Font::new(13), kit::State::hover(hov));
 
     label(ui, lf, x0 + 46.0, y0 + 218.0, 1, t.text, "Levels");
     level_knobs(ui, s, x0, y0, 218.0, Knob::QLevel, false, false);
@@ -431,7 +431,8 @@ fn score_box(ui: &mut Ui, x0: f32, y0: f32, title: &str, name_x: f32, name: &str
         if act == Act::TemplateFolder {
             icons::draw(ui.c, Icon::Folder, Rect::new(r.cx() - 8.0, r.cy() - 8.0, 16.0, 16.0), ink);
         } else {
-            icons::draw(ui.c, Icon::ArrowRight, Rect::new(r.cx() - 6.0, r.cy() - 6.0, 12.0, 12.0), ink);
+            let open = ui.menu_open_at(r);
+            ui.menu_caret(Rect::new(r.cx() - 6.0, r.cy() - 6.0, 12.0, 12.0), r, hov, open, ink);
         }
     }
 }
@@ -561,7 +562,7 @@ fn rand(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     ] {
         let r = Rect::new(x0 + x, y0 + 86.0, w, 19.0);
         let hov = !p_off && ui.hit(r, Action::PianoDlg(act), hint);
-        kit::combo(ui.c, t, r, text, sf, kit::State::hover(hov).with_disabled(p_off));
+        crate::views::menu_combo(ui, r, text, sf, kit::State::hover(hov).with_disabled(p_off));
     }
     label(ui, lf, x0 + 72.0, y0 + 141.0, 1, ink(p_off), "Length");
     lfo_knob(ui, s, x0 + 93.0, y0 + 141.0, 13.0, Knob::RandLength, false, kit::KnobLook::Ball, p_off);

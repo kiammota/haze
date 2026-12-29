@@ -7,6 +7,48 @@
 
 use super::*;
 
+#[test]
+fn menu_caret_stays_turned_until_escape_then_returns() {
+    use crate::keys::{Key, NamedKey};
+
+    crate::anim::set_clock(true);
+    crate::anim::set_level(crate::anim::Level::Polished);
+    let mut canvas = Canvas::new(1600, 900, 1.0).unwrap();
+    let mut app = App::new(None);
+    frame(&mut app, &mut canvas, None);
+    let combo = hit_rect(&app, &Action::GlobalSnap);
+    let pixels = |c: &Canvas| {
+        let x = (combo.right() - 8.0) as u32;
+        let y = combo.cy() as u32;
+        (y - 5..y + 5)
+            .flat_map(|py| (x - 5..x + 5).map(move |px| (px, py)))
+            .filter_map(|(px, py)| c.pixmap.pixel(px, py))
+            .map(|p| (p.red(), p.green(), p.blue()))
+            .collect::<Vec<_>>()
+    };
+    let rest = pixels(&canvas);
+    app.mouse_move(combo.cx(), combo.cy());
+    app.act(Action::GlobalSnap);
+    assert!(app.state.playlist.popup.is_some());
+    frame(&mut app, &mut canvas, None);
+    crate::anim::advance(1000);
+    frame(&mut app, &mut canvas, None);
+    let open = pixels(&canvas);
+    assert_ne!(open, rest);
+    app.mouse_move(700.0, 880.0);
+    frame(&mut app, &mut canvas, None);
+    assert_eq!(pixels(&canvas), open, "the open menu keeps its caret turned");
+    app.mouse_move(combo.cx(), combo.cy());
+    app.key(&Key::Named(NamedKey::Escape), false, false);
+    assert!(app.state.playlist.popup.is_none());
+    frame(&mut app, &mut canvas, None);
+    crate::anim::advance(1000);
+    frame(&mut app, &mut canvas, None);
+    assert_eq!(pixels(&canvas), rest, "Escape returns the caret even under the pointer");
+    crate::anim::set_level(crate::anim::Level::Playful);
+    crate::anim::set_clock(false);
+}
+
 /// A browser drag lights where it would drop: a playlist track for a pattern, fading in and out as a hover helper
 /// does, and nothing on a part of the window that takes nothing; dropping or Esc lets the glow go. An effect lights
 /// the mixer slot under the mouse (spec: ui/animations.md Â§4.6). Each frame's partial repaint matches a whole one.

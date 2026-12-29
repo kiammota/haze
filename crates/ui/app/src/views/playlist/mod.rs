@@ -61,7 +61,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     window_body(ui, r);
     let outer = r;
     let arr = pl::arrangement_name(&s.session);
-    let title = format!("Arranger - {arr}  \u{203a}  {}  \u{203a}", pl::source_name(&s.session, pl::source(s)));
+    // Leave room for the animated arrangement indicator between the two names.
+    let title = format!("Arranger - {arr}     {}  \u{203a}", pl::source_name(&s.session, pl::source(s)));
     // The grid covers most of the window and is painted all over (rows and gaps): the frame skips it.
     let (fr, fc) = super::frame_rects(s, Win::Playlist, r);
     let cover = grid_rect(s, fr, fc);
@@ -78,14 +79,23 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let room = Rect::new(r.x, r.y, super::title_room(r, true).max(0.0), 23.0);
         let hit = Rect::new(x0 - 2.0, r.y, w + arrow_w * 0.7, 22.0).intersect(&room);
         ui.c.push_clip(room);
-        if ui.hit(hit, Action::PlArrangement, "Arrangements (switch, add, clone, rename, delete)") {
+        let hover = ui.hit(hit, Action::PlArrangement, "Arrangements (switch, add, clone, rename, delete)");
+        if hover {
             let bg = ui.t.window_title;
             ui.c.fill_rect(Rect::new(x0 - 1.0, r.y + 1.0, w + arrow_w * 0.7, 20.0), bg);
             let hot = ui.t.h(0xf7a94c);
             ui.c.text(f, x0, r.y + 1.0, hot, &arr);
-            let ax = x0 + w + arrow_w * 0.35;
-            ui.c.fill_polygon(&[(ax - 4.0, r.y + 9.0), (ax + 4.0, r.y + 9.0), (ax, r.y + 14.0)], hot);
         }
+        let open = ui.menu_open_at(hit);
+        ui.menu_arrow(
+            x0 + w + arrow_w * 0.35,
+            r.y + 12.0,
+            ui::kit::MenuIndicator::Triangle { half_width: 2.5, half_height: 4.0 },
+            hit,
+            hover,
+            open,
+            if hover || open { ui.t.h(0xf7a94c) } else { t.text_dim },
+        );
         ui.c.pop_clip();
     }
 
