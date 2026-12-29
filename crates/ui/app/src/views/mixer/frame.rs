@@ -229,16 +229,9 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let hov = ui.hit(ob, Action::Mix(MHit::Options), "Mixer options");
     let ink = ui.hover_ink(hov, ob, ui.t.tx(0xc4ccd0), ui.t.tx(0xffffff));
     icons::draw_menu(ui.c, ob, ink);
-    // View buttons (multi-touch, waveforms, extra properties, track inspector). Multi-touch and the inspector are not
-    // available yet, greyed out (drawn in their colours faded into the title bar, like `Ui::veil`; a veil would show
-    // over the bar's gradient). View waveforms and Extra volume / stereo properties are Options ▸ View ▸'s switches
-    // (§6.5), white while on. Lemon centres them and the "+" 24 px apart: its inspector sits 10 px further right, the
-    // "+" and the combo 16 px.
+    // View waveforms and Extra properties are also available in Options ▸ View.
     let bg = ui.t.window_title;
     let dim = |c: Color| c.mix(bg, f32::from(crate::app::OFF_VEIL) / 255.0);
-    let b = Rect::new(r.x + 37.0 - 9.0, y - 9.0, 18.0, 18.0);
-    ui.off(b, "Multi-touch control");
-    icons::draw(ui.c, Icon::Touch, b.inset(1.0), dim(ui.t.tx(0xc4ccd0)));
     let b = Rect::new(r.x + 61.0 - 9.0, y - 9.0, 18.0, 18.0);
     let hov = ui.hit(b, Action::Mix(MHit::Waveforms), "View waveforms (Alt+W)");
     let on = s.mixer.waveforms;

@@ -118,6 +118,9 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             None
         }
         MHit::Led(n) => selection::led_click(s, n, ctrl, shift, app.alt),
+        MHit::Polarity(n) => run(app, MCmd::Polarity(n)),
+        MHit::Swap(n) => run(app, MCmd::Swap(n)),
+        MHit::Effects(n) => run(app, MCmd::Effects(n)),
         MHit::Solo(n) => {
             if in_group(s, n) {
                 let tracks = selected(s);

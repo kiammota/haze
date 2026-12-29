@@ -184,13 +184,14 @@ pub fn fader_detent(raw: f64, latched: &mut bool) -> f64 {
 // Fixed rows surround the shared fader and meter area.
 const HEADER_TOP: f32 = 24.0;
 const HEADER_H: f32 = 22.0;
-// Leave a neutral band below the readouts before the fader and meter begin.
-const LEVEL_TOP: f32 = 156.0;
+const LEVEL_TOP: f32 = 141.0;
 const PAN_READOUT_TOP: f32 = 100.0;
 const DB_READOUT_TOP: f32 = 118.0;
 const PAN_READOUT_H: f32 = 16.0;
 const DB_READOUT_H: f32 = 18.0;
 const FOOTER_H: f32 = 80.0;
+/// Peak readout, stereo separation and channel switches below the fader.
+const CHANNEL_CONTROLS_H: f32 = 70.0;
 const HANDLE_MARGIN: f32 = 14.0;
 
 /// Labelled ticks on the two supported meter scales.
@@ -256,7 +257,7 @@ impl Ly {
 
     fn levels(&self) -> Rect {
         let top = self.top + LEVEL_TOP;
-        Rect::new(0.0, top, 0.0, (self.bottom - FOOTER_H - top).max(0.0))
+        Rect::new(0.0, top, 0.0, (self.bottom - FOOTER_H - CHANNEL_CONTROLS_H - top).max(0.0))
     }
 
     fn travel(&self) -> f32 {

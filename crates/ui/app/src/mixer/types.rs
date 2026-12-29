@@ -13,6 +13,9 @@ pub enum MHit {
     /// Anywhere on a strip that is not a control.
     Strip(u16),
     Led(u16),
+    Polarity(u16),
+    Swap(u16),
+    Effects(u16),
     /// The solo button for a track.
     Solo(u16),
     /// The ▲ "route to this track" button.
@@ -57,6 +60,7 @@ pub enum MHit {
 pub enum MCmd {
     Polarity(u16),
     Swap(u16),
+    Effects(u16),
     Rename(u16),
     Color(u16, Option<Rgb>),
     RandomColor(u16),

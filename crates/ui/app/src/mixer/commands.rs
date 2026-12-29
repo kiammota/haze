@@ -119,6 +119,10 @@ pub(super) fn commands_of(s: &State, c: &MCmd) -> Option<(&'static str, Vec<Comm
             let on = !track(&s.session, n)?.swap;
             ("Mixer track swap", vec![set_track!(s, n, swap: on)?])
         }
+        MCmd::Effects(n) => {
+            let on = !track(&s.session, n)?.slots_enabled;
+            ("Mixer track effects", vec![set_track!(s, n, effects_enabled: on)?])
+        }
         MCmd::Color(n, col) => ("Mixer track color", each(n, &|t| color(t, col))),
         MCmd::RandomColor(n) => (
             "Mixer track color",
