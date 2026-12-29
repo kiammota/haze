@@ -340,6 +340,18 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn flush_pending(&mut self) {
         self.run((), |p| p.flush_pending())
     }
+    fn needs_audio_flush(&self) -> bool {
+        self.look(false, |p| p.needs_audio_flush())
+    }
+    fn flush_inactive(&mut self) {
+        self.run((), |p| p.flush_inactive())
+    }
+    fn stop_audio_processing(&mut self) {
+        self.run((), |p| p.stop_audio_processing())
+    }
+    fn needs_audio_stop(&self) -> bool {
+        self.look(false, |p| p.needs_audio_stop())
+    }
     fn param_mailbox(&self) -> Option<Arc<crate::ParamMailbox>> {
         self.look(None, |p| p.param_mailbox())
     }
@@ -391,6 +403,9 @@ impl<P: Plugin> Plugin for Guarded<P> {
             None => {}
         }
         saved
+    }
+    fn cached_state(&self) -> Option<Vec<u8>> {
+        self.look(None, |p| p.cached_state())
     }
     fn load_state(&mut self, data: &[u8]) -> bool {
         let ok = self.run(false, |p| p.load_state(data));
@@ -503,6 +518,12 @@ impl<P: Plugin> Plugin for Guarded<P> {
             return Err(format!("{} crashed in-process and cannot be recovered", self.inner.desc().name));
         }
         self.run(Err(format!("{} has stopped", self.inner.desc().name)), |p| p.recover())
+    }
+    fn prepare_recovery(&self) -> Result<crate::RecoveryTask, String> {
+        self.look(Err(format!("{} has stopped", self.inner.desc().name)), |p| p.prepare_recovery())
+    }
+    fn finish_recovery(&mut self, prepared: crate::RecoveryResult) -> Result<(), String> {
+        self.run(Err(format!("{} has stopped", self.inner.desc().name)), |p| p.finish_recovery(prepared))
     }
     fn meter(&self) -> Option<Arc<Meter>> {
         Some(self.meter.clone())

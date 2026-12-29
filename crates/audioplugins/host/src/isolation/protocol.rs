@@ -30,6 +30,7 @@ pub const CMD_SYSEX: u16 = 10;
 pub const CMD_PARAM_TEXT: u16 = 11;
 pub const CMD_MENU_DONE: u16 = 12;
 pub const CMD_CAPTURE_NOTES: u16 = 13;
+pub const CMD_SNAPSHOT: u16 = 14;
 
 // Worker -> Host messages
 pub const MSG_READY: u16 = 101;
@@ -50,6 +51,7 @@ pub const MSG_MENU: u16 = 116;
 pub const MSG_AUTOMATION_REQUESTS: u16 = 117;
 pub const MSG_NOTES_OUT: u16 = 118;
 pub const MSG_SCAN_RESULT: u16 = 119;
+pub const MSG_SNAPSHOT: u16 = 120;
 
 pub fn write_frame(out: &mut impl Write, kind: u16, payload: &[u8]) -> Result<(), String> {
     if payload.len() > MAX_CONTROL_BYTES {

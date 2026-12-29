@@ -18,7 +18,7 @@ use engine::{ChannelLevels, NoteLevels, TransportInfo};
 use memmap2::{MmapMut, MmapOptions};
 
 pub const MAGIC: [u8; 8] = *b"HZAUDP01";
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 pub const MAX_FRAMES: usize = 1024;
 pub const MAX_EVENTS: usize = 256;
 pub const INPUT_CHANNELS: usize = 4;
@@ -40,6 +40,13 @@ pub struct SharedHeader {
     pub magic: [u8; 8],
     pub version: u32,
     pub shutdown: AtomicU32,
+    /// Control operations that require a drained ring temporarily stop submissions.
+    pub control_paused: AtomicU32,
+    /// Worker main-thread operation, zero when the message loop is idle.
+    pub main_activity: AtomicU32,
+    pub main_activity_us: AtomicU64,
+    pub main_thread_id: AtomicU32,
+    pub audio_thread_id: AtomicU32,
     /// Monotonic work sequence incremented by the host when a slot becomes READY or on shutdown.
     /// Used directly as a cross-process futex word on Linux.
     pub work_seq: AtomicU32,
@@ -166,6 +173,11 @@ impl SharedMemory {
             std::ptr::addr_of_mut!((*header).magic).write(MAGIC);
             std::ptr::addr_of_mut!((*header).version).write(VERSION);
             std::ptr::addr_of_mut!((*header).shutdown).write(AtomicU32::new(0));
+            std::ptr::addr_of_mut!((*header).control_paused).write(AtomicU32::new(0));
+            std::ptr::addr_of_mut!((*header).main_activity).write(AtomicU32::new(0));
+            std::ptr::addr_of_mut!((*header).main_activity_us).write(AtomicU64::new(0));
+            std::ptr::addr_of_mut!((*header).main_thread_id).write(AtomicU32::new(0));
+            std::ptr::addr_of_mut!((*header).audio_thread_id).write(AtomicU32::new(0));
             std::ptr::addr_of_mut!((*header).work_seq).write(AtomicU32::new(0));
             std::ptr::addr_of_mut!((*header).worker_waiting).write(AtomicU32::new(0));
             std::ptr::addr_of_mut!((*header).dropped_blocks).write(AtomicU32::new(0));

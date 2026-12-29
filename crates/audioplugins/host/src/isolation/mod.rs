@@ -577,6 +577,7 @@ enum ControlCommand {
     Activate(u32),
     LoadState(Vec<u8>),
     SaveState(Vec<(u32, f64)>),
+    Snapshot,
     FlushParams(Vec<(u32, f64)>),
     RenderMode(engine::RenderMode),
     SetParam { request: u64, id: u32, value: f64, pending: Vec<(u32, f64)> },
@@ -589,6 +590,27 @@ enum ControlCommand {
     Shutdown,
 }
 
+impl ControlCommand {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Activate(_) => "activate",
+            Self::LoadState(_) => "load state",
+            Self::SaveState(_) => "save state",
+            Self::Snapshot => "snapshot",
+            Self::FlushParams(_) => "flush parameters",
+            Self::RenderMode(_) => "render mode",
+            Self::SetParam { .. } => "set parameter",
+            Self::ParamText { .. } => "parameter text",
+            Self::SysEx(_) => "system exclusive",
+            Self::MenuDone { .. } => "menu result",
+            Self::CaptureNotes(_) => "capture notes",
+            Self::OpenEditor { .. } => "open editor",
+            Self::CloseEditor => "close editor",
+            Self::Shutdown => "shutdown",
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 struct RemoteState {
     params: Vec<ParamInfo>,
@@ -597,6 +619,7 @@ struct RemoteState {
     help_url: Option<String>,
     puts_out_notes: bool,
     state: Vec<u8>,
+    edited_values: HashMap<u32, f64>,
     error: Option<String>,
     automation_requests: Vec<u32>,
     notes_out: Vec<NoteOut>,
@@ -610,6 +633,7 @@ struct RemoteEditor {
     size: Option<(u32, u32)>,
     error: Option<String>,
     pending_opens: usize,
+    close_queued: bool,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -624,7 +648,6 @@ enum EditorStatus {
 
 enum ControlReply {
     Saved(Vec<u8>),
-    ParamText(Option<String>),
     Complete,
     Failed,
 }
@@ -644,6 +667,11 @@ struct ProcessState {
     worker_rss_kb: AtomicU64,
     worker_pid: AtomicU32,
     request_lock: Mutex<()>,
+    request_inflight: AtomicBool,
+    snapshot_pending: AtomicBool,
+    snapshot_dirty: AtomicBool,
+    text_pending: AtomicBool,
+    text_cache: Mutex<HashMap<(u32, u64), String>>,
     reply: Mutex<Option<ControlReply>>,
     reply_ready: Condvar,
     latency: AtomicU32,
@@ -752,6 +780,11 @@ impl ProcessControl {
             worker_rss_kb: AtomicU64::new(0),
             worker_pid: AtomicU32::new(child_pid),
             request_lock: Mutex::new(()),
+            request_inflight: AtomicBool::new(false),
+            snapshot_pending: AtomicBool::new(false),
+            snapshot_dirty: AtomicBool::new(true),
+            text_pending: AtomicBool::new(false),
+            text_cache: Mutex::new(HashMap::new()),
             reply: Mutex::new(None),
             reply_ready: Condvar::new(),
             latency: AtomicU32::new(0),
@@ -885,6 +918,15 @@ impl ProcessControl {
         Ok(ProcessControl { tx: Some(tx), state, monitor: Some(monitor), writer: Some(writer), reader: Some(reader) })
     }
 
+    fn queue_editor_close(&self) -> Result<bool, ()> {
+        let Some(tx) = &self.tx else { return Err(()) };
+        match tx.try_send(ControlCommand::CloseEditor) {
+            Ok(()) => Ok(true),
+            Err(TrySendError::Full(_)) => Ok(false),
+            Err(TrySendError::Disconnected(_)) => Err(()),
+        }
+    }
+
     fn send(&self, command: ControlCommand) -> bool {
         if self.state.stopped.load(Ordering::Acquire) {
             return false;
@@ -895,25 +937,51 @@ impl ProcessControl {
         }
     }
 
+    fn request_snapshot(&self) {
+        if self.state.snapshot_pending.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.state.snapshot_dirty.store(false, Ordering::Release);
+        if !self.send(ControlCommand::Snapshot) {
+            self.state.snapshot_pending.store(false, Ordering::Release);
+            self.state.snapshot_dirty.store(true, Ordering::Release);
+        }
+    }
+
     fn request(&self, command: ControlCommand) -> Option<ControlReply> {
-        let _serial = self.state.request_lock.lock().ok()?;
-        let mut reply = self.state.reply.lock().ok()?;
-        *reply = None;
-        if !self.send(command) {
+        self.request_with_timeout(command, Duration::from_millis(250))
+    }
+
+    fn request_with_timeout(&self, command: ControlCommand, timeout: Duration) -> Option<ControlReply> {
+        // A stalled worker must never hold the UI or an audio caller behind another request.
+        let _serial = self.state.request_lock.try_lock().ok()?;
+        let mut reply = self.state.reply.try_lock().ok()?;
+        if self.state.request_inflight.swap(true, Ordering::AcqRel) {
             return None;
         }
+        *reply = None;
+        let name = command.name();
+        if !self.send(command) {
+            self.state.request_inflight.store(false, Ordering::Release);
+            return None;
+        }
+        // The watchdog owns worker termination. A caller timing out only abandons its
+        // request; keep it in flight until its reply arrives so it cannot satisfy a later request.
         let (mut reply, timeout) = self
             .state
             .reply_ready
-            .wait_timeout_while(reply, self.state.config.control_timeout, |reply| {
+            .wait_timeout_while(reply, self.state.config.control_timeout.min(timeout), |reply| {
                 reply.is_none() && !self.state.stopped.load(Ordering::Acquire)
             })
             .ok()?;
         if timeout.timed_out() && reply.is_none() {
-            self.state.fail(
-                STATUS_UNRESPONSIVE,
-                STOPPED_CODE,
-                format!("{} control request exceeded its deadline", self.state.format.as_str()),
+            hazelog::event!(
+                hazelog::Level::Warn,
+                "plugin.control",
+                Some(self.state.instance_id),
+                None,
+                "{} caller timed out waiting for {name}; worker remains supervised",
+                self.state.format.as_str()
             );
         }
         reply.take()
@@ -927,16 +995,12 @@ impl Drop for ProcessControl {
         if let Some(tx) = &self.tx {
             let _ = tx.try_send(ControlCommand::Shutdown);
         }
-        if let Some(monitor) = self.monitor.take() {
-            let _ = monitor.join();
-        }
+        // Supervision owns the child and terminates it on shutdown. Joining
+        // here could block the UI behind a worker or a stalled pipe.
         self.tx.take();
-        if let Some(writer) = self.writer.take() {
-            let _ = writer.join();
-        }
-        if let Some(reader) = self.reader.take() {
-            let _ = reader.join();
-        }
+        self.monitor.take();
+        self.writer.take();
+        self.reader.take();
     }
 }
 
@@ -950,6 +1014,7 @@ pub struct IsolatedPlugin {
     restarts: Mutex<RestartTracker>,
     last_sample_rate: Option<u32>,
     last_valid_state: Mutex<Option<Vec<u8>>>,
+    last_snapshot_request: Instant,
     capture_notes_on: bool,
     events: Vec<WireEvent>,
     events_overflowed: bool,
@@ -995,6 +1060,7 @@ impl IsolatedPlugin {
             restarts,
             last_sample_rate: None,
             last_valid_state: Mutex::new(None),
+            last_snapshot_request: Instant::now(),
             capture_notes_on: false,
             events: Vec::with_capacity(MAX_EVENTS),
             events_overflowed: false,
@@ -1314,7 +1380,7 @@ impl IsolatedPlugin {
     ) -> bool {
         let (frame_start, offset) = position;
         let header = self.process.state.audio.header();
-        if self.process.state.stopped.load(Ordering::Acquire) {
+        if self.process.state.stopped.load(Ordering::Acquire) || header.control_paused.load(Ordering::Acquire) != 0 {
             return false;
         }
         let mut submitted = true;
@@ -1341,6 +1407,11 @@ impl IsolatedPlugin {
                 continue;
             };
             let slot = &header.slots[slot_index];
+            // Close the race with a control operation beginning after the first check.
+            if header.control_paused.load(Ordering::Acquire) != 0 {
+                slot.state.store(EMPTY, Ordering::Release);
+                return false;
+            }
             // SAFETY: EMPTY -> WRITING grants exclusive producer access to this slot.
             let data = unsafe { &mut *self.process.state.audio.data_ptr(slot_index) };
             data.sequence = seq;
@@ -1562,6 +1633,11 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn recover(&mut self) -> Result<(), String> {
+        let prepared = self.prepare_recovery()?()?;
+        self.finish_recovery(prepared)
+    }
+
+    fn prepare_recovery(&self) -> Result<crate::RecoveryTask, String> {
         if let Err(retry_after_secs) =
             self.restarts.lock().map_err(|_| "restart tracker busy".to_string())?.try_record_restart()
         {
@@ -1570,16 +1646,84 @@ impl HostPlugin for IsolatedPlugin {
                 self.desc.name
             ));
         }
+        let saved_state = self
+            .process
+            .state
+            .remote
+            .lock()
+            .ok()
+            .and_then(|r| (!r.state.is_empty()).then(|| r.state.clone()))
+            .or_else(|| self.last_valid_state.lock().ok().and_then(|s| s.clone()));
+        let edited_values = self
+            .process
+            .state
+            .remote
+            .lock()
+            .ok()
+            .map(|r| r.edited_values.iter().map(|(&id, &value)| (id, value)).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let (format, path, desc, config, attention) =
+            (self.format, self.library_path.clone(), self.desc.clone(), self.config.clone(), self.attention.clone());
+        let (rate, render_mode, capture_notes) = (self.last_sample_rate, self.render_mode, self.capture_notes_on);
+        Ok(Box::new(move || {
+            let process = ProcessControl::spawn(format, &path, &desc, &config, attention)?;
+            if let Some(rate) = rate
+                && !matches!(
+                    process.request_with_timeout(ControlCommand::Activate(rate), config.control_timeout),
+                    Some(ControlReply::Complete)
+                )
+            {
+                return Err(format!("failed to reactivate {}", desc.name));
+            }
+            if render_mode != engine::RenderMode::Live
+                && !matches!(
+                    process.request_with_timeout(ControlCommand::RenderMode(render_mode), config.control_timeout),
+                    Some(ControlReply::Complete)
+                )
+            {
+                return Err(format!("failed to restore render mode for {}", desc.name));
+            }
+            if capture_notes {
+                let _ = process.send(ControlCommand::CaptureNotes(true));
+            }
+            if let Some(state) = saved_state {
+                if !matches!(
+                    process.request_with_timeout(ControlCommand::LoadState(state.clone()), config.control_timeout),
+                    Some(ControlReply::Complete)
+                ) {
+                    return Err(format!("failed to restore state for {}", desc.name));
+                }
+                if let Ok(mut remote) = process.state.remote.lock() {
+                    remote.state = state;
+                }
+            }
+            if !edited_values.is_empty() {
+                if !matches!(
+                    process.request_with_timeout(
+                        ControlCommand::FlushParams(edited_values.clone()),
+                        config.control_timeout
+                    ),
+                    Some(ControlReply::Complete)
+                ) {
+                    return Err(format!("failed to restore edited parameters for {}", desc.name));
+                }
+                if let Ok(mut remote) = process.state.remote.lock() {
+                    for (id, value) in edited_values {
+                        if let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id) {
+                            *current = value;
+                        }
+                        remote.edited_values.insert(id, value);
+                    }
+                }
+                process.state.snapshot_dirty.store(true, Ordering::Release);
+            }
+            Ok(Box::new(process) as crate::RecoveryResult)
+        }))
+    }
 
-        // Preserve any cached state before tearing down the old worker.
-        let saved_state = self.last_valid_state.lock().ok().and_then(|s| s.clone()).or_else(|| {
-            self.process.state.remote.lock().ok().and_then(|r| (!r.state.is_empty()).then(|| r.state.clone()))
-        });
-
-        // Spawn a fresh worker process (the old ProcessControl drops and cleans up its child/SHM).
-        let new_control =
-            ProcessControl::spawn(self.format, &self.library_path, &self.desc, &self.config, self.attention.clone())?;
-        self.process = new_control;
+    fn finish_recovery(&mut self, prepared: crate::RecoveryResult) -> Result<(), String> {
+        let process = prepared.downcast::<ProcessControl>().map_err(|_| "invalid plugin recovery result")?;
+        self.process = *process;
         self.frame_cursor = 0;
         self.sequence = 0;
         self.pipeline_delay = live_pipeline_delay(self.nominal_block, self.last_sample_rate.unwrap_or(48_000));
@@ -1590,35 +1734,7 @@ impl HostPlugin for IsolatedPlugin {
         self.reset_after_drop = false;
         self.output_history.clear();
         self.flushed_params.store(0, Ordering::Release);
-
-        // Re-apply sample rate, render mode, note capture, and last valid state.
-        if let Some(rate) = self.last_sample_rate
-            && !matches!(self.process.request(ControlCommand::Activate(rate)), Some(ControlReply::Complete))
-        {
-            let error = format!("failed to reactivate {} after restart", self.desc.name);
-            self.process.state.fail(STATUS_UNRESPONSIVE, STOPPED_CODE, &error);
-            return Err(error);
-        }
-        if self.render_mode != engine::RenderMode::Live
-            && !matches!(
-                self.process.request(ControlCommand::RenderMode(self.render_mode)),
-                Some(ControlReply::Complete)
-            )
-        {
-            let error = format!("failed to restore render mode for {}", self.desc.name);
-            self.process.state.fail(STATUS_UNRESPONSIVE, STOPPED_CODE, &error);
-            return Err(error);
-        }
-        if self.capture_notes_on {
-            let _ = self.process.send(ControlCommand::CaptureNotes(true));
-        }
-        if let Some(state) = saved_state
-            && !self.load_state(&state)
-        {
-            let error = format!("failed to restore state for {}", self.desc.name);
-            self.process.state.fail(STATUS_UNRESPONSIVE, STOPPED_CODE, &error);
-            return Err(error);
-        }
+        self.last_snapshot_request = Instant::now();
         self.idle();
         self.attention.raise();
         Ok(())
@@ -1629,8 +1745,36 @@ impl HostPlugin for IsolatedPlugin {
     }
 
     fn idle(&mut self) {
+        let mut close_disconnected = false;
+        if let Ok(mut editor) = self.process.state.editor.lock()
+            && editor.status == EditorStatus::Closing
+            && !editor.close_queued
+        {
+            match self.process.queue_editor_close() {
+                Ok(queued) => {
+                    editor.close_queued = queued;
+                    if !queued {
+                        self.attention.raise();
+                    }
+                }
+                Err(()) => close_disconnected = true,
+            }
+        }
+        if close_disconnected {
+            self.process.state.fail(STATUS_CRASHED, STOPPED_CODE, "plugin control channel disconnected");
+        }
         if let Ok(remote) = self.process.state.remote.lock() {
             self.extra_outputs = remote.extra_names.len().min((OUTPUT_CHANNELS / 2) - 1);
+        }
+        // Editor changes can include opaque data that has no parameter event.
+        // Refresh in the worker after interaction, without blocking this tick.
+        let elapsed = self.last_snapshot_request.elapsed();
+        if self.editor_open()
+            && (elapsed >= Duration::from_secs(30)
+                || (self.process.state.snapshot_dirty.load(Ordering::Acquire) && elapsed >= Duration::from_secs(2)))
+        {
+            self.process.request_snapshot();
+            self.last_snapshot_request = Instant::now();
         }
     }
 
@@ -1680,6 +1824,9 @@ impl HostPlugin for IsolatedPlugin {
         if !editor.supported {
             return Err("The isolated plugin editor is unavailable".into());
         }
+        // Capture the baseline before the editor can make opaque changes.
+        self.process.request_snapshot();
+        self.last_snapshot_request = Instant::now();
         if !self.process.send(ControlCommand::OpenEditor { parent: parent as usize, scale }) {
             return Err("Could not request the isolated plugin editor".into());
         }
@@ -1701,19 +1848,26 @@ impl HostPlugin for IsolatedPlugin {
         if !matches!(editor.status, EditorStatus::Opening | EditorStatus::Open) {
             return;
         }
-        if self.process.send(ControlCommand::CloseEditor) {
-            editor.status = EditorStatus::Closing;
-        } else {
-            editor.status = EditorStatus::Failed;
-            editor.error = Some("Could not close the isolated plugin editor".into());
-            drop(editor);
-            self.process.state.fail(STATUS_UNRESPONSIVE, STOPPED_CODE, "plugin editor close request failed");
+        // Capture opaque editor changes while the view still exists.
+        self.process.request_snapshot();
+        editor.status = EditorStatus::Closing;
+        match self.process.queue_editor_close() {
+            Ok(queued) => {
+                editor.close_queued = queued;
+                if !queued {
+                    self.attention.raise();
+                }
+            }
+            Err(()) => {
+                drop(editor);
+                self.process.state.fail(STATUS_CRASHED, STOPPED_CODE, "plugin control channel disconnected");
+            }
         }
     }
 
     fn save_state(&self) -> Option<Vec<u8>> {
         if self.process.state.stopped.load(Ordering::Acquire) {
-            return self.last_valid_state.lock().ok().and_then(|s| s.clone());
+            return self.cached_state();
         }
         let params = self.pending_params();
         match self.process.request(ControlCommand::SaveState(params)) {
@@ -1724,12 +1878,21 @@ impl HostPlugin for IsolatedPlugin {
                 }
                 Some(state)
             }
-            Some(ControlReply::Failed) => {
-                self.flushed_params.store(self.events.len(), Ordering::Release);
-                self.last_valid_state.lock().ok().and_then(|s| s.clone())
-            }
-            _ => self.last_valid_state.lock().ok().and_then(|s| s.clone()),
+            // A timed-out capture may omit recent edits. Let the save caller
+            // preserve the previous project state or report the failure.
+            _ => None,
         }
+    }
+
+    fn cached_state(&self) -> Option<Vec<u8>> {
+        self.process.request_snapshot();
+        self.process
+            .state
+            .remote
+            .lock()
+            .ok()
+            .and_then(|r| (!r.state.is_empty()).then(|| r.state.clone()))
+            .or_else(|| self.last_valid_state.lock().ok().and_then(|s| s.clone()))
     }
 
     fn flush_pending(&mut self) {
@@ -1777,6 +1940,7 @@ impl HostPlugin for IsolatedPlugin {
         if let Ok(mut remote) = self.process.state.remote.lock() {
             remote.state.clear();
             remote.state.extend_from_slice(data);
+            remote.edited_values.clear();
         }
         true
     }
@@ -1813,10 +1977,17 @@ impl HostPlugin for IsolatedPlugin {
         if !value.is_finite() {
             return None;
         }
-        match self.process.request(ControlCommand::ParamText { id, value: value.clamp(0.0, 1.0) })? {
-            ControlReply::ParamText(text) => text,
-            _ => None,
+        let value = value.clamp(0.0, 1.0);
+        let state = &self.process.state;
+        if let Some(text) = state.text_cache.try_lock().ok()?.get(&(id, value.to_bits())) {
+            return Some(text.clone());
         }
+        if !state.text_pending.swap(true, Ordering::AcqRel)
+            && !self.process.send(ControlCommand::ParamText { id, value })
+        {
+            state.text_pending.store(false, Ordering::Release);
+        }
+        None
     }
 
     fn set_param(&mut self, id: u32, value: f64) -> bool {
@@ -1838,6 +2009,8 @@ impl HostPlugin for IsolatedPlugin {
         if let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id) {
             *current = value;
         }
+        remote.edited_values.insert(id, value);
+        self.process.state.snapshot_dirty.store(true, Ordering::Release);
         self.flushed_params.store(self.events.len(), Ordering::Release);
         true
     }
@@ -2166,6 +2339,8 @@ fn control_writer(mut stdin: impl Write, rx: Receiver<ControlCommand>, state: Ar
         let expects_reply = !matches!(
             &command,
             ControlCommand::SetParam { .. }
+                | ControlCommand::Snapshot
+                | ControlCommand::ParamText { .. }
                 | ControlCommand::OpenEditor { .. }
                 | ControlCommand::CloseEditor
                 | ControlCommand::MenuDone { .. }
@@ -2175,6 +2350,7 @@ fn control_writer(mut stdin: impl Write, rx: Receiver<ControlCommand>, state: Ar
             ControlCommand::Activate(rate) => (CMD_ACTIVATE, rate.to_le_bytes().to_vec()),
             ControlCommand::LoadState(data) => (CMD_LOAD_STATE, data),
             ControlCommand::SaveState(params) => (CMD_SAVE_STATE, encode_params(&params)),
+            ControlCommand::Snapshot => (CMD_SNAPSHOT, Vec::new()),
             ControlCommand::FlushParams(params) => (CMD_FLUSH_PARAMS, encode_params(&params)),
             ControlCommand::RenderMode(mode) => (
                 CMD_RENDER_MODE,
@@ -2263,21 +2439,39 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                 }
                 if let Ok(mut reply) = state.reply.lock() {
                     *reply = Some(ControlReply::Saved(payload));
+                    state.request_inflight.store(false, Ordering::Release);
                     state.reply_ready.notify_all();
                 }
             }
-            MSG_PARAM_TEXT => {
-                state.pending_since_ms.store(0, Ordering::Release);
-                let text = if payload.is_empty() { None } else { Some(String::from_utf8_lossy(&payload).into_owned()) };
-                if let Ok(mut reply) = state.reply.lock() {
-                    *reply = Some(ControlReply::ParamText(text));
-                    state.reply_ready.notify_all();
+            MSG_SNAPSHOT => {
+                if let Some((&1, bytes)) = payload.split_first()
+                    && let Ok(mut remote) = state.remote.lock()
+                {
+                    remote.state = bytes.to_vec();
+                } else {
+                    state.snapshot_dirty.store(true, Ordering::Release);
                 }
+                state.snapshot_pending.store(false, Ordering::Release);
+            }
+            MSG_PARAM_TEXT => {
+                let mut input = payload.as_slice();
+                if let (Ok(id), Ok(value)) = (take_u32(&mut input), take_f64(&mut input))
+                    && !input.is_empty()
+                    && let Ok(mut cache) = state.text_cache.lock()
+                {
+                    if cache.len() >= 256 {
+                        cache.clear();
+                    }
+                    cache.insert((id, value.to_bits()), String::from_utf8_lossy(input).into_owned());
+                    state.attention.raise();
+                }
+                state.text_pending.store(false, Ordering::Release);
             }
             MSG_COMPLETE | MSG_REQUEST_FAILED => {
                 state.pending_since_ms.store(0, Ordering::Release);
                 if let Ok(mut reply) = state.reply.lock() {
                     *reply = Some(if kind == MSG_COMPLETE { ControlReply::Complete } else { ControlReply::Failed });
+                    state.request_inflight.store(false, Ordering::Release);
                     state.reply_ready.notify_all();
                 }
             }
@@ -2298,6 +2492,8 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                     let changed = *current != value;
                     *current = value;
                     if changed {
+                        remote.edited_values.insert(result.id, value);
+                        state.snapshot_dirty.store(true, Ordering::Release);
                         parameters.receive(ParamEvent::Value(result.id, value));
                         state.attention.raise();
                     }
@@ -2319,6 +2515,8 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                             && let Some((_, current)) = remote.values.iter_mut().find(|(param, _)| *param == id)
                         {
                             *current = value;
+                            remote.edited_values.insert(id, value);
+                            state.snapshot_dirty.store(true, Ordering::Release);
                         }
                     }
                     state.attention.raise();
@@ -2385,6 +2583,7 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                 {
                     editor.status = EditorStatus::Closed;
                     editor.size = None;
+                    editor.close_queued = false;
                 }
                 state.attention.raise();
             }
@@ -2429,9 +2628,40 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
     }
 }
 
+#[derive(Default)]
+struct CpuProgress {
+    last: Option<(u64, Instant)>,
+}
+
+impl CpuProgress {
+    /// Give a callback that is still executing more time, with a hard upper bound.
+    fn busy(&mut self, thread: u32, elapsed: Duration, timeout: Duration) -> bool {
+        if elapsed >= timeout.saturating_mul(4).max(Duration::from_secs(30)) {
+            return false;
+        }
+        let Some(cpu) = diagnostics::thread_cpu_time(thread) else { return false };
+        let now = Instant::now();
+        match &mut self.last {
+            Some((previous, changed)) if *previous == cpu => now.duration_since(*changed) < Duration::from_secs(1),
+            _ => {
+                self.last = Some((cpu, now));
+                true
+            }
+        }
+    }
+}
+
+fn watchdog_stop(child: &mut ChildGuard, state: &ProcessState, reason: String) {
+    diagnostics::capture(state.worker_pid.load(Ordering::Acquire), state.instance_id, &reason);
+    state.fail(STATUS_UNRESPONSIVE, STOPPED_CODE, reason);
+    let _ = child.0.kill();
+    let _ = child.0.wait();
+}
+
 fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
     let mut next_audio_report = Instant::now() + Duration::from_secs(1);
     let mut reported = (0, 0, 0);
+    let (mut main_progress, mut audio_progress) = (CpuProgress::default(), CpuProgress::default());
     loop {
         if state.audio.header().shutdown.load(Ordering::Acquire) != 0 {
             let _ = child.0.kill();
@@ -2468,59 +2698,79 @@ fn supervise(mut child: ChildGuard, state: Arc<ProcessState>) {
         if state.status.load(Ordering::Acquire) == STATUS_STARTING
             && state.started.elapsed() > state.config.startup_timeout
         {
-            diagnostics::capture(state.worker_pid.load(Ordering::Acquire), state.instance_id, "worker watchdog deadline");
-            state.fail(
-                STATUS_UNRESPONSIVE,
-                STOPPED_CODE,
+            watchdog_stop(
+                &mut child,
+                &state,
                 format!("{} worker did not initialize before the startup deadline", state.format.as_str()),
             );
-            let _ = child.0.kill();
-            let _ = child.0.wait();
-            return;
-        }
-        let pending = state.pending_since_ms.load(Ordering::Acquire);
-        if pending != 0 && now_ms().saturating_sub(pending) > state.config.control_timeout.as_millis() as u64 {
-            diagnostics::capture(state.worker_pid.load(Ordering::Acquire), state.instance_id, "worker watchdog deadline");
-            state.fail(
-                STATUS_UNRESPONSIVE,
-                STOPPED_CODE,
-                format!("{} control operation exceeded its deadline", state.format.as_str()),
-            );
-            let _ = child.0.kill();
-            let _ = child.0.wait();
-            return;
-        }
-        if state.status.load(Ordering::Acquire) == STATUS_RUNNING
-            && pending == 0
-            && now_ms().saturating_sub(state.last_response_ms.load(Ordering::Acquire))
-                > state.config.heartbeat_timeout.as_millis() as u64
-        {
-            diagnostics::capture(state.worker_pid.load(Ordering::Acquire), state.instance_id, "worker watchdog deadline");
-            state.fail(
-                STATUS_UNRESPONSIVE,
-                STOPPED_CODE,
-                format!("{} worker heartbeat stopped", state.format.as_str()),
-            );
-            let _ = child.0.kill();
-            let _ = child.0.wait();
             return;
         }
         let header = state.audio.header();
+        let activity = header.main_activity.load(Ordering::Acquire);
+        let activity_age = if activity == 0 {
+            Duration::ZERO
+        } else {
+            Duration::from_micros(monotonic_us().saturating_sub(header.main_activity_us.load(Ordering::Relaxed)))
+        };
+        let pending = state.pending_since_ms.load(Ordering::Acquire);
+        let control_overdue =
+            pending != 0 && now_ms().saturating_sub(pending) > state.config.control_timeout.as_millis() as u64;
+        let heartbeat_overdue = state.status.load(Ordering::Acquire) == STATUS_RUNNING
+            && pending == 0
+            && now_ms().saturating_sub(state.last_response_ms.load(Ordering::Acquire))
+                > state.config.heartbeat_timeout.as_millis() as u64;
+        if control_overdue || heartbeat_overdue {
+            let still_working = activity != 0
+                && (activity_age < state.config.control_timeout
+                    || main_progress.busy(
+                        if activity == ACTIVITY_AUDIO_TASK {
+                            header.audio_thread_id.load(Ordering::Acquire)
+                        } else {
+                            header.main_thread_id.load(Ordering::Acquire)
+                        },
+                        activity_age,
+                        state.config.control_timeout,
+                    ));
+            if !still_working {
+                let reason = format!(
+                    "{} {} (main activity {activity}, age {} ms)",
+                    state.format.as_str(),
+                    if control_overdue {
+                        "control operation exceeded its deadline"
+                    } else {
+                        "worker heartbeat stopped"
+                    },
+                    activity_age.as_millis()
+                );
+                watchdog_stop(&mut child, &state, reason);
+                return;
+            }
+        } else {
+            main_progress = CpuProgress::default();
+        }
         let audio_timeout_ms = state.config.audio_timeout.as_millis() as u64;
-        let audio_stalled = header.slots.iter().any(|slot| {
-            slot.state.load(Ordering::Acquire) == PROCESSING
-                && now_ms().saturating_sub(slot.submitted_ms.load(Ordering::Relaxed)) > audio_timeout_ms
-        });
-        if audio_stalled {
-            diagnostics::capture(state.worker_pid.load(Ordering::Acquire), state.instance_id, "worker watchdog deadline");
-            state.fail(
-                STATUS_UNRESPONSIVE,
-                STOPPED_CODE,
-                format!("{} audio callback exceeded its deadline", state.format.as_str()),
-            );
-            let _ = child.0.kill();
-            let _ = child.0.wait();
-            return;
+        let audio_age = header
+            .slots
+            .iter()
+            .filter(|slot| slot.state.load(Ordering::Acquire) == PROCESSING)
+            .map(|slot| now_ms().saturating_sub(slot.submitted_ms.load(Ordering::Relaxed)))
+            .max()
+            .unwrap_or(0);
+        if audio_age > audio_timeout_ms {
+            if !audio_progress.busy(
+                header.audio_thread_id.load(Ordering::Acquire),
+                Duration::from_millis(audio_age),
+                state.config.audio_timeout,
+            ) {
+                watchdog_stop(
+                    &mut child,
+                    &state,
+                    format!("{} audio callback exceeded its deadline ({audio_age} ms)", state.format.as_str()),
+                );
+                return;
+            }
+        } else {
+            audio_progress = CpuProgress::default();
         }
         if Instant::now() >= next_audio_report {
             let current = (
@@ -2565,6 +2815,52 @@ fn run_scan_worker(registry: &WorkerRegistry, ipc_out: &mut WorkerIpcOut) -> Res
     write_frame(ipc_out, MSG_SCAN_RESULT, &payload)
 }
 
+const ACTIVITY_EDITOR: u32 = 1000;
+const ACTIVITY_IDLE: u32 = 1001;
+const ACTIVITY_AUDIO_TASK: u32 = 1002;
+
+/// Marks calls into plugin code so a busy main thread is distinguishable from
+/// a stopped message loop. Only the worker's main thread writes these fields.
+struct WorkerActivity<'a> {
+    header: &'a shm::SharedHeader,
+    previous_activity: u32,
+    previous_us: u64,
+}
+
+impl<'a> WorkerActivity<'a> {
+    fn enter(audio: &'a SharedMemory, activity: u32) -> Self {
+        let header = audio.header();
+        let previous_activity = header.main_activity.load(Ordering::Acquire);
+        let previous_us = header.main_activity_us.load(Ordering::Relaxed);
+        header.main_activity_us.store(monotonic_us(), Ordering::Relaxed);
+        header.main_activity.store(activity, Ordering::Release);
+        Self { header, previous_activity, previous_us }
+    }
+}
+
+impl Drop for WorkerActivity<'_> {
+    fn drop(&mut self) {
+        self.header.main_activity_us.store(self.previous_us, Ordering::Relaxed);
+        self.header.main_activity.store(self.previous_activity, Ordering::Release);
+    }
+}
+
+fn native_thread_id() -> u32 {
+    #[cfg(windows)]
+    {
+        unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
+fn pump_editor(audio: &SharedMemory) {
+    let _activity = WorkerActivity::enter(audio, ACTIVITY_EDITOR);
+    editor::pump_events();
+}
+
 fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut WorkerIpcOut) -> Result<(), String> {
     let mut args = std::env::args_os().skip(2);
     let format = if legacy_clap {
@@ -2593,6 +2889,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
         .map_err(|e| e.to_string())?;
 
     let audio = Arc::new(SharedMemory::open(&map_path)?);
+    audio.header().main_thread_id.store(native_thread_id(), Ordering::Release);
     let _parent_watch = ParentWatch::spawn(parent_id, audio.clone())?;
 
     let adapter =
@@ -2611,9 +2908,10 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
     );
     let worker_plugin = plugin.clone();
     let worker_audio = audio.clone();
+    let (audio_work, audio_work_rx) = mpsc::sync_channel(1);
     let audio_worker = std::thread::Builder::new()
         .name(format!("haze-{}-audio", format.as_str()))
-        .spawn(move || audio_loop(worker_plugin, worker_audio))
+        .spawn(move || audio_loop(worker_plugin, worker_audio, audio_work_rx))
         .map_err(|e| e.to_string())?;
 
     send_metadata(&plugin, ipc_out)?;
@@ -2658,15 +2956,16 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
         if editor_is_open && cmd_wake.is_win32() {
             // Drain any already-queued Win32 messages before MsgWaitForMultipleObjects,
             // since QS_ALLINPUT only wakes for messages newly queued since the last PeekMessage.
-            editor::pump_events();
+            pump_editor(&audio);
             cmd_wake.wait_or_win32_message(interval);
-            editor::pump_events();
+            pump_editor(&audio);
             while !stop {
                 match rx.try_recv() {
                     Ok((kind, payload)) => {
                         match handle_command(
                             &plugin,
                             &audio,
+                            &audio_work,
                             &mut editor,
                             ipc_out,
                             (kind, &payload),
@@ -2715,6 +3014,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
                         match handle_command(
                             &plugin,
                             &audio,
+                            &audio_work,
                             &mut editor,
                             ipc_out,
                             (kind, &payload),
@@ -2749,6 +3049,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
                     match handle_command(
                         &plugin,
                         &audio,
+                        &audio_work,
                         &mut editor,
                         ipc_out,
                         (kind, &payload),
@@ -2773,12 +3074,24 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
             }
         }
 
+        // A CLAP restart must stop processing on the audio thread before its
+        // main-thread idle callback deactivates the instance.
+        if plugin.try_lock().is_ok_and(|p| p.needs_audio_stop()) {
+            let _pause = pause_audio(&audio, Duration::from_secs(5))?;
+            audio_task(&audio, &audio_work, AudioTask::Stop)?;
+            if let Ok(mut p) = plugin.lock() {
+                let _activity = WorkerActivity::enter(&audio, ACTIVITY_IDLE);
+                p.idle();
+            }
+        }
+
         if let Some(gui) = editor.as_mut() {
-            editor::pump_events();
+            pump_editor(&audio);
             // Never starve `gui.tick()` while audio is streaming: CLAP's `GuiProxy` is lock-free
             // and `GenericWorkerEditor::tick` uses `try_lock`, so it never blocks the audio thread.
             if last_editor_tick.elapsed() >= Duration::from_millis(16) {
                 last_editor_tick = Instant::now();
+                let _activity = WorkerActivity::enter(&audio, ACTIVITY_EDITOR);
                 match gui.tick() {
                     Ok(Some(EditorUpdate::Resize(width, height))) => {
                         write_editor_size(ipc_out, MSG_EDITOR_RESIZED, width, height)?;
@@ -2808,6 +3121,7 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
             last_poll = Instant::now();
             if do_idle {
                 if !editor.as_ref().is_some_and(|gui| gui.is_open() && gui.handles_idle()) {
+                    let _activity = WorkerActivity::enter(&audio, ACTIVITY_IDLE);
                     p.idle();
                 }
                 last_idle = Instant::now();
@@ -2838,6 +3152,9 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
         }
         if !notes_out.is_empty() {
             write_frame(ipc_out, MSG_NOTES_OUT, &encode_notes_out(&notes_out))?;
+        }
+        if plugin.try_lock().is_ok_and(|p| p.needs_audio_flush()) {
+            audio_task(&audio, &audio_work, AudioTask::Flush)?;
         }
         if timing_changed {
             send_metadata(&plugin, ipc_out)?;
@@ -3026,6 +3343,39 @@ fn control_command_reader(mut stdin: impl Read, tx: SyncSender<(u16, Vec<u8>)>, 
     wake.signal();
 }
 
+#[derive(Clone, Copy)]
+enum AudioTask {
+    Flush,
+    Stop,
+}
+
+type AudioWork = SyncSender<(AudioTask, SyncSender<()>)>;
+
+fn audio_task(audio: &SharedMemory, work: &AudioWork, task: AudioTask) -> Result<(), String> {
+    // The supervisor monitors the audio thread while the main thread waits here.
+    let _activity = WorkerActivity::enter(audio, ACTIVITY_AUDIO_TASK);
+    let (done, receive) = mpsc::sync_channel(1);
+    work.try_send((task, done)).map_err(|_| "plugin audio control queue is busy".to_string())?;
+    audio.signal_work();
+    receive.recv_timeout(Duration::from_secs(120)).map_err(|_| "plugin audio task did not finish".to_string())
+}
+
+struct AudioPause<'a>(&'a shm::SharedHeader);
+
+impl Drop for AudioPause<'_> {
+    fn drop(&mut self) {
+        self.0.control_paused.store(0, Ordering::Release);
+    }
+}
+
+fn pause_audio(audio: &SharedMemory, timeout: Duration) -> Result<AudioPause<'_>, String> {
+    let header = audio.header();
+    header.control_paused.store(1, Ordering::Release);
+    let pause = AudioPause(header);
+    wait_audio_idle(audio, timeout)?;
+    Ok(pause)
+}
+
 fn wait_audio_idle(audio: &SharedMemory, timeout: Duration) -> Result<(), String> {
     let header = audio.header();
     let deadline = Instant::now() + timeout;
@@ -3054,7 +3404,6 @@ fn apply_pending_params(plugin: &mut dyn HostPlugin, payload: &[u8]) -> Result<(
             plugin.param(0, id, value);
         }
     }
-    plugin.flush_pending();
     Ok(())
 }
 
@@ -3067,6 +3416,21 @@ fn write_editor_size(ipc_out: &mut WorkerIpcOut, kind: u16, width: u32, height: 
 fn handle_command(
     plugin: &SharedPlugin,
     audio: &SharedMemory,
+    audio_work: &AudioWork,
+    editor: &mut Option<Box<dyn WorkerEditor>>,
+    ipc_out: &mut WorkerIpcOut,
+    command: (u16, &[u8]),
+    instance_id: u64,
+    audio_timeout: Duration,
+) -> Result<bool, String> {
+    let _activity = WorkerActivity::enter(audio, u32::from(command.0));
+    handle_command_inner(plugin, audio, audio_work, editor, ipc_out, command, instance_id, audio_timeout)
+}
+
+fn handle_command_inner(
+    plugin: &SharedPlugin,
+    audio: &SharedMemory,
+    audio_work: &AudioWork,
     editor: &mut Option<Box<dyn WorkerEditor>>,
     ipc_out: &mut WorkerIpcOut,
     command: (u16, &[u8]),
@@ -3076,11 +3440,15 @@ fn handle_command(
     let (kind, payload) = command;
     match kind {
         CMD_ACTIVATE => {
-            wait_audio_idle(audio, audio_timeout)?;
+            let _pause = pause_audio(audio, audio_timeout)?;
+            audio_task(audio, audio_work, AudioTask::Stop)?;
             let mut input = payload;
             let rate = take_u32(&mut input)?;
             let started = Instant::now();
             let ok = plugin.lock().map_err(|_| "plugin is busy")?.activate(rate);
+            if ok && plugin.lock().map_err(|_| "plugin is busy")?.needs_audio_flush() {
+                audio_task(audio, audio_work, AudioTask::Flush)?;
+            }
             hazelog::event!(
                 hazelog::Level::Info,
                 "plugin.lifecycle",
@@ -3095,28 +3463,69 @@ fn handle_command(
             write_frame(ipc_out, if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
         }
         CMD_LOAD_STATE => {
-            wait_audio_idle(audio, audio_timeout)?;
+            let _pause = pause_audio(audio, audio_timeout)?;
             let ok = plugin.lock().map_err(|_| "plugin is busy")?.load_state(payload);
+            if ok {
+                // State loading can change controller values without emitting edits.
+                send_metadata(plugin, ipc_out)?;
+            }
             write_frame(ipc_out, if ok { MSG_COMPLETE } else { MSG_REQUEST_FAILED }, &[])?;
         }
         CMD_SAVE_STATE => {
-            wait_audio_idle(audio, audio_timeout)?;
-            let mut plugin = plugin.lock().map_err(|_| "plugin is busy")?;
-            apply_pending_params(&mut *plugin, payload)?;
+            let needs_flush = {
+                let mut plugin = plugin.lock().map_err(|_| "plugin is busy")?;
+                apply_pending_params(&mut *plugin, payload)?;
+                let needs_flush = plugin.needs_audio_flush();
+                if !needs_flush {
+                    plugin.flush_inactive();
+                }
+                needs_flush
+            };
+            if needs_flush {
+                audio_task(audio, audio_work, AudioTask::Flush)?;
+            }
+            let plugin = plugin.lock().map_err(|_| "plugin is busy")?;
             if let Some(state) = plugin.save_state() {
                 write_frame(ipc_out, MSG_STATE, &state)?;
             } else {
                 write_frame(ipc_out, MSG_REQUEST_FAILED, &[])?;
             }
         }
+        CMD_SNAPSHOT => {
+            // A background snapshot must not wait for the audio thread. If the
+            // instance is busy, retain the previous state and retry on a later tick.
+            let needs_flush = match plugin.try_lock() {
+                Ok(mut plugin) => {
+                    let needs_flush = plugin.needs_audio_flush();
+                    if !needs_flush {
+                        plugin.flush_inactive();
+                    }
+                    needs_flush
+                }
+                Err(_) => return write_frame(ipc_out, MSG_SNAPSHOT, &[]).map(|()| false),
+            };
+            if needs_flush {
+                audio_task(audio, audio_work, AudioTask::Flush)?;
+            }
+            let saved = plugin.try_lock().ok().and_then(|p| p.save_state());
+            let mut payload = Vec::new();
+            if let Some(saved) = saved {
+                payload.push(1);
+                payload.extend_from_slice(&saved);
+            }
+            write_frame(ipc_out, MSG_SNAPSHOT, &payload)?;
+        }
         CMD_FLUSH_PARAMS => {
-            wait_audio_idle(audio, audio_timeout)?;
-            let mut plugin = plugin.lock().map_err(|_| "plugin is busy")?;
-            apply_pending_params(&mut *plugin, payload)?;
+            {
+                let mut plugin = plugin.lock().map_err(|_| "plugin is busy")?;
+                apply_pending_params(&mut *plugin, payload)?;
+            }
+            audio_task(audio, audio_work, AudioTask::Flush)?;
             write_frame(ipc_out, MSG_COMPLETE, &[])?;
         }
         CMD_RENDER_MODE => {
-            wait_audio_idle(audio, audio_timeout)?;
+            let _pause = pause_audio(audio, audio_timeout)?;
+            audio_task(audio, audio_work, AudioTask::Stop)?;
             let [offline, high_quality] = payload else { return Err("invalid plugin render mode".into()) };
             let mode = if *offline == 0 {
                 engine::RenderMode::Live
@@ -3129,12 +3538,16 @@ fn handle_command(
         }
         CMD_SET_PARAM => {
             let (request, id, value, pending) = param_bridge::decode_request(payload)?;
-            let mut plugin = plugin.lock().map_err(|_| "plugin is busy")?;
-            apply_pending_params(&mut *plugin, pending)?;
-            let accepted = plugin.set_param(id, value);
-            if accepted {
-                plugin.flush_pending();
+            let (accepted, needs_flush) = {
+                let mut plugin = plugin.lock().map_err(|_| "plugin is busy")?;
+                apply_pending_params(&mut *plugin, pending)?;
+                let accepted = plugin.set_param(id, value);
+                (accepted, plugin.needs_audio_flush())
+            };
+            if (accepted || !pending.is_empty()) && needs_flush {
+                audio_task(audio, audio_work, AudioTask::Flush)?;
             }
+            let plugin = plugin.lock().map_err(|_| "plugin is busy")?;
             let value = plugin.param_value(id).filter(|v| v.is_finite() && (0.0..=1.0).contains(v));
             let result = ParamResult { request, id, accepted, value };
             write_frame(ipc_out, MSG_PARAM_RESULT, &param_bridge::encode_result(&result))?;
@@ -3145,7 +3558,10 @@ fn handle_command(
             let value = take_f64(&mut input)?;
             // Never block the worker's real-time audio thread just to format a UI hint string.
             let text = plugin.try_lock().ok().and_then(|p| p.param_text(id, value));
-            write_frame(ipc_out, MSG_PARAM_TEXT, text.as_deref().unwrap_or("").as_bytes())?;
+            let mut response = id.to_le_bytes().to_vec();
+            response.extend_from_slice(&value.to_le_bytes());
+            response.extend_from_slice(text.as_deref().unwrap_or("").as_bytes());
+            write_frame(ipc_out, MSG_PARAM_TEXT, &response)?;
         }
         CMD_SYSEX => {
             let ok = plugin.lock().map_err(|_| "plugin is busy")?.send_sysex(payload);
@@ -3228,15 +3644,31 @@ fn find_ready_slot(audio: &SharedMemory) -> Option<usize> {
     candidate
 }
 
-fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>) {
+fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>, work: Receiver<(AudioTask, SyncSender<()>)>) {
     let mut extra = vec![0.0f32; (OUTPUT_CHANNELS - 2) * MAX_FRAMES];
     let _audio_scope = AudioScope::enter();
     promote_audio_thread();
     let header = audio.header();
+    header.audio_thread_id.store(native_thread_id(), Ordering::Release);
     let mut last_work = Instant::now() - Duration::from_secs(1);
     let mut reset_pending = false;
+    let mut pending_flush = None;
 
     while header.shutdown.load(Ordering::Acquire) == 0 {
+        if pending_flush.is_none() {
+            pending_flush = work.try_recv().ok();
+        }
+        if pending_flush.is_some()
+            && let Ok(mut plugin) = plugin.try_lock()
+        {
+            if let Some((task, done)) = pending_flush.take() {
+                match task {
+                    AudioTask::Flush => plugin.flush_pending(),
+                    AudioTask::Stop => plugin.stop_audio_processing(),
+                }
+                let _ = done.try_send(());
+            }
+        }
         let Some(index) = find_ready_slot(&audio) else {
             let seq = header.work_seq.load(Ordering::Acquire);
             header.worker_waiting.store(1, Ordering::SeqCst);
@@ -3333,6 +3765,9 @@ fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>) {
         header.process_time_us_total.fetch_add(elapsed_us, Ordering::Relaxed);
         header.max_process_time_us.fetch_max(elapsed_us, Ordering::Relaxed);
         slot.state.store(DONE, Ordering::Release);
+    }
+    if let Ok(mut plugin) = plugin.lock() {
+        plugin.stop_audio_processing();
     }
 }
 

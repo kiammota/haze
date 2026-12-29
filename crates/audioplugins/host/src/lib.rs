@@ -39,6 +39,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub use engine::{HostedEffect, Instrument};
 
+/// An opaque, initialized replacement prepared away from the audio and UI threads.
+pub type RecoveryResult = Box<dyn std::any::Any + Send>;
+pub type RecoveryTask = Box<dyn FnOnce() -> Result<RecoveryResult, String> + Send>;
+
 /// Runtime health / isolation state of a hosted plugin instance, surfaced to the UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginHealth {
@@ -253,6 +257,22 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// Apply pending edits before taking a state snapshot.
     fn flush_pending(&mut self) {}
 
+    /// Whether an active plugin needs its pending parameter changes on the audio thread.
+    fn needs_audio_flush(&self) -> bool {
+        false
+    }
+
+    /// Flushes pending edits that the format permits on the main thread while inactive.
+    fn flush_inactive(&mut self) {}
+
+    /// Stops the audio-thread processing phase before main-thread deactivation.
+    fn stop_audio_processing(&mut self) {}
+
+    /// Whether main-thread housekeeping is about to reactivate the plugin.
+    fn needs_audio_stop(&self) -> bool {
+        false
+    }
+
     /// Whether an open native editor requires per-frame main-thread polling (`idle` / `editor_size`).
     /// Isolated plugins pump their editors inside the worker process and signal `attention` on changes.
     fn needs_editor_poll(&self) -> bool {
@@ -280,6 +300,12 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// The plugin's whole state as bytes, in the format's own layout (UI thread). Round-trips through `load_state`
     /// of the same plugin; what a project file stores for the instance.
     fn save_state(&self) -> Option<Vec<u8>>;
+
+    /// Returns the latest available state without waiting for an external plugin.
+    /// In-process plugins can use their ordinary state reader.
+    fn cached_state(&self) -> Option<Vec<u8>> {
+        self.save_state()
+    }
     /// Restores a `save_state` blob (UI thread).
     fn load_state(&mut self, data: &[u8]) -> bool;
 
@@ -436,6 +462,16 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// restores the last valid state. Protected against infinite restart loops.
     fn recover(&mut self) -> Result<(), String> {
         if self.restart() { Ok(()) } else { Err("Recovery is not supported for this plugin instance".into()) }
+    }
+
+    /// Builds a recovery job without retaining the instance lock during initialization.
+    fn prepare_recovery(&self) -> Result<RecoveryTask, String> {
+        Err("Asynchronous recovery is not supported for this plugin instance".into())
+    }
+
+    /// Installs the result of a recovery job while holding the instance lock.
+    fn finish_recovery(&mut self, _prepared: RecoveryResult) -> Result<(), String> {
+        Err("Asynchronous recovery is not supported for this plugin instance".into())
     }
 
     /// The instance's meter: processing time and voices, readable without locking the instance ([`Guarded`] keeps it).
