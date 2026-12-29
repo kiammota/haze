@@ -445,6 +445,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
         SHORTCUTS => {
             let mut input_rows = vec![
                 Buttons(vec![(MANAGE_SHORTCUTS, 190.0), ("Reset shortcuts to defaults", 190.0)]),
+                Buttons(vec![("Import shortcuts...", 190.0), ("Export shortcuts...", 190.0)]),
                 combo("Multi-button mouse", 136.0, "Optimize for"),
                 Check("Click-and-hold gestures", false),
                 Check("Right button clears steps", false),

@@ -450,6 +450,16 @@ impl App {
                     self.export_settings_toml(p);
                 }
             }
+            Then::ShortcutsImport => {
+                if let Some(p) = file {
+                    self.import_shortcuts_toml(p);
+                }
+            }
+            Then::ShortcutsExport => {
+                if let Some(p) = file {
+                    self.export_shortcuts_toml(p);
+                }
+            }
             Then::MidiExport(piano) => {
                 if let Some(p) = file {
                     self.midi_export_chosen(p, piano);

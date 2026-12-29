@@ -852,6 +852,8 @@ impl App {
             SAct::Button("Load theme...") => self.theme_dialog(),
             SAct::Button("Import TOML...") => self.import_toml_dialog(),
             SAct::Button("Export TOML...") => self.export_toml_dialog(),
+            SAct::Button("Import shortcuts...") => self.shortcuts_toml_dialog(false),
+            SAct::Button("Export shortcuts...") => self.shortcuts_toml_dialog(true),
             SAct::Button("Reset smooth defaults") => self.reset_motion_defaults(),
             SAct::MotionSlider(idx, x, w) => return self.motion_slider_press(idx, x, w),
             SAct::MotionStep(idx, dir) => return self.motion_param_step(idx, i32::from(dir)),

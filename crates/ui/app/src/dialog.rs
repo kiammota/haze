@@ -221,6 +221,10 @@ pub enum Then {
     SettingsImport,
     /// Export all current settings & smooth tuning to a `.toml` file.
     SettingsExport,
+    /// Import only shortcut entries from a TOML file.
+    ShortcutsImport,
+    /// Export a TOML snapshot of shortcuts.
+    ShortcutsExport,
     /// Where to export a MIDI file; true: the piano roll's channel.
     MidiExport(bool),
     /// The file mixer track n's next recording goes to (the disk-record button's right click, `App::rec_file_chosen`).

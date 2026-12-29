@@ -15,6 +15,9 @@ use crate::dialog::{Body, Modal};
 use crate::prefs::{self, Combo};
 
 pub mod bindings;
+mod exchange;
+
+pub use exchange::{export_toml, import_toml};
 
 /// The window's caption.
 pub const TITLE: &str = "Manage shortcuts";
@@ -67,6 +70,10 @@ pub const ROWS: [&Combo; 9] = [
     &CLIP_CHANNEL,
 ];
 
+/// Commands corresponding to the first four rows of the shortcut picker.
+pub const PICKER_COMMANDS: [&str; 4] =
+    ["global_browser", "global_plugin_picker", "global_project_picker", "global_plugin_database"];
+
 /// The declared combos no settings page shows (a window of their own does): General ▸ Input ▸ Manage shortcuts' rows.
 /// Read by the declaration tests.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -100,10 +107,7 @@ impl Form {
     /// The applied shortcuts (as the window opens).
     pub fn applied() -> Form {
         let mut vals = ROWS.map(prefs::index);
-        for (row, id) in ["global_browser", "global_plugin_picker", "global_project_picker", "global_plugin_database"]
-            .into_iter()
-            .enumerate()
-        {
+        for (row, id) in PICKER_COMMANDS.into_iter().enumerate() {
             if let Some(key) = crate::settings_file::get(&format!("shortcuts.bind_{id}_0"))
                 && let Some(index) = F8_KEYS.iter().position(|&choice| choice == key)
             {
@@ -222,11 +226,7 @@ impl App {
         if apply {
             let before = Form::applied();
             let store = crate::settings_file::store();
-            for (row, id) in
-                ["global_browser", "global_plugin_picker", "global_project_picker", "global_plugin_database"]
-                    .into_iter()
-                    .enumerate()
-            {
+            for (row, id) in PICKER_COMMANDS.into_iter().enumerate() {
                 if form.vals[row] != before.vals[row]
                     && let Some(command) = bindings::COMMANDS.iter().position(|c| c.id == id)
                 {

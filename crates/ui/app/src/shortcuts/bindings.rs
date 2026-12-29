@@ -238,23 +238,37 @@ pub struct Bindings {
 const PREFIX: &str = "shortcuts.bind_";
 pub const MAX_SLOTS: usize = 8;
 
-fn setting_key(id: &str, slot: usize) -> String {
+pub(super) fn setting_key(id: &str, slot: usize) -> String {
     format!("{PREFIX}{id}_{slot}")
 }
 
 impl Bindings {
+    pub(super) fn valid_setting(key: &str, value: &str) -> bool {
+        let Some(rest) = key.strip_prefix(PREFIX) else { return false };
+        let known = rest.rsplit_once('_').is_some_and(|(id, index)| {
+            index.parse::<usize>().is_ok_and(|i| i < MAX_SLOTS) && COMMANDS.iter().any(|c| c.id == id)
+        });
+        known && (value == "-" || Chord::parse(value).is_some_and(|c| !c.reserved()))
+    }
+
+    /// Only customized bindings need to be stored in a complete shortcut snapshot.
+    pub(super) fn export_pairs(&self) -> Vec<(String, String)> {
+        self.overrides
+            .iter()
+            .map(|((id, index), chord)| {
+                (setting_key(id, *index), chord.as_ref().map_or_else(|| "-".into(), Chord::stored))
+            })
+            .collect()
+    }
+
     /// Drop invalid shortcut entries from an import without disturbing other settings.
     pub fn validate_import(text: &str) -> (String, Vec<String>) {
         let mut snapshot = crate::settings_file::Store::parse(text);
         let invalid: Vec<_> = snapshot
             .entries()
             .filter_map(|(key, value)| {
-                let rest = key.strip_prefix(PREFIX)?;
-                let known = rest.rsplit_once('_').is_some_and(|(id, index)| {
-                    index.parse::<usize>().is_ok_and(|i| i < MAX_SLOTS) && COMMANDS.iter().any(|c| c.id == id)
-                });
-                let valid = value == "-" || Chord::parse(value).is_some_and(|c| !c.reserved());
-                (!known || !valid).then(|| key.to_string())
+                key.strip_prefix(PREFIX)?;
+                (!Self::valid_setting(key, value)).then(|| key.to_string())
             })
             .collect();
         let warnings = invalid.iter().map(|key| format!("Ignored invalid or unknown shortcut {key}")).collect();

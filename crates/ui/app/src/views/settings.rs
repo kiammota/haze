@@ -231,6 +231,8 @@ pub const LIVE: &[&str] = &[
     "Reset",
     "Import TOML...",
     "Export TOML...",
+    "Import shortcuts...",
+    "Export shortcuts...",
     "Reset smooth defaults",
     ASSOCIATE_CHECK,
     SHOW_ASIO_PANEL,
