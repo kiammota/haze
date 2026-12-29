@@ -38,7 +38,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     let icon = Rect::new(r.x + 3.0, r.y + 28.0, 21.0, 23.0);
     let hov = ui.hit(icon, Action::Mix(MHit::RecSource), "Select what is included when recording audio");
     // Grey while no input is chosen, orange once one is.
-    let ink = ui.hover_ink(hov, icon, if io.0 >= 0 { ui.t.h(0xf09a28) } else { ui.t.s(0x5a6266) }, ui.t.tx(0xffffff));
+    let ink = ui.hover_ink(hov, icon, if io.0 >= 0 { ui.t.text } else { ui.t.text_faint }, ui.t.text);
     let mut g = Glyph::new();
     g.polygon(&[
         (r.x + 7.0, r.y + 32.0),
@@ -70,8 +70,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         5.0,
         1.6,
     );
-    let ink =
-        ui.hover_ink(hov, clock, if lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xd4dade) }, ui.t.tx(0xffffff));
+    let ink = ui.hover_ink(hov, clock, if lat != 0.0 { ui.t.text } else { ui.t.text_dim }, ui.t.text);
     ui.c.glyph(ink, &g);
 
     // Independently scrollable effect slot chain (initially 30 slots, dynamically extensible via "+").
@@ -148,15 +147,15 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             ui.c.fill_rect(row.inset(1.0), face);
         }
         if grabbed {
-            ui.c.stroke_rrect(row.inset(0.5), 0.0, 1.0, t.accent.with_alpha(180));
+            ui.c.stroke_rrect(row.inset(0.5), 0.0, 1.0, t.meter_clip.with_alpha(180));
         }
         let slot_active = track.is_none_or(|m| m.slot_on(i));
-        // Active processing bar: custom slot colour if set, otherwise theme accent while enabled.
+        // Active processing bar: use the custom slot colour or neutral theme ink.
         if let Some(c) = mx::slot_color(&s.session, n, k) {
             let col = if slot_active { crate::views::rgb(c) } else { crate::views::rgb(c).mix(ui.t.s(0x2a2d2f), 0.65) };
             ui.c.fill_rect(Rect::new(row.x + 3.0, row.y + 4.0 * kp, 3.0, row.h - 8.0 * kp), col);
         } else if plugin.is_some() && slot_active {
-            ui.c.fill_rect(Rect::new(row.x + 3.0, row.y + 4.0 * kp, 2.5, row.h - 8.0 * kp), t.accent);
+            ui.c.fill_rect(Rect::new(row.x + 3.0, row.y + 4.0 * kp, 2.5, row.h - 8.0 * kp), t.text_dim);
         }
         turned_chevron(ui, row.x + 10.0, row.cy(), turn * PI / 2.0, ui.t.tx(0xc4ccd0).mix(ui.t.tx(0xffffff), arrow));
         let (f, name, ink) = match &plugin {
@@ -261,14 +260,14 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         })
         .collect();
     ui.c.push_clip(eq.inset(1.0));
-    ui.c.polyline(&pts, 3.0, t.accent.with_alpha(95));
+    ui.c.polyline(&pts, 3.0, t.text_dim.with_alpha(95));
     ui.c.polyline(&pts, 1.6, ui.t.tx(0xe4eaee));
     ui.c.pop_clip();
     for k in 0..3 {
         let fx = r.x + 162.0 + 22.0 * k as f32;
         if eq.h >= 60.0 {
             let band_lbl = ["L", "M", "H"][k];
-            ui.c.text_center(Font::new(9), Rect::new(fx - 8.0, eq.y - 10.0, 16.0, 10.0), ui.t.s(0x889298), band_lbl);
+            ui.c.text_center(Font::new(9), Rect::new(fx - 8.0, eq.y - 10.0, 16.0, 10.0), ui.t.text_dim, band_lbl);
         }
         ui.c.fill_rect(Rect::new(fx - 2.0, eq.y + 1.0, 4.0, eq.h - 2.0), ui.t.s(0x17191b));
         ui.c.fill_rect(Rect::new(fx - 9.0, eq.y + 36.0 * kp, 18.0, 1.0), ui.t.s(0x3a3e41));
@@ -326,7 +325,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     );
     let mut g = Glyph::new();
     g.ring(r.x + 14.0, b - 48.5, 8.0, 1.5).rect(r.x + 13.3, b - 53.0, 1.4, 5.0).rect(r.x + 13.3, b - 49.2, 4.0, 1.4);
-    ui.c.glyph(if lat != 0.0 { ui.t.h(0xf09a28) } else { ui.t.tx(0xc4ccd0) }, &g);
+    ui.c.glyph(if lat != 0.0 { ui.t.text } else { ui.t.text_dim }, &g);
     ui.c.text(
         Font::new(17),
         r.x + 30.0,

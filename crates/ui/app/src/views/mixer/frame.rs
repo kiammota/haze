@@ -32,6 +32,14 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     let strips = strips_rect(Rect::new(r.x, client.y, r.w, client.h));
     ui.c.fill_rect(Rect::new(r.x, client.y, r.w - panel_w, client.h), ui.t.mixer_bg);
     ui.hit(strips, Action::MixerArea, "Mixer");
+    if r.h < MIN_STRIP_H {
+        ui.c.push_clip(strips);
+        ui.c.text_center(Font::new(12), strips, ui.t.text_dim, "Increase mixer height to show channels");
+        ui.c.pop_clip();
+        slot_panel(ui, s, Rect::new(r.right() - panel_w, r.y, panel_w, r.h));
+        resize_zones(ui, s, Win::Mixer, outer);
+        return;
+    }
     let bottom = ly.bottom;
 
     let header = ly.header(r.x, MASTER_X);
@@ -56,21 +64,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         ui::kit::sunken(ui.c, ui.t, col, ui.t.sunken_dark);
         let inner = col.inset(2.0);
         let scale = ly.level_scale();
-        let mut last_y = f32::NEG_INFINITY;
-        let marks = scale_marks(alt);
-        for &(label, db) in marks {
-            let y = level_y(scale, db, floor, alt);
-            if y - last_y >= 14.0 && y >= inner.y && y <= inner.bottom() {
-                ui.c.text_center(Font::new(10), Rect::new(inner.x, y - 7.0, inner.w, 14.0), ui.t.text_dim, label);
-                last_y = y;
-            }
-        }
         ui.live(Live::Meter, col);
         if let Some(m) = s.mixer.meters.get(usize::from(s.selected_mixer)) {
             let ys = |db| level_y(scale, db, floor, alt);
             for i in 0..2 {
                 meter_bar(ui, (inner.x + 12.0 * i as f32, 12.0, scale.bottom()), m.db[i], m.hold[i], cfg, 1.0, &ys);
             }
+        }
+        for (label, y) in scale_labels(scale, floor, alt) {
+            let rect = Rect::new(inner.x, y - SCALE_LABEL_H / 2.0, inner.w, SCALE_LABEL_H);
+            if label == "0 dB" {
+                ui.c.fill_rect(rect, ui.t.sunken_dark);
+            }
+            let font = ui.c.fit_font(Font::new(10), label, inner.w);
+            ui.c.text_center(font, rect, ui.t.text, label);
         }
     }
 
@@ -175,7 +182,7 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     cables.begin(cur);
     for &(n, level) in &sends {
         // A send at zero is dimmed, as its knob.
-        let col = if level <= 0.0 { ui.t.accent.mix(ui.t.s(0x26292b), 0.65) } else { ui.t.accent };
+        let col = if level <= 0.0 { ui.t.meter_clip.mix(ui.t.mixer_bg, 0.65) } else { ui.t.meter_clip };
         cables.connect(n, from, (cable_x(n), ky), fixed(cur) || fixed(n), col);
     }
     cables.end();

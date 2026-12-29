@@ -185,14 +185,28 @@ fn fader_readout_only_shows_unity_while_held() {
 }
 
 #[test]
-fn level_area_stays_short_and_readout_follows_it() {
-    for height in [300.0, 400.0, 800.0] {
+fn levels_fill_available_height_and_readout_stays_above() {
+    let mut previous_height = 0.0;
+    for height in [MIN_STRIP_H, 300.0, 400.0, 800.0, 1200.0] {
         let ly = Ly::new(Rect::new(0.0, 20.0, 900.0, height));
         let levels = ly.levels();
         let readout = ly.db_readout(0.0, STRIP_W);
-        assert!(levels.h > 24.0 && levels.h <= LEVEL_MAX_H);
+        assert!(levels.h >= MIN_LEVEL_H && levels.h > previous_height);
         assert_eq!(levels.bottom(), ly.bottom - FOOTER_H - CHANNEL_CONTROLS_H);
         assert!(readout.bottom() < levels.y);
+        previous_height = levels.h;
+    }
+}
+
+#[test]
+fn unity_label_survives_compact_scales() {
+    for height in [MIN_STRIP_H, 320.0, 400.0, 1080.0] {
+        for alternate in [false, true] {
+            let ly = Ly::new(Rect::new(0.0, 0.0, 900.0, height));
+            let labels: Vec<_> = scale_labels(ly.level_scale(), -60.0, alternate).collect();
+            assert_eq!(labels.iter().filter(|(label, _)| *label == "0 dB").count(), 1);
+            assert!(labels.windows(2).all(|pair| pair[1].1 - pair[0].1 >= SCALE_LABEL_H));
+        }
     }
 }
 

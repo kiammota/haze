@@ -195,15 +195,16 @@ const DB_READOUT_H: f32 = 18.0;
 const FOOTER_H: f32 = 80.0;
 /// Peak readout, stereo separation and channel switches below the fader.
 const CHANNEL_CONTROLS_H: f32 = 85.0;
-const LEVEL_MAX_H: f32 = 160.0;
-const STRIP_CONTENT_MAX_H: f32 = LEVEL_TOP + LEVEL_MAX_H + CHANNEL_CONTROLS_H + FOOTER_H;
+const MIN_LEVEL_H: f32 = 24.0;
+const MIN_STRIP_H: f32 = COMPACT_LEVEL_TOP + MIN_LEVEL_H + CHANNEL_CONTROLS_H + FOOTER_H;
 const HANDLE_MARGIN: f32 = 16.0;
+const SCALE_LABEL_H: f32 = 14.0;
 
 /// Labelled ticks on the two supported meter scales.
 fn scale_marks(alternate: bool) -> &'static [(&'static str, f32)] {
     if alternate {
         &[
-            ("0", 0.0),
+            ("0 dB", 0.0),
             ("-3", -3.0),
             ("-6", -6.0),
             ("-9", -9.0),
@@ -218,7 +219,7 @@ fn scale_marks(alternate: bool) -> &'static [(&'static str, f32)] {
     } else {
         &[
             ("+3", 3.0),
-            ("0", 0.0),
+            ("0 dB", 0.0),
             ("-3", -3.0),
             ("-6", -6.0),
             ("-9", -9.0),
@@ -238,6 +239,23 @@ fn scale_marks(alternate: bool) -> &'static [(&'static str, f32)] {
     }
 }
 
+/// Keep unity visible even when neighbouring labels must be omitted.
+fn scale_labels(scale: Rect, floor: f32, alternate: bool) -> impl Iterator<Item = (&'static str, f32)> {
+    let unity_y = level_y(scale, 0.0, floor, alternate);
+    let mut last_y = f32::NEG_INFINITY;
+    scale_marks(alternate).iter().filter_map(move |&(label, db)| {
+        if db != 0.0 && db < floor {
+            return None;
+        }
+        let y = level_y(scale, db, floor, alternate);
+        if db != 0.0 && ((y - unity_y).abs() < SCALE_LABEL_H || y - last_y < SCALE_LABEL_H) {
+            return None;
+        }
+        last_y = y;
+        Some((label, y))
+    })
+}
+
 struct Ly {
     top: f32,
     bottom: f32,
@@ -245,7 +263,7 @@ struct Ly {
 
 impl Ly {
     fn new(r: Rect) -> Self {
-        Self { top: r.y, bottom: r.y + r.h.min(STRIP_CONTENT_MAX_H) }
+        Self { top: r.y, bottom: r.bottom() }
     }
 
     fn compact(&self) -> bool {
@@ -268,8 +286,7 @@ impl Ly {
     fn levels(&self) -> Rect {
         let top = self.top + if self.compact() { COMPACT_LEVEL_TOP } else { LEVEL_TOP };
         let bottom = self.bottom - FOOTER_H - CHANNEL_CONTROLS_H;
-        let height = (bottom - top).clamp(0.0, LEVEL_MAX_H);
-        Rect::new(0.0, top.max(bottom - height), 0.0, height)
+        Rect::new(0.0, top, 0.0, (bottom - top).max(0.0))
     }
 
     /// Leave room for the fader cap at both ends of the shared meter scale.
