@@ -147,6 +147,10 @@ pub(super) fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         MCmd::RouteChannels { dst, spread } => route_channels(s, dst, spread),
+        MCmd::RouteChannelsFree => {
+            let rows = selected_channels(s);
+            route_free(s, &rows)
+        }
         MCmd::SelectChannels(n) => {
             let tg = targets(s, n);
             let rows: std::collections::BTreeSet<usize> = s

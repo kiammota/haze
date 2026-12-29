@@ -79,6 +79,7 @@ pub enum MCmd {
         dst: u16,
         spread: bool,
     },
+    RouteChannelsFree,
     /// Select ▸ (§3): the channels using the tracks, the tracks they send to, the tracks sending to them, all.
     SelectChannels(u16),
     /// Select ▸ Channels and playlist tracks routed to this track: as `SelectChannels`, and the playlist selects the

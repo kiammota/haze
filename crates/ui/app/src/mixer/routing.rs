@@ -516,6 +516,7 @@ pub(super) fn track_items(s: &State, n: u16) -> Vec<PItem> {
                     mx(MCmd::RouteChannels { dst: n, spread: true }),
                 )
                 .key("Shift+Ctrl+L"),
+                PItem::new("Route selected channels to free tracks", mx(MCmd::RouteChannelsFree)),
             ],
         ),
         selection::track_routing(s, n),
