@@ -616,6 +616,56 @@ struct PaceHistory {
     display_start: Option<DisplayStart>,
     display_paused: Option<f64>,
     display_resume: Option<DisplayResume>,
+    display_clock: Option<DisplayClock>,
+}
+
+/// A continuous visual clock disciplined by device blocks. Callback timestamps
+/// can vary slightly even when the device is consuming audio at a steady rate.
+#[derive(Clone, Copy)]
+struct DisplayClock {
+    at: Instant,
+    tick: f64,
+    block_at: Instant,
+    block_end: f64,
+    block_moving: bool,
+}
+
+impl DisplayClock {
+    fn new(now: Instant, tick: f64, block: Pace) -> Self {
+        Self { at: now, tick, block_at: block.at, block_end: block.to.1, block_moving: block.to.1 > block.from.1 }
+    }
+
+    fn position(&mut self, now: Instant, block: Pace) -> f64 {
+        let duration = if block.rate == 0 { 0.0 } else { block.frames as f64 / f64::from(block.rate) };
+        let distance = block.to.1 - block.from.1;
+        let wrapped = block.at != self.block_at && block.to.1 < self.block_end;
+        let resumed = block.at != self.block_at && !self.block_moving;
+        if duration <= 0.0 || distance <= 0.0 || wrapped || resumed || now < block.at {
+            let tick = block.at(now).1;
+            *self = Self::new(now, tick, block);
+            return tick;
+        }
+
+        let speed = distance / duration;
+        let since_block = now.saturating_duration_since(block.at).as_secs_f64();
+        // Bridge a slightly late callback, but stop advancing if the device
+        // stops supplying blocks. Never extrapolate more than 20 ms.
+        let limit = duration + duration.min(0.020);
+        let target = block.from.1 + speed * since_block.min(limit);
+        let elapsed = now.saturating_duration_since(self.at).as_secs_f64();
+        let tick = if elapsed > 0.100 {
+            target
+        } else {
+            let advance = speed * elapsed.min((limit - (since_block - elapsed)).max(0.0));
+            let predicted = self.tick + advance;
+            // Correct clock drift gradually, keeping normal motion between
+            // 75% and 125% of the device's musical rate.
+            let correction = (target - predicted).clamp(-advance * 0.25, advance * 0.25);
+            predicted + correction
+        };
+        *self = Self::new(now, tick, block);
+        tick
+    }
 }
 
 /// Reconcile the position frozen on Pause with the device clock after Resume.
@@ -695,11 +745,13 @@ impl PaceHistory {
     }
 
     fn display_position(&mut self, now: Instant, fallback: f64) -> f64 {
-        let audible = self.audible_position(now, fallback);
+        let block = self.at(now);
+        let audible = block.map_or(fallback, |block| block.at(now).1);
         if let Some(resume) = self.display_resume {
             let (position, settled) = resume.position(audible);
             if settled {
                 self.display_resume = None;
+                self.display_clock = block.map(|block| DisplayClock::new(now, position, block));
             }
             return position;
         }
@@ -707,10 +759,18 @@ impl PaceHistory {
             let (position, settled) = start.position(now, self.first_at, audible);
             if settled {
                 self.display_start = None;
+                self.display_clock = block.map(|block| DisplayClock::new(now, position, block));
             }
             return position;
         }
-        audible
+        let Some(block) = block else { return audible };
+        match self.display_clock.as_mut() {
+            Some(clock) => clock.position(now, block),
+            None => {
+                self.display_clock = Some(DisplayClock::new(now, audible, block));
+                audible
+            }
+        }
     }
 
     fn pause_display(&mut self, now: Instant, fallback: f64) {
@@ -722,6 +782,7 @@ impl PaceHistory {
         self.display_resume =
             self.display_paused.take().map(|visual_tick| DisplayResume { audio_tick: audible, visual_tick });
         self.display_start = None;
+        self.display_clock = None;
     }
 
     fn push(&mut self, pace: Pace) {
@@ -751,6 +812,7 @@ impl PaceHistory {
         self.display_start = None;
         self.display_paused = None;
         self.display_resume = None;
+        self.display_clock = None;
     }
 }
 

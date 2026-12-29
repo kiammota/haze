@@ -1367,6 +1367,60 @@ fn pace_history_tracks_the_block_reaching_the_device() {
 }
 
 #[test]
+fn display_clock_does_not_stutter_when_device_block_timestamps_jitter() {
+    let start = Instant::now();
+    let mut history = PaceHistory::default();
+    let jitter = [0_i64, 3, -2, 2, -3];
+    let mut next = 0_u64;
+    let mut previous = None;
+    for ms in (0..=200).step_by(4) {
+        while next < 21 {
+            let at_ms = (next as i64 * 10 + jitter[next as usize % jitter.len()]).max(0) as u64;
+            // The callback can publish a block before it reaches the device.
+            if at_ms > ms + 2 {
+                break;
+            }
+            let tick = (next * 10) as f64;
+            let frame = next * 480;
+            history.push(Pace {
+                from: (frame, tick),
+                to: (frame + 480, tick + 10.0),
+                read: (frame, frame + 480),
+                frames: 480,
+                at: start + Duration::from_millis(at_ms),
+                rate: 48_000,
+            });
+            next += 1;
+        }
+        let position = history.display_position(start + Duration::from_millis(ms), 0.0);
+        assert!((position - ms as f64).abs() <= 5.0, "at {ms} ms: visual clock drifted to {position}");
+        if let Some(previous) = previous {
+            let advance = position - previous;
+            assert!((2.5..=5.5).contains(&advance), "at {ms} ms: advanced {advance} ticks");
+        }
+        previous = Some(position);
+    }
+}
+
+#[test]
+fn display_clock_stops_after_a_device_stall_and_respects_a_loop() {
+    let start = Instant::now();
+    let mut history = PaceHistory::default();
+    let block = Pace { from: (0, 100.0), to: (480, 110.0), read: (0, 480), frames: 480, at: start, rate: 48_000 };
+    history.push(block);
+    assert_eq!(history.display_position(start, 0.0), 100.0);
+    assert_eq!(history.display_position(start + Duration::from_millis(10), 0.0), 110.0);
+    let held = history.display_position(start + Duration::from_millis(30), 0.0);
+    assert_eq!(held, 120.0, "extrapolation is bounded when blocks stop arriving");
+    assert_eq!(history.display_position(start + Duration::from_millis(40), 0.0), held);
+    history.push(Pace { from: (480, 110.0), to: (960, 105.0), at: start + Duration::from_millis(40), ..block });
+    assert_eq!(history.display_position(start + Duration::from_millis(40), 0.0), 105.0, "a loop is a real jump");
+    history.push(Pace { from: (960, 105.0), to: (1440, 115.0), at: start + Duration::from_millis(50), ..block });
+    assert_eq!(history.display_position(start + Duration::from_millis(50), 0.0), 105.0);
+    assert_eq!(history.display_position(start + Duration::from_millis(55), 0.0), 110.0);
+}
+
+#[test]
 fn display_start_moves_immediately_and_converges_with_audio_progress() {
     let at = Instant::now();
     let mut start = DisplayStart::new(at, 96.0, 1000.0);
