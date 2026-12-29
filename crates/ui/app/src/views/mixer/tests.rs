@@ -83,11 +83,11 @@ fn fader_and_scale_share_db_positions_and_drag_mapping() {
         let scale = FaderScale { floor: -60.0, alternate };
         for db in [0.0_f32, -3.0, -6.0, -12.0, -24.0, -36.0] {
             let value = engine::laws::fader_of_gain(10.0_f64.powf(f64::from(db) / 20.0));
-            let expected = level_y(ly.levels().inset(2.0), db, scale.floor, alternate);
+            let expected = level_y(ly.level_scale(), db, scale.floor, alternate);
             let y = scale.y(&ly, value);
             assert!((y - expected).abs() < 0.01, "{db} dB, alternate {alternate}");
             let moved = scale.dragged(&ly, value, 2.0);
-            assert!((scale.y(&ly, moved) - y - 2.0).abs() < 0.01);
+            assert!((scale.y(&ly, moved) - y - 2.0).abs() < 0.01, "{db} dB, alternate {alternate}");
         }
         assert!(scale.dragged(&ly, 0.8, -10000.0) > 1.0);
         assert!(scale.dragged(&ly, 0.8, 10000.0) < 0.0);
@@ -180,7 +180,30 @@ fn fader_readout_only_shows_unity_while_held() {
     assert_eq!(fader_readout(FADER_DETENT_POS, true).as_deref(), Some("0.0 dB"));
     assert!(fader_readout(0.5, false).unwrap().starts_with('-'));
     assert!(fader_readout(1.0, false).unwrap().starts_with('+'));
-    assert_eq!(fader_readout(0.0, false).as_deref(), Some("-inf dB"));
+    assert_eq!(fader_readout(0.0, false).as_deref(), Some("—"));
+    assert_eq!(fader_db_text(0.0), "—");
+}
+
+#[test]
+fn level_area_stays_short_and_readout_follows_it() {
+    for height in [300.0, 400.0, 800.0] {
+        let ly = Ly::new(Rect::new(0.0, 20.0, 900.0, height));
+        let levels = ly.levels();
+        let readout = ly.db_readout(0.0, STRIP_W);
+        assert!(levels.h > 24.0 && levels.h <= LEVEL_MAX_H);
+        assert_eq!(levels.bottom(), ly.bottom - FOOTER_H - CHANNEL_CONTROLS_H);
+        assert!(readout.bottom() < levels.y);
+    }
+}
+
+#[test]
+fn excessive_docks_leave_master_and_panel_uncovered() {
+    let strips = Rect::new(10.0, 0.0, 320.0, 400.0);
+    let docks = Docks { parts: Default::default(), widths: [500.0, 0.0, 500.0], w: STRIP_W };
+    let middle = docks.area(strips);
+    assert_eq!(middle.x, strips.x + MASTER_END);
+    assert_eq!(middle.w, 0.0);
+    assert!(middle.right() <= strips.right());
 }
 
 #[test]
@@ -190,6 +213,6 @@ fn fader_and_meter_share_the_level_area() {
     let area = ly.levels();
     let scale = FaderScale { floor: -60.0, alternate: false };
     assert!(scale.y(&ly, 1.0) >= area.y + HANDLE_MARGIN);
-    assert_eq!(scale.y(&ly, 0.0), area.bottom() - HANDLE_MARGIN);
-    assert_eq!(ly.travel(), area.h - 4.0);
+    assert_eq!(scale.y(&ly, 0.0), ly.level_scale().bottom());
+    assert_eq!(ly.travel(), ly.level_scale().h);
 }

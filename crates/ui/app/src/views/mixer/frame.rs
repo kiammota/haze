@@ -29,10 +29,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     }
     let ly = Ly::new(r);
 
-    let strips = Rect::new(r.x, client.y, r.w - panel_w - 7.0, client.h);
-    ui.c.fill_rect(Rect::new(r.x, client.y, r.w - panel_w, client.h), ui.t.s(0x232527));
+    let strips = strips_rect(Rect::new(r.x, client.y, r.w, client.h));
+    ui.c.fill_rect(Rect::new(r.x, client.y, r.w - panel_w, client.h), ui.t.mixer_bg);
     ui.hit(strips, Action::MixerArea, "Mixer");
-    let bottom = r.bottom();
+    let bottom = ly.bottom;
 
     let header = ly.header(r.x, MASTER_X);
     ui.c.fill_rect(header, ui.t.button);
@@ -40,12 +40,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
 
     // The scale and the channel meters share the same vertical range and level law.
     let levels = ly.levels();
+    let level_scale = ly.level_scale();
     let col = Rect::new(r.x + 8.0, levels.y, 28.0, levels.h);
     let cfg = &s.mixer.meter_cfg;
     let floor = cfg.v[meters::k::FLOOR_DB];
     let alt = crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE);
     let hint = if col.contains(ui.mouse.0, ui.mouse.1) {
-        let db = meters::db_at((col.bottom() - ui.mouse.1) / col.h.max(1.0), floor, alt);
+        let db = meters::db_at((level_scale.bottom() - ui.mouse.1) / level_scale.h.max(1.0), floor, alt);
         format!("Current  {db:.2}dB  {:.2}", 10f32.powf(db / 20.0))
     } else {
         "Level scale".to_string()
@@ -54,10 +55,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     if col.h >= 24.0 {
         ui::kit::sunken(ui.c, ui.t, col, ui.t.sunken_dark);
         let inner = col.inset(2.0);
+        let scale = ly.level_scale();
         let mut last_y = f32::NEG_INFINITY;
         let marks = scale_marks(alt);
         for &(label, db) in marks {
-            let y = level_y(inner, db, floor, alt);
+            let y = level_y(scale, db, floor, alt);
             if y - last_y >= 14.0 && y >= inner.y && y <= inner.bottom() {
                 ui.c.text_center(Font::new(10), Rect::new(inner.x, y - 7.0, inner.w, 14.0), ui.t.text_dim, label);
                 last_y = y;
@@ -65,9 +67,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         }
         ui.live(Live::Meter, col);
         if let Some(m) = s.mixer.meters.get(usize::from(s.selected_mixer)) {
-            let ys = |db| level_y(inner, db, floor, alt);
+            let ys = |db| level_y(scale, db, floor, alt);
             for i in 0..2 {
-                meter_bar(ui, (inner.x + 12.0 * i as f32, 12.0, inner.bottom()), m.db[i], m.hold[i], cfg, 1.0, &ys);
+                meter_bar(ui, (inner.x + 12.0 * i as f32, 12.0, scale.bottom()), m.db[i], m.hold[i], cfg, 1.0, &ys);
             }
         }
     }
@@ -78,9 +80,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
     let subdued = ui.t.subdued();
     let area = docks.area(strips);
     let gap = area.x - MASTER_GAP;
-    ui.c.fill_rect(Rect::new(gap, client.y, MASTER_GAP, client.h), ui.t.s(0x1a1e20));
+    ui.c.fill_rect(Rect::new(gap, client.y, MASTER_GAP, bottom - client.y), ui.t.splitter_dark);
     for k in 0..3 {
-        ui.c.fill_rect(Rect::new(gap + 4.0, r.y + r.h / 2.0 + 3.0 * k as f32, 1.0, 1.0), ui.t.s(0x3a3e41));
+        ui.c.fill_rect(Rect::new(gap + 4.0, (client.y + bottom) / 2.0 + 3.0 * k as f32, 1.0, 1.0), ui.t.text_faint);
     }
     let (sep_top, sep_bottom) = (ly.header(r.x, MASTER_X).y, bottom - 18.0);
     ui.c.push_clip(area);
@@ -109,14 +111,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         crate::views::plus_button(ui, pb, Action::Mix(MHit::Add), "Add more tracks");
     }
     ui.c.pop_clip();
+    // Fixed strips must not paint over the master or the slot panel when docks exceed the viewport.
+    ui.c.push_clip(strips);
     strip(ui, s, 0, r.x + MASTER_X, STRIP_W, &ly, &subdued);
-    for (p, x0) in [(0, strips.x + MASTER_END), (2, area.right())] {
+    ui.c.pop_clip();
+    for (p, x0, right) in [(0, strips.x + MASTER_END, area.x), (2, area.right(), strips.right())] {
+        let left = x0.min(right);
+        ui.c.push_clip(Rect::new(left, strips.y, (right - left).max(0.0), strips.h));
         for &(n, off, gap) in &docks.parts[p] {
             if gap {
                 separator(ui, x0 + off, sep_top, sep_bottom);
             }
             strip(ui, s, n, x0 + off, docks.w, &ly, &subdued);
         }
+        ui.c.pop_clip();
     }
 
     // Horizontal scroll bar under the strips.
@@ -130,7 +138,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, _f: &FrameInfo) {
         docks.widths[1] + docks.w,
         crate::app::Scroll::MixerX,
     );
-    chevron(ui, area.x + 5.0, bottom - 9.5, false, ui.t.s(0x5d6366));
+    chevron(ui, area.x + 5.0, bottom - 9.5, false, ui.t.text_faint);
     // View ▸ Routing cables off draws none (spec: ui/mixer.md §6.2.1).
     if mx::view_opts::cables() {
         cables(ui, s, strips, &docks, bottom);
@@ -227,25 +235,19 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let y = r.y + 11.5;
     let ob = Rect::new(r.x + 3.0, y - 9.0, 16.0, 18.0);
     let hov = ui.hit(ob, Action::Mix(MHit::Options), "Mixer options");
-    let ink = ui.hover_ink(hov, ob, ui.t.tx(0xc4ccd0), ui.t.tx(0xffffff));
+    let ink = ui.hover_ink(hov, ob, ui.t.text_dim, ui.t.text);
     icons::draw_menu(ui.c, ob, ink);
     // View waveforms and Extra properties are also available in Options ▸ View.
-    let bg = ui.t.window_title;
-    let dim = |c: Color| c.mix(bg, f32::from(crate::app::OFF_VEIL) / 255.0);
     let b = Rect::new(r.x + 61.0 - 9.0, y - 9.0, 18.0, 18.0);
     let hov = ui.hit(b, Action::Mix(MHit::Waveforms), "View waveforms (Alt+W)");
     let on = s.mixer.waveforms;
-    let ink = if on {
-        ui.t.tx(0xffffff)
-    } else {
-        ui.hover_ink(hov, b, dim(ui.t.tx(0xc4ccd0)).mix(ui.t.tx(0xc4ccd0), 0.5), ui.t.tx(0xffffff))
-    };
+    let ink = if on { ui.t.text } else { ui.hover_ink(hov, b, ui.t.text_dim, ui.t.text) };
     icons::draw(ui.c, Icon::Plug, b.inset(1.0), ink);
     let (ix, px) = (0.0, 0.0);
     let extra = Rect::new(r.x + 76.0, y - 9.0, 16.0, 18.0);
     let hov = ui.hit(extra, Action::Mix(MHit::Extra), "Show stereo properties in track menu");
     ui.off(Rect::new(r.x + 92.0 + ix, y - 9.0, 15.0, 18.0), "Track inspector");
-    // Bow-tie (stereo) in blue, layout square in orange, then "+" and the view combo.
+    // Stereo and layout controls use the same neutral title-bar ink.
     let mut g = Glyph::new();
     let cx = r.x + 85.0;
     g.polygon(&[(cx - 8.0, y - 6.0), (cx - 1.0, y), (cx - 8.0, y + 6.0)]).polygon(&[
@@ -254,13 +256,12 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
         (cx + 8.0, y + 6.0),
     ]);
     g.rect(cx - 8.5, y - 6.0, 1.5, 12.0);
-    let blue = Color::rgb(0x5fb6f0);
-    let ink = ui.hover_ink(hov, extra, if s.mixer.extra { blue } else { dim(blue) }, ui.t.tx(0xffffff));
+    let ink = ui.hover_ink(hov, extra, if s.mixer.extra { ui.t.text } else { ui.t.text_dim }, ui.t.text);
     ui.c.glyph(ink, &g);
     let mut g = Glyph::new();
     g.frame(Rect::new(r.x + 93.0 + ix, y - 6.0, 12.0, 12.0), 1.6);
-    ui.c.glyph(dim(ui.t.h(0xf3b234)), &g);
-    ui.c.fill_rect(Rect::new(r.x + 101.5 + ix, y - 4.5, 2.0, 9.0), dim(Color::rgb(0xd03a2a)));
+    ui.c.glyph(ui.t.text_dim, &g);
+    ui.c.fill_rect(Rect::new(r.x + 101.5 + ix, y - 4.5, 2.0, 9.0), ui.t.text_faint);
     let pb = Rect::new(r.x + 109.0 + px, y - 8.0, 16.0, 16.0);
     crate::views::plus_button(ui, pb, Action::Mix(MHit::AddAfter), "Add a new track after the selected track");
     // The combo shows the current layout's name; its hit rect is at least 50 px and grows with a longer name.
@@ -268,7 +269,7 @@ fn title_tools(ui: &mut Ui, s: &State, r: Rect) {
     let lw = (ui.c.text_width(Font::new(17), label) + 8.0).max(50.0);
     let lb = Rect::new(r.x + 130.0 + px, r.y + 2.0, lw, 20.0);
     let hov = ui.hit(lb, Action::Mix(MHit::Layout), "Mixer layout");
-    let ink = ui.hover_ink(hov, lb, ui.t.tx(0xb8c4cb), ui.t.tx(0xffffff));
+    let ink = ui.hover_ink(hov, lb, ui.t.text_dim, ui.t.text);
     ui.c.text(Font::new(17), r.x + 134.0 + px, r.y + 2.0, ink, label);
 
     // The search stays in the title bar; focusing it never changes strip geometry.

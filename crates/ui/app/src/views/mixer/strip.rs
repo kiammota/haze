@@ -51,13 +51,18 @@ impl ChannelStrip<'_> {
         let color = self.channel_color().unwrap_or(ui.t.toolbar_edge);
         let selected = self.s.selected_mixer == self.n || mx::is_selected(self.s, self.n);
         ui.c.fill_rect(r, ui.t.button);
-        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 2.0), if selected { ui.t.accent } else { color });
-        if selected {
-            ui.c.fill_rect(Rect::new(r.x, r.bottom() - 1.0, r.w, 1.0), color);
-        }
-        let name = self.track.and_then(|m| m.name.as_deref()).filter(|name| !name.is_empty()).unwrap_or(
-            if self.n == 0 { "Master" } else { "Bus" },
+        ui.c.fill_rect(
+            Rect::new(r.x, r.y, r.w, 2.0),
+            if selected { ui.t.accent } else { ui.t.button_hi.mix(color, 0.3) },
         );
+        if selected {
+            ui.c.fill_rect(Rect::new(r.x, r.bottom() - 1.0, r.w, 1.0), ui.t.accent);
+        }
+        let name = self
+            .track
+            .and_then(|m| m.name.as_deref())
+            .filter(|name| !name.is_empty())
+            .unwrap_or(if self.n == 0 { "Master" } else { "Bus" });
         let visible = r.intersect(&ui.c.clip_rect());
         ui.hit_in(visible, r, Action::Mix(MHit::Strip(self.n)), name.to_owned());
         if visible.w <= 0.0 {
@@ -70,10 +75,9 @@ impl ChannelStrip<'_> {
         let font = Font::new(11);
         let label = fit_label(ui, font, name, title.w);
         ui.c.text_center(font, title, ui.t.text, &label);
-        if let Some(icon) = crate::playlist::window_icon(
-            &self.s.session.project,
-            crate::playlist::TRACK_ICON_KEY + usize::from(self.n),
-        ) {
+        if let Some(icon) =
+            crate::playlist::window_icon(&self.s.session.project, crate::playlist::TRACK_ICON_KEY + usize::from(self.n))
+        {
             icons::draw(ui.c, icon, Rect::new(r.x + 3.0, r.y + 2.0, 9.0, 9.0), ui.t.text_dim);
         }
         ui.c.pop_clip();
@@ -91,15 +95,16 @@ impl ChannelStrip<'_> {
         ui.live(Live::Meter, switch);
         let action = Action::Mix(MHit::Led(self.n));
         let hov = ui.hit(switch, action.clone(), "Enable track (right-click to solo)");
-        let status = if !enabled {
-            ui::kit::LedStatus::Muted
-        } else if mx::solo_active(self.s, self.n) {
-            ui::kit::LedStatus::Solo
-        } else {
-            ui::kit::LedStatus::Enabled
-        };
         let level = self.s.mixer.activity.get(usize::from(self.n)).0.clamp(0.0, 1.0).sqrt();
-        ui::kit::led_status(ui.c, ui.t, (switch.cx(), switch.cy()), 5.0, status, level, hov);
+        let ink = if !enabled {
+            ui.t.glyph_dim
+        } else if mx::solo_active(self.s, self.n) {
+            ui.t.text
+        } else {
+            ui.t.text_dim.mix(ui.t.glyph, level)
+        };
+        ui.c.fill_circle(switch.cx(), switch.cy(), if hov { 6.0 } else { 5.0 }, ui.t.splitter_dark);
+        ui.c.fill_circle(switch.cx(), switch.cy(), 4.0, ink);
 
         let pan = KnobId::MixPan(self.n);
         let (pan_x, y) = if self.ly.compact() { (cx + 13.0, top + 64.0) } else { (cx, top + 88.0) };
@@ -134,22 +139,23 @@ impl ChannelStrip<'_> {
         ui::kit::sunken(ui.c, ui.t, meter, ui.t.sunken_dark);
         ui.live(Live::Meter, meter);
         let inner = meter.inset(2.0);
+        let scale = self.ly.level_scale();
         let showing_wave = self.s.mixer.waveforms && wave(ui, self.s, self.n, inner);
         // Keep the level visible while capture starts or when no waveform data is available.
         if !showing_wave && let Some(m) = self.s.mixer.meters.get(usize::from(self.n)) {
             let cfg = &self.s.mixer.meter_cfg;
             let floor = cfg.v[meters::k::FLOOR_DB];
             let alt = crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE);
-            let ys = |db| level_y(inner, db, floor, alt);
+            let ys = |db| level_y(scale, db, floor, alt);
             for i in 0..2 {
-                meter_bar(ui, (inner.x + 8.0 * i as f32, 8.0, inner.bottom()), m.db[i], m.hold[i], cfg, 1.0, &ys);
+                meter_bar(ui, (inner.x + 8.0 * i as f32, 8.0, scale.bottom()), m.db[i], m.hold[i], cfg, 1.0, &ys);
             }
         }
         if !showing_wave {
             let cfg = &self.s.mixer.meter_cfg;
             let floor = cfg.v[meters::k::FLOOR_DB];
             let alt = crate::prefs::check(&crate::prefs::ALTERNATE_METER_SCALE);
-            meter_grid(ui, inner, &|db| level_y(inner, db, floor, alt), floor);
+            meter_grid(ui, inner, &|db| level_y(scale, db, floor, alt), floor);
         }
 
         let rail = Rect::new(fader_x - 3.0, area.y, 6.0, area.h);
@@ -159,7 +165,7 @@ impl ChannelStrip<'_> {
             if db <= scale.floor {
                 continue;
             }
-            let y = level_y(area.inset(2.0), db, scale.floor, scale.alternate);
+            let y = level_y(self.ly.level_scale(), db, scale.floor, scale.alternate);
             if y < area.y || y >= area.bottom() {
                 continue;
             }
@@ -171,7 +177,8 @@ impl ChannelStrip<'_> {
         let drawn = self.s.motion.borrow_mut().value(crate::motion::key(("fader", self.n)), value, hit.outset(5.0));
         let y = scale.y(self.ly, f64::from(drawn));
         ui.hit(hit, Action::Fader(self.n), mx::level_text("Volume", f64::from(value)));
-        let cap = Rect::new(fader_x - 10.0, y - 14.0, 20.0, 28.0);
+        let cap_height = (2.0 * (self.ly.level_scale().y - area.y) - 2.0).clamp(8.0, 28.0);
+        let cap = Rect::new(fader_x - 10.0, y - cap_height / 2.0, 20.0, cap_height);
         let selected = self.s.selected_mixer == self.n || mx::is_selected(self.s, self.n);
         crate::views::hover_look(ui, cap, |c, t, st| ui::kit::fader_handle_in(c, t, cap, selected, st));
     }
@@ -179,7 +186,7 @@ impl ChannelStrip<'_> {
     fn channel_controls(&self, ui: &mut Ui) {
         let cx = self.center();
         let top = self.ly.bottom - FOOTER_H - CHANNEL_CONTROLS_H;
-        let peak_rect = Rect::new(self.left + 2.0, top + 2.0, self.width - 4.0, 15.0);
+        let peak_rect = Rect::new(self.left + 2.0, top + 3.0, self.width - 4.0, 19.0);
         let peak = self
             .s
             .mixer
@@ -187,20 +194,22 @@ impl ChannelStrip<'_> {
             .get(usize::from(self.n))
             .map(|m| m.hold.into_iter().chain(m.db).filter(|v| v.is_finite()).fold(meters::SILENT, f32::max))
             .unwrap_or(meters::SILENT);
-        let label = if peak <= meters::SILENT { "-inf dB".to_owned() } else { format!("{peak:+.1} dB") };
+        let label = if peak <= meters::SILENT { "—".to_owned() } else { format!("{peak:+.1} dB") };
         ui.live(Live::Meter, peak_rect);
         ui.c.fill_rect(peak_rect, ui.t.sunken_dark);
         let clip = Rect::new(peak_rect.x + 2.0, peak_rect.cy() - 2.5, 5.0, 5.0);
         ui.c.fill_rrect(clip, 2.0, if peak >= 0.0 { ui.t.meter_clip } else { ui.t.text_faint });
         let value = Rect::new(peak_rect.x + 8.0, peak_rect.y, peak_rect.w - 8.0, peak_rect.h);
-        ui.c.text_center(Font::new(10), value, ui.t.text, &label);
+        ui.c.text_center(Font::new(12), value, ui.t.text, &label);
 
         let sep = KnobId::MixSep(self.n);
-        let y = top + 31.0;
-        let sep_x = cx - 10.0;
-        ui.hit(Rect::new(sep_x - 11.0, y - 11.0, 22.0, 22.0), Action::Knob(sep), self.s.knob_text(sep));
-        crate::views::knob(ui, sep_x, y, 10.0, self.s.knob_at(sep, sep_x, y, 10.0), true);
-        ui.c.text_center(Font::new(10), Rect::new(cx + 2.0, y - 8.0, 24.0, 16.0), ui.t.text_dim, "SEP");
+        let y = top + 39.0;
+        let sep_x = cx - 13.0;
+        let sep_label = Rect::new(cx + 1.0, y - 10.0, 27.0, 20.0);
+        ui.hit(Rect::new(sep_x - 12.0, y - 12.0, 24.0, 24.0), Action::Knob(sep), self.s.knob_text(sep));
+        ui.hit(sep_label, Action::Knob(sep), self.s.knob_text(sep));
+        crate::views::knob(ui, sep_x, y, 12.0, self.s.knob_at(sep, sep_x, y, 12.0), true);
+        ui.c.text_center(Font::new(12), sep_label, ui.t.text, "SEP");
 
         let buttons = [
             (MHit::Polarity(self.n), "Ø", "Reverse polarity", self.track.is_some_and(|m| m.polarity)),
@@ -213,12 +222,18 @@ impl ChannelStrip<'_> {
             ),
         ];
         for (i, (hit, label, hint, active)) in buttons.into_iter().enumerate() {
-            let rect = Rect::new(cx - 26.0 + i as f32 * 18.0, top + 48.0, 16.0, 18.0);
+            let rect = Rect::new(cx - 30.0 + i as f32 * 21.0, top + 60.0, 18.0, 23.0);
             let action = Action::Mix(hit);
             let hover = ui.hit(rect, action.clone(), hint);
-            let state = ui::kit::State::new(hover, ui.down(rect, &action), active);
+            let effects = label == "FX";
+            let highlighted = effects && !active;
+            let state = ui::kit::State::new(hover, ui.down(rect, &action), highlighted);
             ui::kit::button(ui.c, ui.t, rect, state);
-            ui.c.text_center(Font::new(10), rect, if active { ui.t.accent } else { ui.t.text }, label);
+            let ink = if highlighted { ui.t.on_glyph } else { ui.t.text };
+            ui.c.text_center(Font::new(12), rect, ink, label);
+            if active && !effects {
+                ui.c.fill_rect(Rect::new(rect.x + 4.0, rect.bottom() - 3.0, rect.w - 8.0, 1.0), ui.t.text_dim);
+            }
         }
     }
 

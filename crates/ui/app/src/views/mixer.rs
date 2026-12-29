@@ -45,7 +45,7 @@ pub fn strip_w(s: &State) -> f32 {
 }
 /// The gap a track's Separator puts before its strip (measured: 6 px).
 pub const SEP_W: f32 = 6.0;
-/// From the strips' left edge: the master strip's right edge, and the gap after it (and after the left-docked strips).
+/// The master strip's position and right edge, followed by the gap after the left-docked strips.
 const MASTER_X: f32 = 44.0;
 const MASTER_END: f32 = MASTER_X + STRIP_W;
 const MASTER_GAP: f32 = 9.0;
@@ -104,8 +104,10 @@ pub fn inset(w: f32) -> f32 {
 impl Docks {
     /// The scrolling middle part: after the master, the left-docked strips and the gap, up to the right-docked strips.
     pub fn area(&self, strips: Rect) -> Rect {
-        let x = strips.x + MASTER_END + MASTER_GAP + self.widths[0];
-        Rect::new(x, strips.y, (strips.right() - self.widths[2] - x).max(0.0), strips.h)
+        let fixed_start = (strips.x + MASTER_END).min(strips.right());
+        let right_start = (strips.right() - self.widths[2]).max(fixed_start);
+        let x = (fixed_start + MASTER_GAP + self.widths[0]).min(right_start);
+        Rect::new(x, strips.y, right_start - x, strips.h)
     }
 
     /// Track `n`'s part (0 left, 1 middle, 2 right) and its x from the part's start.
@@ -135,8 +137,8 @@ impl Docks {
 /// A separator's gap before a strip at `left`: a lighter band with darker edges (measured: #282b2d, 1 px #1e2123).
 fn separator(ui: &mut Ui, left: f32, top: f32, bottom: f32) {
     let r = Rect::new(left - SEP_W, top, SEP_W, bottom - top);
-    ui.c.fill_rect(r, ui.t.s(0x1e2123));
-    ui.c.fill_rect(r.inset(1.0), ui.t.s(0x282b2d));
+    ui.c.fill_rect(r, ui.t.splitter_dark);
+    ui.c.fill_rect(r.inset(1.0), ui.t.splitter);
 }
 
 /// Fader travel: value units per pixel (handle centre 618 at 0 dB = value 0.8, 970 at value 0).
@@ -192,8 +194,10 @@ const PAN_READOUT_H: f32 = 16.0;
 const DB_READOUT_H: f32 = 18.0;
 const FOOTER_H: f32 = 80.0;
 /// Peak readout, stereo separation and channel switches below the fader.
-const CHANNEL_CONTROLS_H: f32 = 70.0;
-const HANDLE_MARGIN: f32 = 14.0;
+const CHANNEL_CONTROLS_H: f32 = 85.0;
+const LEVEL_MAX_H: f32 = 160.0;
+const STRIP_CONTENT_MAX_H: f32 = LEVEL_TOP + LEVEL_MAX_H + CHANNEL_CONTROLS_H + FOOTER_H;
+const HANDLE_MARGIN: f32 = 16.0;
 
 /// Labelled ticks on the two supported meter scales.
 fn scale_marks(alternate: bool) -> &'static [(&'static str, f32)] {
@@ -241,11 +245,11 @@ struct Ly {
 
 impl Ly {
     fn new(r: Rect) -> Self {
-        Self { top: r.y, bottom: r.bottom() }
+        Self { top: r.y, bottom: r.y + r.h.min(STRIP_CONTENT_MAX_H) }
     }
 
     fn compact(&self) -> bool {
-        self.bottom - self.top < 340.0
+        self.bottom - self.top < 365.0
     }
 
     fn header(&self, left: f32, width: f32) -> Rect {
@@ -257,17 +261,26 @@ impl Ly {
     }
 
     fn db_readout(&self, left: f32, width: f32) -> Rect {
-        let top = if self.compact() { COMPACT_LEVEL_TOP - (LEVEL_TOP - DB_READOUT_TOP) } else { DB_READOUT_TOP };
-        Rect::new(left + 2.0, self.top + top, (width - 4.0).max(0.0), DB_READOUT_H)
+        let top = self.levels().y - (LEVEL_TOP - DB_READOUT_TOP);
+        Rect::new(left + 2.0, top, (width - 4.0).max(0.0), DB_READOUT_H)
     }
 
     fn levels(&self) -> Rect {
         let top = self.top + if self.compact() { COMPACT_LEVEL_TOP } else { LEVEL_TOP };
-        Rect::new(0.0, top, 0.0, (self.bottom - FOOTER_H - CHANNEL_CONTROLS_H - top).max(0.0))
+        let bottom = self.bottom - FOOTER_H - CHANNEL_CONTROLS_H;
+        let height = (bottom - top).clamp(0.0, LEVEL_MAX_H);
+        Rect::new(0.0, top.max(bottom - height), 0.0, height)
+    }
+
+    /// Leave room for the fader cap at both ends of the shared meter scale.
+    fn level_scale(&self) -> Rect {
+        let levels = self.levels();
+        let margin = HANDLE_MARGIN.min(levels.h / 3.0);
+        Rect::new(0.0, levels.y + margin, 0.0, levels.h - 2.0 * margin)
     }
 
     fn travel(&self) -> f32 {
-        (self.levels().h - 4.0).max(1.0)
+        self.level_scale().h.max(1.0)
     }
 }
 
@@ -289,16 +302,14 @@ impl FaderScale {
     fn y(self, ly: &Ly, value: f64) -> f32 {
         let gain = engine::laws::fader_gain(value);
         let db = if gain > 0.0 { (20.0 * gain.log10()) as f32 } else { self.floor };
-        let levels = ly.levels();
-        level_y(levels.inset(2.0), db, self.floor, self.alternate)
-            .clamp(levels.y + HANDLE_MARGIN, (levels.bottom() - HANDLE_MARGIN).max(levels.y + HANDLE_MARGIN))
+        level_y(ly.level_scale(), db, self.floor, self.alternate)
     }
 
     fn dragged(self, ly: &Ly, value: f64, delta_y: f32) -> f64 {
-        let levels = ly.levels().inset(2.0);
+        let levels = ly.level_scale();
         let y = self.y(ly, value) + delta_y;
-        let bottom = ly.levels().bottom() - HANDLE_MARGIN;
-        let top = ly.levels().y + HANDLE_MARGIN;
+        let bottom = levels.bottom();
+        let top = levels.y;
         if y >= bottom {
             return f64::from((bottom - y) / ly.travel());
         }
@@ -324,7 +335,7 @@ pub fn control_damage(action: &Action, hit: Rect) -> Rect {
         Action::Knob(KnobId::MixPan(_)) => Rect::new(hit.cx() - 41.0, hit.bottom() + 1.0, 82.0, PAN_READOUT_H),
         Action::Fader(_) => {
             // The fader sits 10 px off the strip centre in either layout.
-            Rect::new(hit.cx() - 52.0, hit.y - LEVEL_TOP + DB_READOUT_TOP, 104.0, DB_READOUT_H)
+            Rect::new(hit.cx() - 52.0, hit.y - (LEVEL_TOP - DB_READOUT_TOP), 104.0, DB_READOUT_H)
         }
         _ => return hit.outset(6.0),
     };
@@ -339,14 +350,14 @@ pub fn fader_travel(s: &State) -> f32 {
 
 pub fn fader_db_text(v: f64) -> String {
     let gain = engine::laws::fader_gain(v);
-    if gain <= 0.0 { "-inf dB".into() } else { format!("{:+.1} dB", 20.0 * gain.log10()) }
+    if gain <= 0.0 { "—".into() } else { format!("{:+.1} dB", 20.0 * gain.log10()) }
 }
 
 /// The fixed readout is empty at unity unless the fader is held.
 fn fader_readout(v: f64, held: bool) -> Option<String> {
     let gain = engine::laws::fader_gain(v);
     if gain <= 0.0 {
-        return Some("-inf dB".into());
+        return Some("—".into());
     }
     let db = 20.0 * gain.log10();
     let rounded = (db * 10.0).round() / 10.0;
