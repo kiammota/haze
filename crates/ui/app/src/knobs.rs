@@ -164,7 +164,21 @@ impl State {
     /// What control `id`, drawn within `area` (window px), draws this frame: its value, reached by a glide when it
     /// jumps (spec: ui/animations.md §4.5). Only the picture eases: `knob` is the value and what plays.
     pub fn knob_in(&self, id: KnobId, area: Rect) -> f32 {
-        self.motion.borrow_mut().value(crate::motion::key(id), self.knob(id), area)
+        let value = self.display_knob(id);
+        self.motion.borrow_mut().value(crate::motion::key(id), value, area)
+    }
+
+    /// The playback value for a volume knob, or its stored value when it is not automated.
+    pub fn display_knob(&self, id: KnobId) -> f32 {
+        if let KnobId::ChanVol(row) = id
+            && let Some(channel) = self.session.project.channels.get(row)
+            && let Some((_, value)) = self.volume_automation.iter().find(|(target, _)| {
+                *target == model::target::Target::ChannelVolume(channel.index)
+            })
+        {
+            return *value;
+        }
+        self.knob(id)
     }
 
     pub fn knob(&self, id: KnobId) -> f32 {
@@ -249,7 +263,7 @@ impl State {
             KnobId::MidiOut(row, k) => {
                 k.text(&crate::lemon_midi_out::row_settings(&self.session.project, row).unwrap_or_default())
             }
-            _ => self.knob_text_at(id, self.knob(id)).unwrap_or_default(),
+            _ => self.knob_text_at(id, self.display_knob(id)).unwrap_or_default(),
         }
     }
 

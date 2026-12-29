@@ -336,19 +336,21 @@ impl App {
             || self.state.session.transport.playing()
             || self.state.mixer.meters.iter().any(|m| m.active())
             || self.state.mixer.activity.fading()
-            || !self.state.mixer.automated_volumes.is_empty()
+            || !self.state.volume_automation.is_empty()
             || crate::mixer::waves_active(&self.state)
         {
             let peaks = self.state.session.transport.take_track_peaks();
             let volumes = if self.state.session.transport.playing() {
-                self.state.session.transport.mixer_volume_automation()
+                self.state.session.transport.volume_automation()
             } else {
                 Vec::new()
             };
-            if self.state.mixer.automated_volumes != volumes {
-                self.state.mixer.automated_volumes = volumes;
-                if self.state.shown(Win::Mixer) {
-                    self.damage_win(Win::Mixer);
+            if self.state.volume_automation != volumes {
+                self.state.volume_automation = volumes;
+                for window in [Win::Mixer, Win::ChannelRack, Win::Plugin] {
+                    if self.state.shown(window) {
+                        self.damage_win(window);
+                    }
                 }
             }
             let meters = crate::mixer::feed_meters(&mut self.state, &peaks);

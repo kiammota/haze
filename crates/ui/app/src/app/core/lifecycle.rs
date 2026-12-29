@@ -52,6 +52,7 @@ impl App {
                 selected_channel: 0,
                 selected_mixer: 1,
                 mixer: Default::default(),
+                volume_automation: Vec::new(),
                 menu_open: None,
                 menu_sub: None,
                 menu_sel: None,

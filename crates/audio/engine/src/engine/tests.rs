@@ -6052,3 +6052,43 @@ fn extra_outputs_count_for_delay_compensation() {
     assert_eq!(e.pdc.chan_pad[1].len(), 64, "channel 1 waits for channel 0's delay on track 2");
     assert_eq!(e.pdc.out_pads[0][0].len(), 0, "the extra output is the latest path into track 2");
 }
+
+#[test]
+fn mixer_volume_automation_changes_audio_and_reports_fader_value() {
+    use model::target::{self, Target};
+
+    #[derive(Default)]
+    struct Held(bool);
+    impl Instrument for Held {
+        fn note_on(&mut self, _: u32, _: u8, _: f32) {
+            self.0 = true;
+        }
+        fn note_off(&mut self, _: u32, _: u8) {
+            self.0 = false;
+        }
+        fn process(&mut self, _: u32, l: &mut [f32], r: &mut [f32]) {
+            l.fill(if self.0 { 0.25 } else { 0.0 });
+            r.fill(if self.0 { 0.25 } else { 0.0 });
+        }
+    }
+
+    let render = |volume: f64| {
+        let mut project = song(
+            vec![long_note(0, 384 * 4, 0)],
+            vec![model::Clip::new(0, 384 * 4, 0, model::ClipSource::Pattern(1))],
+        );
+        project.channels[0].mixer_track = 1;
+        project.mixer = (0..2).map(model::MixerTrack::new).collect();
+        add_auto(&mut project, target::mixer(1, target::MIXER_VOLUME), flat(volume), 0, 384 * 4);
+        let mut engine = Engine::new(&project, &mut SampleLibrary::new(None), 48000, PlayMode::Song);
+        engine.set_instrument(0, Arc::new(Mutex::new(Held::default())));
+        let mut audio = Vec::new();
+        engine.render_ticks(500, &mut audio);
+        let mut values = Vec::new();
+        engine.volume_automation(&mut values);
+        assert!(values.iter().any(|&(target, value)| target == Target::MixerVolume(1) && (f64::from(value) - volume).abs() < 1e-5));
+        peak(&audio, 0)
+    };
+    assert!(render(0.8) > 0.05);
+    assert!(render(0.0) < 1e-6);
+}

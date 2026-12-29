@@ -490,10 +490,10 @@ struct TrackPeaks {
     ticks: std::collections::VecDeque<(u64, Vec<[f32; 2]>)>,
     /// Emptied vectors to use again, so rendering does not allocate once it runs.
     spare: Vec<Vec<[f32; 2]>>,
-    /// Mixer automation follows the same device clock as the meters.
-    volume_ticks: std::collections::VecDeque<(u64, Vec<(u16, f32)>)>,
-    volume_spare: Vec<Vec<(u16, f32)>>,
-    volumes: Vec<(u16, f32)>,
+    /// Volume automation follows the same device clock as the meters.
+    volume_ticks: std::collections::VecDeque<(u64, Vec<(model::target::Target, f32)>)>,
+    volume_spare: Vec<Vec<(model::target::Target, f32)>>,
+    volumes: Vec<(model::target::Target, f32)>,
 }
 
 /// Ticks of peaks `TrackPeaks` keeps waiting (some seconds of the fastest ticks); older ones are read at once.
@@ -544,7 +544,7 @@ impl TrackPeaks {
         v.clear();
         e.take_track_peaks(&mut v);
         let mut volumes = self.volume_spare.pop().unwrap_or_default();
-        e.mixer_volume_automation(&mut volumes);
+        e.volume_automation(&mut volumes);
         self.volume_ticks.push_back((frame, volumes));
         while self.volume_ticks.len() > PEAK_TICKS {
             self.release_volume();
@@ -1078,12 +1078,12 @@ impl Transport {
         let _ = self.tx.send(Cmd::Instruments);
     }
 
-    /// Peak per mixer track (L, R) heard since the last call (the mixer meters' feed); resets them.
-    /// The mixer volume automation at the last frame released to the interface.
-    pub fn mixer_volume_automation(&self) -> Vec<(u16, f32)> {
+    /// The volume automation at the last frame released to the interface.
+    pub fn volume_automation(&self) -> Vec<(model::target::Target, f32)> {
         self.shared.tracks.lock().map(|t| t.volumes.clone()).unwrap_or_default()
     }
 
+    /// Peak per mixer track (L, R) heard since the last call (the mixer meters' feed); resets them.
     pub fn take_track_peaks(&self) -> Vec<[f32; 2]> {
         let heard = self.paced().map(|p| p.played(Instant::now()));
         let mut out = self.shared.tracks.lock().map(|mut t| t.take(heard)).unwrap_or_default();

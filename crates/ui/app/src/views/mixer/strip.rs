@@ -16,7 +16,9 @@ struct ChannelStrip<'a> {
 
 impl ChannelStrip<'_> {
     fn automated_volume(&self) -> Option<f32> {
-        self.s.mixer.automated_volumes.iter().find(|(track, _)| *track == self.n).map(|(_, value)| *value)
+        self.s.volume_automation.iter().find_map(|(target, value)| {
+            (*target == model::target::Target::MixerVolume(self.n)).then_some(*value)
+        })
     }
 
     fn center(&self) -> f32 {

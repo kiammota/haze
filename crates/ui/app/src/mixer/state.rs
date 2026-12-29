@@ -21,8 +21,6 @@ pub struct MixerUi {
     pub layout: u8,
     /// Meter state per track (`meters::Meter`), fed by `feed_meters`.
     pub meters: Vec<crate::meters::Meter>,
-    /// Live fader values reported by playback automation.
-    pub automated_volumes: Vec<(u16, f32)>,
     /// Activity lights follow raw post-fader peaks independently of meter ballistics.
     pub activity: crate::activity::Levels,
     /// Meter ballistics and look.
@@ -127,7 +125,6 @@ impl Default for MixerUi {
             sel: Vec::new(),
             layout: saved_layout(),
             meters: Vec::new(),
-            automated_volumes: Vec::new(),
             activity: Default::default(),
             meter_cfg: Default::default(),
             meter_at: None,

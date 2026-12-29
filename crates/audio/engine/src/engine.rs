@@ -631,12 +631,13 @@ impl Engine {
         }
     }
 
-    /// Current mixer-volume automation values, in fader units (0..1).
-    pub fn mixer_volume_automation(&self, out: &mut Vec<(u16, f32)>) {
+    /// Current channel and mixer volume automation values in knob units (0..1).
+    pub fn volume_automation(&self, out: &mut Vec<(model::target::Target, f32)>) {
+        use model::target::Target;
         out.clear();
         for &(target, value) in &self.auto_last {
-            if let model::target::Target::MixerVolume(track) = target {
-                out.push((track, (value as f64 / 1_073_741_824.0).clamp(0.0, 1.0) as f32));
+            if matches!(target, Target::MixerVolume(_) | Target::ChannelVolume(_)) {
+                out.push((target, (value as f64 / 1_073_741_824.0).clamp(0.0, 1.0) as f32));
             }
         }
     }
