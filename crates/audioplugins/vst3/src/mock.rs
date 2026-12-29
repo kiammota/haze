@@ -52,6 +52,8 @@ pub struct Probe {
     pub latency: AtomicU32,
     /// The controller has the extra parameter.
     pub extra: AtomicBool,
+    /// Number of parameter metadata requests made by the host.
+    pub parameter_info_reads: AtomicUsize,
     /// Gain points the processor received (offset, value), in order.
     pub gain_points: Mutex<Vec<(i32, f64)>>,
     /// The controller object, for simulating edits in its editor.
@@ -621,6 +623,7 @@ impl IEditController for Controller {
     }
 
     unsafe fn get_parameter_info(&self, index: i32, info: *mut ParameterInfo) -> tresult {
+        self.probe.parameter_info_reads.fetch_add(1, Ordering::Relaxed);
         if index < 0 || index >= unsafe { self.get_parameter_count() } {
             return kInvalidArgument;
         }

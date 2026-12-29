@@ -776,6 +776,26 @@ mod separate {
         assert_eq!(probe.controller().value(GAIN), 0.5);
     }
 
+    #[test]
+    fn repeated_snapshots_use_cached_parameter_ids_until_restart() {
+        let probe = Arc::new(Probe::default());
+        let (_module, mut plugin) = instance(&probe);
+        let initial_reads = probe.parameter_info_reads.load(Ordering::Relaxed);
+        for _ in 0..300 {
+            let state = plugin.save_state().unwrap();
+            let state = fl_state::FlState::parse(&state).unwrap();
+            assert_eq!(state.params, [GAIN, MODE, PEAK]);
+        }
+        assert_eq!(probe.parameter_info_reads.load(Ordering::Relaxed), initial_reads);
+
+        probe.extra.store(true, Ordering::Release);
+        probe.controller().restart(PARAM_TITLES_CHANGED);
+        plugin.idle();
+        let state = plugin.save_state().unwrap();
+        assert_eq!(fl_state::FlState::parse(&state).unwrap().params, [GAIN, MODE, PEAK, EXTRA]);
+        assert_eq!(probe.parameter_info_reads.load(Ordering::Relaxed), initial_reads + 4);
+    }
+
     /// A state reaches a plug-in already set up and active (issue #458): `setState` after `setupProcessing` and
     /// `setActive`; a latency the state changed without a restart request is taken on the next idle.
     #[test]

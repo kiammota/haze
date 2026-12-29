@@ -737,12 +737,15 @@ impl IParamValueQueue for ParamQueue {
 pub struct ParamChanges {
     /// Queue objects, reused block after block; the first `used` are this block's.
     queues: RefCell<Vec<Com<ParamQueue>>>,
+    /// Queue indices for this block, reserved along with the queues before processing.
+    indices: RefCell<HashMap<u32, usize>>,
     used: Cell<usize>,
 }
 
 impl ParamChanges {
     pub fn create() -> Com<ParamChanges> {
-        let changes = Com::new(ParamChanges::allocate(RefCell::new(Vec::new()), Cell::new(0)));
+        let changes =
+            Com::new(ParamChanges::allocate(RefCell::new(Vec::new()), RefCell::new(HashMap::new()), Cell::new(0)));
         changes.get().prepare(32);
         changes
     }
@@ -754,10 +757,17 @@ impl ParamChanges {
         while queues.len() < count {
             queues.push(Com::new(ParamQueue::allocate(Cell::new(0), RefCell::new(Vec::with_capacity(128)))));
         }
+        let mut indices = self.indices.borrow_mut();
+        if indices.capacity() < queues.len() {
+            let additional = queues.len() - indices.len();
+            indices.reserve(additional);
+        }
     }
 
     pub fn clear(&self) {
+        let mut indices = self.indices.borrow_mut();
         for q in self.queues.borrow().iter().take(self.used.get()) {
+            indices.remove(&q.get().id.get());
             q.get().points.borrow_mut().clear();
         }
         self.used.set(0);
@@ -804,7 +814,8 @@ impl IParameterChanges for ParamChanges {
         let id = unsafe { *id };
         let used = self.used.get();
         let qs = self.queues.borrow();
-        let i = match qs.iter().take(used).position(|q| q.get().id.get() == id) {
+        let mut indices = self.indices.borrow_mut();
+        let i = match indices.get(&id).copied() {
             Some(i) => i,
             None => {
                 if qs.len() == used {
@@ -812,6 +823,7 @@ impl IParameterChanges for ParamChanges {
                 }
                 qs[used].get().id.set(id);
                 qs[used].get().points.borrow_mut().clear();
+                indices.insert(id, used);
                 self.used.set(used + 1);
                 used
             }
@@ -820,6 +832,51 @@ impl IParameterChanges for ParamChanges {
             unsafe { *index = i as i32 };
         }
         qs[i].static_ptr()
+    }
+}
+
+#[cfg(test)]
+mod parameter_tests {
+    use super::*;
+
+    #[test]
+    fn parameter_changes_reuse_queues_and_keep_first_seen_order() {
+        let changes = ParamChanges::create();
+        let changes = changes.get();
+        changes.prepare(64);
+        changes.add(42, 0, 0.1);
+        changes.add(7, 0, 0.2);
+        changes.add(42, 0, 0.3);
+        let mut values = Vec::new();
+        changes.for_each_last(|id, value| values.push((id, value)));
+        assert_eq!(values, [(42, 0.3), (7, 0.2)]);
+
+        changes.clear();
+        changes.add(7, 0, 0.4);
+        values.clear();
+        changes.for_each_last(|id, value| values.push((id, value)));
+        assert_eq!(values, [(7, 0.4)]);
+    }
+
+    #[test]
+    #[ignore = "preset burst stress test; set HAZE_TEST_PRESET_CYCLES to change the cycle count"]
+    fn preset_parameter_burst_stress() {
+        let cycles = std::env::var("HAZE_TEST_PRESET_CYCLES").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
+        let changes = ParamChanges::create();
+        changes.get().prepare(2983);
+        let shared = Shared::default();
+        let start = std::time::Instant::now();
+        for cycle in 0..cycles {
+            changes.get().clear();
+            for id in 0..2983 {
+                shared.push_value(id, (cycle % 100) as f64 / 100.0);
+            }
+            shared.apply_values(changes.get());
+            let mut count = 0;
+            changes.get().for_each_last(|_, _| count += 1);
+            assert_eq!(count, 2983);
+        }
+        eprintln!("{cycles} bursts of 2983 parameters in {:?}", start.elapsed());
     }
 }
 

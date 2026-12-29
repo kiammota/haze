@@ -1272,12 +1272,9 @@ impl Plugin {
                     st.controller =
                         Some(if c.get_state(s.shared()) == kResultOk { s.get().bytes() } else { Vec::new() });
                 }
-                st.params = (0..c.get_parameter_count().max(0))
-                    .filter_map(|i| {
-                        let mut info: ParameterInfo = std::mem::zeroed();
-                        (c.get_parameter_info(i, &mut info) == kResultOk).then_some(info.id)
-                    })
-                    .collect();
+                // The IDs are refreshed on component or parameter-title changes. A snapshot
+                // should not ask the controller to enumerate every parameter again.
+                st.params = self.param_ids.iter().filter_map(|&(id, _)| (id != u32::MAX).then_some(id)).collect();
             }
             Some(st.to_bytes())
         }
