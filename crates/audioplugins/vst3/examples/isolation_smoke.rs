@@ -119,16 +119,34 @@ fn main() -> Result<(), String> {
         return Err("The editor smoke test currently requires X11 on Linux".into());
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
-        unsafe extern "C" {
-            fn kill(pid: i32, signal: i32) -> i32;
-        }
-        let pid = i32::try_from(first.worker_pid()).map_err(|_| "Invalid worker PID")?;
-        // SAFETY: this PID belongs to the worker created above.
-        if pid <= 1 || unsafe { kill(pid, 9) } != 0 {
-            return Err("Could not terminate test worker".into());
-        }
+        let parameter = (0..first.param_count()).filter_map(|index| first.param_info(index)).find(|info| {
+            info.automatable && !info.read_only && info.steps == 0 && info.name.to_ascii_lowercase().contains("volume")
+        });
+        let edited = if let Some(info) = parameter {
+            let old = first.param_value(info.id).unwrap_or(info.default);
+            let value = if old < 0.5 { 0.75 } else { 0.25 };
+            if !first.set_param(info.id, value) {
+                return Err("Could not edit test parameter".into());
+            }
+            for _ in 0..16 {
+                let (mut left, mut right) = ([0.0; 256], [0.0; 256]);
+                first.process(48_000, &mut left, &mut right);
+                std::thread::sleep(Duration::from_millis(6));
+            }
+            println!(
+                "Edited {} ({}) from {old} to {value}, host reports {:?}",
+                info.name,
+                info.id,
+                first.param_value(info.id)
+            );
+            Some((info.id, value))
+        } else {
+            None
+        };
+        first.save_state().ok_or("Could not capture test plugin state")?;
+        terminate_test_worker(first.worker_pid())?;
         let deadline = Instant::now() + Duration::from_secs(5);
         while matches!(first.health(), PluginHealth::Running | PluginHealth::Starting) {
             if Instant::now() >= deadline {
@@ -139,12 +157,79 @@ fn main() -> Result<(), String> {
         if !matches!(second.health(), PluginHealth::Running) {
             return Err("The second worker stopped with the first".into());
         }
-        first.recover()?;
+        // Preparing the replacement must not retain the active instance lock.
+        let task = first.prepare_recovery()?;
+        let prepared = std::thread::spawn(task).join().map_err(|_| "Recovery worker panicked")??;
+        first.finish_recovery(prepared)?;
         if !matches!(first.health(), PluginHealth::Running) {
             return Err("Worker did not recover".into());
         }
+        // Plugin state is opaque and may contain non-deterministic bytes.
+        // Verify an edited parameter after the controller has refreshed.
+        if let Some((id, value)) = edited {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while first.param_value(id).is_none_or(|actual| (actual - value).abs() > 0.001) {
+                if Instant::now() >= deadline {
+                    return Err(format!("Restored parameter {id} differs from {value}: {:?}", first.param_value(id)));
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        if let Some((id, value)) = edited {
+            for _ in 0..16 {
+                let (mut left, mut right) = ([0.0; 256], [0.0; 256]);
+                first.process(48_000, &mut left, &mut right);
+                std::thread::sleep(Duration::from_millis(6));
+            }
+            let restored = first.save_state().ok_or("Could not capture restored plugin state")?;
+            if !second.load_state(&restored) {
+                return Err("Could not load recovered state in the second worker".into());
+            }
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while second.param_value(id).is_none_or(|actual| (actual - value).abs() > 0.001) {
+                if Instant::now() >= deadline {
+                    return Err(format!("Saved parameter {id} differs from {value}: {:?}", second.param_value(id)));
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
     }
     println!("PASS {} {}", format.as_str(), descriptor.name);
+    Ok(())
+}
+
+#[cfg(unix)]
+fn terminate_test_worker(pid: u32) -> Result<(), String> {
+    unsafe extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    let pid = i32::try_from(pid).map_err(|_| "Invalid worker PID")?;
+    // SAFETY: this PID belongs to the worker created by this smoke test.
+    if pid <= 1 || unsafe { kill(pid, 9) } != 0 {
+        return Err("Could not terminate test worker".into());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn terminate_test_worker(pid: u32) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    if pid <= 1 {
+        return Err("Invalid worker PID".into());
+    }
+    // SAFETY: this PID belongs to the worker created by this smoke test.
+    unsafe {
+        let process = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if process.is_null() {
+            return Err("Could not open test worker".into());
+        }
+        let terminated = TerminateProcess(process, 1);
+        CloseHandle(process);
+        if terminated == 0 {
+            return Err("Could not terminate test worker".into());
+        }
+    }
     Ok(())
 }
 

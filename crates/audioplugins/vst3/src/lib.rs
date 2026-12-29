@@ -1021,6 +1021,11 @@ impl Plugin {
     /// UI-thread housekeeping: restart requests, rate changes, the processor's parameter output, edits waiting for a
     /// stream.
     pub fn idle(&mut self) {
+        // The isolated worker stops processing on its audio thread before
+        // deactivating the component on this thread.
+        if ::host::isolation::in_worker() && ::host::Plugin::needs_audio_stop(self) {
+            return;
+        }
         let flags = self.shared.restart.swap(0, Ordering::AcqRel);
         if flags != 0 && debug() {
             eprintln!("[vst3] {} restart flags {flags:#x}", self.desc.name);
@@ -1055,8 +1060,10 @@ impl Plugin {
             match self.pending_since {
                 None => self.pending_since = Some(Instant::now()),
                 Some(t) if t.elapsed().as_millis() >= 50 => {
-                    self.flush();
-                    self.pending_since = None;
+                    if !::host::isolation::in_worker() {
+                        self.flush(true);
+                        self.pending_since = None;
+                    }
                 }
                 _ => {}
             }
@@ -1068,14 +1075,16 @@ impl Plugin {
     }
 
     /// A `process` call without audio, carrying the waiting parameter changes.
-    fn flush(&mut self) {
+    fn flush(&mut self, include_automation: bool) {
         self.start_processing();
         self.fill_params();
         // Automation that waited: the newest value of each parameter, now.
-        for &(_, id, v) in &self.auto {
-            self.params_in.get().add(id, 0, v);
+        if include_automation {
+            for &(_, id, v) in &self.auto {
+                self.params_in.get().add(id, 0, v);
+            }
+            self.auto.clear();
         }
-        self.auto.clear();
         self.params_out.get().clear();
         let mut data = ProcessData {
             process_mode: 0,
@@ -1682,6 +1691,33 @@ impl ::host::Plugin for Plugin {
 
     fn idle(&mut self) {
         Plugin::idle(self)
+    }
+
+    fn needs_audio_flush(&self) -> bool {
+        self.rate != 0
+            && (!self.shared.to_processor.is_empty()
+                || self.pending_since.is_some_and(|since| since.elapsed().as_millis() >= 50))
+    }
+
+    fn flush_pending(&mut self) {
+        if self.needs_audio_flush() {
+            let include_automation = self.pending_since.is_some_and(|since| since.elapsed().as_millis() >= 50);
+            self.flush(include_automation);
+            self.pending_since = None;
+        }
+    }
+
+    fn needs_audio_stop(&self) -> bool {
+        let restart = self.shared.restart.load(Ordering::Acquire) & (RELOAD_COMPONENT | IO_CHANGED | LATENCY_CHANGED);
+        let rate = self.wanted_rate.load(Ordering::Acquire);
+        self.processing && (restart != 0 || (rate != 0 && rate != self.rate))
+    }
+
+    fn stop_audio_processing(&mut self) {
+        if self.processing {
+            unsafe { self.processor.set_processing(0) };
+            self.processing = false;
+        }
     }
 
     fn has_editor(&self) -> bool {

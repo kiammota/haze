@@ -1710,7 +1710,8 @@ impl Plugin {
             }
         }
         self.idle_params();
-        if self.host_data.flush.swap(false, Ordering::AcqRel) || !self.param_queue.is_empty() {
+        // CLAP requires flush on the audio thread while the instance is active.
+        if self.rate == 0 && (self.host_data.flush.swap(false, Ordering::AcqRel) || !self.param_queue.is_empty()) {
             self.flush_params();
         }
         self.refresh_mixer_midi_port();
@@ -2451,8 +2452,10 @@ impl host::Plugin for Plugin {
     }
 
     fn flush_pending(&mut self) {
+        let requested = self.host_data.flush.swap(false, Ordering::AcqRel);
         if self.rate != 0
-            && (!self.param_queue.is_empty()
+            && (requested
+                || !self.param_queue.is_empty()
                 || self.mailbox.as_ref().is_some_and(|m| !m.is_empty())
                 || self.sysex_due.is_some())
         {
@@ -2461,6 +2464,34 @@ impl host::Plugin for Plugin {
         } else if !self.param_queue.is_empty() {
             self.flush_params();
         }
+    }
+
+    fn needs_audio_flush(&self) -> bool {
+        self.rate != 0
+            && (self.host_data.flush.load(Ordering::Acquire)
+                || !self.param_queue.is_empty()
+                || self.mailbox.as_ref().is_some_and(|mailbox| !mailbox.is_empty())
+                || self.sysex_due.is_some())
+    }
+
+    fn flush_inactive(&mut self) {
+        if self.rate == 0 && !self.param_queue.is_empty() {
+            self.flush_params();
+        }
+    }
+
+    fn stop_audio_processing(&mut self) {
+        if self.processing {
+            if let Some(stop) = unsafe { (*self.plugin).stop_processing } {
+                unsafe { stop(self.plugin) };
+            }
+            self.processing = false;
+        }
+    }
+
+    fn needs_audio_stop(&self) -> bool {
+        self.processing
+            && (self.host_data.restart.load(Ordering::Acquire) || self.wanted_rate.load(Ordering::Acquire) != 0)
     }
 
     /// What the plugin last reported (`read_latency`): the audio thread may ask.
@@ -3031,6 +3062,7 @@ mod multi_mock;
 mod timer_mock;
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
     use super::*;
 
     #[test]
@@ -3498,6 +3530,12 @@ mod tests {
         assert!(p.set_param(id, 0.25));
         assert!(a.count() > quiet, "an edit waits for the flush");
         p.idle();
+        assert!(p.needs_audio_flush(), "active CLAP edits wait for the audio thread");
+        {
+            let _audio = engine::parallel::AudioScope::enter();
+            p.flush_pending();
+        }
+        assert!(!p.needs_audio_flush());
         let flushed = a.count();
         p.idle();
         assert_eq!(a.count(), flushed, "flushed: nothing left");
@@ -3677,7 +3715,18 @@ mod tests {
         assert!(!p.set_param(0xdead_beef, 0.5), "unknown ids are refused");
         p.idle();
         assert!((p.param_value(start.id).unwrap() - 0.25).abs() < 1e-3, "{:?}", p.param_value(start.id));
-        assert!(p.param_text(start.id, 0.25).is_some_and(|t| !t.is_empty()));
+        // Isolated hosts format values asynchronously so UI calls never wait on a plugin.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let text = loop {
+            if let Some(text) = p.param_text(start.id, 0.25) {
+                break Some(text);
+            }
+            if Instant::now() >= deadline {
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        assert!(text.is_some_and(|text| !text.is_empty()));
         let saved = String::from_utf8_lossy(&p.save_state().unwrap()[8..]).into_owned();
         assert!(saved.contains("\"start_offset\":{\"f32\":0.25"), "{saved}");
         assert_eq!(p.desc().uid(), "clap:org.lemonstudio.lemon-sampler");

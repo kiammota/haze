@@ -246,7 +246,17 @@ fn parameters_through_the_hosting_layer() {
     assert!(p.activate(48000));
     p.idle();
     assert!((p.param_value(start.id).unwrap() - 0.25).abs() < 1e-3, "{:?}", p.param_value(start.id));
-    assert!(p.param_text(start.id, 0.25).is_some_and(|t| !t.is_empty()));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let text = loop {
+        if let Some(text) = p.param_text(start.id, 0.25) {
+            break Some(text);
+        }
+        if std::time::Instant::now() >= deadline {
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    };
+    assert!(text.is_some_and(|text| !text.is_empty()));
     // The value reaches the processor in the next block, and the state.
     let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
     p.process(48000, &mut l, &mut r);
