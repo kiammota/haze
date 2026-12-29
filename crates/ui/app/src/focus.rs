@@ -147,13 +147,11 @@ impl App {
         let belongs = match text {
             Some(TextFocus::BrowserSearch) => target == PointerFocus::Window(Win::Browser),
             Some(TextFocus::MixerSearch) => target == PointerFocus::Window(Win::Mixer),
-            Some(
-                TextFocus::Info
-                | TextFocus::SearchFolderCell
-                | TextFocus::ThemeName
-                | TextFocus::PluginManagerFind
-                | TextFocus::SettingsFind,
-            ) => target == PointerFocus::Settings,
+            // Search owns text input until an explicit click or dismissal, even if the pointer moves away.
+            Some(TextFocus::PluginManagerFind | TextFocus::SettingsFind) => true,
+            Some(TextFocus::Info | TextFocus::SearchFolderCell | TextFocus::ThemeName) => {
+                target == PointerFocus::Settings
+            }
             Some(TextFocus::PerfFind) => target == PointerFocus::Window(Win::Perf),
             Some(TextFocus::PlaylistEdit) => target == PointerFocus::Window(Win::Playlist),
             Some(TextFocus::PatternName) => target == PointerFocus::PatternName,
