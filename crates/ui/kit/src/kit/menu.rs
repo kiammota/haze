@@ -11,7 +11,7 @@
 
 use theme::{Color, Palette};
 
-use super::{tick, Dir};
+use super::tick;
 use crate::{Canvas, Font, Rect};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -304,7 +304,8 @@ pub fn paint(
                     );
                 }
                 if *sub {
-                    super::chevron(c, rr.right() - 9.0, my, 3.5, Dir::Right, if *enabled { text } else { dim });
+                    let caret = Rect::new(rr.right() - 15.0, my - 6.0, 12.0, 12.0);
+                    super::menu_caret(c, caret, 0.0, if *enabled { text } else { dim });
                 }
             }
         }

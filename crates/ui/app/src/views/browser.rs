@@ -446,8 +446,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         }
         let c = if matches!(row.item, Item::History(e) if s.session.history.undone(e)) { t.text_faint } else { t.text };
         if let Some(open) = row.open {
-            let dir = if open { ui::kit::Dir::Down } else { ui::kit::Dir::Right };
-            ui::kit::chevron(ui.c, x - 6.0, y + ROW_H / 2.0, 3.0, dir, t.text_dim);
+            let bounds = Rect::new(x - 12.0, y + ROW_H / 2.0 - 6.0, 12.0, 12.0);
+            let angle = if open { std::f32::consts::FRAC_PI_2 } else { 0.0 };
+            ui::kit::menu_caret(ui.c, bounds, angle, t.text_dim);
         }
         icons::draw(ui.c, row.icon, Rect::new(x + 6.0, y + 3.0, 17.0, 17.0), c);
         if let Item::Sample(path) = &row.item {

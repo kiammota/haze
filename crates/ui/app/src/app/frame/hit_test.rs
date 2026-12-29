@@ -299,7 +299,7 @@ impl Ui<'_> {
     /// Draw the toolbar's original caret with the shared menu rotation.
     pub fn menu_caret(&mut self, icon: Rect, area: Rect, hover: bool, open: bool, color: ui::Color) {
         let angle = self.menu_turn(icon.cx(), icon.cy(), area, hover, open);
-        self.c.rotated_icon(&ui::tabler::CARET_RIGHT, icon, color, angle);
+        ui::kit::menu_caret(self.c, icon, angle, color);
     }
 
     fn menu_turn(&self, x: f32, y: f32, area: Rect, hover: bool, open: bool) -> f32 {

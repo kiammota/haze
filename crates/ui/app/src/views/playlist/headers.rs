@@ -36,7 +36,8 @@ pub(super) fn paint_toolbar(ui: &mut Ui, s: &State, r: Rect) {
     let hov = ui.hit(b, Action::PlToolMenu, "Playlist tools");
     let ink = tool_face(ui, b, open, hov);
     icons::draw(ui.c, tool.presentation().3, Rect::new(b.x, b.y, 18.0, b.h), ink);
-    ui.menu_arrow(b.right() - 8.0, b.cy(), ui::kit::MenuIndicator::chevron(3.5), b, hov, open, ink);
+    let caret = Rect::new(b.right() - 14.0, b.cy() - 6.0, 12.0, 12.0);
+    ui.menu_caret(caret, b, hov, open, ink);
 
     sep(ui, r.x + 94.0);
 

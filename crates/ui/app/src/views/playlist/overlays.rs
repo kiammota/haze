@@ -321,15 +321,8 @@ fn popup_list(
             ui.c.text_right(font.italic(), right, rr.y + 3.0 + dy, sc, &key);
         }
         if !it.children.is_empty() {
-            ui.menu_arrow(
-                rr.right() - 9.25,
-                my,
-                ui::kit::MenuIndicator::Chevron { half_width: 1.75, half_height: 3.5, stroke: 1.2 },
-                rr,
-                hover,
-                open == Some(i),
-                t.menu_pop_dim,
-            );
+            let caret = Rect::new(rr.right() - 15.0, my - 6.0, 12.0, 12.0);
+            ui.menu_caret(caret, rr, hover, open == Some(i), t.menu_pop_dim);
         }
     }
     if bar_h > 0.0 {

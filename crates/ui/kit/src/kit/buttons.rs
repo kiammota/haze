@@ -7,7 +7,7 @@
 
 use theme::{Color, Palette};
 
-use crate::{Canvas, Glyph, Rect};
+use crate::{tabler, Canvas, Glyph, Rect};
 use super::{face, high_visibility, ink, scroll_arrow, State};
 
 // ---------------------------------------------------------------- surfaces
@@ -125,6 +125,11 @@ impl MenuIndicator {
     pub fn chevron(size: f32) -> Self {
         Self::Chevron { half_width: size * 0.55, half_height: size, stroke: 1.2 }
     }
+}
+
+/// Draws the shared right-caret asset, rotated about the centre of its box.
+pub fn menu_caret(c: &mut Canvas, bounds: Rect, angle: f32, color: Color) {
+    c.rotated_icon(&tabler::CARET_RIGHT, bounds, color, angle);
 }
 
 /// Turns a right-pointing menu indicator clockwise around its centre.
