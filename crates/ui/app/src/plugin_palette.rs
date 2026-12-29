@@ -613,7 +613,6 @@ impl App {
         p.query_anchor = None;
         reset(s);
         s.raise(Win::PluginPalette);
-        crate::focus::sync_focus_midi_guard(self);
         self.invalidate();
     }
 

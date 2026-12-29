@@ -308,7 +308,6 @@ impl App {
         }
         // Blur inline search/edit boxes unless that exact control was clicked.
         crate::focus::blur_inline_text_inputs_except(self, action.as_ref());
-        crate::focus::sync_focus_midi_guard(self);
         if self.state.lane_menu && !matches!(action, Some(Action::PianoLanePick(_))) {
             self.state.lane_menu = false;
             return;
@@ -364,7 +363,6 @@ impl App {
             }
         }
         self.rack_pending();
-        crate::focus::sync_focus_midi_guard(self);
     }
 
     /// Press on a scroll bar. Left: a press on an end of a horizontal thumb that zooms drags that end; a press

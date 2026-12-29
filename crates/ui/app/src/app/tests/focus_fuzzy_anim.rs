@@ -158,10 +158,6 @@ fn simulate_runtime_press(app: &mut App, code: KeyCode, key: Key, ctrl: bool, al
     app.code = None;
 }
 
-fn simulate_runtime_release(app: &mut App, code: KeyCode) {
-    let _ = app.typing_key(code, false, false, false);
-}
-
 #[test]
 fn typing_in_all_search_fields_during_playback_blocks_midi_and_workspace_shortcuts() {
     let mut app = setup_daw_app();
@@ -261,65 +257,26 @@ fn typing_in_all_search_fields_during_playback_blocks_midi_and_workspace_shortcu
 }
 
 #[test]
-fn held_typing_midi_notes_release_cleanly_on_focus_transitions_without_stuck_notes() {
+fn held_typing_notes_survive_internal_focus_changes_and_release_on_key_up() {
     let mut app = setup_daw_app();
-    let mut c = Canvas::new(1280, 760, 1.0).expect("canvas");
+    let mut canvas = Canvas::new(1280, 760, 1.0).expect("canvas");
     app.state.settings.open = false;
     app.state.cmd_palette.open = false;
     app.state.menu_open = None;
-    frame(&mut app, &mut c, None);
+    frame(&mut app, &mut canvas, None);
 
-    // Hold 3 typing MIDI notes (`KeyZ`, `KeyX`, `KeyC`).
     for code in [KeyCode::KeyZ, KeyCode::KeyX, KeyCode::KeyC] {
-        assert!(app.typing_key(code, true, false, false), "{code:?} plays typing note");
+        assert!(app.typing_key(code, true, false, false));
     }
-    assert_eq!(app.typing_held.len(), 3);
-    assert_eq!(app.state.piano.typed.len(), 3);
-
-    // Transition 1: Click into Browser Search -> held notes MUST release immediately & key-ups stay blocked.
-    let br_search = hit_rect(&app, &Action::BrowserSearch);
-    click(&mut app, &mut c, br_search);
-    assert!(app.typing_held.is_empty(), "clicking Browser Search must release held MIDI notes");
-    assert!(app.state.piano.typed.is_empty(), "no lit/stuck notes remain on Piano Roll keyboard");
-    for code in [KeyCode::KeyZ, KeyCode::KeyX, KeyCode::KeyC] {
-        simulate_runtime_release(&mut app, code);
-    }
-
-    // Clear search focus, hold note again, then open Command Palette via Ctrl+Shift+P.
-    app.state.browser_search_focus = false;
-    assert!(app.typing_key(KeyCode::KeyZ, true, false, false));
-    assert_eq!(app.typing_held.len(), 1);
-    app.shift = true;
-    app.key_on(None, &Key::Character("p".into()), true, false);
-    app.shift = false;
-    assert!(app.typing_held.is_empty(), "opening Command Palette releases held MIDI notes");
-    assert!(app.state.piano.typed.is_empty());
-    simulate_runtime_release(&mut app, KeyCode::KeyZ);
-    app.close_command_palette();
-
-    // Hold note again, then open Settings via Ctrl+,.
-    assert!(app.typing_key(KeyCode::KeyQ, true, false, false));
-    assert_eq!(app.typing_held.len(), 1);
+    let search = hit_rect(&app, &Action::BrowserSearch);
+    click(&mut app, &mut canvas, search);
+    assert_eq!(app.typing_held.len(), 3, "clicking a text field keeps held notes sounding");
     app.key_on(None, &Key::Character(",".into()), true, false);
-    assert!(app.typing_held.is_empty(), "opening Settings releases held MIDI notes");
-    assert!(app.state.piano.typed.is_empty());
-    simulate_runtime_release(&mut app, KeyCode::KeyQ);
-    app.state.settings.open = false;
-
-    // Hold note again, then open Menu bar dropdown & switch across detached surface.
-    assert!(app.typing_key(KeyCode::KeyV, true, false, false));
-    assert_eq!(app.typing_held.len(), 1);
-    app.act(Action::Menu(0));
-    assert!(app.typing_held.is_empty(), "opening menu dropdown releases held MIDI notes");
-    simulate_runtime_release(&mut app, KeyCode::KeyV);
-    app.state.menu_open = None;
-
-    // Detached window focus switch clears held notes too.
-    assert!(app.typing_key(KeyCode::KeyB, true, false, false));
-    assert_eq!(app.typing_held.len(), 1);
-    app.state.surface = Some(Win::Mixer);
-    crate::focus::sync_focus_midi_guard(&mut app);
-    assert!(app.typing_held.is_empty(), "switching to detached window releases held MIDI notes");
+    assert_eq!(app.typing_held.len(), 3, "opening settings keeps held notes sounding");
+    for code in [KeyCode::KeyZ, KeyCode::KeyX, KeyCode::KeyC] {
+        assert!(app.typing_key(code, false, false, false));
+    }
+    assert!(app.typing_held.is_empty() && app.state.piano.typed.is_empty());
 }
 
 #[test]

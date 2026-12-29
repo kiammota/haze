@@ -185,7 +185,6 @@ impl App {
             self.state.pointer_focus = Some(target);
             self.state.keyboard_follows_pointer = true;
             self.damage_pointer_borders(previous, Some(target));
-            sync_focus_midi_guard(self);
         }
     }
 
@@ -232,13 +231,6 @@ pub enum FocusLayer {
     MenuOrPopup,
     HostedKeyboard(usize),
     OwningWindow(OwningWindow),
-}
-
-/// Compact focus state snapshot used to detect focus transitions that must release held MIDI keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FocusSnapshot {
-    pub layer: FocusLayer,
-    pub midi_allowed: bool,
 }
 
 /// Returns whether a blocking modal dialog or modal capture box currently owns input (Tier 1).
@@ -352,23 +344,6 @@ pub fn allows_typing_midi(app: &App) -> bool {
 /// Returns whether OS IME composition should be enabled for the current focus state.
 pub fn allows_ime(app: &App) -> bool {
     active_text_focus(app).is_some() || app.modal_open()
-}
-
-/// Captures a [`FocusSnapshot`] for transition tracking.
-pub fn snapshot(app: &App) -> FocusSnapshot {
-    FocusSnapshot { layer: focus_layer(app), midi_allowed: allows_typing_midi(app) }
-}
-
-/// Releases held typing-keyboard MIDI notes (adding them to `typing_blocked` so key-up is absorbed)
-/// whenever focus moves into a non-musical context or shifts to a different focus target.
-pub fn sync_focus_midi_guard(app: &mut App) {
-    let next = snapshot(app);
-    let has_held = !app.typing_held.is_empty() || !app.perf_typed.is_empty() || app.mouse_note.is_some();
-    let changed = app.focus_guard != Some(next);
-    app.focus_guard = Some(next);
-    if has_held && (!next.midi_allowed || changed) {
-        app.typing_focus_lost();
-    }
 }
 
 /// Clears inline search/text focus boxes except the widget clicked by `action`, keeping single focus ownership.

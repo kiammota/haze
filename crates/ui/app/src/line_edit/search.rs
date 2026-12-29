@@ -182,7 +182,6 @@ impl App {
         self.drag =
             if self.pressed.is_some() { start.map(|anchor| Drag::SearchSelect { field, anchor }) } else { None };
         self.invalidate();
-        crate::focus::sync_focus_midi_guard(self);
     }
 
     pub(crate) fn search_drag(&mut self, field: SearchField, anchor: usize, x: f32) {

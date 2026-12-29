@@ -217,14 +217,12 @@ impl App {
                 s.menu_open = if s.menu_open == Some(i) { None } else { Some(i) };
                 s.menu_sub = None;
                 s.menu_sel = None;
-                crate::focus::sync_focus_midi_guard(self);
             }
             Action::MenuItem(m, i) => {
                 s.menu_open = None;
                 s.menu_sub = None;
                 s.menu_sel = None;
                 self.menu_item(m, i);
-                crate::focus::sync_focus_midi_guard(self);
             }
             Action::MenuSub(m, i) => self.open_menu_sub(m, i),
             Action::OpenSettings => {
@@ -236,12 +234,10 @@ impl App {
                 } else {
                     self.open_settings(views::settings::GENERAL);
                 }
-                crate::focus::sync_focus_midi_guard(self);
             }
             Action::CommandPalette => self.toggle_command_palette(),
             Action::CmdPalette(p) => {
                 self.command_palette_act(p);
-                crate::focus::sync_focus_midi_guard(self);
             }
             // Show a hidden window, bring a covered one to the front, hide one already in front
             // (spec: ui/channel-rack.md §5).
@@ -252,14 +248,12 @@ impl App {
                     s.browser_search_anchor = None;
                     self.stop_browser_preview();
                 }
-                crate::focus::sync_focus_midi_guard(self);
             }
             Action::ToggleWin(Win::Perf) => {
                 self.toggle_perf();
                 if !self.state.shown(Win::Perf) {
                     self.state.perf.finding = false;
                 }
-                crate::focus::sync_focus_midi_guard(self);
             }
             Action::ToggleWin(Win::Tapper) => self.toggle_tapper(),
             Action::ToggleWin(Win::Touch) => self.toggle_touch(),

@@ -54,7 +54,6 @@ impl App {
             self.state.overlay_on = on.filter(|&w| self.state.is_detached(w));
             self.invalidate();
         }
-        crate::focus::sync_focus_midi_guard(self);
     }
 
     /// Commits OS IME text on the active surface into whichever text widget owns focus.
@@ -64,7 +63,6 @@ impl App {
         self.on(on, |a| {
             handled = crate::focus::commit_ime_text(a, text);
         });
-        crate::focus::sync_focus_midi_guard(self);
         handled
     }
 
@@ -134,7 +132,6 @@ impl App {
             }
             if !self.shift && c.eq_ignore_ascii_case("f") && self.settings_has_keyboard() {
                 let _ = self.settings_find_key(key, ctrl, alt, self.shift);
-                crate::focus::sync_focus_midi_guard(self);
                 return;
             }
         }
@@ -150,13 +147,11 @@ impl App {
 
         // Tier 2a: Focused text inputs own characters, arrows, Space, Backspace, Delete, and editing shortcuts.
         if crate::focus::dispatch_active_text_key(self, key, ctrl, alt, self.shift) {
-            crate::focus::sync_focus_midi_guard(self);
             return;
         }
 
         // Tier 2b: Open dropdown menus and popups intercept navigation & Escape ahead of workspace windows.
         if self.menu_key(key, ctrl, alt) {
-            crate::focus::sync_focus_midi_guard(self);
             return;
         }
         if matches!(key, Key::Named(NamedKey::Escape)) && self.cancel_timeline_selection() {
@@ -188,11 +183,9 @@ impl App {
 
         // Tier 3: Focused hosted plugin editor (Escape returns keyboard focus to workspace).
         if matches!(key, Key::Named(NamedKey::Escape)) && !ctrl && !alt && self.release_hosted_keyboard() {
-            crate::focus::sync_focus_midi_guard(self);
             return;
         }
         if self.hosted_key(key, ctrl, alt) {
-            crate::focus::sync_focus_midi_guard(self);
             return;
         }
 
@@ -226,7 +219,6 @@ impl App {
 
         // Tier 4: Hovered/unfocused browser type-to-filter & navigation, plus global/theme undo shortcuts.
         if self.browser_key(key, ctrl, alt) {
-            crate::focus::sync_focus_midi_guard(self);
             return;
         }
         // While Settings > Theme is open, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo theme changes

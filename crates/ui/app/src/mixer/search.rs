@@ -12,7 +12,6 @@ pub(super) fn open_find(app: &mut App) {
     m.finding = true;
     crate::line_edit::select_all(&m.find, &mut m.find_cursor, &mut m.find_anchor);
     app.invalidate();
-    crate::focus::sync_focus_midi_guard(app);
 }
 
 pub fn clear_find(s: &mut State) {
@@ -68,7 +67,6 @@ pub fn find_key(app: &mut App, key: &Key, ctrl: bool, alt: bool, shift: bool) {
         }
     }
     app.invalidate();
-    crate::focus::sync_focus_midi_guard(app);
 }
 
 #[cfg(test)]

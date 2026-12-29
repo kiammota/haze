@@ -134,7 +134,6 @@ impl App {
         self.state.settings.name_edit = None;
         self.theme_list();
         self.sync_preset();
-        crate::focus::sync_focus_midi_guard(self);
         self.invalidate();
     }
 

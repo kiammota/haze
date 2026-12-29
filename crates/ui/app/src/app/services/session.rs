@@ -241,7 +241,6 @@ impl App {
                 if k.pressed && code == KeyCode::Escape {
                     self.state.editor_host.frames.focus_main();
                     self.state.no_focus = true;
-                    self.typing_focus_lost();
                     continue;
                 }
                 // Leave Space to the editor when it owns the keyboard, including text fields.
@@ -304,7 +303,6 @@ impl App {
                         self.close_song_info();
                         self.state.raise(Win::Hosted(row));
                         self.select_window_track(row);
-                        crate::focus::sync_focus_midi_guard(self);
                         continue;
                     }
                     // A native Wayland main window (Linux): the popups cannot be lifted above a plugin window there.
