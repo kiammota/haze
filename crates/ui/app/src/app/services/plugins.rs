@@ -19,7 +19,10 @@ impl App {
             format!("{} ({})", a.title(), crate::audio_cfg::AudioCfg::current().text().replace('\n', " ").trim())
         };
         if playing && !self.audio_playing {
-            crate::dropout_log::write(&format!("play: {}", context(self)));
+            let delay = session::device::callback_timing()
+                .playback_delay_ns
+                .map_or_else(|| "unknown".to_string(), |ns| format!("{:.2} ms", ns as f64 / 1_000_000.0));
+            crate::dropout_log::write(&format!("play: {}; backend playback delay={delay}", context(self)));
         }
         self.audio_playing = playing;
         let (_, demoted) = crate::rt::counts();

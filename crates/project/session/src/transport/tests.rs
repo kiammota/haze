@@ -1347,6 +1347,33 @@ fn audio_threads_run_realtime() {
 
 /// Pause holds the position silently; resume continues from it; Stop rewinds.
 #[test]
+fn pace_history_tracks_the_block_reaching_the_device() {
+    let start = Instant::now();
+    let mut history = PaceHistory::default();
+    let first = Pace {
+        from: (0, 0.0),
+        to: (480, 1.0),
+        read: (0, 480),
+        frames: 480,
+        at: start,
+        rate: 48_000,
+    };
+    history.push(first);
+    history.push(Pace {
+        from: first.to,
+        to: (960, 2.0),
+        read: (480, 960),
+        at: start + Duration::from_millis(10),
+        ..first
+    });
+    assert_eq!(history.at(start - Duration::from_millis(1)).unwrap().at(start).0, 0);
+    assert_eq!(history.at(start + Duration::from_millis(5)).unwrap().at(start + Duration::from_millis(5)).0, 240);
+    assert_eq!(history.at(start + Duration::from_millis(15)).unwrap().at(start + Duration::from_millis(15)).0, 720);
+    history.clear();
+    assert!(history.at(start).is_none());
+}
+
+#[test]
 fn pause_holds_position() {
     let _sim = Sim::new();
     let mut project = crate::projects::test_project();
@@ -1364,7 +1391,7 @@ fn pause_holds_position() {
     commands_applied(&t);
     // Pause fades the engine, then its held ticks must reach the device's queue. The UI state changes
     // immediately, so waiting on `paused()` alone cannot establish that the position has settled.
-    let held_at_device = || t.shared.pace.lock().is_ok_and(|p| p.is_some_and(|p| p.from == p.to));
+    let held_at_device = || t.shared.pace.lock().is_ok_and(|p| p.at(Instant::now()).is_some_and(|p| p.from == p.to));
     assert!(wait_for_device(held_at_device), "the device reached a held tick");
     let at = t.seconds();
     let tick = t.tick();

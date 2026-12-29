@@ -198,8 +198,8 @@ pub struct Shared {
     sounding: Mutex<Vec<(u16, u16)>>,
     /// The last samples that left the stream that plays, for the toolbar monitor and meter.
     tap: Mutex<Tap>,
-    /// The playback's last block: how the position moves through it while the device plays it (`Transport::tick`).
-    pace: Mutex<Option<Pace>>,
+    /// Recently submitted blocks, including those still queued at the device.
+    pace: Mutex<PaceHistory>,
     /// Peaks per mixer track (L, R) since the mixer meters last read them (`TrackPeaks`).
     tracks: Mutex<TrackPeaks>,
     /// Device blocks the queue could not fill since the program started.
@@ -585,6 +585,40 @@ struct Pace {
     rate: u32,
 }
 
+/// A device can request another block before the previous one reaches the DAC.
+/// Keep a bounded history so the playhead can follow the block actually playing.
+#[derive(Default)]
+struct PaceHistory {
+    blocks: [Option<Pace>; 32],
+    next: usize,
+}
+
+impl PaceHistory {
+    fn push(&mut self, pace: Pace) {
+        self.blocks[self.next] = Some(pace);
+        self.next = (self.next + 1) % self.blocks.len();
+    }
+
+    fn at(&self, now: Instant) -> Option<Pace> {
+        let mut playing: Option<Pace> = None;
+        let mut first: Option<Pace> = None;
+        for block in self.blocks.iter().flatten().copied() {
+            if first.is_none_or(|p| block.at < p.at) {
+                first = Some(block);
+            }
+            if block.at <= now && playing.is_none_or(|p| block.at >= p.at) {
+                playing = Some(block);
+            }
+        }
+        playing.or(first)
+    }
+
+    fn clear(&mut self) {
+        self.blocks.fill(None);
+        self.next = 0;
+    }
+}
+
 /// How far back `Transport::tick_at` reaches: a message older than this is placed this far back.
 const MAX_BACK: Duration = Duration::from_millis(500);
 
@@ -631,7 +665,7 @@ impl Shared {
         self.rms_l.store(0, Ordering::Relaxed);
         self.rms_r.store(0, Ordering::Relaxed);
         if let Ok(mut p) = self.pace.lock() {
-            *p = None;
+            p.clear();
         }
         if let Ok(mut v) = self.sounding.lock() {
             v.clear();
@@ -1485,7 +1519,7 @@ impl Transport {
         if self.shared.state.load(Ordering::Acquire) != PLAYING {
             return None;
         }
-        *self.shared.pace.lock().ok()?
+        self.shared.pace.lock().ok()?.at(Instant::now())
     }
 
     /// Fills `out` with the output heard last (mono, oldest first, at most `MAX_FFT`) and returns the count
@@ -1736,7 +1770,7 @@ impl Transport {
     #[cfg(any(test, feature = "test-util"))]
     pub fn pretend_at(&self, tick: f64, song: bool) {
         if let Ok(mut p) = self.shared.pace.lock() {
-            *p = None;
+            p.clear();
         }
         self.shared.state.store(PLAYING, Ordering::Release);
         self.shared.song.store(song, Ordering::Relaxed);
