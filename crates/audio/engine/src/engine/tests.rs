@@ -3769,6 +3769,25 @@ fn an_edit_in_place_sounds_as_a_new_engine() {
 }
 
 #[test]
+fn equalizer_edits_are_applied_in_place_and_survive_seeks() {
+    let mut p = project(vec![long_note(0, 384, 0)], vec![]);
+    p.mixer = (0..3).map(model::MixerTrack::new).collect();
+    let mut edited = p.clone();
+    edited.mixer[1].eq[1] = [900, 30000, 25000];
+    let mut sent = p.clone();
+    let edits = live_edits(&mut sent, &edited).expect("EQ changes are live edits");
+    assert_eq!(sent, edited);
+    let mut lib = SampleLibrary::new(None);
+    let mut playing = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
+    for edit in edits {
+        playing.apply_edit(edit);
+    }
+    assert_eq!(playing.tracks[1].eq.settings(1), edited.mixer[1].eq[1]);
+    playing.seek(0);
+    assert_eq!(playing.tracks[1].eq.settings(1), edited.mixer[1].eq[1]);
+}
+
+#[test]
 fn stereo_and_latency_controls_update_the_playing_mixer() {
     let mut p = project(vec![long_note(0, 384, 0)], vec![]);
     p.mixer = (0..3).map(model::MixerTrack::new).collect();
