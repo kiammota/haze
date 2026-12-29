@@ -24,20 +24,13 @@ pub fn signal_light(current: f32, target: f32, dt: f32) -> f32 {
 pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
     let m = METRICS;
     if t.style.borderless {
-        c.fill_rrect(r, m.radius, face(t.s(0x222427), st));
+        c.fill_rrect(r, m.radius, face(t.slot, st));
     } else {
-        bordered(c, r, m.radius, t.s(0x4d545a), face(t.s(0x222427), st));
+        bordered(c, r, m.radius, t.toolbar_edge, face(t.slot, st));
     }
     let lh = c.line_height(font);
-    c.text_clip(
-        font,
-        r.x + 5.0,
-        (r.cy() - lh / 2.0).round(),
-        r.w - 22.0,
-        if st.hover { t.tx(0xffffff) } else { t.text },
-        text,
-    );
-    triangle(c, r.right() - 10.0, r.cy(), 4.0, Dir::Right, if st.hover { t.glyph } else { t.s(0x686c6e) });
+    c.text_clip(font, r.x + 5.0, (r.cy() - lh / 2.0).round(), r.w - 22.0, t.text, text);
+    triangle(c, r.right() - 10.0, r.cy(), 4.0, Dir::Right, if st.hover { t.glyph } else { t.glyph_dim });
 }
 
 /// Number box (step counts, track numbers): rounded, light text, spin mark.
@@ -84,16 +77,15 @@ fn color_distance(a: Color, b: Color) -> u32 {
     (dr * dr + dg * dg + db * db) as u32
 }
 
-fn solo_led_color(normal: Color, preferred: Color) -> Color {
-    let warm = |c: Color| c.r > c.g && c.g >= c.b;
-    let chroma = preferred.r.max(preferred.g).max(preferred.b) - preferred.r.min(preferred.g).min(preferred.b);
-    if chroma >= 45 && color_distance(normal, preferred) >= 100 * 100 && !(warm(normal) && warm(preferred)) {
-        return preferred;
+fn solo_led_color(t: &Palette) -> Color {
+    if color_distance(t.accent, t.pill) >= 100 * 100 {
+        return t.pill;
     }
-    // Imported themes can map both semantic roles to the same color.
-    let cool = Color::rgb(0x55caff);
-    let amber = Color::rgb(0xffad45);
-    if color_distance(normal, cool) > color_distance(normal, amber) { cool } else { amber }
+    // Imported themes can assign the same color to both roles. Stay within the palette.
+    [t.pill, t.text, t.sunken_dark, t.accent_dim]
+        .into_iter()
+        .max_by_key(|&color| color_distance(t.accent, color))
+        .unwrap_or(t.pill)
 }
 
 /// Flat, circular signal light. The short translucent halo stays outside the opaque core.
@@ -109,19 +101,15 @@ pub fn led_status(
     if radius <= 0.0 {
         return;
     }
-    let rim = Color::rgb(0x24282a);
-    let dark = if hover { Color::rgb(0x62676a) } else { Color::rgb(0x505558) };
+    let rim = t.splitter_dark;
+    let dark = if hover { t.glyph_dim.mix(t.text_dim, 0.35) } else { t.glyph_dim };
     let level = if level.is_finite() { level.clamp(0.0, 1.0) } else { 0.0 };
     if status == LedStatus::Muted || (status == LedStatus::Signal && level == 0.0) {
         c.fill_circle(cx, cy, radius, rim);
         c.fill_circle(cx, cy, radius * 0.82, dark);
         return;
     }
-    let normal = t.led(0xa0dd48);
-    let max = normal.r.max(normal.g).max(normal.b);
-    let min = normal.r.min(normal.g).min(normal.b);
-    let normal = if max < 120 || max - min < 45 { Color::rgb(0x8bdc52) } else { normal };
-    let color = if status == LedStatus::Solo { solo_led_color(normal, t.pill) } else { normal };
+    let color = if status == LedStatus::Solo { solo_led_color(t) } else { t.accent };
     let strength = if status == LedStatus::Signal { level } else { 1.0 };
     let halo = radius.min(6.0) / 6.0;
     for (spread, alpha) in [(3.0, 8.0), (2.0, 12.0), (1.0, 18.0)] {
@@ -134,7 +122,7 @@ pub fn led_status(
     }
     c.fill_circle(cx, cy, radius, rim);
     c.fill_circle(cx, cy, radius * 0.82, dark.mix(color.mix(rim, 0.18), strength));
-    let core = dark.mix(color.mix(Color::rgb(0xffffff), 0.25 + 0.38 * level), strength);
+    let core = dark.mix(color.mix(t.text, 0.25 + 0.38 * level), strength);
     c.fill_circle(cx, cy, radius * 0.52, core);
 }
 
@@ -155,11 +143,21 @@ mod led_status_tests {
 
     #[test]
     fn solo_remains_distinct_when_theme_roles_overlap() {
-        let red = Color::rgb(0xe84a24);
-        let solo = solo_led_color(red, red);
-        assert!(color_distance(red, solo) >= 100 * 100);
-        let orange = Color::rgb(0xf09535);
-        assert!(color_distance(orange, solo_led_color(red, orange)) >= 100 * 100);
+        let mut palette = Palette::default();
+        palette.pill = palette.accent;
+        assert!(color_distance(palette.accent, solo_led_color(&palette)) >= 100 * 100);
+    }
+
+    #[test]
+    fn led_uses_the_active_theme_accent() {
+        let render = |accent| {
+            let mut palette = Palette::default();
+            palette.accent = accent;
+            let mut canvas = Canvas::new(24, 24, 1.0).unwrap();
+            led_status(&mut canvas, &palette, (12.0, 12.0), 5.0, LedStatus::Enabled, 1.0, false);
+            canvas.pixmap.pixel(12, 12)
+        };
+        assert_ne!(render(Color::rgb(0x22aaff)), render(Color::rgb(0xff9922)));
     }
 
     #[test]
@@ -286,13 +284,13 @@ pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: boo
 
 /// Draw the shared fader cap in the supplied bounds.
 pub fn fader_handle_in(c: &mut Canvas, t: &Palette, h: Rect, selected: bool, st: State) {
-    c.fill_rrect(h.outset(1.0), 3.0, t.s(0x121416));
+    c.fill_rrect(h.outset(1.0), 3.0, t.splitter_dark);
     let (top, mid, low) = if selected {
-        (t.a(0xc8f56e), t.a(0x8fd236), t.a(0x3f7a10))
+        (t.accent.mix(t.text, 0.4), t.accent, t.accent_dim)
     } else if st.hover || st.pressed {
-        (t.s(0x7a7e81), t.s(0x55595c), t.s(0x2a2d30))
+        (t.fader_handle.mix(t.text, 0.35), t.fader_handle.mix(t.button_hi, 0.3), t.mixer_strip_dark)
     } else {
-        (t.s(0x6a6e71), t.s(0x46494c), t.s(0x222528))
+        (t.fader_handle.mix(t.text, 0.25), t.fader_handle, t.mixer_strip_dark)
     };
     let split = h.h * (10.0 / 23.0);
     c.fill_rect_gradient(Rect::new(h.x, h.y, h.w, split), top, mid, 2.5);

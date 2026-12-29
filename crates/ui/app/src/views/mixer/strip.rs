@@ -51,12 +51,9 @@ impl ChannelStrip<'_> {
         let color = self.channel_color().unwrap_or(ui.t.toolbar_edge);
         let selected = self.s.selected_mixer == self.n || mx::is_selected(self.s, self.n);
         ui.c.fill_rect(r, ui.t.button);
-        ui.c.fill_rect(
-            Rect::new(r.x, r.y, r.w, 2.0),
-            if selected { ui.t.meter_clip } else { ui.t.button_hi.mix(color, 0.3) },
-        );
+        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 2.0), if selected { ui.t.accent } else { color });
         if selected {
-            ui.c.fill_rect(Rect::new(r.x, r.bottom() - 1.0, r.w, 1.0), ui.t.meter_clip);
+            ui.c.fill_rect(Rect::new(r.x, r.bottom() - 1.0, r.w, 1.0), color);
         }
         let name = self
             .track
@@ -96,15 +93,14 @@ impl ChannelStrip<'_> {
         let action = Action::Mix(MHit::Led(self.n));
         let hov = ui.hit(switch, action.clone(), "Enable track (right-click to solo)");
         let level = self.s.mixer.activity.get(usize::from(self.n)).0.clamp(0.0, 1.0).sqrt();
-        let ink = if !enabled {
-            ui.t.glyph_dim
+        let status = if !enabled {
+            ui::kit::LedStatus::Muted
         } else if mx::solo_active(self.s, self.n) {
-            ui.t.text
+            ui::kit::LedStatus::Solo
         } else {
-            ui.t.text_dim.mix(ui.t.glyph, level)
+            ui::kit::LedStatus::Enabled
         };
-        ui.c.fill_circle(switch.cx(), switch.cy(), if hov { 6.0 } else { 5.0 }, ui.t.splitter_dark);
-        ui.c.fill_circle(switch.cx(), switch.cy(), 4.0, ink);
+        ui::kit::led_status(ui.c, ui.t, (switch.cx(), switch.cy()), 5.0, status, level, hov);
 
         let pan = KnobId::MixPan(self.n);
         let (pan_x, y) = if self.ly.compact() { (cx + 13.0, top + 64.0) } else { (cx, top + 88.0) };
@@ -174,10 +170,7 @@ impl ChannelStrip<'_> {
         let cap_height = (2.0 * (self.ly.level_scale().y - area.y) - 2.0).clamp(8.0, 28.0);
         let cap = Rect::new(fader_x - 10.0, y - cap_height / 2.0, 20.0, cap_height);
         let selected = self.s.selected_mixer == self.n || mx::is_selected(self.s, self.n);
-        if selected {
-            ui.c.fill_rrect(cap.outset(2.0), 4.0, ui.t.meter_clip);
-        }
-        crate::views::hover_look(ui, cap, |c, t, st| ui::kit::fader_handle_in(c, t, cap, false, st));
+        crate::views::hover_look(ui, cap, |c, t, st| ui::kit::fader_handle_in(c, t, cap, selected, st));
     }
 
     fn channel_controls(&self, ui: &mut Ui) {
@@ -224,16 +217,10 @@ impl ChannelStrip<'_> {
             let hover = ui.hit(rect, action.clone(), hint);
             let effects = label == "FX";
             let highlighted = effects && !active;
-            let state = ui::kit::State::new(hover, ui.down(rect, &action), false);
+            let state = ui::kit::State::new(hover, ui.down(rect, &action), if effects { highlighted } else { active });
             ui::kit::button(ui.c, ui.t, rect, state);
-            if highlighted {
-                ui.c.stroke_rrect(rect.inset(0.5), 2.0, 1.0, ui.t.meter_clip);
-            }
-            let ink = if highlighted { ui.t.meter_clip } else { ui.t.text };
+            let ink = if highlighted || (!effects && active) { ui.t.on_glyph } else { ui.t.text };
             ui.c.text_center(Font::new(12), rect, ink, label);
-            if active && !effects {
-                ui.c.fill_rect(Rect::new(rect.x + 4.0, rect.bottom() - 3.0, rect.w - 8.0, 1.0), ui.t.text_dim);
-            }
         }
     }
 
@@ -274,22 +261,15 @@ impl ChannelStrip<'_> {
             send_arrow(ui, x, bottom - 23.0);
             let remove = Rect::new(x - 7.0, bottom - 65.0, 14.0, 10.0);
             let hov = ui.hit(remove, Action::Mix(MHit::Unroute(self.n)), "Remove send");
-            ui::kit::triangle(
-                ui.c,
-                x,
-                remove.cy(),
-                4.0,
-                ui::kit::Dir::Up,
-                if hov { ui.t.glyph } else { ui.t.meter_clip },
-            );
+            ui::kit::triangle(ui.c, x, remove.cy(), 4.0, ui::kit::Dir::Up, if hov { ui.t.glyph } else { ui.t.accent });
         } else {
             let route = Rect::new(x - 10.0, bottom - 46.0, 20.0, 16.0);
             let hint =
                 format!("Enable send from {} to {}", mx::name(&self.s.session, cur), mx::name(&self.s.session, self.n));
             let hov = ui.hit(route, Action::Mix(MHit::Route(self.n)), hint);
-            icons::draw(ui.c, Icon::ArrowUp, route.inset(3.0), if hov { ui.t.meter_clip } else { ui.t.glyph });
+            icons::draw(ui.c, Icon::ArrowUp, route.inset(3.0), if hov { ui.t.accent } else { ui.t.glyph });
             if self.n != 0 && mx::receives(&self.s.session, self.n) {
-                ui::kit::triangle(ui.c, x, bottom - 53.0, 3.5, ui::kit::Dir::Up, ui.t.meter_clip);
+                ui::kit::triangle(ui.c, x, bottom - 53.0, 3.5, ui::kit::Dir::Up, ui.t.pill);
             }
         }
     }

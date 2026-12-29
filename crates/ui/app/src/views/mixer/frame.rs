@@ -182,7 +182,7 @@ fn cables(ui: &mut Ui, s: &State, strips: Rect, docks: &Docks, bottom: f32) {
     cables.begin(cur);
     for &(n, level) in &sends {
         // A send at zero is dimmed, as its knob.
-        let col = if level <= 0.0 { ui.t.meter_clip.mix(ui.t.mixer_bg, 0.65) } else { ui.t.meter_clip };
+        let col = if level <= 0.0 { ui.t.accent.mix(ui.t.mixer_bg, 0.65) } else { ui.t.accent };
         cables.connect(n, from, (cable_x(n), ky), fixed(cur) || fixed(n), col);
     }
     cables.end();
