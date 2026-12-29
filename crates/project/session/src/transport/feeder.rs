@@ -42,7 +42,6 @@ pub(super) struct Feeder {
     epoch: u64,
     epoch_at: u64,
     trace_from: u64,
-    trace_restarting: bool,
     fade_in: bool,
 }
 
@@ -80,7 +79,6 @@ impl Feeder {
             epoch: 0,
             epoch_at: 0,
             trace_from: 0,
-            trace_restarting: false,
             fade_in: false,
         }
     }
@@ -126,11 +124,9 @@ impl Feeder {
 
     fn render(&mut self, e: &mut Engine, block: usize, t0: Instant, stage: bool) {
         e.set_buffered_render(true);
-        let restarted = self.ctl.trace_restart.swap(false, Ordering::AcqRel);
-        if restarted || stage {
-            self.trace_from = if restarted { self.queue.written.load(Ordering::Relaxed) } else { self.epoch_at };
+        if stage {
+            self.trace_from = self.epoch_at;
         }
-        self.trace_restarting |= restarted;
         let block = block.max(self.queue.block.load(Ordering::Relaxed)) as u64;
         let w = self.queue.w as u64;
         let want = w * (block + margin(block, self.rate));
@@ -156,13 +152,13 @@ impl Feeder {
             e.set_wave_capture(self.meters && self.shared.wave_enabled.load(Ordering::Acquire));
             let wave_start = e.wave_frame();
             let tick_start = Instant::now();
-            if (stage || self.trace_restarting) && self.ctl.report.load(Ordering::Relaxed) {
+            if stage && self.ctl.report.load(Ordering::Relaxed) {
                 trace::mark(Mark::RenderStart);
             }
             let render = Span::new(Work::Render);
             let tick = e.next_tick();
             drop(render);
-            if (stage || self.trace_restarting) && self.ctl.report.load(Ordering::Relaxed) {
+            if stage && self.ctl.report.load(Ordering::Relaxed) {
                 trace::mark(Mark::RenderDone);
             }
             if self.meters {
@@ -191,10 +187,6 @@ impl Feeder {
                         self.queue.push(s, tick, frame, held, tick_frames);
                     }
                     drop(_queue);
-                    if self.trace_restarting {
-                        trace::mark(Mark::QueueReady);
-                        self.trace_restarting = false;
-                    }
                     if let (Some(start), Some(end)) = (wave_start, e.wave_frame()) {
                         let width = e.wave_bin_frames();
                         let first = start / width;

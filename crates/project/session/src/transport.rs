@@ -848,8 +848,13 @@ impl Pace {
 impl Shared {
     /// Back to the start: position, meters and lit keys.
     fn rewind(&self, tick: f64) {
-        self.position.store(0, Ordering::Relaxed);
-        self.tick.store(tick.to_bits(), Ordering::Relaxed);
+        // Serialize the new position with the callback's position publication.
+        // A callback already in flight must finish before the old history is cleared.
+        if let Ok(mut pace) = self.pace.lock() {
+            self.position.store(0, Ordering::Relaxed);
+            self.tick.store(tick.to_bits(), Ordering::Relaxed);
+            pace.clear();
+        }
         self.tempo.store(0, Ordering::Relaxed);
         self.peak_l.store(0, Ordering::Relaxed);
         self.peak_r.store(0, Ordering::Relaxed);
@@ -861,9 +866,6 @@ impl Shared {
         self.monitor_true_peak_r.store(0, Ordering::Relaxed);
         self.rms_l.store(0, Ordering::Relaxed);
         self.rms_r.store(0, Ordering::Relaxed);
-        if let Ok(mut p) = self.pace.lock() {
-            p.clear();
-        }
         if let Ok(mut v) = self.sounding.lock() {
             v.clear();
         }
@@ -2684,11 +2686,13 @@ impl Audio {
                 e.fade_in_channels();
             }
             drop(s.follow(e, std::mem::take(&mut self.pend), true));
+            s.publish_position_for(generation);
             self.role = Role::Song(p);
         } else {
             self.main.as_ref().expect("opened").ctl.held.store(false, Ordering::Relaxed);
             // Started in the middle of the song, it comes in from silence.
             self.hand(Some(e), at.tick > 0.0, 0, true);
+            self.main.as_ref().expect("opened").publish_position_for(generation);
             self.role = Role::Song(p);
         }
         trace::mark(Mark::Handoff);
@@ -3014,15 +3018,7 @@ impl Audio {
             && old.mode == mode
             && Arc::ptr_eq(&old.project, &project)
             && let Some(s) = &self.main
-            && s.with(|e| {
-                e.restart_with_tails(start as u64, starts.truncated);
-                s.ctl.held.store(false, Ordering::Relaxed);
-                s.ctl.report.store(true, Ordering::Release);
-                if trace::active() {
-                    s.ctl.trace_restart.store(true, Ordering::Release);
-                }
-            })
-            .is_some()
+            && s.restart_playback(start as u64, starts.truncated, generation)
         {
             #[cfg(test)]
             self.shared.ringing_reuses.fetch_add(1, Ordering::Relaxed);
@@ -3062,6 +3058,7 @@ impl Audio {
                 }
             }
             self.hand(Some(e), true, 0, true);
+            self.main.as_ref().expect("opened").publish_position_for(p.generation);
             self.role = Role::Song(p);
             self.dirty = true;
             return;
@@ -3586,8 +3583,9 @@ struct Ctl {
     held: AtomicBool,
     /// Publish position, meters and sounding notes (while the playback is the stream's engine and not stopped).
     report: AtomicBool,
-    /// A same-graph restart needs a new trace without changing the stream epoch.
-    trace_restart: AtomicBool,
+    /// Only the matching playback generation and stream epoch may publish position.
+    position_generation: AtomicU64,
+    position_epoch: AtomicU64,
     /// The largest output peak since the audio thread last took it (f32 bits): how a stopped playback's tails ring.
     level: AtomicU32,
     /// The engine handed in last (`Slot::epoch`): the callback fades out what it plays and goes on with it.
@@ -3599,6 +3597,18 @@ struct Ctl {
     follow: AtomicU64,
     /// The engine the callback played to its end, + 1 (0: none): everything it rendered has been heard.
     done: AtomicU64,
+}
+
+impl Ctl {
+    fn publish_position_for(&self, epoch: u64, generation: u64) {
+        self.position_epoch.store(epoch, Ordering::Relaxed);
+        self.position_generation.store(generation, Ordering::Release);
+    }
+
+    fn position_is_current(&self, epoch: u64, generation: u64) -> bool {
+        self.position_generation.load(Ordering::Acquire) == generation
+            && self.position_epoch.load(Ordering::Relaxed) == epoch
+    }
 }
 
 /// A stopped playback ringing out its effects' tails: its channels held as at Pause, its mixer running on.
@@ -3670,6 +3680,29 @@ struct Stream {
 }
 
 impl Stream {
+    /// Enable position reports only after the new engine has been handed to this stream.
+    fn publish_position_for(&self, generation: u64) {
+        let epoch = self.ctl.requested.load(Ordering::Acquire);
+        self.ctl.publish_position_for(epoch, generation);
+    }
+
+    /// Restart a ringing graph on a new queue epoch so its old queued ticks cannot report the new position.
+    fn restart_playback(&self, tick: u64, truncated: bool, generation: u64) -> bool {
+        let restarted = self.slot.lock().ok().and_then(|mut slot| {
+            slot.engine.as_mut()?.restart_with_tails(tick, truncated);
+            slot.epoch += 1;
+            slot.fade_in = false;
+            self.ctl.requested.store(slot.epoch, Ordering::Release);
+            self.ctl.follow.store(slot.epoch, Ordering::Release);
+            self.ctl.held.store(false, Ordering::Relaxed);
+            self.ctl.report.store(true, Ordering::Release);
+            self.ctl.publish_position_for(slot.epoch, generation);
+            Some(())
+        });
+        self.wake();
+        restarted.is_some()
+    }
+
     /// Inline rendering is only safe for the simulated device.
     fn inline_feeder(requested: bool, host: &str) -> bool {
         requested && host == crate::device::sim::HOST

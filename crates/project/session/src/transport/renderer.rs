@@ -331,20 +331,20 @@ impl Renderer {
             && !switching
             && !self.detach.load(Ordering::Acquire)
             && let Some((frame, tick)) = heard
+            && let Ok(mut pace) = self.shared.pace.try_lock()
+            && self.ctl.position_is_current(self.epoch, self.shared.generation.load(Ordering::Acquire))
         {
             self.shared.position.store(frame, Ordering::Relaxed);
             self.shared.tick.store(tick.to_bits(), Ordering::Relaxed);
-            if let Ok(mut p) = self.shared.pace.try_lock() {
-                let rate = self.shared.sample_rate.load(Ordering::Relaxed);
-                p.push(Pace {
-                    from: from.unwrap_or((frame, tick)),
-                    to: (frame, tick),
-                    read: (read, read + (got / w) as u64),
-                    frames: (got / w) as u64,
-                    at: playback_at.unwrap_or_else(Instant::now),
-                    rate,
-                });
-            }
+            let rate = self.shared.sample_rate.load(Ordering::Relaxed);
+            pace.push(Pace {
+                from: from.unwrap_or((frame, tick)),
+                to: (frame, tick),
+                read: (read, read + (got / w) as u64),
+                frames: (got / w) as u64,
+                at: playback_at.unwrap_or_else(Instant::now),
+                rate,
+            });
         }
         if self.gain != 1.0 || target != 1.0 {
             for f in stereo.chunks_exact_mut(w) {

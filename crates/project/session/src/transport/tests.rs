@@ -239,6 +239,53 @@ fn renderer_with(e: Option<Engine>, hosts: Instruments) -> (Renderer, Arc<Ctl>, 
     (r, ctl, shared)
 }
 
+#[test]
+fn previous_playback_cannot_publish_after_a_new_start() {
+    let (engine, _) = looping_engine();
+    let (mut renderer, ctl, shared) = renderer(engine);
+    let mut audio = vec![0.0; 960];
+    renderer.render(&mut audio);
+
+    // The UI has requested a new start, but the old callback still has audio queued.
+    shared.generation.store(1, Ordering::Release);
+    shared.rewind(384.0);
+    renderer.render(&mut audio);
+    assert_eq!(f64::from_bits(shared.tick.load(Ordering::Relaxed)), 384.0);
+    assert!(shared.pace.lock().unwrap().at(Instant::now()).is_none());
+
+    // Even after the next epoch is authorized, the old queue must remain silent
+    // as a position source until the callback actually reaches the new epoch.
+    ctl.publish_position_for(1, 1);
+    renderer.render(&mut audio);
+    assert_eq!(f64::from_bits(shared.tick.load(Ordering::Relaxed)), 384.0);
+    let (mut next, _) = looping_engine();
+    next.seek_tick(96);
+    hand(&renderer, Some(next), false, 0);
+    for _ in 0..4 {
+        renderer.render(&mut audio);
+    }
+    assert!(f64::from_bits(shared.tick.load(Ordering::Relaxed)) >= 96.0);
+    assert!(shared.pace.lock().unwrap().at(Instant::now()).is_some());
+}
+
+#[test]
+fn restarting_at_another_position_never_displays_the_previous_playback() {
+    let _sim = Sim::new();
+    let (_, project) = looping_engine();
+    let transport = Transport::new(None);
+    transport.play(&project, PlayMode::Pattern(1), 0.0);
+    wait_for(|| transport.tick() > 10.0);
+    transport.stop();
+    transport.play(&project, PlayMode::Pattern(1), 192.0);
+    let until = Instant::now() + Duration::from_millis(100);
+    while Instant::now() < until {
+        assert!(transport.tick() >= 192.0, "audio position returned to the old playback: {}", transport.tick());
+        assert!(transport.display_tick() >= 192.0, "playhead returned to the old playback");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    transport.stop();
+}
+
 /// `Stream::swap` on a test renderer's slot.
 fn hand(r: &Renderer, e: Option<Engine>, fade_in: bool, reset: u8) {
     let slot = r.inline.as_ref().unwrap().slot.clone();
@@ -246,6 +293,7 @@ fn hand(r: &Renderer, e: Option<Engine>, fade_in: bool, reset: u8) {
     s.epoch += 1;
     (s.fade_in, s.reset, s.engine) = (fade_in, s.reset | reset, e);
     r.ctl.want.store(s.epoch, Ordering::Release);
+    r.ctl.publish_position_for(s.epoch, r.ctl.position_generation.load(Ordering::Acquire));
 }
 
 /// `Stream::follow` on a test renderer's slot.
@@ -256,6 +304,7 @@ fn hand_on(r: &Renderer, e: Engine) {
     (s.fade_in, s.engine) = (false, Some(e));
     r.ctl.follow.store(s.epoch, Ordering::Release);
     r.ctl.want.store(s.epoch, Ordering::Release);
+    r.ctl.publish_position_for(s.epoch, r.ctl.position_generation.load(Ordering::Acquire));
 }
 
 /// The engine in a test renderer's slot.
