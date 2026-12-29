@@ -3768,7 +3768,37 @@ fn an_edit_in_place_sounds_as_a_new_engine() {
     }
 }
 
-/// Levels alone are edits in place; anything else, or nothing at all, is a new engine.
+#[test]
+fn stereo_and_latency_controls_update_the_playing_mixer() {
+    let mut p = project(vec![long_note(0, 384, 0)], vec![]);
+    p.mixer = (0..3).map(model::MixerTrack::new).collect();
+    let edits = vec![
+        LiveEdit::MixerPolarity(1, true),
+        LiveEdit::MixerSwap(1, true),
+        LiveEdit::MixerLatency(1, 12.5, -3.0),
+        LiveEdit::MixerDelayOutput(1, !p.mixer[1].delay_output),
+    ];
+    let mut edited = p.clone();
+    for &edit in &edits {
+        edit.apply_to(&mut edited);
+    }
+    let mut sent = p.clone();
+    assert_eq!(live_edits(&mut sent, &edited), Some(edits.clone()));
+    assert_eq!(sent, edited);
+
+    let mut lib = SampleLibrary::new(None);
+    let mut playing = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
+    let reference = Engine::new(&edited, &mut lib, 44100, PlayMode::Pattern(1));
+    for edit in edits {
+        playing.apply_edit(edit);
+    }
+    assert_eq!(playing.tracks[1].matrix, reference.tracks[1].matrix);
+    assert_eq!(playing.tracks[1].latency, reference.tracks[1].latency);
+    assert_eq!(playing.tracks[1].delay_output, reference.tracks[1].delay_output);
+    assert!(playing.pdc.switched);
+}
+
+/// Mixer levels and channel settings are edits in place; other changes require a new engine.
 #[test]
 fn only_levels_are_edits_in_place() {
     let mut p = project(vec![long_note(0, 384, 0)], vec![]);
