@@ -213,6 +213,25 @@ impl Canvas {
         self.tabler(icon, r, c, stroke);
     }
 
+    /// Draws the same icon rotated clockwise about the centre of its box.
+    pub fn rotated_icon(&mut self, icon: &tabler::TablerIcon, r: Rect, c: Color, radians: f32) {
+        if radians == 0.0 {
+            return self.icon(icon, r, c);
+        }
+        let k = r.w.min(r.h) / 24.0;
+        let stroke = if icon.filled { None } else { Some((2.0 * k).max(1.1)) };
+        let mut g = Glyph::new();
+        g.round_caps = true;
+        g.commands(icon.d, r.cx() - 12.0 * k, r.cy() - 12.0 * k, k, stroke);
+        let rotation = tiny_skia::Transform::from_rotate_at(radians.to_degrees(), r.cx(), r.cy());
+        for (path, _) in &mut g.shapes {
+            if let Some(rotated) = path.clone().transform(rotation) {
+                *path = rotated;
+            }
+        }
+        self.glyph(c, &g);
+    }
+
     /// An outline Tabler icon like `icon`, stroked `width` logical px wide whatever its size (small, bold glyphs).
     pub fn icon_stroke(&mut self, icon: &tabler::TablerIcon, r: Rect, c: Color, width: f32) {
         self.tabler(icon, r, c, (!icon.filled).then_some(width));

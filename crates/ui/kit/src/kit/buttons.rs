@@ -110,6 +110,43 @@ pub enum Dir {
     Down,
 }
 
+/// The original geometry of a right-pointing menu indicator.
+#[derive(Debug, Clone, Copy)]
+pub enum MenuIndicator {
+    Triangle { half_width: f32, half_height: f32 },
+    Chevron { half_width: f32, half_height: f32, stroke: f32 },
+}
+
+impl MenuIndicator {
+    pub fn triangle(size: f32) -> Self {
+        Self::Triangle { half_width: size * 0.55, half_height: size }
+    }
+
+    pub fn chevron(size: f32) -> Self {
+        Self::Chevron { half_width: size * 0.55, half_height: size, stroke: 1.2 }
+    }
+}
+
+/// Turns a right-pointing menu indicator clockwise around its centre.
+pub fn menu_indicator(c: &mut Canvas, x: f32, y: f32, shape: MenuIndicator, angle: f32, color: Color) {
+    let (sin, cos) = angle.sin_cos();
+    let at = |dx: f32, dy: f32| (x + dx * cos - dy * sin, y + dx * sin + dy * cos);
+    match shape {
+        MenuIndicator::Triangle { half_width, half_height } => {
+            let mut g = Glyph::new();
+            g.polygon(&[at(-half_width, -half_height), at(half_width, 0.0), at(-half_width, half_height)]);
+            c.glyph(color, &g);
+        }
+        MenuIndicator::Chevron { half_width, half_height, stroke } => {
+            c.polyline(
+                &[at(-half_width, -half_height), at(half_width, 0.0), at(-half_width, half_height)],
+                stroke,
+                color,
+            );
+        }
+    }
+}
+
 /// Open chevron (stroke) centred at (cx, cy), `size` = half height.
 pub fn chevron(c: &mut Canvas, cx: f32, cy: f32, size: f32, dir: Dir, col: Color) {
     let (s, h) = (size, size * 0.55);

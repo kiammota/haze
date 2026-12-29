@@ -22,6 +22,12 @@ pub fn signal_light(current: f32, target: f32, dt: f32) -> f32 {
 
 /// Dropdown combo: dark box, text, right arrow.
 pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
+    combo_body(c, t, r, text, font, st);
+    triangle(c, r.right() - 10.0, r.cy(), 4.0, Dir::Right, if st.hover { t.glyph } else { t.glyph_dim });
+}
+
+/// Paints the combo face and label, leaving the indicator to the caller.
+pub fn combo_body(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
     let m = METRICS;
     if t.style.borderless {
         c.fill_rrect(r, m.radius, face(t.slot, st));
@@ -30,7 +36,6 @@ pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: S
     }
     let lh = c.line_height(font);
     c.text_clip(font, r.x + 5.0, (r.cy() - lh / 2.0).round(), r.w - 22.0, t.text, text);
-    triangle(c, r.right() - 10.0, r.cy(), 4.0, Dir::Right, if st.hover { t.glyph } else { t.glyph_dim });
 }
 
 /// Number box (step counts, track numbers): rounded, light text, spin mark.

@@ -151,6 +151,7 @@ impl Ui<'_> {
             hover: self.hover,
             pressed: self.pressed,
             mouse: self.mouse,
+            menu_at: self.menu_at,
             win: self.win,
             keep: self.keep,
             live: self.live,
@@ -258,6 +259,8 @@ pub struct Ui<'a> {
     pub(in crate::app) hover: &'a Option<Action>,
     pub(in crate::app) pressed: &'a Option<Action>,
     pub mouse: (f32, f32),
+    /// Origin of the open popup in window coordinates.
+    pub(in crate::app) menu_at: Option<(f32, f32)>,
     /// The window being painted (tags hits).
     pub win: Option<Win>,
     pub(in crate::app) keep: &'a mut Keep,
@@ -270,6 +273,41 @@ pub struct Ui<'a> {
 }
 
 impl Ui<'_> {
+    /// Whether the popup belongs to this control, including dropdowns anchored just below it.
+    pub fn menu_open_at(&self, r: Rect) -> bool {
+        let Some((x, y)) = self.menu_at else { return false };
+        let (x, y) = (x / self.k, y / self.k);
+        r.contains(x, y) || ((x - r.x).abs() <= 3.0 && y >= r.bottom() && y <= r.bottom() + 12.0)
+    }
+
+    /// Draw a menu indicator with the same linear quarter turn as a mixer slot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn menu_arrow(
+        &mut self,
+        x: f32,
+        y: f32,
+        shape: ui::kit::MenuIndicator,
+        area: Rect,
+        hover: bool,
+        open: bool,
+        color: ui::Color,
+    ) {
+        let angle = self.menu_turn(x, y, area, hover, open);
+        ui::kit::menu_indicator(self.c, x, y, shape, angle, color);
+    }
+
+    /// Draw the toolbar's original caret with the shared menu rotation.
+    pub fn menu_caret(&mut self, icon: Rect, area: Rect, hover: bool, open: bool, color: ui::Color) {
+        let angle = self.menu_turn(icon.cx(), icon.cy(), area, hover, open);
+        self.c.rotated_icon(&ui::tabler::CARET_RIGHT, icon, color, angle);
+    }
+
+    fn menu_turn(&self, x: f32, y: f32, area: Rect, hover: bool, open: bool) -> f32 {
+        let key = crate::motion::key(("menu arrow", (x * self.k).to_bits(), (y * self.k).to_bits()));
+        let damage = Rect::new(area.x * self.k, area.y * self.k, area.w * self.k, area.h * self.k);
+        let turn = self.motion.borrow_mut().menu_arrow(key, hover, open, damage);
+        turn * std::f32::consts::FRAC_PI_2
+    }
     /// Whether `action` is held down by the left button with the cursor still over `rect`.
     pub fn down(&self, rect: Rect, action: &Action) -> bool {
         self.pressed.as_ref() == Some(action) && rect.contains(self.mouse.0, self.mouse.1)

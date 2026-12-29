@@ -530,6 +530,7 @@ pub struct Motion {
     /// Natural release/cancel settle animation after pointer release or Escape.
     drag_release: Option<DragRelease>,
     hovers: Vec<Hover>,
+    menu_arrows: Vec<MenuArrow>,
     flash: Option<Flash>,
     /// When loading sweeps started (they all go in step).
     sweeps: Option<Instant>,
@@ -899,6 +900,14 @@ struct Hover {
     val: f64,
     on: bool,
     last: Instant,
+}
+
+/// Remembers an open menu until the pointer leaves after closing it.
+struct MenuArrow {
+    win: Option<Win>,
+    key: u64,
+    open: bool,
+    suppress_hover: bool,
 }
 
 /// Clips lit together: those playing `what`, since `at`.
@@ -1680,6 +1689,34 @@ impl Motion {
         anim::ease_out(f64::from(self.hover_linear(key, on, area, times))) as f32
     }
 
+    /// Slot arrows turn at the button hover rate, with a linear quarter turn.
+    /// Keep an open menu turned after the pointer leaves, and reverse on dismissal
+    /// even if the pointer is still over its control.
+    pub fn menu_arrow(&mut self, key: u64, hover: bool, open: bool, area: Rect) -> f32 {
+        let pos = self.menu_arrows.iter().position(|a| a.key == key && a.win == self.win);
+        let suppress = if let Some(i) = pos {
+            let a = &mut self.menu_arrows[i];
+            if a.open && !open && hover {
+                a.suppress_hover = true;
+            }
+            if !hover {
+                a.suppress_hover = false;
+            }
+            a.open = open;
+            let suppress = a.suppress_hover;
+            if !open && !suppress {
+                self.menu_arrows.swap_remove(i);
+            }
+            suppress
+        } else {
+            if open {
+                self.menu_arrows.push(MenuArrow { win: self.win, key, open, suppress_hover: false });
+            }
+            false
+        };
+        self.hover_linear(key, open || (hover && !suppress), area, button_hover())
+    }
+
     /// As `hover_timed`, going at an even pace: for what is shaped by its own curve.
     pub fn hover_linear(&mut self, key: u64, on: bool, area: Rect, times: (f64, f64)) -> f32 {
         self.hover_step(
@@ -1933,6 +1970,32 @@ impl Motion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_arrows_follow_open_and_reverse_after_dismissal() {
+        anim::set_clock(true);
+        anim::set_level(anim::Level::Polished);
+        let mut motion = Motion::default();
+        let area = Rect::new(0.0, 0.0, 20.0, 20.0);
+        let (enter, exit) = button_hover();
+        assert_eq!(motion.menu_arrow(1, true, false, area), 0.0);
+        anim::advance((enter * 500.0) as u64);
+        let halfway = motion.menu_arrow(1, true, true, area);
+        assert!((0.4..0.6).contains(&halfway));
+        anim::advance((enter * 1000.0) as u64 + 1);
+        assert_eq!(motion.menu_arrow(1, false, true, area), 1.0);
+        assert_eq!(motion.menu_arrow(1, true, false, area), 1.0);
+        anim::advance((exit * 1000.0) as u64 + 1);
+        assert_eq!(motion.menu_arrow(1, true, false, area), 0.0);
+        assert_eq!(motion.menu_arrow(1, false, false, area), 0.0);
+        assert_eq!(motion.menu_arrow(1, true, false, area), 0.0);
+        anim::advance((enter * 1000.0) as u64 + 1);
+        assert_eq!(motion.menu_arrow(1, true, false, area), 1.0);
+        anim::set_level(anim::Level::Off);
+        assert_eq!(motion.menu_arrow(1, true, true, area), 1.0);
+        anim::set_level(anim::Level::Playful);
+        anim::set_clock(false);
+    }
 
     #[test]
     fn menus_appear_by_time() {

@@ -6,8 +6,6 @@
 //! Mixer window (wide layout: strips plus the selected track's slot panel).
 // spec: ui/main-window.md §7 (layout), ui/mixer.md (controls, hints, routing look); fader law: audio/gain-laws.md
 
-use std::f32::consts::PI;
-
 use ui::{Color, Font, Glyph, Rect};
 
 use super::{led, resize_zones, window_body, window_buttons, FrameInfo};

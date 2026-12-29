@@ -53,6 +53,22 @@ use std::borrow::Cow;
 use ui::{kit, Color, Rect};
 
 use crate::app::{Action, Bar, Scroll, Seg, State, Ui, Win};
+
+/// A combo with the shared menu indicator animation.
+pub fn menu_combo(ui: &mut Ui, r: Rect, text: &str, font: ui::Font, st: kit::State) {
+    let t = ui.t;
+    kit::combo_body(ui.c, t, r, text, font, st);
+    let open = !st.disabled && (st.pressed || ui.menu_open_at(r));
+    ui.menu_arrow(
+        r.right() - 10.0,
+        r.cy(),
+        kit::MenuIndicator::triangle(4.0),
+        r,
+        st.hover && !st.disabled,
+        open,
+        if st.hover { t.glyph } else { t.glyph_dim },
+    );
+}
 use crate::icons::{self, Icon};
 
 /// Per-frame values that don't live in `State`.

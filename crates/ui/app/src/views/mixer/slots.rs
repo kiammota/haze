@@ -56,7 +56,7 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     let combo = Rect::new(r.x + 27.0, r.y + 28.0, 159.0, 23.0);
     if any {
         let hov = ui.hit(combo, Action::Mix(MHit::Input), "Audio input source");
-        ui::kit::combo(ui.c, ui.t, combo, &text, Font::new(17), ui::kit::State::hover(hov));
+        crate::views::menu_combo(ui, combo, &text, Font::new(17), ui::kit::State::hover(hov));
     } else {
         off_combo(ui, combo, "Audio input source", &text, input_bg);
     }
@@ -123,12 +123,6 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
             Rect::new(row.x, row.y, 19.0, row.h),
             crate::motion::SLOT_HOVER,
         );
-        let turn = ui.hover_linear(
-            crate::motion::key(("slot turn", n, k)),
-            hov && plugin.is_none(),
-            Rect::new(row.x, row.y, 19.0, row.h),
-            crate::motion::button_hover(),
-        );
         let shift = if crate::anim::level() >= crate::anim::Level::Polished {
             2.0 * ui.hover_fade(
                 crate::motion::key(("slot name", n, k)),
@@ -154,7 +148,16 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
         } else if plugin.is_some() && slot_active {
             ui.c.fill_rect(Rect::new(row.x + 3.0, row.y + 4.0 * kp, 2.5, row.h - 8.0 * kp), t.text_dim);
         }
-        turned_chevron(ui, row.x + 10.0, row.cy(), turn * PI / 2.0, ui.t.glyph.mix(ui.t.text, arrow));
+        let open = ui.menu_open_at(row);
+        ui.menu_arrow(
+            row.x + 10.0,
+            row.cy(),
+            ui::kit::MenuIndicator::Triangle { half_width: 2.5, half_height: 4.5 },
+            row,
+            hov && plugin.is_none(),
+            open,
+            ui.t.glyph.mix(ui.t.text, arrow),
+        );
         let (f, name, ink) = match &plugin {
             Some(p) if slot_active => (Font::new(fs), p.to_string(), ui.t.text),
             Some(p) => (Font::new(fs), p.to_string(), ui.t.text_dim),
@@ -329,7 +332,17 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     g.ring(r.x + 14.0, b - 48.5, 8.0, 1.5).rect(r.x + 13.3, b - 53.0, 1.4, 5.0).rect(r.x + 13.3, b - 49.2, 4.0, 1.4);
     ui.c.glyph(if lat != 0.0 { ui.t.text } else { ui.t.text_dim }, &g);
     ui.c.text(Font::new(17), r.x + 30.0, b - 59.0, if hov { ui.t.text } else { ui.t.text_dim }, &mx::latency_text(lat));
-    chevron(ui, r.right() - 11.0, b - 48.5, true, if hov { ui.t.text } else { ui.t.text_dim });
+    let latency = Rect::new(r.x + 3.0, b - 60.0, r.w - 6.0, 22.0);
+    let open = ui.menu_open_at(latency);
+    ui.menu_arrow(
+        r.right() - 11.0,
+        b - 48.5,
+        ui::kit::MenuIndicator::chevron(3.0),
+        latency,
+        hov,
+        open,
+        if hov { ui.t.text } else { ui.t.text_dim },
+    );
     let mut g = Glyph::new();
     g.ring(r.x + 13.0, b - 16.0, 8.0, 1.6);
     g.erase(true).rect(r.x + 13.0, b - 26.0, 10.0, 20.0);
@@ -343,22 +356,13 @@ pub(super) fn slot_panel(ui: &mut Ui, s: &State, r: Rect) {
     ui.c.glyph(ui.t.glyph, &g);
     let out = Rect::new(r.x + 26.0, b - 28.0, 189.0, 24.0);
     let hov = ui.hit(out, Action::Mix(MHit::Output), "Audio output target");
-    ui::kit::combo(ui.c, ui.t, out, &mx::output_label(&s.session, n), Font::new(17), ui::kit::State::hover(hov));
+    crate::views::menu_combo(ui, out, &mx::output_label(&s.session, n), Font::new(17), ui::kit::State::hover(hov));
 }
 
 /// An input combo with nothing to choose (no device inputs): drawn greyed out with `text`, its hit only says so.
 fn off_combo(ui: &mut Ui, r: Rect, name: &'static str, text: &str, bg: Color) {
     ui.off(r, name);
     let st = ui::kit::State::NORMAL.with_disabled(true);
-    ui::kit::combo(ui.c, ui.t, r, text, Font::new(17), st);
+    crate::views::menu_combo(ui, r, text, Font::new(17), st);
     ui.veil(r, bg);
-}
-
-/// A chevron pointing right, turned clockwise by `angle` about (`x`, `y`).
-fn turned_chevron(ui: &mut Ui, x: f32, y: f32, angle: f32, c: Color) {
-    let (sin, cos) = angle.sin_cos();
-    let at = |dx: f32, dy: f32| (x + dx * cos - dy * sin, y + dx * sin + dy * cos);
-    let mut g = Glyph::new();
-    g.polygon(&[at(-2.5, -4.5), at(2.5, 0.0), at(-2.5, 4.5)]);
-    ui.c.glyph(c, &g);
 }
