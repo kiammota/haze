@@ -49,3 +49,10 @@ For native frame timing, set `OS_FRAMES` to a file when running Haze in a separa
 `eng.scripts.profiling.resources` and `eng.scripts.benchmark.play_stop` capture process metrics and optional Windows GPU counters.
 Missing GPU counters are unavailable measurements. Use `eng.scripts.validation.runtime_stress` for control-plane
 stability checks. Native Wayland/X11 smoke tests use software presentation and do not measure GPU performance.
+
+To sample memory during playback of a light project, build the release executable and run
+`python -m eng.scripts.benchmark.play_stop --project path/to/light.hz --resident-limit-mib 3072 --no-gpu`.
+The output includes `process.csv` and `memory-summary.json`. The limit applies to sampled process-tree resident memory,
+including helpers. Shared pages can be counted more than once and short peaks between samples can be missed. The example
+budget leaves room for the operating system on a 4 GiB machine, but this measurement alone does not validate a 4 GiB
+system. Repeat on a constrained system with representative projects and plugins for that gate.
