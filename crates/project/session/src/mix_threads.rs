@@ -85,5 +85,7 @@ pub fn physical_cores() -> Option<usize> {
             _ => {}
         }
     }
-    (!cores.is_empty()).then_some(cores.len())
+    // The host's cpuinfo can include cores outside this process's cgroup quota.
+    let available = std::thread::available_parallelism().ok()?.get();
+    (!cores.is_empty()).then_some(cores.len().min(available))
 }
