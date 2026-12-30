@@ -318,7 +318,6 @@ pub fn paint_modal(ui: &mut Ui, s: &State) {
                 _ => t.text_dim,
             };
             ui.c.text_clip(Font::new(11), tx, rr.y + 26.0, rr.w - 42.0, dcol, &detail);
-
         }
         ui.clip_hits_since(first_hit);
         ui.c.pop_clip();

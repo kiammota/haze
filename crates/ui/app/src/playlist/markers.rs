@@ -200,7 +200,9 @@ pub fn start_edit(s: &mut State, target: EditTarget, at: (f32, f32)) {
             }
         }
         EditTarget::PatternName(n) => source_name(&s.session, ClipSource::Pattern(n)),
-        EditTarget::MixerName(n) => crate::edit::mixer::track(&s.session, n).and_then(|m| m.name.clone()).unwrap_or_default(),
+        EditTarget::MixerName(n) => {
+            crate::edit::mixer::track(&s.session, n).and_then(|m| m.name.clone()).unwrap_or_default()
+        }
         EditTarget::SlotName(t, k) => crate::edit::mixer::slot_name(&s.session, t, k).unwrap_or_default(),
         EditTarget::MemberName(t, k, id) => {
             crate::edit::container::member(&s.session, t, k, id).map(|m| m.shown().to_string()).unwrap_or_default()

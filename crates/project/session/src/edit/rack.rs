@@ -732,11 +732,7 @@ pub fn playback_snapshot(s: &mut crate::session::Session) -> std::sync::Arc<Proj
         return snapshot.project.clone();
     }
     let project = std::sync::Arc::new(play_project_in(s));
-    s.playback_snapshot = Some(PlaybackSnapshot {
-        revision,
-        live: s.perform.live.clone(),
-        project: project.clone(),
-    });
+    s.playback_snapshot = Some(PlaybackSnapshot { revision, live: s.perform.live.clone(), project: project.clone() });
     project
 }
 
@@ -759,10 +755,7 @@ mod playback_snapshot_tests {
         assert_eq!(edited.tempo, Some(145.0));
         assert_eq!(*edited, play_project_in(&session));
 
-        session.perform.live.insert(
-            0,
-            crate::perform::Live { passes: Vec::new(), column: 0, end: None, armed: false },
-        );
+        session.perform.live.insert(0, crate::perform::Live { passes: Vec::new(), column: 0, end: None, armed: false });
         let launched = playback_snapshot(&mut session);
         assert!(!Arc::ptr_eq(&edited, &launched));
         assert_eq!(*launched, play_project_in(&session));

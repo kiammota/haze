@@ -281,9 +281,8 @@ impl TrackEq {
                         }
                         band.smoothing = !settled;
                         let next = svf_design(band.kind, band.current, rate);
-                        band.coef_step = std::array::from_fn(|i| {
-                            (next[i] - band.coef[i]) / f64::from(COEFFICIENT_INTERVAL)
-                        });
+                        band.coef_step =
+                            std::array::from_fn(|i| (next[i] - band.coef[i]) / f64::from(COEFFICIENT_INTERVAL));
                         band.coef_left = COEFFICIENT_INTERVAL;
                     }
                     if band.coef_left > 0 {

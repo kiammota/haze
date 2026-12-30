@@ -16,9 +16,10 @@ struct ChannelStrip<'a> {
 
 impl ChannelStrip<'_> {
     fn automated_volume(&self) -> Option<f32> {
-        self.s.volume_automation.iter().find_map(|(target, value)| {
-            (*target == model::target::Target::MixerVolume(self.n)).then_some(*value)
-        })
+        self.s
+            .volume_automation
+            .iter()
+            .find_map(|(target, value)| (*target == model::target::Target::MixerVolume(self.n)).then_some(*value))
     }
 
     fn center(&self) -> f32 {
@@ -124,7 +125,8 @@ impl ChannelStrip<'_> {
             self.readout(ui, self.ly.pan_readout(self.left, self.width), Font::new(11), pan_label.as_deref());
         }
 
-        let value = self.automated_volume().map(f64::from).unwrap_or_else(|| self.track.and_then(|m| m.volume).unwrap_or(0.8));
+        let value =
+            self.automated_volume().map(f64::from).unwrap_or_else(|| self.track.and_then(|m| m.volume).unwrap_or(0.8));
         let label = fader_readout(value, ui.held(&Action::Fader(self.n)));
         self.readout(ui, self.ly.db_readout(self.left, self.width), Font::new(12), label.as_deref());
     }

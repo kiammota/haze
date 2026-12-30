@@ -6073,10 +6073,8 @@ fn mixer_volume_automation_changes_audio_and_reports_fader_value() {
     }
 
     let render = |volume: f64| {
-        let mut project = song(
-            vec![long_note(0, 384 * 4, 0)],
-            vec![model::Clip::new(0, 384 * 4, 0, model::ClipSource::Pattern(1))],
-        );
+        let mut project =
+            song(vec![long_note(0, 384 * 4, 0)], vec![model::Clip::new(0, 384 * 4, 0, model::ClipSource::Pattern(1))]);
         project.channels[0].mixer_track = 1;
         project.mixer = (0..2).map(model::MixerTrack::new).collect();
         add_auto(&mut project, target::mixer(1, target::MIXER_VOLUME), flat(volume), 0, 384 * 4);
@@ -6086,7 +6084,11 @@ fn mixer_volume_automation_changes_audio_and_reports_fader_value() {
         engine.render_ticks(500, &mut audio);
         let mut values = Vec::new();
         engine.volume_automation(&mut values);
-        assert!(values.iter().any(|&(target, value)| target == Target::MixerVolume(1) && (f64::from(value) - volume).abs() < 1e-5));
+        assert!(
+            values
+                .iter()
+                .any(|&(target, value)| target == Target::MixerVolume(1) && (f64::from(value) - volume).abs() < 1e-5)
+        );
         peak(&audio, 0)
     };
     assert!(render(0.8) > 0.05);

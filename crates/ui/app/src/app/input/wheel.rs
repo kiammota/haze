@@ -28,9 +28,7 @@ impl App {
             Scroll::CommandPalette => s.cmd_palette.top as f32 * views::command_palette::ROW_H,
             Scroll::PluginInstallLogs => s.plugin_install.as_ref().map_or(0.0, |st| st.log_top as f32 * 16.0),
             Scroll::PluginInstallCandidates => {
-                s.plugin_install.as_ref().map_or(0.0, |st| {
-                    st.candidate_scroll.min(self.bar(t).map_or(0.0, |b| b.max))
-                })
+                s.plugin_install.as_ref().map_or(0.0, |st| st.candidate_scroll.min(self.bar(t).map_or(0.0, |b| b.max)))
             }
             Scroll::Popup | Scroll::PopupSub => {
                 s.playlist.popup.as_ref().map_or(0.0, |p| p.scroll[usize::from(t == Scroll::PopupSub)] as f32)

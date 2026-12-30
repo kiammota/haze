@@ -122,9 +122,7 @@ fn piano_note_drag_scrolls_and_keeps_its_anchor() {
     app.playlist_drag_scroll_tick(start + Duration::from_millis(40));
     let scroll = app.scroll_get(Scroll::PianoX);
     assert!(scroll > 0.0);
-    let Some(Drag::NoteMove { x0, .. }) = app.drag else {
-        panic!("note drag ended early")
-    };
+    let Some(Drag::NoteMove { x0, .. }) = app.drag else { panic!("note drag ended early") };
     assert!((x0 - (grid.cx() - scroll)).abs() < 1e-3);
 
     app.mouse_move(grid.cx(), grid.cy());

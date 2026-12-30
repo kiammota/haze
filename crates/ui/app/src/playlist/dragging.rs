@@ -50,8 +50,8 @@ pub fn drag_move(app: &mut App, d: PlDrag, grid: Rect) {
     let (x, y) = app.mouse;
     let alt = app.alt;
     let moving = matches!(&d, PlDrag::Move { .. });
-    let over_grid = grid.contains(x, y)
-        && app.top_hit(x, y).is_none_or(|hit| hit.win == Some(crate::app::Win::Playlist));
+    let over_grid =
+        grid.contains(x, y) && app.top_hit(x, y).is_none_or(|hit| hit.win == Some(crate::app::Win::Playlist));
     let free_move = alt || !over_grid;
     let shift = app.shift;
     let s = &mut app.state;

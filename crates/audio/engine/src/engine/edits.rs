@@ -142,7 +142,9 @@ impl LiveEdit {
                 }
             }
             LiveEdit::MixerEq(t, band, field, value) => {
-                if let Some(v) = project.mixer.get_mut(t).and_then(|m| m.eq.get_mut(band)).and_then(|b| b.get_mut(field)) {
+                if let Some(v) =
+                    project.mixer.get_mut(t).and_then(|m| m.eq.get_mut(band)).and_then(|b| b.get_mut(field))
+                {
                     *v = value;
                 }
             }

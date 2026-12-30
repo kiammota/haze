@@ -172,9 +172,10 @@ impl State {
     pub fn display_knob(&self, id: KnobId) -> f32 {
         if let KnobId::ChanVol(row) = id
             && let Some(channel) = self.session.project.channels.get(row)
-            && let Some((_, value)) = self.volume_automation.iter().find(|(target, _)| {
-                *target == model::target::Target::ChannelVolume(channel.index)
-            })
+            && let Some((_, value)) = self
+                .volume_automation
+                .iter()
+                .find(|(target, _)| *target == model::target::Target::ChannelVolume(channel.index))
         {
             return *value;
         }

@@ -55,9 +55,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             }
             let p = s.session.project.automation(ch).unwrap().points[i];
             auto_begin(s, ch, ARRANGER_EDIT);
-            app.drag = Some(Drag::Pl(PlDrag::Point {
-                ch, clip: ci, i, x0: x, y0: y, beat0: p.beat, v0: p.value, lock: None,
-            }));
+            app.drag =
+                Some(Drag::Pl(PlDrag::Point { ch, clip: ci, i, x0: x, y0: y, beat0: p.beat, v0: p.value, lock: None }));
             app.hint = Cow::Owned(value_text(s, ch, p.value));
             return;
         }
