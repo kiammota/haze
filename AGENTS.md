@@ -8,6 +8,36 @@ Understand the user's actual intent before making changes. Prioritize correctnes
 
 The current request defines the scope of work. These guidelines define how that work must be performed.
 
+## Universal Code Readability Standard
+
+Readability takes precedence over line count.
+All Haze code must favor clear control flow, descriptive names, explicit state changes, and meaningful formatting.
+Never compress code to reduce file size or line count.
+Follow idiomatic Rust and the clarity principles of Linux and libuv.
+Use four-space indentation and a preferred width of 100 columns.
+Formatting differences alone must not block CI.
+Automatically format code before validation.
+
+- Keep one meaningful instruction per line. Expand complex conditions, matches, and closures.
+- Break long calls and method chains at meaningful boundaries. Keep short, clear expressions together.
+- Prefer early returns when they simplify control flow. Split functions only at real responsibility boundaries.
+- Name values for their purpose and include units when relevant. Avoid obscure abbreviations and positional ambiguity.
+- Explain constraints and invariants, especially in unsafe code, synchronization, SIMD, and real-time audio paths.
+- Treat 100 columns as a preferred width. Preserve necessary strings, URLs, and other justified exceptions.
+- Use stable rustfmt settings. Review readability beyond what rustfmt can express.
+- Use syntax-aware formatting for bulk changes. Text searches may identify candidates but must never rewrite Rust
+  blindly. Review ambiguous cases and preserve generated and third-party code where appropriate.
+- Preserve APIs, algorithms, state, memory behavior, audio timing, project compatibility, and platform behavior.
+  Do not add allocations or locks for style.
+- Run `cargo fmt --all` before validation, then check the formatted result and the diff. Keep formatting-only
+  changes separate from functional changes. Style-only lints should remain warnings in CI while correctness,
+  security, compilation, and test failures remain blocking.
+
+References are the [Linux coding style](https://www.kernel.org/doc/html/latest/process/coding-style.html),
+[libuv contribution guide](https://github.com/libuv/libuv/blob/v1.x/CONTRIBUTING.md), and
+[Rust Style Guide](https://doc.rust-lang.org/style-guide/). Rust conventions take precedence over language-specific
+rules in the other guides.
+
 ## 2. Understand Before Acting
 
 - Read the user's request carefully and identify the exact expected behavior.
