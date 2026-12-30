@@ -1890,6 +1890,9 @@ impl Plugin {
         let stream = clap_istream { ctx: &mut r as *mut Reader as *mut c_void, read: Some(read) };
         let loaded = unsafe { (*self.state).load.is_some_and(|f| f(self.plugin, &stream)) };
         if loaded {
+            // A restored state supersedes edits that have not reached the audio thread yet.
+            self.param_queue.clear();
+            self.midi_queue.clear();
             self.refresh_mixer_midi_port();
         }
         loaded
@@ -1897,12 +1900,16 @@ impl Plugin {
 
     /// The CLAP parameter value query is a main-thread API, so mixer processing reads a cached port.
     fn refresh_mixer_midi_port(&mut self) {
-        let Some((id, port)) = self.mixer_midi_port.as_mut() else { return };
+        let Some((id, port)) = self.mixer_midi_port else { return };
         let mut value = 0.0;
-        if unsafe { (*self.params).get_value.is_some_and(|get| get(self.plugin, *id, &mut value)) }
-            && *port != value as u8
+        let queued = self.param_queue.iter().rev().find(|q| q.0 == id).map(|q| q.1);
+        let value = queued.or_else(|| {
+            unsafe { (*self.params).get_value.is_some_and(|get| get(self.plugin, id, &mut value)) }.then_some(value)
+        });
+        if let Some(value) = value
+            && port != value as u8
         {
-            *port = value as u8;
+            self.mixer_midi_port = Some((id, value as u8));
             self.midi_queue.clear();
         }
     }

@@ -390,7 +390,9 @@ fn watched_dry_runs_failed_edits_and_noops_do_not_report_project_changes() {
 fn hosted_plugin_parameter_and_state_follow_undo_redo() {
     use session::plugins::Plugins;
     fn idle_plugin(session: &Session, row: usize) {
-        session.plugins.hosted[&row].plugin.lock().unwrap().idle();
+        let mut plugin = session.plugins.hosted[&row].plugin.lock().unwrap();
+        plugin.idle();
+        plugin.flush_pending();
     }
     let settings = SettingsStore::memory();
     let mut project = projects::default_project(&settings);
@@ -436,7 +438,19 @@ fn hosted_plugin_parameter_and_state_follow_undo_redo() {
     {
         let mut plugin = s.plugins.hosted[&row].plugin.lock().unwrap();
         assert!(plugin.set_param(info.id, requested));
+    }
+    assert!(s.plugins.set_state(row, &old_state));
+    {
+        let mut plugin = s.plugins.hosted[&row].plugin.lock().unwrap();
+        plugin.flush_pending();
+    }
+    let restored = s.plugins.param_value(row, info.id).unwrap();
+    assert!((restored - new).abs() < 1e-5, "state supersedes queued edits: restored {restored}, expected {new}");
+    {
+        let mut plugin = s.plugins.hosted[&row].plugin.lock().unwrap();
+        assert!(plugin.set_param(info.id, requested));
         plugin.idle();
+        plugin.flush_pending();
     }
     let other = s.plugins.param_value(row, info.id).unwrap();
     assert!((other - new).abs() > 0.1);
