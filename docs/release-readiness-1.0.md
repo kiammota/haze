@@ -29,7 +29,7 @@ physical devices, other operating systems, or complete production sessions. The 
 | Broad FLP import | Partially implemented | `project/flp/src/project.rs` maps known structures; `project_io.rs` opens them and HZ retains compatibility data. Unknown bytes can survive without being playable. Verify licensed real-project corpus, mapped instruments, automation, routing and explicit unsupported-feature warnings. |
 | HZ integrity, backups and recovery | Implemented, validation insufficient | [HZ format](hz-format.md), `project/hz/src/recovery.rs`, `session/src/backup.rs` and `project_io.rs` define persistence and recovery. Test interrupted saves, corrupt targets, missing assets/plugins, concurrent edits, disk failures and repeated round trips on real projects. |
 | WAV, FLAC, MP3 and individual stems | Implemented, validation insufficient | `session/src/export.rs` writes formats; playlist render jobs and mixer export use the export path. Verify decoded audio, lengths, tails, cancellation, hosted plugins and stem routing against live playback. |
-| 4 GB RAM for light projects | Partially implemented | Bounded sample residency and process-tree profiling exist. The play/stop harness now accepts a project and a sampled resident-memory limit. A Windows debug smoke test used a synthetic one-channel HZ and checked both passing and failing limits. No 4 GB system or representative release benchmark is verified. |
+| 4 GB RAM for light projects | Partially implemented | Bounded sample residency and process-tree profiling exist. The play/stop harness accepts a project and a sampled resident-memory limit. A Windows debug smoke test used a synthetic one-channel HZ and checked both passing and failing limits. An earlier Windows release build playing a synthetic one-note FLP peaked at 34,058,240 sampled resident bytes. No 4 GB system or representative production project is verified. |
 | Low latency and responsive interface | Implemented, validation insufficient | [Profiling results](backend-interaction-profiling.md) include simulated playback, offscreen playlist and Windows loopback measurements. Physical input-to-output and display latency, real device settings and loaded sessions remain unverified. |
 | Long-session stability | Implemented, validation insufficient | Linux virtual-audio stress and play/stop harnesses exist. Repeat on the final commit with real devices, plugins, edits, recording, save/reopen and suspend/resume; record underruns and resource growth. |
 | Tag-based release builds, tests, packaging, notes and publication | Implemented, validation insufficient | [Release workflow](../.github/workflows/release.yml) builds and signs candidates, requires exact-commit CI and native validation before final promotion. Notes are categorized from commits. Verify a signed dry run and native validation artifacts with configured keys and dedicated runners. No 1.0 tag or publication without owner approval. |
@@ -58,8 +58,8 @@ physical devices, other operating systems, or complete production sessions. The 
 - Piano work includes note overlap hit testing, neutral keyboard colors, key labels, preview release and grouped edits.
 - Sampler work includes visible track routing, envelope enable/disable, waveform changes and legacy identity preservation.
 - Plugin discovery requires isolated scans, rescan, native editor fallback and state recovery. Hazeum preset search,
-  keyboard focus and audition require visual/audio verification. Its sample, granular, spectral and sequencing workflows
-  remain separate feature work where absent.
+  keyboard focus and audition require visual/audio verification. Its [comparison](../plugins/hazeum/docs/SERUM2_COMPARISON.md)
+  tracks remaining sampler, synthesis and sequencing gaps.
 - The Haze Kits catalog has automated hash and classification checks. The flagged entries still need listening review and
   packaged browser verification. See [catalog audit](haze-kits-essentials.md).
 
