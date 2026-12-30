@@ -18,7 +18,7 @@ use engine::{ChannelLevels, NoteLevels, TransportInfo};
 use memmap2::{MmapMut, MmapOptions};
 
 pub const MAGIC: [u8; 8] = *b"HZAUDP01";
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 pub const MAX_FRAMES: usize = 1024;
 pub const MAX_EVENTS: usize = 256;
 pub const INPUT_CHANNELS: usize = 4;
@@ -81,6 +81,8 @@ pub struct SlotData {
     pub frames: u32,
     pub rate: u32,
     pub effect: u32,
+    /// Offline blocks may wait briefly for control operations without losing events.
+    pub offline: u32,
     pub event_count: u32,
     pub extra_outputs: u32,
     pub transport_valid: u32,

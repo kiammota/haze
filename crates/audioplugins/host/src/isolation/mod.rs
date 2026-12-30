@@ -1453,6 +1453,11 @@ impl IsolatedPlugin {
                     self.smoother
                         .apply_wet(&mut left[base..end], &mut right[base..end], None);
                 } else {
+                    self.process.state.fail(
+                        STATUS_UNRESPONSIVE,
+                        STOPPED_CODE,
+                        "isolated plugin did not produce the offline audio block",
+                    );
                     self.smoother.apply_fallback(
                         &mut left[base..end],
                         &mut right[base..end],
@@ -1687,6 +1692,10 @@ impl IsolatedPlugin {
             data.frames = frames as u32;
             data.rate = rate;
             data.effect = u32::from(effect);
+            data.offline = u32::from(matches!(
+                self.render_mode,
+                engine::RenderMode::Offline { .. }
+            ));
             data.extra_outputs = self.extra_outputs.min((OUTPUT_CHANNELS / 2) - 1) as u32;
             let flushed = self.flushed_params.load(Ordering::Acquire);
             let events = self
@@ -4414,6 +4423,30 @@ fn find_ready_slot(audio: &SharedMemory) -> Option<usize> {
     candidate
 }
 
+/// Live audio never waits for control code. Offline rendering must retain every
+/// block and its events, so it can wait for a bounded time instead.
+fn lock_plugin_for_block<'a, T: ?Sized>(
+    plugin: &'a Mutex<T>,
+    offline: bool,
+    shutdown: &AtomicU32,
+    timeout: Duration,
+) -> Option<std::sync::MutexGuard<'a, T>> {
+    let deadline = offline.then(|| Instant::now() + timeout);
+    loop {
+        match plugin.try_lock() {
+            Ok(plugin) => return Some(plugin),
+            Err(std::sync::TryLockError::Poisoned(_)) => std::process::exit(2),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                let deadline = deadline?;
+                if shutdown.load(Ordering::Acquire) != 0 || Instant::now() >= deadline {
+                    return None;
+                }
+                std::thread::sleep(Duration::from_micros(100));
+            }
+        }
+    }
+}
+
 fn audio_loop(
     plugin: SharedPlugin,
     audio: Arc<SharedMemory>,
@@ -4482,13 +4515,12 @@ fn audio_loop(
         // SAFETY: READY -> PROCESSING grants worker exclusive access to this slot.
         let data = unsafe { &mut *audio.data_ptr(index) };
         data.output_valid = 0;
-        let processor = match plugin.try_lock() {
-            Ok(processor) => Some(processor),
-            Err(std::sync::TryLockError::WouldBlock) => None,
-            // The instance may be partially modified after a panic. Stop the
-            // worker so the supervisor can report and recover it.
-            Err(std::sync::TryLockError::Poisoned(_)) => std::process::exit(2),
-        };
+        let processor = lock_plugin_for_block(
+            &plugin,
+            data.offline != 0,
+            &header.shutdown,
+            Duration::from_secs(5),
+        );
         if let Some(mut p) = processor {
             if reset_pending {
                 if data.effect != 0 {

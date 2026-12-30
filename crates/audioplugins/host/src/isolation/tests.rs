@@ -5,6 +5,36 @@
 use super::*;
 use crate::{Kind, MenuItem};
 
+#[test]
+fn offline_blocks_wait_for_control_but_live_blocks_do_not() {
+    let plugin = Mutex::new(());
+    let shutdown = AtomicU32::new(0);
+    let control = plugin.lock().unwrap();
+    assert!(lock_plugin_for_block(&plugin, false, &shutdown, Duration::from_secs(1)).is_none());
+    assert!(lock_plugin_for_block(&plugin, true, &shutdown, Duration::from_millis(1)).is_none());
+    drop(control);
+    assert!(lock_plugin_for_block(&plugin, true, &shutdown, Duration::from_secs(1)).is_some());
+}
+
+#[test]
+fn offline_block_resumes_after_control_releases_the_plugin() {
+    let plugin = Mutex::new(());
+    let shutdown = AtomicU32::new(0);
+    std::thread::scope(|scope| {
+        let control = plugin.lock().unwrap();
+        let (started, ready) = mpsc::channel();
+        let plugin = &plugin;
+        let shutdown = &shutdown;
+        let waiter = scope.spawn(move || {
+            started.send(()).unwrap();
+            lock_plugin_for_block(plugin, true, shutdown, Duration::from_secs(1)).is_some()
+        });
+        ready.recv().unwrap();
+        drop(control);
+        assert!(waiter.join().unwrap());
+    });
+}
+
 fn test_state(stopped: bool) -> Arc<ProcessState> {
     Arc::new(ProcessState {
         format: Format::Clap,
