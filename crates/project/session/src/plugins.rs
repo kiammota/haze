@@ -3337,6 +3337,7 @@ mod inline_editor_tests {
             ..Default::default()
         }];
         let mut plugins = Plugins::builtins();
+        plugins.set_rate(48000);
         let index = plugins.index_of(HAZE_SAMPLER).unwrap();
         let settings = crate::settings_file::SettingsStore::memory();
         let state = sampler_state(&settings, &project.channels[0]);

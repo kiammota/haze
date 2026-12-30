@@ -885,7 +885,12 @@ mod tests {
                 .conflict(save, &Chord::parse("Ctrl+C").unwrap())
                 .is_none()
         );
-        assert_eq!(bindings.menu_key("Save", "Ctrl+S"), "Ctrl+C");
+        let expected_label = if cfg!(target_os = "macos") {
+            "Cmd+C"
+        } else {
+            "Ctrl+C"
+        };
+        assert_eq!(bindings.menu_key("Save", "Ctrl+S"), expected_label);
         assert_eq!(bindings.scoped_key(Scope::Playlist, "Ctrl+C"), "");
         assert_eq!(bindings.scoped_key(Scope::Piano, "Ctrl+C"), "");
         bindings.reset_all(&store);
