@@ -156,8 +156,7 @@ mod led_status_tests {
     #[test]
     fn led_uses_the_active_theme_accent() {
         let render = |accent| {
-            let mut palette = Palette::default();
-            palette.accent = accent;
+            let palette = Palette { accent, ..Palette::default() };
             let mut canvas = Canvas::new(24, 24, 1.0).unwrap();
             led_status(&mut canvas, &palette, (12.0, 12.0), 5.0, LedStatus::Enabled, 1.0, false);
             canvas.pixmap.pixel(12, 12)

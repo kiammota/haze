@@ -129,23 +129,19 @@ fn measure_real_output_after_idle() {
     let mut project = session::projects::test_project();
     let ch = project.channels[0].index;
     project.channels[0].sample_path = Some(path.to_string_lossy().into_owned());
-    let isolated = std::env::var_os("HAZE_LATENCY_PLUGIN")
-        .map(|path| {
-            use host::Plugin;
-            let worker =
-                std::env::var_os("HAZE_LATENCY_WORKER").expect("set HAZE_LATENCY_WORKER to isolation_smoke.exe");
-            host::isolation::set_worker_executable_override(Some(worker.into()));
-            let library =
-                host::isolation::IsolatedLibrary::scan_and_open(host::Format::Vst3, std::path::Path::new(&path))
-                    .expect("open VST3");
-            let descriptor = library.plugins().iter().find(|p| p.is_instrument()).expect("instrument");
-            let mut plugin = library.create_isolated(&descriptor.id).expect("create isolated instrument");
-            assert!(plugin.activate(48_000));
-            project.channels[0].kind = model::ChannelKind::Plugin;
-            project.channels[0].sample_path = None;
-            Some(Arc::new(Mutex::new(plugin)) as engine::SharedInstrument)
-        })
-        .flatten();
+    let isolated = std::env::var_os("HAZE_LATENCY_PLUGIN").map(|path| {
+        use host::Plugin;
+        let worker = std::env::var_os("HAZE_LATENCY_WORKER").expect("set HAZE_LATENCY_WORKER to isolation_smoke.exe");
+        host::isolation::set_worker_executable_override(Some(worker.into()));
+        let library = host::isolation::IsolatedLibrary::scan_and_open(host::Format::Vst3, std::path::Path::new(&path))
+            .expect("open VST3");
+        let descriptor = library.plugins().iter().find(|p| p.is_instrument()).expect("instrument");
+        let mut plugin = library.create_isolated(&descriptor.id).expect("create isolated instrument");
+        assert!(plugin.activate(48_000));
+        project.channels[0].kind = model::ChannelKind::Plugin;
+        project.channels[0].sample_path = None;
+        Arc::new(Mutex::new(plugin)) as engine::SharedInstrument
+    });
     let count = std::env::var("HAZE_LATENCY_NOTES").ok().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
     let empty = std::env::var_os("HAZE_LATENCY_EMPTY").is_some();
     project.patterns[0].notes =

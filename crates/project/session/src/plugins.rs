@@ -1212,11 +1212,11 @@ impl Plugins {
         if state.is_some() {
             return Ok(state);
         }
-        if let Some(hosted) = self.hosted.get(&key) {
-            if hosted.plugin.try_lock().map_or(true, |plugin| plugin.can_recover()) {
-                let name = hosted.descriptor.as_ref().map_or("Plugin", |d| d.name.as_str());
-                return Err(format!("Could not capture the state of {name}. The project was not saved."));
-            }
+        if let Some(hosted) = self.hosted.get(&key)
+            && hosted.plugin.try_lock().map_or(true, |plugin| plugin.can_recover())
+        {
+            let name = hosted.descriptor.as_ref().map_or("Plugin", |d| d.name.as_str());
+            return Err(format!("Could not capture the state of {name}. The project was not saved."));
         }
         Ok(None)
     }

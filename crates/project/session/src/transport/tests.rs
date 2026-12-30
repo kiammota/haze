@@ -1510,8 +1510,7 @@ fn late_device_progress_is_caught_up_without_a_visible_jump() {
 fn display_start_tracks_delayed_device_blocks_without_reversing() {
     let at = Instant::now();
     let device_at = at + Duration::from_millis(10);
-    let mut pace = PaceHistory::default();
-    pace.display_start = Some(DisplayStart::new(at, 0.0, 1000.0));
+    let mut pace = PaceHistory { display_start: Some(DisplayStart::new(at, 0.0, 1000.0)), ..Default::default() };
     let mut previous = 0.0;
     let mut next_block = 0;
 
@@ -1543,8 +1542,7 @@ fn display_start_tracks_delayed_device_blocks_without_reversing() {
 #[test]
 fn rapid_pause_and_resume_preserve_the_visible_position() {
     let at = Instant::now();
-    let mut pace = PaceHistory::default();
-    pace.display_start = Some(DisplayStart::new(at, 96.0, 1000.0));
+    let mut pace = PaceHistory { display_start: Some(DisplayStart::new(at, 96.0, 1000.0)), ..Default::default() };
 
     // Pause before the first device block arrives, while the visual lead is active.
     pace.pause_display(at + Duration::from_millis(10), 96.0);

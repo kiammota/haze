@@ -86,7 +86,7 @@ fn check_preset_event_bursts(cycles: usize) {
     let start = Instant::now();
     control_reader(frames.as_slice(), state.clone());
     let remote = state.remote.lock().unwrap();
-    let expected = if cycles % 2 == 0 { 0.75 } else { 0.25 };
+    let expected = if cycles.is_multiple_of(2) { 0.75 } else { 0.25 };
     assert_eq!(remote.value(17), Some(0.0), "pending host edits take precedence");
     assert_eq!(remote.value(2982), Some(expected));
     assert_eq!(remote.edited_values.len(), 2982);

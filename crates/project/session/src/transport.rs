@@ -1010,6 +1010,7 @@ fn same_instruments(a: &[(usize, SharedInstrument)], b: &[(usize, SharedInstrume
 }
 
 type Instruments = Arc<Mutex<Hosts>>;
+type LatestProject = Arc<Mutex<Option<(u64, Arc<Project>)>>>;
 
 /// Set by a render without a window (`crate::render`): the audio thread never opens an output device by itself.
 static HEADLESS: AtomicBool = AtomicBool::new(false);
@@ -1111,7 +1112,7 @@ fn enqueue_update(
 
 pub struct Transport {
     tx: Sender<Cmd>,
-    latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>,
+    latest: LatestProject,
     /// The project `update` last sent, with its edits; `None` once a playback starts from a project of its own.
     sent: Mutex<Sent>,
     track_order: Mutex<Vec<usize>>,
@@ -2207,7 +2208,7 @@ struct Prepared {
 /// time, the next one after the resets it asked for (`Stream::swap`).
 struct Audio {
     shared: Arc<Shared>,
-    latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>,
+    latest: LatestProject,
     /// Revision of the most recent full `Cmd::Update` applied here; earlier `Cmd::LiveEdits` are stale and ignored.
     applied_rev: u64,
     inst: Instruments,
@@ -2253,7 +2254,7 @@ struct Audio {
 fn audio_thread(
     rx: Receiver<Cmd>,
     shared: Arc<Shared>,
-    latest: Arc<Mutex<Option<(u64, Arc<Project>)>>>,
+    latest: LatestProject,
     inst: Instruments,
     library: SampleLibrary,
 ) {

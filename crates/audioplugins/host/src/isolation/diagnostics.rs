@@ -136,10 +136,10 @@ pub(super) fn run() -> i32 {
         let Some(worker) = args.next().and_then(|s| s.to_str()?.parse::<u32>().ok()) else { return 2 };
         let Some(path) = args.next() else { return 2 };
         let reason = args.next().unwrap_or_default();
-        return match windows::write_stacks(PathBuf::from(path), worker, &reason.to_string_lossy()) {
+        match windows::write_stacks(PathBuf::from(path), worker, &reason.to_string_lossy()) {
             Ok(()) => 0,
             Err(_) => 2,
-        };
+        }
     }
     #[cfg(target_os = "linux")]
     {
@@ -147,10 +147,10 @@ pub(super) fn run() -> i32 {
         let Some(worker) = args.next().and_then(|s| s.to_str()?.parse::<u32>().ok()) else { return 2 };
         let Some(path) = args.next() else { return 2 };
         let reason = args.next().unwrap_or_default();
-        return match linux::write_stacks(PathBuf::from(path), worker, &reason.to_string_lossy()) {
+        match linux::write_stacks(PathBuf::from(path), worker, &reason.to_string_lossy()) {
             Ok(()) => 0,
             Err(_) => 2,
-        };
+        }
     }
     #[cfg(not(any(target_os = "linux", all(windows, target_arch = "x86_64"))))]
     2
@@ -194,10 +194,12 @@ mod windows {
         if unsafe { GetThreadContext(thread, &mut context.0) } == 0 {
             return Vec::new();
         }
-        let mut frame = STACKFRAME64::default();
-        frame.AddrPC = ADDRESS64 { Offset: context.0.Rip, Mode: AddrModeFlat, Segment: 0 };
-        frame.AddrFrame = ADDRESS64 { Offset: context.0.Rbp, Mode: AddrModeFlat, Segment: 0 };
-        frame.AddrStack = ADDRESS64 { Offset: context.0.Rsp, Mode: AddrModeFlat, Segment: 0 };
+        let mut frame = STACKFRAME64 {
+            AddrPC: ADDRESS64 { Offset: context.0.Rip, Mode: AddrModeFlat, Segment: 0 },
+            AddrFrame: ADDRESS64 { Offset: context.0.Rbp, Mode: AddrModeFlat, Segment: 0 },
+            AddrStack: ADDRESS64 { Offset: context.0.Rsp, Mode: AddrModeFlat, Segment: 0 },
+            ..STACKFRAME64::default()
+        };
         let mut addresses = Vec::with_capacity(48);
         addresses.push(context.0.Rip);
         for _ in 0..47 {

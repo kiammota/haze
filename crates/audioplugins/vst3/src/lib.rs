@@ -1059,11 +1059,9 @@ impl Plugin {
         } else if self.rate != 0 {
             match self.pending_since {
                 None => self.pending_since = Some(Instant::now()),
-                Some(t) if t.elapsed().as_millis() >= 50 => {
-                    if !::host::isolation::in_worker() {
-                        self.flush(true);
-                        self.pending_since = None;
-                    }
+                Some(t) if t.elapsed().as_millis() >= 50 && !::host::isolation::in_worker() => {
+                    self.flush(true);
+                    self.pending_since = None;
                 }
                 _ => {}
             }

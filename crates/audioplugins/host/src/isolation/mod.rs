@@ -286,7 +286,7 @@ impl WorkerIpcOut {
                 }
                 // Plugin-launched children must not keep the command pipe alive.
                 let _ = libc::fcntl(libc::STDIN_FILENO, libc::F_SETFD, libc::FD_CLOEXEC);
-                return Ok(Self::File(saved));
+                Ok(Self::File(saved))
             }
         }
         #[cfg(windows)]
@@ -314,7 +314,7 @@ impl WorkerIpcOut {
                 }
                 let _ = SetHandleInformation(stdout, HANDLE_FLAG_INHERIT, 0);
                 let _ = SetHandleInformation(GetStdHandle(STD_INPUT_HANDLE), HANDLE_FLAG_INHERIT, 0);
-                return Ok(Self::File(saved));
+                Ok(Self::File(saved))
             }
         }
         #[cfg(not(any(unix, windows)))]
@@ -1184,6 +1184,10 @@ impl IsolatedPlugin {
         }
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Audio buffers and processing mode are supplied by the host callbacks"
+    )]
     fn render(
         &mut self,
         rate: u32,
@@ -2507,13 +2511,12 @@ fn control_reader(mut stdout: impl Read, state: Arc<ProcessState>) {
                     && let Some(value) = result.value
                     && let Ok(mut remote) = state.remote.lock()
                     && let Some(changed) = remote.set_value(result.id, value)
+                    && changed
                 {
-                    if changed {
-                        remote.edited_values.insert(result.id, value);
-                        state.snapshot_dirty.store(true, Ordering::Release);
-                        parameters.receive(ParamEvent::Value(result.id, value));
-                        state.attention.raise();
-                    }
+                    remote.edited_values.insert(result.id, value);
+                    state.snapshot_dirty.store(true, Ordering::Release);
+                    parameters.receive(ParamEvent::Value(result.id, value));
+                    state.attention.raise();
                 }
             }
             MSG_PARAM_EVENTS => {
@@ -3199,10 +3202,10 @@ fn run_plugin_worker(registry: &WorkerRegistry, legacy_clap: bool, ipc_out: &mut
         if timing_changed {
             send_metadata(&plugin, ipc_out)?;
         }
-        if plugin.try_lock().is_ok_and(|p| p.needs_audio_flush()) {
-            if let Some(done) = start_audio_task(&audio, &audio_work, AudioTask::Flush)? {
-                background_flush = Some((done, WorkerActivity::enter(&audio, ACTIVITY_AUDIO_TASK)));
-            }
+        if plugin.try_lock().is_ok_and(|p| p.needs_audio_flush())
+            && let Some(done) = start_audio_task(&audio, &audio_work, AudioTask::Flush)?
+        {
+            background_flush = Some((done, WorkerActivity::enter(&audio, ACTIVITY_AUDIO_TASK)));
         }
         #[cfg(all(unix, not(target_os = "macos")))]
         crate::runloop::dispatch();
@@ -3468,6 +3471,7 @@ fn write_editor_size(ipc_out: &mut WorkerIpcOut, kind: u16, width: u32, height: 
     write_frame(ipc_out, kind, &payload)
 }
 
+#[allow(clippy::too_many_arguments, reason = "The worker command operates on each distinct runtime resource")]
 fn handle_command(
     plugin: &SharedPlugin,
     audio: &SharedMemory,
@@ -3479,19 +3483,6 @@ fn handle_command(
     audio_timeout: Duration,
 ) -> Result<bool, String> {
     let _activity = WorkerActivity::enter(audio, u32::from(command.0));
-    handle_command_inner(plugin, audio, audio_work, editor, ipc_out, command, instance_id, audio_timeout)
-}
-
-fn handle_command_inner(
-    plugin: &SharedPlugin,
-    audio: &SharedMemory,
-    audio_work: &AudioWork,
-    editor: &mut Option<Box<dyn WorkerEditor>>,
-    ipc_out: &mut WorkerIpcOut,
-    command: (u16, &[u8]),
-    instance_id: u64,
-    audio_timeout: Duration,
-) -> Result<bool, String> {
     let (kind, payload) = command;
     match kind {
         CMD_ACTIVATE => {
@@ -3717,14 +3708,13 @@ fn audio_loop(plugin: SharedPlugin, audio: Arc<SharedMemory>, work: Receiver<(Au
         }
         if pending_flush.is_some()
             && let Ok(mut plugin) = plugin.try_lock()
+            && let Some((task, done)) = pending_flush.take()
         {
-            if let Some((task, done)) = pending_flush.take() {
-                match task {
-                    AudioTask::Flush => plugin.flush_pending(),
-                    AudioTask::Stop => plugin.stop_audio_processing(),
-                }
-                let _ = done.try_send(());
+            match task {
+                AudioTask::Flush => plugin.flush_pending(),
+                AudioTask::Stop => plugin.stop_audio_processing(),
             }
+            let _ = done.try_send(());
         }
         let Some(index) = find_ready_slot(&audio) else {
             let seq = header.work_seq.load(Ordering::Acquire);
