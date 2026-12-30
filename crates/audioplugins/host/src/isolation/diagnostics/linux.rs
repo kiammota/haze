@@ -202,7 +202,7 @@ mod frame_pointers {
             write_address(out, &maps, regs.rip)?;
             let mut frame = regs.rbp;
             for _ in 0..63 {
-                if frame < regs.rsp || frame - regs.rsp > 16 * 1024 * 1024 || frame % 8 != 0 {
+                if frame < regs.rsp || frame - regs.rsp > 16 * 1024 * 1024 || !frame.is_multiple_of(8) {
                     break;
                 }
                 let mut words = [0u64; 2];

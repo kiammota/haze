@@ -247,7 +247,9 @@ pub fn monotonic_us() -> u64 {
 
 static AUDIO_THREAD_PROMOTER: RwLock<Option<fn()>> = RwLock::new(None);
 #[cfg(target_os = "linux")]
-static BRIDGE_THREAD_PROMOTER: RwLock<Option<fn(u32, u32) -> Result<(), String>>> = RwLock::new(None);
+type BridgeThreadPromoter = fn(u32, u32) -> Result<(), String>;
+#[cfg(target_os = "linux")]
+static BRIDGE_THREAD_PROMOTER: RwLock<Option<BridgeThreadPromoter>> = RwLock::new(None);
 
 /// Registers the control-thread RTKit hook for yabridge's Wine audio threads.
 #[cfg(target_os = "linux")]
