@@ -1352,7 +1352,14 @@ fn builtin_haze_sampler_takes_the_stretch_settings() {
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
     wait_for_sampler_precompute(&pl, 0);
     let params = |pl: &Plugins| {
-        let st = pl.state(0).unwrap();
+        let deadline = Instant::now() + Duration::from_millis(250);
+        let st = loop {
+            if let Some(state) = pl.state(0) {
+                break state;
+            }
+            assert!(Instant::now() < deadline, "sampler state remained busy after preprocessing");
+            std::thread::sleep(Duration::from_millis(1));
+        };
         serde_json::from_slice::<serde_json::Value>(&st[8..]).unwrap()["params"].clone()
     };
     let f = |v: &serde_json::Value| v["f32"].as_f64().unwrap();
