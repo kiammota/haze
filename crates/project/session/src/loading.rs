@@ -1002,7 +1002,15 @@ mod tests {
         ses.dirty = true;
         crate::edit::rack::sync_playback(&mut ses);
         ses.plugins.set_offline(true);
-        let state = ses.plugins.state(0).unwrap();
+        // The last block can still be inside the protected post-processing window after the engine is dropped.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(100);
+        let state = loop {
+            if let Some(state) = ses.plugins.state(0) {
+                break state;
+            }
+            assert!(std::time::Instant::now() < deadline, "sampler state remained busy after playback stopped");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
         let mut check = ses.project.channels[0].clone();
         check.sound.fx.flags &= !model::SampleFx::REVERSE;
         crate::plugins::store_sampler(&ses.settings, &mut check, &state);
