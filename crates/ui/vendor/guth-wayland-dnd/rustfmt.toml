@@ -1,0 +1,2 @@
+# Keep the vendored source close to its upstream version.
+disable_all_formatting = true
