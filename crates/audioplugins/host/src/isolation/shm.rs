@@ -166,7 +166,8 @@ impl SharedMemory {
         let (path, file) = create_map_file(prefix)?;
         let len = std::mem::size_of::<SharedHeader>();
         file.set_len(len as u64).map_err(|e| e.to_string())?;
-        let mut map = unsafe { MmapOptions::new().len(len).map_mut(&file) }.map_err(|e| e.to_string())?;
+        let mut map =
+            unsafe { MmapOptions::new().len(len).map_mut(&file) }.map_err(|e| e.to_string())?;
         map.fill(0);
         let header = map.as_mut_ptr().cast::<SharedHeader>();
         unsafe {
@@ -220,17 +221,25 @@ impl SharedMemory {
     }
 
     pub fn open(path: &Path) -> Result<SharedMemory, String> {
-        let file = OpenOptions::new().read(true).write(true).open(path).map_err(|e| e.to_string())?;
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .map_err(|e| e.to_string())?;
         let len = std::mem::size_of::<SharedHeader>();
         if file.metadata().map_err(|e| e.to_string())?.len() < len as u64 {
             return Err("shared audio mapping is truncated".into());
         }
-        let map = unsafe { MmapOptions::new().len(len).map_mut(&file) }.map_err(|e| e.to_string())?;
+        let map =
+            unsafe { MmapOptions::new().len(len).map_mut(&file) }.map_err(|e| e.to_string())?;
         #[cfg(windows)]
         let wake_event = {
             let event = open_wake_event(path);
             if event.is_null() {
-                return Err(format!("cannot open plugin worker wake event: {}", std::io::Error::last_os_error()));
+                return Err(format!(
+                    "cannot open plugin worker wake event: {}",
+                    std::io::Error::last_os_error()
+                ));
             }
             event
         };
@@ -250,7 +259,14 @@ impl SharedMemory {
     }
 
     pub fn header(&self) -> &SharedHeader {
-        unsafe { &*self.map.as_ref().expect("mapped audio").as_ptr().cast::<SharedHeader>() }
+        unsafe {
+            &*self
+                .map
+                .as_ref()
+                .expect("mapped audio")
+                .as_ptr()
+                .cast::<SharedHeader>()
+        }
     }
 
     /// # Safety
@@ -322,7 +338,10 @@ impl SharedMemory {
             let _ = expected_seq;
             if !self.wake_event.is_null() {
                 unsafe {
-                    windows_sys::Win32::System::Threading::WaitForSingleObject(self.wake_event, timeout_ms);
+                    windows_sys::Win32::System::Threading::WaitForSingleObject(
+                        self.wake_event,
+                        timeout_ms,
+                    );
                 }
             }
         }
@@ -365,7 +384,9 @@ fn wake_event_name(path: &Path) -> Vec<u16> {
 #[cfg(windows)]
 fn create_wake_event(path: &Path) -> *mut std::ffi::c_void {
     let name = wake_event_name(path);
-    unsafe { windows_sys::Win32::System::Threading::CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) }
+    unsafe {
+        windows_sys::Win32::System::Threading::CreateEventW(std::ptr::null(), 0, 0, name.as_ptr())
+    }
 }
 
 #[cfg(windows)]
@@ -378,8 +399,14 @@ fn open_wake_event(path: &Path) -> *mut std::ffi::c_void {
 fn create_map_file(prefix: &str) -> Result<(PathBuf, File), String> {
     for _ in 0..16 {
         let id = NEXT_MAP.fetch_add(1, Ordering::Relaxed);
-        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-        let path = std::env::temp_dir().join(format!("haze-{prefix}-{}-{nonce}-{id}.map", std::process::id()));
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "haze-{prefix}-{}-{nonce}-{id}.map",
+            std::process::id()
+        ));
         let mut options = OpenOptions::new();
         options.read(true).write(true).create_new(true);
         #[cfg(unix)]
@@ -397,7 +424,14 @@ fn create_map_file(prefix: &str) -> Result<(PathBuf, File), String> {
 }
 
 pub fn make_event(kind: u32, offset: u32, a: u32, b: u32, values: [f64; 8]) -> WireEvent {
-    WireEvent { kind, offset, a, b, values, ..WireEvent::default() }
+    WireEvent {
+        kind,
+        offset,
+        a,
+        b,
+        values,
+        ..WireEvent::default()
+    }
 }
 
 pub fn make_note_event(
@@ -446,11 +480,19 @@ pub fn apply_event(plugin: &mut dyn crate::Plugin, ev: WireEvent, effect: bool) 
         event_kind::NOTE_ON => plugin.note_on(offset, key, velocity),
         event_kind::NOTE_OFF => plugin.note_off(offset, key),
         event_kind::NOTE_ON_FROM => plugin.note_on_from(offset, key, velocity, ev.values[1] as f32),
-        event_kind::NOTE_START => plugin.note_start(offset, key, velocity, ev.values[1] as f32, levels),
-        event_kind::CHOKE => plugin.choke(offset, key),
-        event_kind::VOICE_START => {
-            plugin.voice_start(offset, key, velocity, ev.values[1] as f32, ev.values[2] as f32, levels, ev.b)
+        event_kind::NOTE_START => {
+            plugin.note_start(offset, key, velocity, ev.values[1] as f32, levels)
         }
+        event_kind::CHOKE => plugin.choke(offset, key),
+        event_kind::VOICE_START => plugin.voice_start(
+            offset,
+            key,
+            velocity,
+            ev.values[1] as f32,
+            ev.values[2] as f32,
+            levels,
+            ev.b,
+        ),
         event_kind::VOICE_GAIN => plugin.voice_gain(offset, ev.a, velocity),
         event_kind::VOICE_CHOKE => plugin.voice_choke(offset, key, ev.b),
         event_kind::TUNE => plugin.tune(offset, key, ev.values[0] as f32),
@@ -481,7 +523,11 @@ pub fn apply_event(plugin: &mut dyn crate::Plugin, ev: WireEvent, effect: bool) 
         event_kind::VOICE_OFF => plugin.voice_off(offset, key, ev.b),
         event_kind::VOICE_TUNE => plugin.voice_tune(offset, key, ev.values[0] as f32, ev.b),
         event_kind::MIXER_MIDI_FX => {
-            let msg = engine::MixerMidi { offset, port: ev.a as u8, bytes: ev.bytes[..3].try_into().unwrap_or([0; 3]) };
+            let msg = engine::MixerMidi {
+                offset,
+                port: ev.a as u8,
+                bytes: ev.bytes[..3].try_into().unwrap_or([0; 3]),
+            };
             plugin.mixer_midi_fx(&[msg]);
         }
         _ => {}

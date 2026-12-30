@@ -13,7 +13,11 @@ fn test_state(stopped: bool) -> Arc<ProcessState> {
         parameters: Mutex::new(ParamBridge::default()),
         editor: Mutex::new(RemoteEditor::default()),
         attention: Arc::new(Attention::default()),
-        status: AtomicU8::new(if stopped { STATUS_CRASHED } else { STATUS_RUNNING }),
+        status: AtomicU8::new(if stopped {
+            STATUS_CRASHED
+        } else {
+            STATUS_RUNNING
+        }),
         stopped: AtomicBool::new(stopped),
         exit_code: AtomicU32::new(STOPPED_CODE),
         pending_since_ms: AtomicU64::new(0),
@@ -75,19 +79,32 @@ fn remote_values_follow_metadata_replacement_and_unknown_ids() {
 fn check_preset_event_bursts(cycles: usize) {
     let state = test_state(false);
     state.audio.header().shutdown.store(1, Ordering::Release);
-    state.remote.lock().unwrap().replace_values((0..2983).map(|id| (id, 0.0)).collect());
+    state
+        .remote
+        .lock()
+        .unwrap()
+        .replace_values((0..2983).map(|id| (id, 0.0)).collect());
     state.parameters.lock().unwrap().submitted(17, 1);
     let mut frames = Vec::new();
     for cycle in 0..cycles {
         let value = if cycle % 2 == 0 { 0.25 } else { 0.75 };
         let events: Vec<_> = (0..2983).map(|id| ParamEvent::Value(id, value)).collect();
-        write_frame(&mut frames, MSG_PARAM_EVENTS, &param_bridge::encode_events(&events)).unwrap();
+        write_frame(
+            &mut frames,
+            MSG_PARAM_EVENTS,
+            &param_bridge::encode_events(&events),
+        )
+        .unwrap();
     }
     let start = Instant::now();
     control_reader(frames.as_slice(), state.clone());
     let remote = state.remote.lock().unwrap();
     let expected = if cycles.is_multiple_of(2) { 0.75 } else { 0.25 };
-    assert_eq!(remote.value(17), Some(0.0), "pending host edits take precedence");
+    assert_eq!(
+        remote.value(17),
+        Some(0.0),
+        "pending host edits take precedence"
+    );
     assert_eq!(remote.value(2982), Some(expected));
     assert_eq!(remote.edited_values.len(), 2982);
     eprintln!("{cycles} batches of 2983 events in {:?}", start.elapsed());
@@ -108,10 +125,23 @@ fn preset_event_burst_stress() {
 fn timed_out_requests_do_not_kill_the_worker_or_consume_a_later_reply() {
     let state = test_state(false);
     let (tx, rx) = mpsc::sync_channel(4);
-    let control = ProcessControl { tx: Some(tx), state: state.clone(), monitor: None, writer: None, reader: None };
-    assert!(control.request_with_timeout(ControlCommand::Activate(48_000), Duration::from_millis(10)).is_none());
+    let control = ProcessControl {
+        tx: Some(tx),
+        state: state.clone(),
+        monitor: None,
+        writer: None,
+        reader: None,
+    };
+    assert!(
+        control
+            .request_with_timeout(ControlCommand::Activate(48_000), Duration::from_millis(10))
+            .is_none()
+    );
     assert!(!state.stopped.load(Ordering::Acquire));
-    assert!(matches!(rx.try_recv(), Ok(ControlCommand::Activate(48_000))));
+    assert!(matches!(
+        rx.try_recv(),
+        Ok(ControlCommand::Activate(48_000))
+    ));
     assert!(control.request(ControlCommand::Activate(44_100)).is_none());
     assert!(rx.try_recv().is_err());
 
@@ -123,12 +153,18 @@ fn timed_out_requests_do_not_kill_the_worker_or_consume_a_later_reply() {
     assert!(!state.request_inflight.load(Ordering::Acquire));
     let reader_state = state.clone();
     let worker = std::thread::spawn(move || {
-        assert!(matches!(rx.recv().unwrap(), ControlCommand::Activate(44_100)));
+        assert!(matches!(
+            rx.recv().unwrap(),
+            ControlCommand::Activate(44_100)
+        ));
         let mut response = Vec::new();
         write_frame(&mut response, MSG_COMPLETE, &[]).unwrap();
         control_reader(response.as_slice(), reader_state);
     });
-    assert!(matches!(control.request(ControlCommand::Activate(44_100)), Some(ControlReply::Complete)));
+    assert!(matches!(
+        control.request(ControlCommand::Activate(44_100)),
+        Some(ControlReply::Complete)
+    ));
     worker.join().unwrap();
 }
 
@@ -137,7 +173,13 @@ fn cached_state_is_returned_without_waiting_for_the_worker() {
     let state = test_state(false);
     state.remote.lock().unwrap().state = vec![1, 2, 3];
     let (tx, rx) = mpsc::sync_channel(1);
-    let plugin = test_plugin(ProcessControl { tx: Some(tx), state, monitor: None, writer: None, reader: None });
+    let plugin = test_plugin(ProcessControl {
+        tx: Some(tx),
+        state,
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     assert_eq!(plugin.cached_state(), Some(vec![1, 2, 3]));
     assert!(matches!(rx.try_recv(), Ok(ControlCommand::Snapshot)));
     assert_eq!(plugin.cached_state(), Some(vec![1, 2, 3]));
@@ -147,15 +189,25 @@ fn cached_state_is_returned_without_waiting_for_the_worker() {
 #[test]
 fn control_pause_rejects_new_audio_and_releases_on_timeout() {
     let state = test_state(false);
-    let mut plugin =
-        test_plugin(ProcessControl { tx: None, state: state.clone(), monitor: None, writer: None, reader: None });
+    let mut plugin = test_plugin(ProcessControl {
+        tx: None,
+        state: state.clone(),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     let pause = pause_audio(&state.audio, Duration::from_millis(10)).unwrap();
     assert!(!plugin.submit_audio((0, 0), 48_000, &[0.0; 8], &[0.0; 8], None, false));
     drop(pause);
     assert!(plugin.submit_audio((0, 0), 48_000, &[0.0; 8], &[0.0; 8], None, false));
-    state.audio.header().slots[0].state.store(PROCESSING, Ordering::Release);
+    state.audio.header().slots[0]
+        .state
+        .store(PROCESSING, Ordering::Release);
     assert!(pause_audio(&state.audio, Duration::ZERO).is_err());
-    assert_eq!(state.audio.header().control_paused.load(Ordering::Acquire), 0);
+    assert_eq!(
+        state.audio.header().control_paused.load(Ordering::Acquire),
+        0
+    );
 }
 
 #[test]
@@ -163,7 +215,10 @@ fn worker_activity_is_cleared_after_callback() {
     let audio = SharedMemory::create("activity-test").unwrap();
     {
         let _activity = WorkerActivity::enter(&audio, ACTIVITY_EDITOR);
-        assert_eq!(audio.header().main_activity.load(Ordering::Acquire), ACTIVITY_EDITOR);
+        assert_eq!(
+            audio.header().main_activity.load(Ordering::Acquire),
+            ACTIVITY_EDITOR
+        );
     }
     assert_eq!(audio.header().main_activity.load(Ordering::Acquire), 0);
 }
@@ -172,7 +227,9 @@ fn worker_activity_is_cleared_after_callback() {
 fn background_flush_can_be_polled_while_audio_is_busy() {
     let audio = SharedMemory::create("background-flush-test").unwrap();
     let (work, receiver) = mpsc::sync_channel(1);
-    let done = start_audio_task(&audio, &work, AudioTask::Flush).unwrap().unwrap();
+    let done = start_audio_task(&audio, &work, AudioTask::Flush)
+        .unwrap()
+        .unwrap();
     let (task, finished) = receiver.try_recv().unwrap();
     assert!(matches!(task, AudioTask::Flush));
     assert!(matches!(done.try_recv(), Err(mpsc::TryRecvError::Empty)));
@@ -189,7 +246,13 @@ fn shared_audio_mapping_validates_protocol_and_has_bounded_slots() {
     assert_eq!(mapping.header().magic, shm::MAGIC);
     assert_eq!(mapping.header().version, shm::VERSION);
     assert_eq!(mapping.header().slots.len(), SLOT_COUNT);
-    assert!(mapping.header().slots.iter().all(|slot| slot.state.load(Ordering::Relaxed) == EMPTY));
+    assert!(
+        mapping
+            .header()
+            .slots
+            .iter()
+            .all(|slot| slot.state.load(Ordering::Relaxed) == EMPTY)
+    );
     let helper_mapping = SharedMemory::open(&mapping.path).unwrap();
     mapping.header().shutdown.store(1, Ordering::Release);
     assert_eq!(helper_mapping.header().shutdown.load(Ordering::Acquire), 1);
@@ -205,7 +268,11 @@ fn fallback_smoother_fades_instruments_to_silence_and_effects_to_bypass_without_
     let mut l2 = [0.0f32; 16];
     let mut r2 = [0.0f32; 16];
     inst.apply_fallback(&mut l2, &mut r2, false);
-    assert!(l2[0] > 0.8 && l2[0] < 1.0, "first sample ramps smoothly: {}", l2[0]);
+    assert!(
+        l2[0] > 0.8 && l2[0] < 1.0,
+        "first sample ramps smoothly: {}",
+        l2[0]
+    );
     assert!(l2[3] > 0.4 && l2[3] < 0.6);
     assert_eq!(l2[7], 0.0);
     assert_eq!(l2[15], 0.0);
@@ -240,7 +307,10 @@ fn restart_tracker_blocks_infinite_restart_loops() {
 fn protocol_frames_descriptors_and_menus_round_trip() {
     let mut bytes = Vec::new();
     write_frame(&mut bytes, CMD_LOAD_STATE, b"state").unwrap();
-    assert_eq!(read_frame(&mut bytes.as_slice()).unwrap(), (CMD_LOAD_STATE, b"state".to_vec()));
+    assert_eq!(
+        read_frame(&mut bytes.as_slice()).unwrap(),
+        (CMD_LOAD_STATE, b"state".to_vec())
+    );
     bytes[4] = 99;
     assert!(read_frame(&mut bytes.as_slice()).is_err());
 
@@ -261,11 +331,21 @@ fn protocol_frames_descriptors_and_menus_round_trip() {
         id: 7,
         at: (100, 200),
         items: vec![
-            MenuItem::Entry { label: "Automate".into(), pick: 1, enabled: true, checked: false },
+            MenuItem::Entry {
+                label: "Automate".into(),
+                pick: 1,
+                enabled: true,
+                checked: false,
+            },
             MenuItem::Separator,
             MenuItem::Sub {
                 label: "More".into(),
-                items: vec![MenuItem::Entry { label: "Reset".into(), pick: 2, enabled: true, checked: true }],
+                items: vec![MenuItem::Entry {
+                    label: "Reset".into(),
+                    pick: 2,
+                    enabled: true,
+                    checked: true,
+                }],
             },
         ],
     };
@@ -280,21 +360,40 @@ fn param_bridge_rejects_stale_replies_and_invalid_values() {
     bridge.submitted(9, first);
     let second = bridge.next_request();
     bridge.submitted(9, second);
-    let stale = ParamResult { request: first, id: 9, accepted: true, value: Some(0.1) };
+    let stale = ParamResult {
+        request: first,
+        id: 9,
+        accepted: true,
+        value: Some(0.1),
+    };
     assert!(!bridge.complete(&stale));
     assert!(!bridge.receive(ParamEvent::Value(9, 0.1)));
-    let fresh = ParamResult { request: second, ..stale };
+    let fresh = ParamResult {
+        request: second,
+        ..stale
+    };
     assert!(bridge.complete(&fresh));
     assert!(bridge.receive(ParamEvent::Value(9, 0.8)));
     assert_eq!(bridge.take_events(), vec![ParamEvent::Value(9, 0.8)]);
 
-    assert!(param_bridge::decode_events(&param_bridge::encode_events(&[ParamEvent::Value(1, f64::NAN)])).is_err());
+    assert!(
+        param_bridge::decode_events(&param_bridge::encode_events(&[ParamEvent::Value(
+            1,
+            f64::NAN
+        )]))
+        .is_err()
+    );
 }
 
 #[test]
 fn stopped_helper_uses_nonblocking_instrument_and_effect_fallbacks() {
-    let mut plugin =
-        test_plugin(ProcessControl { tx: None, state: test_state(true), monitor: None, writer: None, reader: None });
+    let mut plugin = test_plugin(ProcessControl {
+        tx: None,
+        state: test_state(true),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     let mut left = [1.0; 128];
     let mut right = [1.0; 128];
     plugin.render(48_000, &mut left, &mut right, &mut [], None, false, false);
@@ -314,14 +413,22 @@ fn isolated_editor_opens_resizes_and_closes_without_blocking_host() {
     let state = test_state(false);
     state.editor.lock().unwrap().supported = true;
     let (tx, rx) = mpsc::sync_channel(4);
-    let mut plugin =
-        test_plugin(ProcessControl { tx: Some(tx), state: state.clone(), monitor: None, writer: None, reader: None });
+    let mut plugin = test_plugin(ProcessControl {
+        tx: Some(tx),
+        state: state.clone(),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     let parent = std::ptr::dangling_mut::<c_void>();
     assert!(plugin.open_editor(parent, 1.0).is_ok());
     assert!(plugin.editor_open());
     assert_eq!(plugin.editor_size(), None);
     assert!(matches!(rx.try_recv().unwrap(), ControlCommand::Snapshot));
-    assert!(matches!(rx.try_recv().unwrap(), ControlCommand::OpenEditor { .. }));
+    assert!(matches!(
+        rx.try_recv().unwrap(),
+        ControlCommand::OpenEditor { .. }
+    ));
 
     let mut response = Vec::new();
     let mut size = 640u32.to_le_bytes().to_vec();
@@ -333,7 +440,10 @@ fn isolated_editor_opens_resizes_and_closes_without_blocking_host() {
 
     plugin.close_editor();
     assert!(plugin.editor_open());
-    assert!(matches!(rx.try_recv().unwrap(), ControlCommand::CloseEditor));
+    assert!(matches!(
+        rx.try_recv().unwrap(),
+        ControlCommand::CloseEditor
+    ));
     response.clear();
     write_frame(&mut response, MSG_EDITOR_CLOSED, &[]).unwrap();
     control_reader(response.as_slice(), state);
@@ -374,8 +484,13 @@ fn pipeline_delay_scales_without_fixed_512_floor_and_is_monotonic() {
 
 #[test]
 fn isolated_plugin_tracks_wrapper_levels_for_engine() {
-    let mut plugin =
-        test_plugin(ProcessControl { tx: None, state: test_state(true), monitor: None, writer: None, reader: None });
+    let mut plugin = test_plugin(ProcessControl {
+        tx: None,
+        state: test_state(true),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     assert!(!engine::Instrument::wrapper_levels(&plugin));
     assert!(HostPlugin::use_wrapper_levels(&mut plugin));
     assert!(engine::Instrument::wrapper_levels(&plugin));
@@ -388,7 +503,11 @@ fn complete_test_slots(plugin: &IsolatedPlugin) {
 
 fn complete_test_audio(audio: &SharedMemory) {
     for (index, slot) in audio.header().slots.iter().enumerate() {
-        if slot.state.compare_exchange(READY, PROCESSING, Ordering::Acquire, Ordering::Relaxed).is_err() {
+        if slot
+            .state
+            .compare_exchange(READY, PROCESSING, Ordering::Acquire, Ordering::Relaxed)
+            .is_err()
+        {
             continue;
         }
         // SAFETY: the test worker owns the PROCESSING slot.
@@ -409,8 +528,13 @@ fn buffered_render_reclaims_the_current_block_without_pipeline_delay() {
 
     let state = test_state(false);
     state.latency.store(37, Ordering::Relaxed);
-    let mut plugin =
-        test_plugin(ProcessControl { tx: None, state: state.clone(), monitor: None, writer: None, reader: None });
+    let mut plugin = test_plugin(ProcessControl {
+        tx: None,
+        state: state.clone(),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     plugin.pipeline_delay = 2048;
     plugin.pipeline_latched = true;
     assert_eq!(engine::Instrument::reported_delay_buffered(&plugin), 37);
@@ -441,8 +565,13 @@ fn buffered_render_reclaims_the_current_block_without_pipeline_delay() {
 #[test]
 fn live_history_recycles_slots_before_delayed_output_is_due() {
     let state = test_state(false);
-    let mut plugin =
-        test_plugin(ProcessControl { tx: None, state: state.clone(), monitor: None, writer: None, reader: None });
+    let mut plugin = test_plugin(ProcessControl {
+        tx: None,
+        state: state.clone(),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     // More one-frame callbacks than there are shared slots, with variable sizes.
     plugin.pipeline_delay = (SLOT_COUNT + 20) as u32;
     plugin.pipeline_latched = true;
@@ -458,15 +587,23 @@ fn live_history_recycles_slots_before_delayed_output_is_due() {
         cursor += size;
         complete_test_slots(&plugin);
     }
-    assert_eq!(state.audio.header().dropped_blocks.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        state.audio.header().dropped_blocks.load(Ordering::Relaxed),
+        0
+    );
     assert_eq!(state.audio.header().underruns.load(Ordering::Relaxed), 0);
 }
 
 #[test]
 fn event_overflow_resets_instead_of_losing_note_offs() {
     let state = test_state(false);
-    let mut plugin =
-        test_plugin(ProcessControl { tx: None, state: state.clone(), monitor: None, writer: None, reader: None });
+    let mut plugin = test_plugin(ProcessControl {
+        tx: None,
+        state: state.clone(),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     for _ in 0..MAX_EVENTS {
         plugin.note_on(0, 60, 1.0);
     }
@@ -478,7 +615,10 @@ fn event_overflow_resets_instead_of_losing_note_offs() {
     let (mut left, mut right) = ([0.0; 16], [0.0; 16]);
     plugin.process(48_000, &mut left, &mut right);
     assert!(!plugin.events_overflowed);
-    assert_eq!(state.audio.header().dropped_events.load(Ordering::Relaxed), (MAX_EVENTS + 2) as u32);
+    assert_eq!(
+        state.audio.header().dropped_events.load(Ordering::Relaxed),
+        (MAX_EVENTS + 2) as u32
+    );
 }
 
 struct EventProbe {
@@ -592,7 +732,9 @@ fn worker_does_not_wait_for_control_lock_and_resets_after_a_missed_block() {
         data.effect = 0;
         data.event_count = 0;
         data.transport_valid = 0;
-        audio.header().slots[index].state.store(READY, Ordering::Release);
+        audio.header().slots[index]
+            .state
+            .store(READY, Ordering::Release);
         audio.signal_work();
     };
     let wait_done = |index: usize| {
@@ -629,14 +771,21 @@ fn editor_close_with_disconnected_channel_does_not_deadlock() {
     state.editor.lock().unwrap().status = EditorStatus::Open;
     let (tx, rx) = mpsc::sync_channel(1);
     drop(rx);
-    let mut plugin =
-        test_plugin(ProcessControl { tx: Some(tx), state: state.clone(), monitor: None, writer: None, reader: None });
+    let mut plugin = test_plugin(ProcessControl {
+        tx: Some(tx),
+        state: state.clone(),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     let (done, received) = mpsc::channel();
     std::thread::spawn(move || {
         plugin.close_editor();
         let _ = done.send(());
     });
-    received.recv_timeout(Duration::from_secs(2)).expect("editor close must return");
+    received
+        .recv_timeout(Duration::from_secs(2))
+        .expect("editor close must return");
     assert!(state.stopped.load(Ordering::Acquire));
 }
 
@@ -646,8 +795,13 @@ fn editor_close_retries_when_the_control_queue_is_full() {
     state.editor.lock().unwrap().status = EditorStatus::Open;
     let (tx, rx) = mpsc::sync_channel(1);
     assert!(tx.try_send(ControlCommand::Snapshot).is_ok());
-    let mut plugin =
-        test_plugin(ProcessControl { tx: Some(tx), state: state.clone(), monitor: None, writer: None, reader: None });
+    let mut plugin = test_plugin(ProcessControl {
+        tx: Some(tx),
+        state: state.clone(),
+        monitor: None,
+        writer: None,
+        reader: None,
+    });
     plugin.close_editor();
     assert!(!state.stopped.load(Ordering::Acquire));
     assert!(state.editor.lock().unwrap().status == EditorStatus::Closing);
@@ -662,7 +816,11 @@ fn worker_resolution_handles_production_env_and_test_runners() {
     let _ = std::fs::remove_dir_all(&root);
     let debug_dir = root.join("target").join("debug");
     let deps_dir = debug_dir.join("deps");
-    let out_dir = debug_dir.join("build").join("vst3").join("0123456789abcdef").join("out");
+    let out_dir = debug_dir
+        .join("build")
+        .join("vst3")
+        .join("0123456789abcdef")
+        .join("out");
     std::fs::create_dir_all(&deps_dir).unwrap();
     std::fs::create_dir_all(&out_dir).unwrap();
 
@@ -676,16 +834,28 @@ fn worker_resolution_handles_production_env_and_test_runners() {
     std::fs::write(&out_test, b"test").unwrap();
 
     // Production binaries resolve to themselves directly.
-    assert_eq!(resolve_worker_executable(None, &haze_bin, None, None, None).unwrap(), haze_bin);
+    assert_eq!(
+        resolve_worker_executable(None, &haze_bin, None, None, None).unwrap(),
+        haze_bin
+    );
 
     // Explicit HAZE_PLUGIN_WORKER overrides executable resolution; missing path fails loudly.
-    assert_eq!(resolve_worker_executable(Some(&custom_bin), &deps_test, None, None, None).unwrap(), custom_bin);
+    assert_eq!(
+        resolve_worker_executable(Some(&custom_bin), &deps_test, None, None, None).unwrap(),
+        custom_bin
+    );
     let missing = root.join("missing-worker");
     assert!(resolve_worker_executable(Some(&missing), &haze_bin, None, None, None).is_err());
 
     // Cargo test binaries resolve centrally to the built haze binary without skipping tests.
-    assert_eq!(resolve_worker_executable(None, &deps_test, None, None, None).unwrap(), haze_bin);
-    assert_eq!(resolve_worker_executable(None, &out_test, None, None, None).unwrap(), haze_bin);
+    assert_eq!(
+        resolve_worker_executable(None, &deps_test, None, None, None).unwrap(),
+        haze_bin
+    );
+    assert_eq!(
+        resolve_worker_executable(None, &out_test, None, None, None).unwrap(),
+        haze_bin
+    );
 
     std::fs::remove_file(&haze_bin).unwrap();
     assert!(resolve_worker_executable(None, &deps_test, None, None, None).is_err());
