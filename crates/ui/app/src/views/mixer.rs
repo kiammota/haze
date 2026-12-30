@@ -196,6 +196,12 @@ const CHANNEL_CONTROLS_H: f32 = 85.0;
 const MIN_LEVEL_H: f32 = 24.0;
 const MIN_STRIP_H: f32 = COMPACT_LEVEL_TOP + MIN_LEVEL_H + CHANNEL_CONTROLS_H + FOOTER_H;
 const HANDLE_MARGIN: f32 = 16.0;
+
+/// The shared fader and meter travel, inset to leave room for the handle.
+pub(crate) fn level_scale(levels: Rect) -> Rect {
+    let margin = HANDLE_MARGIN.min(levels.h / 3.0);
+    Rect::new(0.0, levels.y + margin, 0.0, levels.h - 2.0 * margin)
+}
 const SCALE_LABEL_H: f32 = 14.0;
 
 /// Labelled ticks on the two supported meter scales.
@@ -289,9 +295,7 @@ impl Ly {
 
     /// Leave room for the fader cap at both ends of the shared meter scale.
     fn level_scale(&self) -> Rect {
-        let levels = self.levels();
-        let margin = HANDLE_MARGIN.min(levels.h / 3.0);
-        Rect::new(0.0, levels.y + margin, 0.0, levels.h - 2.0 * margin)
+        level_scale(self.levels())
     }
 
     fn travel(&self) -> f32 {

@@ -142,6 +142,7 @@ impl App {
     pub fn open_settings_group(&mut self, tab: usize, group: &str) {
         self.open_settings(tab);
         let st = &mut self.state.settings;
+        st.finding = false;
         st.find.clear();
         st.find_cursor = 0;
         st.find_anchor = None;

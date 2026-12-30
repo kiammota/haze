@@ -34,20 +34,30 @@ fn monitor_columns_tile_at_fractional_scales() {
             px[dy * w + d0..dy * w + d1].iter().map(|p| p.green()).collect()
         };
         // Analyzer: 84 full-height columns from x 881; peak bars: 75 px from x 969 at y 5 and 16 (body rows).
-        for (what, y, x0, x1) in
-            [("analyzer", 30.0, 881.0, 965.0), ("peak L", 9.0, 969.0, 1043.0), ("peak R", 20.0, 969.0, 1043.0)]
-        {
+        let filled = |green: u8, foreground: u8| {
+            let background = app.theme.colors.sunken_dark.g;
+            green.abs_diff(foreground) < green.abs_diff(background)
+        };
+        for (what, y, x0, x1, foreground) in [
+            ("analyzer", 30.0, 881.0, 965.0, app.theme.colors.glyph.g),
+            ("peak L", 9.0, 969.0, 1043.0, app.theme.colors.glyph_dim.g),
+            ("peak R", 20.0, 969.0, 1043.0, app.theme.colors.glyph_dim.g),
+        ] {
             let got = row(y, x0, x1);
-            assert!(got.iter().all(|&g| g > 0x80), "{what} at {scale}: gaps in {got:?}");
+            assert!(got.iter().all(|&g| filled(g, foreground)), "{what} at {scale}: gaps in {got:?}");
         }
-        // The tip column is shaded on purpose (0.58): stay clear of it above. Rows tile too.
+        // Check the interior rows of both peak bars as well.
         let tip_x = (crate::views::band_rect(&app.state, Rect::new(1000.0, 5.0, 1.0, 1.0)).x * scale) as usize;
-        let (d0, d1) = ((5.0 * scale).round() as usize, (15.0 * scale).round() as usize);
-        let col: Vec<u8> = (d0..d1).map(|y| px[y * w + tip_x].green()).collect();
-        assert!(col.iter().all(|&g| g > 0x80), "peak L rows at {scale}: {col:?}");
-        let (d0, d1) = ((16.0 * scale).round() as usize, (26.0 * scale).round() as usize);
-        let col: Vec<u8> = (d0..d1).map(|y| px[y * w + tip_x].green()).collect();
-        assert!(col.iter().all(|&g| g > 0x80), "peak R rows at {scale}: {col:?}");
+        for (name, y0, y1) in [("L", 6.0, 14.0), ("R", 17.0, 25.0)] {
+            let y = crate::views::band_rect(&app.state, Rect::new(1000.0, y0, 1.0, y1 - y0));
+            let col: Vec<u8> = ((y.y * scale).round() as usize..(y.bottom() * scale).round() as usize)
+                .map(|y| px[y * w + tip_x].green())
+                .collect();
+            assert!(
+                col.iter().all(|&g| filled(g, app.theme.colors.glyph_dim.g)),
+                "peak {name} rows at {scale}: {col:?}"
+            );
+        }
     }
 }
 

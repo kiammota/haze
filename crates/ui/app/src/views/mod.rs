@@ -784,6 +784,9 @@ pub fn tool_button(
 /// Flat toolbar surface using the same border and face treatment as Settings controls.
 pub fn toolbar_face(ui: &mut Ui, r: Rect, look: Look) -> Color {
     let t = ui.t;
+    if ui.flat && look == Look::Off {
+        return t.glyph;
+    }
     let active = matches!(look, Look::On | Look::Hot);
     let fill = if active {
         t.button.mix(t.accent, 0.16)

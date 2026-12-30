@@ -327,8 +327,11 @@ mod tests {
                 0.8
             };
             assert!(a.state.session.plugins.set_param_named(key(k), &p.name, p.min + n * (p.max - p.min)), "{name}");
-            // The edit reaches the plugin at its next idle (the app idles its plugins every tick).
-            a.state.session.plugins.hosted[&key(k)].plugin.lock().unwrap().idle();
+            // Flush the queued edit before reading the plugin's own canonical value.
+            let mut plugin = a.state.session.plugins.hosted[&key(k)].plugin.lock().unwrap();
+            plugin.idle();
+            plugin.flush_pending();
+            drop(plugin);
             let v = a.state.session.plugins.param_value(key(k), p.id).unwrap();
             assert_ne!(v, p.default, "{name}: {}", p.name);
             set.push((p.id, v));

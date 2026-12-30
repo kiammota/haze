@@ -68,7 +68,8 @@ fn misc_settings_meter_scale_and_automation_clips() {
     let read = |app: &mut App, c: &mut Canvas| -> f32 {
         frame(app, c, None);
         let r = hit_rect(app, &Action::Mix(MHit::Scale));
-        app.mouse_move(r.cx(), r.bottom() - crate::meters::frac(-45.0, floor, false) * r.h);
+        let scale = views::mixer::level_scale(r);
+        app.mouse_move(r.cx(), scale.bottom() - crate::meters::frac(-45.0, floor, false) * scale.h);
         frame(app, c, None);
         let h =
             app.hits.iter().rev().find(|h| h.action == Action::Mix(MHit::Scale)).map(|h| h.hint.to_string()).unwrap();

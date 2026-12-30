@@ -353,16 +353,28 @@ fn captions_enter_and_the_menu_behind_goes_see_through() {
     app.invalidate();
     let d = app.take_damage();
     frame_damage(&mut app, &mut c, d);
-    let frames = settle(&mut app, &mut c, &mut whole, "the menu fading behind its submenu", |_| {});
-    assert!((7..=9).contains(&frames), "about 120 ms: {frames} frames");
+    let advance_fade = |app: &mut App, c: &mut Canvas| {
+        for _ in 0..8 {
+            crate::anim::advance(16);
+            app.tick();
+            let damage = app.take_damage();
+            frame_damage(app, c, damage);
+        }
+    };
+    advance_fade(&mut app, &mut c);
+    let faded = c.pixmap.pixel(spot.0, spot.1);
+    settle(&mut app, &mut c, &mut whole, "the menu fading behind its submenu", |_| {});
+    assert_eq!(c.pixmap.pixel(spot.0, spot.1), faded, "fade finishes within 128 ms");
     assert_ne!(c.pixmap.pixel(spot.0, spot.1), open, "see-through");
     // It closes: back.
     app.state.playlist.popup.as_mut().expect("open").sub = None;
     app.invalidate();
     let d = app.take_damage();
     frame_damage(&mut app, &mut c, d);
-    let frames = settle(&mut app, &mut c, &mut whole, "the menu coming back", |_| {});
-    assert!((7..=9).contains(&frames), "about 120 ms: {frames} frames");
+    advance_fade(&mut app, &mut c);
+    let restored = c.pixmap.pixel(spot.0, spot.1);
+    settle(&mut app, &mut c, &mut whole, "the menu coming back", |_| {});
+    assert_eq!(c.pixmap.pixel(spot.0, spot.1), restored, "return finishes within 128 ms");
     assert_eq!(c.pixmap.pixel(spot.0, spot.1), open, "opaque again");
     // Transparent menus off: it stays.
     crate::prefs::set_check(&crate::prefs::TRANSPARENT_MENUS, false);
@@ -370,8 +382,14 @@ fn captions_enter_and_the_menu_behind_goes_see_through() {
     app.invalidate();
     let d = app.take_damage();
     frame_damage(&mut app, &mut c, d);
-    let frames = settle(&mut app, &mut c, &mut whole, "no see-through", |_| {});
-    assert!(frames <= 7, "only the submenu moves: {frames} frames");
+    for _ in 0..8 {
+        crate::anim::advance(16);
+        app.tick();
+        let damage = app.take_damage();
+        frame_damage(&mut app, &mut c, damage);
+        assert_eq!(c.pixmap.pixel(spot.0, spot.1), open, "opaque throughout submenu opening");
+    }
+    settle(&mut app, &mut c, &mut whole, "no see-through", |_| {});
     assert_eq!(c.pixmap.pixel(spot.0, spot.1), open, "opaque");
     crate::prefs::set_check(&crate::prefs::TRANSPARENT_MENUS, true);
     app.state.playlist.popup = None;

@@ -145,7 +145,7 @@ fn tempo_drag_steps_by_the_digit_it_starts_on() {
     }
 }
 
-/// Holding the mouse on a toolbar window button lights it orange; releasing restores it.
+/// Holding a toolbar window button shows the theme's active face; releasing restores it.
 #[test]
 fn pressed_button_look() {
     let mut a = Canvas::new(1920, 1080, 1.0).expect("create test canvas");
@@ -165,8 +165,10 @@ fn pressed_button_look() {
     app.mouse_down();
     frame(&mut app, &mut a, None);
     let held = px(&a);
-    let (red, blue) = ((held >> 16) & 0xff, held & 0xff);
-    assert!(red > 0xe0 && blue < 0xa8, "orange while held: {held:06x} (idle {idle:06x})");
+    let face = app.theme.colors.button.mix(app.theme.colors.accent, 0.16);
+    let expected = (u32::from(face.r) << 16) | (u32::from(face.g) << 8) | u32::from(face.b);
+    assert_eq!(held, expected, "active theme face while held");
+    assert_ne!(held, idle, "the held button differs from idle");
     app.mouse_up();
     app.mouse_move(900.0, 900.0);
     frame(&mut app, &mut a, None);

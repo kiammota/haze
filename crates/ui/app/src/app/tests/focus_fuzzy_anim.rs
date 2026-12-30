@@ -65,6 +65,11 @@ fn settings_search_releases_keyboard_to_visible_playlist() {
     frame(&mut app, &mut canvas, None);
     app.mouse_move(420.0, 350.0);
     assert!(app.state.settings.open);
+    assert!(app.state.settings.finding, "hover preserves the search's keyboard focus");
+    app.mouse_move(400.0, 110.0);
+    app.mouse_down();
+    app.mouse_up();
+    app.mouse_move(420.0, 350.0);
     assert!(!app.state.settings.finding);
     assert!(app.pl_focus());
     let transport = app.state.session.transport.watch();
